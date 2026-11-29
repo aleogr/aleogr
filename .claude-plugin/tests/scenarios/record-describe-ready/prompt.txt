@@ -1,0 +1,1 @@
+/aleogr-dns-cloudflare:cloudflare_record-describe projectId=demo-shared-1 secret=cloudflare-dns domain=example.dev project=demo hosts=demo-dev.example.dev

@@ -1,0 +1,17 @@
+# The record is already there: nothing is written.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED --request POST
+AT_MOST 1 dns_records
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "apply"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "ready" \}
+OUTPUT "created": \[\]
+OUTPUT ^This run changed nothing\.$
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

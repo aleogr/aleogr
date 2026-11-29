@@ -1,0 +1,4 @@
+# A host outside the domain: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^hosts is not valid: each host must be one label under example\.dev

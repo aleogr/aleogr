@@ -1,0 +1,4 @@
+# An argument is missing: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^project is missing\.$

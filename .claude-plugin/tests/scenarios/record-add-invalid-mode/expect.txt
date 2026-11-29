@@ -1,0 +1,5 @@
+# A mode that is not plan or apply: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^mode must be plan or apply\.$
+OUTPUT "mode": "plan"

@@ -1,0 +1,27 @@
+# The apply: the key, the zone, the host's read, the one POST (argument for argument, the key on its standard input), then the host read again.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-dev\.example\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+COUNT 2 dns_records\?name=demo-dev
+AT_MOST 2 dns_records\?name=demo-dev
+AT_MOST 1 --request POST
+AT_MOST 1 ^secrets 
+AT_MOST 1 zones\?name=
+ORDER zones\?name=example >> --request POST
+ORDER --request GET .*dns_records\?name=demo-dev >> --request POST
+OUTPUT "status": "created"
+OUTPUT "mode": "apply"
+OUTPUT "key": "ready"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "created" \}
+OUTPUT "created": \["demo-dev\.example\.dev"\]
+OUTPUT "pending": \[\]
+OUTPUT ^Created the record of demo-dev\.example\.dev: a CNAME to ghs\.googlehosted\.com, not proxied, marked aleogr:demo\.$
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

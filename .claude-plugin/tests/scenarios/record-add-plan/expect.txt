@@ -1,0 +1,22 @@
+# The plan of a name with no record: would-create, and nothing is written.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 2 ^curl 
+NOT_CALLED --request POST
+OUTPUT "status": "would-create"
+OUTPUT "mode": "plan"
+OUTPUT "action": "record-add"
+OUTPUT "key": "ready"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "would-create" \}
+OUTPUT "created": \[\]
+OUTPUT ^A run with mode=apply would create the record of demo-dev\.example\.dev: a CNAME to ghs\.googlehosted\.com, not proxied, marked aleogr:demo\.$
+OUTPUT_NOT changed nothing
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

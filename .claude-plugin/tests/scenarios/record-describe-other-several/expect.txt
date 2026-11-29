@@ -1,0 +1,19 @@
+# A record that is not the tooling's: other, with what differs in fixed words; nothing of the record is repeated.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+OUTPUT "status": "unchanged"
+OUTPUT "key": "ready"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "other", "differs": \["several"\] \}
+OUTPUT ^demo-dev\.example\.dev has a DNS record that is not the one the tooling makes \(more than one record\)\. It is left as it is: look at the record of that name in the DNS zone example\.dev and remove or change it by hand\.$
+OUTPUT_NOT 192\.0\.2\.1
+OUTPUT_NOT other\.example\.net
+OUTPUT_NOT aleogr:other
+OUTPUT_NOT v=x
+NOT_CALLED --request POST
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

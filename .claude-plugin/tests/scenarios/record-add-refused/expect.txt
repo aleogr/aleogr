@@ -1,0 +1,17 @@
+# Cloudflare refuses the create (the token may not edit records) and the name still has none: failed for that host, one fixed sentence.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-dev\.example\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 --request POST
+OUTPUT "status": "failed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "failed" \}
+OUTPUT "created": \[\]
+OUTPUT ^The record of demo-dev\.example\.dev could not be created: Cloudflare did not create it, and the name still has no record\. Check that the token stored in the secret cloudflare-dns may edit the DNS records of the zone example\.dev\.$
+OUTPUT_NOT Authentication error
+OUTPUT_NOT 10000
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

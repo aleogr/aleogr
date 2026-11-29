@@ -79,55 +79,81 @@ def _not_stored(text):
     return "SERVICE_DISABLED" in text or "has not been used" in text
 
 
-def _zone_state(text, domain):
-    """`ready`, `refused-key`, `refused-zone` or None (an answer that is not what
-    Cloudflare gives) from the body of the zones read."""
+def _zone(text, domain):
+    """(state, id) from the body of the zones read: the state is `ready`, `refused-key`,
+    `refused-zone` or None (an answer that is not what Cloudflare gives); the id is the
+    zone's, only for `ready` and only when it has the form of one (otherwise None). The
+    id is for the modules that read the zone's records: it is in no output."""
     try:
         data = json.loads(text)
     except ValueError:
-        return None
+        return None, None
     if not isinstance(data, dict):
-        return None
+        return None, None
     success = data.get("success")
     if success is False:
-        return "refused-key"
+        return "refused-key", None
     result = data.get("result")
     if success is not True or not isinstance(result, list):
-        return None
+        return None, None
     if not result:
-        return "refused-zone"
+        return "refused-zone", None
     if len(result) == 1 and isinstance(result[0], dict) and result[0].get("name") == domain:
-        return "ready"
-    return None
+        zone_id = result[0].get("id")
+        if not isinstance(zone_id, str) or not re.fullmatch(common.ZONE_ID_RE, zone_id):
+            zone_id = None
+        return "ready", zone_id
+    return None, None
+
+
+def _zone_state(text, domain):
+    """`ready`, `refused-key`, `refused-zone` or None (an answer that is not what
+    Cloudflare gives) from the body of the zones read."""
+    return _zone(text, domain)[0]
+
+
+class Zone(object):
+    """What the two reads gave: `state` is `ready`, `not stored`, `refused` or None (the
+    run failed); `line` the one sentence of that state; `key` (the hidden key) and
+    `zone_id` (plain text, never to be printed: None when Cloudflare gave none of the
+    form) only for `ready`."""
+
+    def __init__(self, state, line, key=None, zone_id=None):
+        self.state, self.line, self.key, self.zone_id = state, line, key, zone_id
+
+
+def read_zone(ctx, project_id, secret, domain):
+    """The key, then the zone of `domain` with it: a Zone. The record skills of this
+    plugin read the key and the zone through this one function."""
+    # Step 1: the key, hidden.
+    c, key = ctx.read_secret(["gcloud", "secrets", "versions", "access", "latest",
+                              "--secret=%s" % secret, "--project=%s" % project_id])
+    if not c.ok or key is None:
+        if _not_stored(c.text):
+            return Zone("not stored", NOT_STORED % (secret, project_id))
+        return Zone(None, SECRET_FAILED % (secret, project_id))
+    if common.key_refusal(key):
+        return Zone("refused", NOT_A_TOKEN % secret)
+
+    # Step 2: the zones of that name, with the key.
+    c = ctx.read(["curl"] + list(common.CURL_GET) + [ZONES_URL % domain], bearer=key)
+    if not c.ok:
+        return Zone(None, CURL_FAILED % domain)
+    state, zone_id = _zone(c.out, domain)
+    if state == "ready":
+        return Zone("ready", READY % domain, key, zone_id)
+    if state == "refused-key":
+        return Zone("refused", KEY_REFUSED % (domain, secret))
+    if state == "refused-zone":
+        return Zone("refused", NO_ZONE % (secret, domain))
+    return Zone(None, ANSWER_FAILED % domain)
 
 
 def run(args, ctx):
     problem = _validate(args)
     if problem:
         return ctx.failed(problem, _outputs(None))
-    project_id, secret, domain = args["projectId"], args["secret"], args["domain"]
-
-    # Step 1: the key, hidden.
-    c, key = ctx.read_secret(["gcloud", "secrets", "versions", "access", "latest",
-                              "--secret=%s" % secret, "--project=%s" % project_id])
-    if not c.ok or key is None:
-        if _not_stored(c.text):
-            return ctx.result("unchanged", _outputs("not stored"),
-                              lines=[NOT_STORED % (secret, project_id)])
-        return ctx.failed(SECRET_FAILED % (secret, project_id), _outputs(None))
-    if common.key_refusal(key):
-        return ctx.result("unchanged", _outputs("refused"), lines=[NOT_A_TOKEN % secret])
-
-    # Step 2: the zones of that name, with the key.
-    c = ctx.read(["curl"] + list(common.CURL_GET) + [ZONES_URL % domain], bearer=key)
-    if not c.ok:
-        return ctx.failed(CURL_FAILED % domain, _outputs(None))
-    state = _zone_state(c.out, domain)
-    if state == "ready":
-        return ctx.result("unchanged", _outputs("ready"), lines=[READY % domain])
-    if state == "refused-key":
-        return ctx.result("unchanged", _outputs("refused"),
-                          lines=[KEY_REFUSED % (domain, secret)])
-    if state == "refused-zone":
-        return ctx.result("unchanged", _outputs("refused"), lines=[NO_ZONE % (secret, domain)])
-    return ctx.failed(ANSWER_FAILED % domain, _outputs(None))
+    zone = read_zone(ctx, args["projectId"], args["secret"], args["domain"])
+    if zone.state is None:
+        return ctx.failed(zone.line, _outputs(None))
+    return ctx.result("unchanged", _outputs(zone.state), lines=[zone.line])

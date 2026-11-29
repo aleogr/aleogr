@@ -1,0 +1,14 @@
+# The POST is refused and the name now has something else: other, never touched again.
+AT_MOST 1 --request POST
+OUTPUT "status": "unchanged"
+OUTPUT "record": "other", "differs": \["type", "content"\]
+OUTPUT "item": "record: demo-dev\.example\.dev"
+OUTPUT_NOT 81053
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
