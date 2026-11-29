@@ -1,0 +1,14 @@
+# The secret does not exist: a normal answer, missing, and the versions are not asked.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets versions
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "plan"
+OUTPUT "secret": "missing"
+OUTPUT "name": "cloudflare-dns"
+OUTPUT "resources": \[\]
+OUTPUT_NOT NOT_FOUND
+OUTPUT_NOT not found or has no versions
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

@@ -1,0 +1,11 @@
+# The secret cannot be read for another reason (the account may not read its value): failed, one fixed sentence, and Cloudflare is never asked.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+NOT_CALLED ^curl
+OUTPUT "status": "failed"
+OUTPUT "key": null
+OUTPUT could not be read
+OUTPUT_NOT PERMISSION_DENIED
+OUTPUT_NOT secretmanager\.versions\.access
+# The key is in no answer.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer

@@ -1,0 +1,16 @@
+# The secret exists and no version is enabled: empty.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+CALLED ^secrets versions list cloudflare-dns --project=aleogr-shared-ab12 --filter=state:ENABLED --limit=1 --format=json$
+ORDER ^secrets describe >> ^secrets versions list
+COUNT 1 ^secrets describe
+COUNT 1 ^secrets versions list
+OUTPUT "status": "unchanged"
+OUTPUT "secret": "empty"
+OUTPUT "type": "secret"
+OUTPUT "id": "aleogr-shared-ab12/cloudflare-dns"
+OUTPUT holds no enabled version
+OUTPUT "pending": \[\]
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

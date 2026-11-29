@@ -1,0 +1,9 @@
+# The plan when the secret exists and is empty: unchanged, with the item value.
+NOT_CALLED ^secrets create
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "plan"
+OUTPUT "secret": "empty"
+OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

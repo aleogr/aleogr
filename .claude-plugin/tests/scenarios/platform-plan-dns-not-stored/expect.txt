@@ -1,0 +1,17 @@
+# The secret has an enabled version, but its latest one is disabled, so the read of the
+# key finds none (gcloud's error on its standard error, as the fake prints this one read):
+# the row dns is not prepared / prepare, and Cloudflare is never asked.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-zz99$
+NOT_CALLED ^curl
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| dns \| not prepared \| prepare \|$
+OUTPUT "status": "would-update"
+OUTPUT_NOT FAILED_PRECONDITION
+OUTPUT_NOT DISABLED state
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

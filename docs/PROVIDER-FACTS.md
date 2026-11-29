@@ -98,6 +98,10 @@ A recent organization comes with a set of security policies already enforced. Se
 ## GCP — Cloud Run
 
 - **Domain mappings use one DNS record per hostname**, a `CNAME` to `ghs.googlehosted.com`, with a Google-managed certificate. In the previous lab every hostname was mapped explicitly; there was no wildcard.
+- **IAP on a Cloud Run service also protects the address of a domain mapping** (proven by hand on 2026-11-28, at no cost: a trial address mapped to one service of the reference project, with an unproxied `CNAME` to `ghs.googlehosted.com`, and removed afterwards). A signed-in person on the allowed list got the page; a request with no login got IAP's redirect to Google's sign-in page and never reached the service.
+- **The certificate of a domain mapping took 56 minutes** from the creation of the DNS record (same trial, 2026-11-28). The documentation says about 15 minutes, up to 24 hours.
+- **An account that is a verified owner of the domain can map a name of it** (same trial): `gcloud domains list-user-verified` lists the domain for the owner's account.
+- **Google calls domain mappings a preview feature**, with added latency, and does not recommend them for production (documentation, as read for the design of stage 5a, 2026-11-28). The commands are `gcloud beta run domain-mappings describe|list|create`, which Cloud Shell has.
 
 - **IAP can be enabled directly on a Cloud Run service, without a load balancer** (documentation read on 2026-11-16). Requests are authenticated with a Google account before they reach the container; access is granted with the role `roles/iap.httpsResourceAccessor`. It replaces the caller's identity, so anything that calls the service with its own authentication (for example, Pub/Sub) may fail behind it. Seen in a real run on 2026-11-19: see [GCP — Identity-Aware Proxy](#gcp--identity-aware-proxy-the-login) below.
 - **Cloud Run charges only while a service is handling requests**, with a monthly free tier; any public address is found by bots (issued certificates are published in public logs) and every visit wakes the service.
@@ -117,6 +121,13 @@ A recent organization comes with a set of security policies already enforced. Se
 
 - **A service's settings** (read in the reference on 2026-11-26: help of `gcloud run services update`, `gcloud topic escaping`, the page on environment variables): `--update-env-vars` "changes or adds environment variables, but doesn't delete previously set environment variables"; `--set-env-vars` replaces them all; `^##^` before a list makes `##` its separator, so values with `:` and `@` are kept whole (parsed locally with gcloud's own parser, no cloud call); every configuration change makes a new revision. **Not verified:** that the image is kept (implied, as only the fields of the flags given change; no sentence states it). With a connector the service needs no `--add-cloudsql-instances` (the Unix-socket path; the Cloud Run page's Go connector sample uses none). In `services describe --format=json` the settings are `spec.template.spec.containers[0].env[]`, items with `name` and `value` (SDK source; no real output seen).
 - **Seen in the first real run of stage 4b-2 (2026-11-21 and 2026-11-26), two services in `us-central1`:** `gcloud run deploy … --no-allow-unauthenticated --iap --service-account=… --min=0 --max=2 --cpu=1 --memory=512Mi --cpu-throttling` creates a service that only a signed-in, allowed person reaches; `roles/run.developer` on the service plus `roles/iam.serviceAccountUser` on its account, with no role on the project, let the CI account run `gcloud run services update --image=<path>@sha256:<digest>`; the annotations and template fields listed above are the ones a real service shows (the service-level maximum reads `2`, the minimum is absent); a provider's condition with `assertion.job_workflow_ref.startsWith('…@')` and a six-key mapping is accepted, returned as sent, and passed by a job that calls the reusable workflow pinned by commit.
+
+## GCP — Secret Manager
+
+- **The free tier is 6 active secret versions and 10,000 access operations a month, per billing account** (pricing page read on 2026-11-29). The platform's DNS key is one version and a few reads per run.
+- **`gcloud secrets versions add <name> --data-file=-` reads the value from its standard input**, so a value typed or pasted there is in no argument and no shell history; typed in a terminal, it ends with Ctrl-D, and the newline of the paste is stored with it (the tooling removes one final newline from what it reads). From the command's reference; to be seen in the real run of stage 5a-1.
+- **`gcloud secrets versions access latest` reads the newest version**, whatever its state: a disabled or destroyed newest version is an error (`FAILED_PRECONDITION`), also when an older version is enabled. From the reference; not yet seen in a real run.
+- **The errors the skills match** (`NOT_FOUND` for a secret that does not exist, `SERVICE_DISABLED` or "has not been used in project" for the API off, `PERMISSION_DENIED` for a denied read, whose text also says "or it may not exist") are from the reference and the SDK's texts, not yet seen in a real run.
 
 ## Go — the Cloud SQL connector and pgx
 
@@ -160,6 +171,9 @@ A recent organization comes with a set of security policies already enforced. Se
 
 - **An unproxied record lets the destination issue the certificate** (GitHub Pages and Cloud Run domain mappings both did).
 - **Cloudflare accepts a `CNAME` beside other records at the same name** (for example, a `TXT`). The general DNS rule forbids it, so another DNS provider may refuse.
+- **The API token of the platform's DNS key** (to be proven by the real run of stage 5a-1; from Cloudflare's dashboard and API reference as read on 2026-11-28): a custom token (profile, API Tokens, Create Token, Create Custom Token) with the permissions `Zone / Zone / Read` and `Zone / DNS / Edit`, and zone resources `Include / Specific zone / <domain>`. The dashboard shows the token once, when it is created. Whether exactly those two permissions are enough for `GET /client/v4/zones?name=<domain>` is what the run's `cloudflare_zone-describe` proves.
+- **The API answers JSON with a boolean `success`** also when it refuses (an HTTP 4xx with `"success": false` and `errors`), so a `curl` without `--fail` exits 0 on a refused token; a list read (`GET /zones?name=<domain>`) with a token that reaches no such zone answers `"success": true` with an empty `result`. From the API reference; to be proven by the same run.
+- **A token is sent as `Authorization: Bearer <token>`**, and is 20 to 200 letters, digits, `_` and `-` by what the tooling accepts (the tokens seen in the reference are 40 or more such characters). From the API reference.
 
 ## GitHub
 

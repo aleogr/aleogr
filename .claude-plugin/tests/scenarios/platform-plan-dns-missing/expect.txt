@@ -1,0 +1,22 @@
+# Everything else of the platform exists; the secret of the DNS key does not: the row dns
+# is not prepared / prepare, the plan is would-update, and it changes nothing.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-zz99 --format=json$
+NOT_CALLED ^secrets versions list
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| dns \| not prepared \| prepare \|$
+OUTPUT "item": "dns", "state": "not prepared", "action": "prepare"
+OUTPUT "status": "would-update"
+OUTPUT ^1 item needs changes: /aleogr:platform-apply confirm=yes prepares the DNS key as far as a command can\.$
+OUTPUT_NOT ^nothing to do$
+OUTPUT_NOT NOT_FOUND
+OUTPUT_NOT 123456789012
+# The secret holds no value: it is never read and Cloudflare is never asked.
+NOT_CALLED ^secrets versions access
+NOT_CALLED ^curl
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

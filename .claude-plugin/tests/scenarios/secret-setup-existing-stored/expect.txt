@@ -1,0 +1,14 @@
+# The apply when the secret holds an enabled version: unchanged, no write, and no item
+# value: nothing is left to do.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+CALLED ^secrets versions list cloudflare-dns --project=aleogr-shared-ab12 --filter=state:ENABLED --limit=1 --format=json$
+NOT_CALLED ^secrets create
+OUTPUT "status": "unchanged"
+OUTPUT "secret": "stored"
+OUTPUT "pending": \[\]
+OUTPUT_NOT "item": "value"
+OUTPUT_NOT versions add
+OUTPUT_NOT versions/1
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

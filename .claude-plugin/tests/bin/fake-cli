@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Fake CLI for the skill tests: logs its arguments, prints a canned response.
-# Usage: fake-cli <tool> [arguments...]   (<tool> is gcloud, gh or git; bin/gcloud,
-# bin/gh and bin/git are wrappers). gcloud: log line "$*", response key "$*" with
-# spaces as "_". Any other tool: log line "<tool> $*" (plus " <<< <content of the
-# --input file, whitespace removed>" when the arguments contain --input <file>),
-# response key "<tool>_" + "$*" with spaces and "/" written as "_".
+# Usage: fake-cli <tool> [arguments...]   (<tool> is gcloud, gh, git, go or curl;
+# bin/gcloud, bin/gh, bin/git, bin/go and bin/curl are wrappers). gcloud: log line "$*",
+# response key "$*" with spaces as "_". Any other tool: log line "<tool> $*" (plus
+# " <<< <content of the --input file, whitespace removed>" when the arguments contain
+# --input <file>), response key "<tool>_" + "$*" with spaces and "/" written as "_".
+# FAKE_STDIN      when set (bin/curl sets it; no other wrapper does), and the standard
+#                 input is a pipe or a file (not a terminal, not /dev/null, not closed)
+#                 and not empty, the log line ends with
+#                 " <<< <the input>": the input as given, less its final newlines, a
+#                 newline inside it written as the two characters "\n". The response
+#                 key does not hold it. Without FAKE_STDIN the standard input is never
+#                 read, and a call logs exactly as before.
 # FAKE_LOG        file that receives one line per call ("$*")
 # FAKE_RESPONSES  directory with the scenario's response files
 # Response files are matched by name: the arguments with spaces turned into "_"
@@ -15,6 +22,13 @@
 # ending in .exit127 (gh_--version.txt.exit127) prints its content, then exits 127
 # (a command that is not installed). .exit127 is not supported on numbered or
 # +after+ files.
+# A failing response (.exit1) is printed on the standard output, with one exception: the
+# .exit1 response of `gcloud secrets versions access ...` is printed on the standard
+# error and nothing on the standard output. The standard output of that read is a
+# secret's value, which the commands never keep as text; they match only its error text
+# (NOT_FOUND, a disabled version, the API that is off), which the real gcloud writes on
+# its standard error. A .exit127 response and default.txt.exit1 stay on the standard
+# output for every call.
 # Numbered responses: files <prefix>.1.txt, <prefix>.2.txt, ... answer the 1st,
 # 2nd, ... call that matches <prefix>; later calls get the last file. The call
 # counter lives in a file next to FAKE_LOG.
@@ -78,6 +92,12 @@ rewrite() {
     if matches "$key" "$(basename "$d")"; then cp -a "$d." "$FAKE_FOLDER/"; fi
   done
 }
+# emit_failure <file>: a failing response. It goes to stdout, as every scenario written so
+# far expects, except for the one read whose stdout is a secret and is never kept as text
+# (gcloud secrets versions access): there it goes to stderr, where gcloud writes errors.
+emit_failure() {
+  case "$key" in secrets_versions_access_*) emit "$1" >&2 ;; *) emit "$1" ;; esac
+}
 dir="${FAKE_RESPONSES:-}"
 tool="${1:?tool is not set}"; shift
 line="$*"
@@ -95,6 +115,10 @@ if [ "$tool" != gcloud ]; then
     prev="$a"
   done
 fi
+if [ -n "${FAKE_STDIN:-}" ] && { [ -p /dev/stdin ] || [ -f /dev/stdin ]; }; then
+  input="$(cat)"
+  if [ -n "$input" ]; then line="$line <<< ${input//$'\n'/\\n}"; fi
+fi
 if [ -d "$dir" ]; then
   best="" ; best_line=0 ; best_len=0
   for f in "$dir"/*+after+*; do
@@ -109,7 +133,7 @@ if [ -d "$dir" ]; then
     while IFS= read -r logged || [ -n "$logged" ]; do
       i=$(( i + 1 ))
       logged="${logged// /_}"
-      case "$logged" in gh_*|git_*) logged="${logged//\//_}" ;; esac
+      case "$logged" in gh_*|git_*|curl_*) logged="${logged//\//_}" ;; esac
       case "$logged" in "$marker"*) mline=$i ;; esac
     done < <(cat "$log" 2>/dev/null)
     # The most recent marker wins; on the same marker line, the longest prefix wins.
@@ -121,8 +145,8 @@ if [ -d "$dir" ]; then
   if [ -n "$best" ]; then
     echo "$line" >> "$log"
     rewrite
+    case "$best" in *.exit1) emit_failure "$best"; exit 1 ;; esac
     emit "$best"
-    case "$best" in *.exit1) exit 1 ;; esac
     exit 0
   fi
 fi
@@ -166,8 +190,9 @@ if [ -n "$pick" ]; then
     [ -n "$chosen" ] || chosen="$f"
     f="$chosen"; base="$(basename "$f")"
   fi
+  case "$base" in *.exit1) emit_failure "$f"; exit 1 ;; esac
   emit "$f"
-  case "$base" in *.exit1) exit 1 ;; *.exit127) exit 127 ;; esac
+  case "$base" in *.exit127) exit 127 ;; esac
   exit 0
 fi
 if [ -f "$dir/default.txt" ]; then cat "$dir/default.txt"; fi

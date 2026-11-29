@@ -43,6 +43,10 @@ claude plugin install aleogr-db-gcp-cloud-sql@aleogr
 ```
 
 ```bash
+claude plugin install aleogr-dns-cloudflare@aleogr
+```
+
+```bash
 claude plugin install aleogr-registry-gcp-artifact-registry@aleogr
 ```
 
@@ -54,7 +58,7 @@ claude plugin install aleogr-repo-github@aleogr
 claude plugin install aleogr-stack-go@aleogr
 ```
 
-Check with `claude plugin list`: the six plugins, enabled.
+Check with `claude plugin list`: the seven plugins, enabled. The platform's skills need `aleogr-dns-cloudflare`: without it they end at once, with a sentence that names it.
 
 `gh` (the GitHub command-line tool) is preinstalled but not signed in. Sign it in once, for the GitHub repository skills:
 
@@ -90,6 +94,17 @@ Every service of every project is behind Google's login. The organization is own
 4. Run `/aleogr:platform-plan`: the row `login` says `prepared` (and, when nothing else is missing, the plan says `nothing to do`).
 
 On the owner's organization this was done by hand on 2026-11-19, during the spikes of stage 4b. The plan's read of the login is counted against the shared project, whose IAP API may still be off: the row `login` can then read `not prepared` / `prepare`. In that case `/aleogr:platform-apply confirm=yes` turns that API on (and grants your account the role when it lacks it; both free), reads the login again, finds it, and ends with `login` `prepared` and no `Login` section: there is nothing to click. The run of stage 4b-1 checks which of the two the owner sees.
+
+## Storing the DNS key, once
+
+The tooling makes the DNS record of each address of a project itself, so it needs a key of the Cloudflare account: an API token limited to the one zone `aleogr.dev` ([`DESIGN.md`](DESIGN.md) section 6.8). It is kept in Secret Manager, in the shared project, and the platform's plan shows it as the row `dns`:
+
+1. Run `/aleogr:platform-plan` in `~/aleogr`, then `/aleogr:platform-apply confirm=yes`. On a platform made before the key, the plan shows the row `services` as `missing: secretmanager.googleapis.com`, the database's rows as they are and the row `dns` as `not prepared`, with one line saying that the key waits for that API; it shows no cost. The apply turns on the Secret Manager API, creates the empty secret `cloudflare-dns` in the shared project (free) and ends `pending` with a `DNS` section; it touches nothing of the database. An API turned on a moment ago may not answer yet: the run waits and tries again by itself, and when it still ends saying that the API was enabled moments ago, run the same command again a minute later.
+2. Do the section's steps in Cloudflare's dashboard: a custom API token named `aleogr-dns`, with the permissions `Zone / Zone / Read` and `Zone / DNS / Edit`, and zone resources `Include / Specific zone / aleogr.dev`. Copy the token when it is shown: it is shown only once.
+3. Run the section's one command in the Cloud Shell terminal, **outside Claude Code** (`gcloud secrets versions add cloudflare-dns --project=<shared project id> --data-file=-`, as the section prints it, with the id filled in). It waits without showing anything: paste the token, press Enter, then Ctrl-D. **Never paste the token in the conversation with Claude**: no skill needs it, and that command is the only place it goes. A token that was shown in a conversation is deleted in Cloudflare and replaced by a new one.
+4. Run `/aleogr:platform-plan`: the row `dns` says `ready` (and, when nothing else is missing, the plan says `nothing to do`).
+
+When the row says `refused`, Cloudflare does not accept the stored token for the zone: `/aleogr:platform-apply confirm=yes` prints the same section; create a new token and run the same command, which stores a new version (the tooling reads the latest).
 
 ## Working in a project folder
 
@@ -182,6 +197,10 @@ claude plugin update aleogr-db-gcp-cloud-sql@aleogr
 ```
 
 ```bash
+claude plugin update aleogr-dns-cloudflare@aleogr
+```
+
+```bash
 claude plugin update aleogr-registry-gcp-artifact-registry@aleogr
 ```
 
@@ -193,10 +212,10 @@ claude plugin update aleogr-repo-github@aleogr
 claude plugin update aleogr-stack-go@aleogr
 ```
 
-A change to the project skills needs only the first command and the updates of `aleogr@aleogr`, `aleogr-cloud-gcp@aleogr`, `aleogr-db-gcp-cloud-sql@aleogr` (a component's database), `aleogr-registry-gcp-artifact-registry@aleogr`, `aleogr-repo-github@aleogr` and `aleogr-stack-go@aleogr`; updating the others as well does no harm. A plugin that is new in the catalog is installed instead (`claude plugin install <plugin>@aleogr`, as in "Set-up, once"). Each update says "Restart to apply changes": start a new `claude` session afterwards. `claude plugin list` shows the versions.
+A change to the platform skills needs the first command and the updates of `aleogr@aleogr`, `aleogr-cloud-gcp@aleogr`, `aleogr-db-gcp-cloud-sql@aleogr` and `aleogr-dns-cloudflare@aleogr`. A change to the project skills needs only the first command and the updates of `aleogr@aleogr`, `aleogr-cloud-gcp@aleogr`, `aleogr-db-gcp-cloud-sql@aleogr` (a component's database), `aleogr-registry-gcp-artifact-registry@aleogr`, `aleogr-repo-github@aleogr` and `aleogr-stack-go@aleogr`; updating the others as well does no harm. A plugin that is new in the catalog is installed instead (`claude plugin install <plugin>@aleogr`, as in "Set-up, once"). Each update says "Restart to apply changes": start a new `claude` session afterwards. `claude plugin list` shows the versions.
 
 ## What to expect
 
 - It is slower than the Windows app: a full `platform-plan` took about two minutes.
 - Cloud Shell disconnects after a while idle; open it again and repeat "Daily use". Nothing installed is lost.
-- The Google Cloud skills, the Artifact Registry skills and the GitHub repository skills work here. `gh` is preinstalled (2.104.0, seen on 2026-11-17) and signed in once with `gh auth login` (above). When the skills of another family exist, its command-line tool is signed in here with only the permissions those skills need (Cloudflare: an API token limited to editing the DNS of the zone `aleogr.dev`).
+- The Google Cloud skills, the Artifact Registry skills and the GitHub repository skills work here. `gh` is preinstalled (2.104.0, seen on 2026-11-17) and signed in once with `gh auth login` (above). The Cloudflare skills work here too, with nothing to install or sign in: they use `curl`, and read their key from the shared project's secret with `gcloud` ("Storing the DNS key, once", above). When the skills of another family exist, its command-line tool is signed in here with only the permissions those skills need.

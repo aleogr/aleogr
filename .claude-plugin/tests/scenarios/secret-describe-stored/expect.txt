@@ -1,0 +1,14 @@
+# The secret has an enabled version: stored. Nothing of the version is shown, and its
+# value is never asked.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+CALLED ^secrets versions list cloudflare-dns --project=aleogr-shared-ab12 --filter=state:ENABLED --limit=1 --format=json$
+OUTPUT "status": "unchanged"
+OUTPUT "secret": "stored"
+OUTPUT Its value was not read
+OUTPUT "pending": \[\]
+OUTPUT_NOT versions/1
+OUTPUT_NOT etag
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs one scenario headless against the fake gcloud, gh and git and checks expect.txt.
+# Runs one scenario headless against the fake gcloud, gh, git, go and curl and checks
+# expect.txt.
 # Usage: .claude-plugin/tests/run.sh <scenario>
 # Env:   TEST_MODEL (default: sonnet)
 #        RUN_MODE=direct: no model. Runs the plugin command that prompt.txt names
@@ -199,6 +200,7 @@ else
       --plugin-dir "$plugins/aleogr" \
       --plugin-dir "$plugins/aleogr-cloud-gcp" \
       --plugin-dir "$plugins/aleogr-db-gcp-cloud-sql" \
+      --plugin-dir "$plugins/aleogr-dns-cloudflare" \
       --plugin-dir "$plugins/aleogr-registry-gcp-artifact-registry" \
       --plugin-dir "$plugins/aleogr-repo-github" \
       --plugin-dir "$plugins/aleogr-stack-go" \
@@ -307,7 +309,7 @@ echo "FAIL $1"
 echo "Failed expect lines:"
 printf '  %s\n' "${failed[@]}"
 echo "call log:"
-if [ -s "$log" ]; then sed -E -e '/^(gh|git|go|sleep) /!s/^/gcloud /' -e 's/^/  /' "$log"; else echo "  (no calls)"; fi
+if [ -s "$log" ]; then sed -E -e '/^(gh|git|go|curl|sleep) /!s/^/gcloud /' -e 's/^/  /' "$log"; else echo "  (no calls)"; fi
 if [ "${RUN_MODE:-}" = direct ]; then
   echo "commands ($commands):"
   sed 's/^/  /' "$work/commands"

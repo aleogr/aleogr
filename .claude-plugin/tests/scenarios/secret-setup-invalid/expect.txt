@@ -1,0 +1,8 @@
+# A mode that is not plan or apply: nothing is run.
+NOT_CALLED ^secrets
+OUTPUT "status": "failed"
+OUTPUT "mode": "plan"
+OUTPUT mode must be plan or apply
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

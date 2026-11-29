@@ -1,0 +1,13 @@
+# Cloudflare's answer repeats the key it was given, in an error's message: refused, and the key is in no answer.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 ^secrets 
+AT_MOST 1 ^curl 
+NOT_CALLED ^curl .*(POST|PUT|PATCH|DELETE)
+OUTPUT "status": "unchanged"
+OUTPUT "key": "refused"
+OUTPUT_NOT Invalid
+OUTPUT_NOT <key>
+# The key is in no answer.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer

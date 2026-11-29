@@ -1,0 +1,20 @@
+# The secret of the DNS key is missing and there is no confirm=yes: nothing is created,
+# the run says what a confirmed run would create and ends pending with the one command
+# that confirms. No section DNS before the confirmation.
+NOT_CALLED (create|patch|enable|link|add-iam-policy-binding|update|delete)( |$)
+OUTPUT ^Preparing the DNS key creates the empty secret cloudflare-dns in the shared project; it is free\. The key itself is never asked for here\.$
+OUTPUT "status": "pending"
+OUTPUT "item": "confirm"
+OUTPUT "how": "/aleogr:platform-apply confirm=yes"
+OUTPUT_NOT ^DNS$
+OUTPUT_NOT \?[[:space:]*]*$
+# The secret holds no value: it is never read and Cloudflare is never asked.
+NOT_CALLED ^secrets versions access
+NOT_CALLED ^curl
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

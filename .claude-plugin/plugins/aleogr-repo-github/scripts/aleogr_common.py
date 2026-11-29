@@ -2,7 +2,7 @@
 
 One copy of this file lives in every plugin, under `scripts/`, and the copies are
 byte-identical (a unit test fails when they differ): an installed plugin reaches only
-its own files. Change one copy, then copy it over the five others.
+its own files. Change one copy, then copy it over the six others.
 
 It holds what every command needs and nothing of a skill's own rules:
 
@@ -15,6 +15,10 @@ It holds what every command needs and nothing of a skill's own rules:
   provider command that is not on the allowlist of reads (`READS` below); and a WRITING
   runner, given to a skill only in `mode=apply` without `--read-only`, that refuses any
   command that is not on its skill's allowlist of writes (`WRITE_SHAPES` below);
+- the reads that only one plugin's command may run (`PLUGIN_READS`), the read whose
+  output is kept hidden and never as text (ctx.read_secret, for the key of the DNS
+  provider), and the one standard input a command may be given, which the runner builds
+  itself from that hidden key (`bearer=`: one line, the header that carries the key);
 - the files of the current folder a skill writes (`FILE_WRITES`), the copies it keeps
   of them and puts back, and the waits of a run, within one budget;
 - the clock of a run: waits end at seven minutes (WAIT_CLOCK_LIMIT), every provider
@@ -59,8 +63,9 @@ EXIT_USAGE = 2  # bad usage: unknown option, malformed argument, unknown skill
 EXIT_NOT_CONVERTED = 64  # the skill, or this mode of it, is not converted
 EXIT_SOFTWARE = 70  # a bug of the command: a refused read or write (after its `failed`
 #                     result), an unexpected exception
+EXIT_INTERRUPTED = 130  # the owner interrupted the command (Ctrl-C), as a shell reports it
 
-PROVIDER_TOOLS = ("gcloud", "gh", "git", "go")
+PROVIDER_TOOLS = ("gcloud", "gh", "git", "go", "curl")
 
 
 class UsageError(Exception):
@@ -76,9 +81,11 @@ class ReadRefused(Exception):
     """
 
     def __init__(self, argv, reason):
-        self.argv = list(argv)
+        # Only the command as its `+ ` line would show it: never the arguments
+        # themselves, which may hold a Hidden value.
+        self.shown = argv if isinstance(argv, str) else show_command(argv)
         self.reason = reason
-        super().__init__("refused, not a read: %s (%s)" % (show_command(argv), reason))
+        super().__init__("refused, not a read: %s (%s)" % (self.shown, reason))
 
 
 class TimeLimit(Exception):
@@ -353,6 +360,20 @@ def _only(*allowed):
 
 _GIT_NO_OUTPUT = _no_flags("--output", "--ext-diff")
 
+
+def _secret_read(*tail):
+    """The guard of a read of a secret's container (never of its value): after the
+    command's words, exactly the secret's name, `--project=<id>` and the words of
+    `tail`, in that order and nothing else. So no other filter, format, limit, version
+    or location can be asked of `gcloud secrets ...` through the table of reads."""
+    def guard(rest):
+        shape = (_T(_SECRET_NAME, "<secret>"), PROJECT_FLAG) + tail
+        return _match_shape(shape, list(rest), {})
+    return guard
+
+# READS is for every plugin's command. A read that only one plugin's command may run is
+# in PLUGIN_READS (below, after the matchers of the write shapes, which it uses):
+# read_refusal looks at READS, then at the shapes of the running command only.
 READS = {
     "gcloud": [
         ("--version",),
@@ -396,6 +417,12 @@ READS = {
         ("organizations", "get-iam-policy"),
         ("iam", "roles", "describe"),
         ("scheduler", "jobs", "describe"),
+        # The secret's container (gcp_secret-describe, gcp_secret-setup): whether it
+        # exists, and whether it has an enabled version. Each is one exact command
+        # (_secret_read); `secrets versions access` is never looked for here.
+        ("secrets", "describe", _secret_read("--format=json")),
+        ("secrets", "versions", "list",
+         _secret_read("--filter=state:ENABLED", "--limit=1", "--format=json")),
     ],
     "gh": [
         ("--version",),
@@ -462,14 +489,41 @@ def _strip_global(tool, args):
     return args, None
 
 
-def read_refusal(argv):
-    """None when `argv` is a read by the allowlist, otherwise the reason it is not."""
+def _secret_access(argv):
+    """True when `argv` (plain) is a gcloud command that prints the value of a secret:
+    `secrets` and `access` both among its words that are not flags (`secrets versions
+    access`, with or without `beta` or `alpha` before it, wherever its flags and their
+    values are written). Every such word is looked at, however many come first: a
+    flag's value written as a word of its own is a word like any other, so a command
+    with both words is taken as that read even when one of them is such a value."""
+    if not argv or _tool_name(argv[0]) != "gcloud":
+        return False
+    words = [a for a in argv[1:] if not a.startswith("-")]
+    return "secrets" in words and "access" in words
+
+
+def read_refusal(argv, plugin=None):
+    """None when `argv` is a read by the allowlist, otherwise the reason it is not.
+
+    `plugin` is the name of the running command (ctx.plugin): READS is looked at first,
+    then the shapes of PLUGIN_READS of that command only. With no `plugin`, or in any
+    other command, a read of PLUGIN_READS is refused as an unknown command is. A gcloud
+    command that prints a secret's value is never looked for in READS, whatever READS
+    holds.
+
+    This says only whether the command is a read of that command's allowlists. Whether
+    it may run as it is called (a `curl` only with the key on its standard input, a
+    secret's value only with its output hidden) is read_use_refusal's, which every
+    runner asks."""
     if not argv:
         return "empty command"
     tool = _tool_name(argv[0])
     shapes = READS.get(tool)
-    if shapes is None:
+    own = (PLUGIN_READS.get(plugin) or {}).get(tool) if plugin else None
+    if shapes is None and not own:
         return "%s is not a provider command" % tool
+    if _secret_access(argv):
+        shapes = None
     if tool == "gcloud":
         # What no skill may ever run is not a read either (`auth print-access-token`,
         # `config set`, `--impersonate-service-account` on a describe, ...).
@@ -479,7 +533,7 @@ def read_refusal(argv):
     args, reason = _strip_global(tool, argv[1:])
     if reason:
         return reason
-    for shape in shapes:
+    for shape in shapes or ():
         words = [w for w in shape if isinstance(w, str)]
         guards = [g for g in shape if callable(g)]
         if list(args[:len(words)]) != words:
@@ -493,11 +547,14 @@ def read_refusal(argv):
         if why is None:
             return None
         return why
+    for shape in own or ():
+        if _match_shape(shape, list(argv[1:]), {}) is None:
+            return None
     return "not on the allowlist of reads"
 
 
-def is_read(argv):
-    return read_refusal(argv) is None
+def is_read(argv, plugin=None):
+    return read_refusal(argv, plugin) is None
 
 
 # ---------------------------------------------------------------------------
@@ -813,6 +870,7 @@ WRITE_TOOLS = {
 # the project and the names of one command agree with each other.
 
 _PID = r"[a-z][a-z0-9-]{4,28}[a-z0-9]"
+_SECRET_NAME = r"[a-z][a-z0-9-]{0,62}"
 _INSTANCE = r"[a-z][a-z0-9-]{0,59}"
 _REGION = r"[a-z]+(?:-[a-z]+)+[0-9]+"
 # The region of instance-create (no rule of its own) and of instance-switch-setup
@@ -1157,6 +1215,12 @@ WRITE_SHAPES.update({
          "--condition=None", "--quiet"),
         ("services", "enable", "iap.googleapis.com", PROJECT_FLAG),
     ],
+    # The empty container of a secret: never a version (`versions add`), never a
+    # policy, never an update.
+    "gcp_secret-setup": [
+        ("secrets", "create", _T(_SECRET_NAME, "<secret>"), PROJECT_FLAG,
+         "--replication-policy=automatic", "--labels=aleogr-platform=shared"),
+    ],
     "gcp_deploy-setup": [
         # 5.1 and 5.2, the security pass: only allUsers or allAuthenticatedUsers is ever
         # removed (always_refused refuses any other member of a remove).
@@ -1350,6 +1414,9 @@ def always_refused(argv):
         if verb == "branch" and any(a in ("-d", "-D", "--delete") for a in args):
             return "git branch delete"
     elif tool == "gcloud":
+        if _secret_access(argv):
+            # A secret's value is read only by the hidden read (ctx.read_secret).
+            return "gcloud secrets ... access"
         return _gcloud_refused(rest)
     return None
 
@@ -1520,24 +1587,137 @@ def _match_shape(shape, args, env):
     return None
 
 
-def write_refusal(skill, argv, root=None, temp=None):
+# ---------------------------------------------------------------------------
+# Reads of one plugin's command, the hidden key, and the one standard input
+#
+# PLUGIN_READS = {"<command>": {"<tool>": [shapes]}}: the reads that only the command
+# `<command>` (a plugin's name, ctx.plugin) may run. In every other command they are
+# refused as an unknown command is. A shape here is the whole command after the tool,
+# matched as a write shape is (_match_shape): literal words, `_T`/`_F` patterns, each
+# against one argument, in that order, nothing before, between or after.
+#
+# To add a read of one plugin: add its shape to PLUGIN_READS[<command>][<tool>], a
+# refused neighbour of it to the unit tests, and copy this file over the other copies.
+#
+# Two kinds of command run only in one way, whatever a shape says (_input_refusal):
+# - `curl` runs only with `bearer=<the hidden key>`: its standard input is then exactly
+#   the one line bearer_input builds, the header that carries the key (`--config -`).
+#   No other tool is given a standard input, and a module cannot give text of its own.
+# - a gcloud command that prints a secret's value (_secret_access) runs only through
+#   ctx.read_secret, which keeps its output hidden; it is refused by ctx.read, ctx.run
+#   and ctx.write (always_refused), in every command.
+
+DNS_COMMAND = "aleogr-dns-cloudflare"
+
+# The tools that only some plugins' commands may run at all, read or write.
+PLUGIN_TOOLS = {
+    "curl": (DNS_COMMAND,),
+}
+
+SECRET_FLAG = _F("--secret", _SECRET_NAME, "secret")
+CLOUDFLARE_API_RE = r"https://api\.cloudflare\.com/client/v4"
+# The arguments of every Cloudflare read, before its URL: the key comes on the standard
+# input (`--config -`), never in an argument.
+# `--disable` first: curl then reads no configuration file of the user.
+CURL_GET = ("--disable", "--silent", "--show-error", "--max-time", "30", "--config", "-",
+            "--request", "GET")
+
+PLUGIN_READS = {
+    DNS_COMMAND: {
+        "gcloud": [
+            ("secrets", "versions", "access", "latest", SECRET_FLAG, PROJECT_FLAG),
+        ],
+        "curl": [
+            CURL_GET + (_T(CLOUDFLARE_API_RE + r"/zones\?name=" + _DOMAIN,
+                           "<the zones of a domain>"),),
+        ],
+    },
+}
+
+# The key of the DNS provider: what the owner stored, less the newline of the paste.
+KEY_RE = re.compile(r"[A-Za-z0-9_-]{20,200}")
+KEY_SHOWN = "<key>"
+
+
+def key_refusal(key):
+    """None when `key` is a Hidden whose value is a well-formed key (KEY_RE, in full),
+    otherwise the reason, which never shows the value. A module asks it before its first
+    `bearer=` call, to answer in its own words for a stored value that is not a key: the
+    runners refuse such a key as a refused command (exit 70)."""
+    if not isinstance(key, Hidden):
+        return "the key is not a hidden value"
+    if not KEY_RE.fullmatch(key.value):
+        return "the key is not 20 to 200 letters, digits, _ or -"
+    return None
+
+
+def bearer_input(key):
+    """The one standard input a command is ever given: one line of a curl configuration,
+    the header that carries the key. `key` passed key_refusal, so it holds no quote, no
+    backslash, no space and no newline: the line can say nothing else."""
+    return ('header = "Authorization: Bearer %s"\n' % key.value).encode("ascii")
+
+
+def _input_refusal(argv, bearer=None, secret=False):
+    """None when the plain command `argv` may run as it is called, with the key `bearer`
+    on its standard input (None: stdin closed) and its output hidden (`secret`);
+    otherwise the reason, which never shows the key."""
+    tool = _tool_name(argv[0]) if argv else ""
+    if tool == "curl":
+        if secret:
+            return "curl is not the read of a secret"
+        if bearer is None:
+            return "curl without the key on its standard input"
+        return key_refusal(bearer)
+    if bearer is not None:
+        return "a standard input for %s" % tool
+    if _secret_access(argv):
+        return None if secret else "a secret's value read as plain text"
+    if secret:
+        return "not the read of a secret"
+    return None
+
+
+def read_use_refusal(argv, plugin=None, bearer=None, secret=False):
+    """None when the plain command `argv` is a read of the command `plugin`
+    (read_refusal) and may run as it is called (_input_refusal); otherwise the reason.
+    Every read runner asks it: run_read, run_read_secret, ctx.read, ctx.read_secret."""
+    return read_refusal(argv, plugin) or _input_refusal(argv, bearer, secret)
+
+
+def _without_key(completed, bearer):
+    """`completed` with the key written KEY_SHOWN wherever a command given it printed it
+    back: the key is in no text a module is given."""
+    if bearer is None or not bearer.value:
+        return completed
+    code, out, err = completed
+    return Completed(code, (out or "").replace(bearer.value, KEY_SHOWN),
+                     (err or "").replace(bearer.value, KEY_SHOWN))
+
+
+def write_refusal(skill, argv, root=None, temp=None, plugin=None, bearer=None):
     """None when `argv` is a write that `skill` may run, otherwise the reason it is not.
     `root` is the plugin's folder (for the shapes that name a file of the plugin);
-    `temp` the temporary folder of write_temp_file (system_temp_dir() when None)."""
+    `temp` the temporary folder of write_temp_file (system_temp_dir() when None);
+    `plugin` the running command (a tool of PLUGIN_TOOLS is refused in any other);
+    `bearer` the hidden key the command is given on its standard input (a `curl` shape
+    is refused without it, any other tool with it)."""
     argv = _plain(argv)
     why = always_refused(argv)
     if why:
         return why
+    tool = _tool_name(argv[0])
+    if tool in PLUGIN_TOOLS and plugin not in PLUGIN_TOOLS[tool]:
+        return "%s is not a provider command" % tool
     shapes = WRITE_SHAPES.get(skill)
     if not shapes:
         return "%s has no allowed write" % skill
-    tool = _tool_name(argv[0])
     env = {"root": root, "temp": temp}
     for shape in shapes:
         if _shape_tool(skill, shape) != tool:
             continue
         if _match_shape(shape, argv[1:], env) is None:
-            return None
+            return _input_refusal(argv, bearer)
     return "not on the allowlist of writes of %s" % skill
 
 
@@ -1631,6 +1811,24 @@ class Hidden(object):
 
     __repr__ = __str__
 
+    # Never in a serialised form: pickle, copyreg and anything built on them would
+    # write the value out. A copy stays a Hidden (the copy module asks these two first).
+
+    def __reduce__(self):
+        raise TypeError("a hidden value cannot be serialised")
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("a hidden value cannot be serialised")
+
+    def __getstate__(self):
+        raise TypeError("a hidden value cannot be serialised")
+
+    def __copy__(self):
+        return Hidden(self.value, self.shown)
+
+    def __deepcopy__(self, memo):
+        return Hidden(self.value, self.shown)
+
 
 def _plain(argv):
     """The arguments as they run: a Hidden one is its value."""
@@ -1643,6 +1841,29 @@ def show_command(argv):
     return " ".join(a.shown if isinstance(a, Hidden) else shlex.quote(str(a)) for a in argv)
 
 
+# The environment variables `curl` is never given. `--disable` stops its configuration
+# file only; these would still change what the call that carries the key trusts or
+# writes: SSLKEYLOGFILE makes it write the session's TLS keys to a file, CURL_HOME names
+# another folder for its files, CURL_CA_BUNDLE, SSL_CERT_FILE and SSL_CERT_DIR replace
+# the certificate authorities it trusts (whoever sets them can read the key in transit).
+# The proxy variables (HTTPS_PROXY, ALL_PROXY, NO_PROXY, ...) are kept: Cloud Shell and
+# a cloud session may reach the internet only through theirs. A proxy that re-signs TLS
+# with an authority of its own, given by one of the variables removed here, is refused
+# by curl: the read fails closed and the key is not sent.
+CURL_ENV_REMOVED = ("SSLKEYLOGFILE", "CURL_HOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE",
+                    "SSL_CERT_DIR")
+
+
+def curl_environment(environ=None):
+    """The environment `curl` runs with: `environ` (os.environ when None) without the
+    variables of CURL_ENV_REMOVED, whatever their letter case."""
+    env = dict(os.environ if environ is None else environ)
+    for name in list(env):
+        if name.upper() in CURL_ENV_REMOVED:
+            del env[name]
+    return env
+
+
 def _bounded(timeout):
     """(the timeout to run a command with, whether it is the run's deadline)."""
     limit = remaining_seconds()
@@ -1651,18 +1872,19 @@ def _bounded(timeout):
     return timeout, False
 
 
-def _run_process(argv, timeout, cwd=None, env=None, stderr=subprocess.PIPE):
-    """Run argv (plain strings) with stdin closed and stdout (and stderr, unless given)
-    captured, in a process group of its own; when `timeout` passes, kill the group (the
-    command and every process it started) and raise subprocess.TimeoutExpired.
+def _run_process(argv, timeout, cwd=None, env=None, stderr=subprocess.PIPE, stdin=None):
+    """Run argv (plain strings) with stdin closed (or, given `stdin`, those bytes and
+    then its end) and stdout (and stderr, unless given) captured, in a process group of
+    its own; when `timeout` passes, kill the group (the command and every process it
+    started) and raise subprocess.TimeoutExpired.
     Returns (code, stdout bytes, stderr bytes or None)."""
     kw = {}
     if os.name == "posix":
         kw["start_new_session"] = True
-    p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=stderr, cwd=cwd, env=env, **kw)
+    p = subprocess.Popen(argv, stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=stderr, cwd=cwd, env=env, **kw)
     try:
-        out, err = p.communicate(timeout=timeout)
+        out, err = p.communicate(input=stdin, timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
             if os.name == "posix":
@@ -1683,54 +1905,106 @@ def _run_process(argv, timeout, cwd=None, env=None, stderr=subprocess.PIPE):
     return p.returncode, out, err
 
 
-def run(argv, timeout=None, cwd=None, env=None, stream=None):
+def _run(given, timeout, cwd, env, stream, bearer=None, secret=False):
+    """run() and run_secret(): (Completed, the hidden output or None)."""
+    shown = show_command(given)
+    argv = _plain(given)
+    if bearer is not None or secret:
+        why = _input_refusal(argv, bearer, secret)
+        if why:
+            raise ReadRefused(given, why)
+    stream = stream or sys.stderr
+    stream.write("+ %s\n" % shown)
+    stream.flush()
+    timeout, deadline = _bounded(timeout)
+    stdin = None if bearer is None else bearer_input(bearer)
+    if argv and _tool_name(argv[0]) == "curl":
+        env = curl_environment(env)
+    timed_out = False
+    try:
+        code, out, err = _run_process(argv, timeout, cwd=cwd, env=env, stdin=stdin)
+    except FileNotFoundError:
+        return Completed(127, "", "%s: command not found\n" % argv[0]), None
+    except PermissionError:
+        return Completed(126, "", "%s: permission denied\n" % argv[0]), None
+    except subprocess.TimeoutExpired:
+        # Raised below, outside this handler: the exception of the time limit then
+        # carries nothing of the process (its arguments as they ran, what it printed).
+        timed_out = True
+    if timed_out:
+        if deadline:
+            raise TimeLimit(shown)
+        return Completed(124, "", "%s: timed out\n" % argv[0]), None
+    out, err = out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+    if secret:
+        if code != 0:
+            # What it printed on stdout is dropped; its error text is the provider's.
+            return Completed(code, "", err), None
+        if out.endswith("\n"):
+            out = out[:-1]
+        if out.endswith("\r"):
+            out = out[:-1]
+        return Completed(0, "", ""), Hidden(out, KEY_SHOWN)
+    return _without_key(Completed(code, out, err), bearer), None
+
+
+def run(argv, timeout=None, cwd=None, env=None, stream=None, bearer=None):
     """Show `argv` on stderr (`+ <command>`), then run it and return Completed.
 
     Nothing of the command's output is printed. stdin is closed. A command that is
     not found returns exit 127 with empty output, as a shell does. An argument given
     as Hidden runs with its value and is shown as `<value>`.
 
+    With `bearer` (the hidden key, for `curl` only: ReadRefused for any other tool, or
+    for a key that is not well formed, before anything runs or is shown), the command's
+    stdin is instead exactly the one line of bearer_input, and the key is written
+    `<key>` in the output returned, should the command print it back.
+
     The command runs at most until the run's deadline (remaining_seconds(), at least 1
     second): when it is reached the command and what it started are killed and
     TimeLimit is raised (with the shown command). A shorter `timeout`, given by the
     caller, ends as exit 124 instead.
     """
-    shown = show_command(argv)
-    argv = _plain(argv)
-    stream = stream or sys.stderr
-    stream.write("+ %s\n" % shown)
-    stream.flush()
-    timeout, deadline = _bounded(timeout)
-    try:
-        code, out, err = _run_process(argv, timeout, cwd=cwd, env=env)
-    except FileNotFoundError:
-        return Completed(127, "", "%s: command not found\n" % argv[0])
-    except PermissionError:
-        return Completed(126, "", "%s: permission denied\n" % argv[0])
-    except subprocess.TimeoutExpired:
-        if deadline:
-            raise TimeLimit(shown)
-        return Completed(124, "", "%s: timed out\n" % argv[0])
-    return Completed(code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
+    return _run(argv, timeout, cwd, env, stream, bearer=bearer)[0]
 
 
-def run_read(argv, timeout=None, cwd=None, env=None, stream=None):
+def run_secret(argv, timeout=None, cwd=None, env=None, stream=None):
+    """run() for the one kind of command whose output is a secret's value
+    (_secret_access; ReadRefused for any other): shown and bounded as run() is, and its
+    stdout is never kept as text. Returns (Completed, Hidden or None): on exit 0,
+    Completed(0, "", "") and the output, less its final newline, as a Hidden shown
+    `<key>`; otherwise Completed(code, "", <its stderr>) and None."""
+    return _run(argv, timeout, cwd, env, stream, secret=True)
+
+
+def run_read(argv, timeout=None, cwd=None, env=None, stream=None, plugin=None, bearer=None):
     """The read-only runner: refuses (ReadRefused, before anything runs or is shown)
-    a command that is not on the allowlist of reads, otherwise run()."""
-    why = read_refusal(_plain(argv))
+    a command that is not on the allowlist of reads of the command `plugin`, or that may
+    not run as it is called (read_use_refusal), otherwise run()."""
+    why = read_use_refusal(_plain(argv), plugin, bearer)
     if why:
         raise ReadRefused(argv, why)
-    return run(argv, timeout=timeout, cwd=cwd, env=env, stream=stream)
+    return run(argv, timeout=timeout, cwd=cwd, env=env, stream=stream, bearer=bearer)
 
 
-def run_write(skill, argv, root=None, timeout=None, cwd=None, env=None, stream=None):
+def run_read_secret(argv, timeout=None, cwd=None, env=None, stream=None, plugin=None):
+    """The read-only runner of a secret's value: refuses (ReadRefused) anything but a
+    read of a secret on the allowlist of the command `plugin`, otherwise run_secret()."""
+    why = read_use_refusal(_plain(argv), plugin, None, secret=True)
+    if why:
+        raise ReadRefused(argv, why)
+    return run_secret(argv, timeout=timeout, cwd=cwd, env=env, stream=stream)
+
+
+def run_write(skill, argv, root=None, timeout=None, cwd=None, env=None, stream=None,
+              plugin=None, bearer=None):
     """The writing runner: refuses (WriteRefused, before anything runs or is shown) a
     command that is not on the allowlist of writes of `skill`, otherwise run(). The
     module reaches it as ctx.write, which also refuses it outside `mode=apply`."""
-    why = write_refusal(skill, argv, root=root)
+    why = write_refusal(skill, argv, root=root, plugin=plugin, bearer=bearer)
     if why:
         raise WriteRefused(show_command(argv), why)
-    return run(argv, timeout=timeout, cwd=cwd, env=env, stream=stream)
+    return run(argv, timeout=timeout, cwd=cwd, env=env, stream=stream, bearer=bearer)
 
 
 # ---------------------------------------------------------------------------
@@ -2786,7 +3060,17 @@ class Context(object):
     """Given to a skill's run(args, ctx).
 
     Reads:
-    - ctx.read(argv): the read-only runner (always, in every mode).
+    - ctx.read(argv): the read-only runner (always, in every mode): READS, and the
+      reads of this command in PLUGIN_READS.
+    - ctx.read_secret(argv): the one read of a secret's value. Returns (Completed,
+      Hidden or None): on exit 0 the value, less its final newline, as a Hidden shown
+      `<key>`, and a Completed with no text; otherwise None and a Completed whose `err`
+      is the command's error text (`out` is empty). The value is never text: ctx.read,
+      ctx.run and ctx.write refuse that command.
+    - ctx.read(argv, bearer=key), ctx.write(argv, bearer=key), ctx.run(argv,
+      bearer=key): a `curl` command, given exactly one line on its standard input, the
+      header that carries the hidden key (bearer_input). A `curl` without `bearer`, any
+      other tool with it, and a key that is not well formed (key_refusal) are refused.
     - ctx.run(argv): ctx.read for a read; when the run may write, ctx.write for the
       rest.
 
@@ -2850,7 +3134,9 @@ class Context(object):
       PROVIDER and ACTION.
     - ctx.plugin_path(*parts), ctx.defaults(): files of this plugin.
 
-    Every command runs through ctx.execute(argv), which unit tests replace.
+    Every command runs through ctx.execute(argv), which unit tests replace (it is
+    given `bearer=` only for a command that has one), and the read of a secret through
+    ctx.execute_secret(argv), which returns (Completed, Hidden or None).
     """
 
     def __init__(self, plugin, root, skill, module, mode, args, json_mode=False,
@@ -3017,34 +3303,56 @@ class Context(object):
 
     # Running
 
-    def execute(self, argv, timeout=None):
+    def execute(self, argv, timeout=None, bearer=None):
         """Show then run a command that was already checked (the one place a command
         runs; unit tests replace it)."""
-        return run(argv, timeout=timeout)
+        return run(argv, timeout=timeout, bearer=bearer)
 
-    def read(self, argv, timeout=None):
-        why = read_refusal(_plain(argv))
+    def execute_secret(self, argv, timeout=None):
+        """Show then run the read of a secret, already checked: (Completed, Hidden or
+        None), as run_secret (unit tests replace it)."""
+        return run_secret(argv, timeout=timeout)
+
+    def _executed(self, argv, timeout, bearer):
+        if bearer is None:
+            return self.execute(argv, timeout=timeout)
+        return _without_key(self.execute(argv, timeout=timeout, bearer=bearer), bearer)
+
+    def read(self, argv, timeout=None, bearer=None):
+        why = read_use_refusal(_plain(argv), self.plugin, bearer)
         if why:
             raise ReadRefused(argv, why)
-        return self.execute(argv, timeout=timeout)
+        return self._executed(argv, timeout, bearer)
+
+    def read_secret(self, argv, timeout=None):
+        why = read_use_refusal(_plain(argv), self.plugin, None, secret=True)
+        if why:
+            raise ReadRefused(argv, why)
+        done, value = self.execute_secret(argv, timeout=timeout)
+        if done[0] != 0 or value is None:
+            return Completed(done[0] or 1, "", done[2] or ""), None
+        if not isinstance(value, Hidden):
+            value = Hidden(value, KEY_SHOWN)
+        return Completed(0, "", ""), value
 
     def _may_write(self, what):
         if not self.writable:
             raise WriteRefused(what, "this run may not write (mode=%s%s)" % (
                 self.mode, ", --read-only" if self.forced_read_only else ""))
 
-    def write(self, argv, timeout=None):
+    def write(self, argv, timeout=None, bearer=None):
         self._may_write(show_command(argv))
-        why = write_refusal(self.skill, argv, root=self.root)
+        why = write_refusal(self.skill, argv, root=self.root, plugin=self.plugin,
+                            bearer=bearer)
         if why:
             raise WriteRefused(show_command(argv), why)
         self.writes_run.append(show_command(argv))
-        return self.execute(argv, timeout=timeout)
+        return self._executed(argv, timeout, bearer)
 
-    def run(self, argv, timeout=None):
-        if self.writable and read_refusal(_plain(argv)):
-            return self.write(argv, timeout=timeout)
-        return self.read(argv, timeout=timeout)
+    def run(self, argv, timeout=None, bearer=None):
+        if self.writable and read_refusal(_plain(argv), self.plugin):
+            return self.write(argv, timeout=timeout, bearer=bearer)
+        return self.read(argv, timeout=timeout, bearer=bearer)
 
     def write_file(self, path, content):
         self._may_write("write %s" % path)
@@ -3188,13 +3496,17 @@ def refused_result(ctx):
 TIME_LIMIT_SENTENCE = ("This run reached its time limit while a command was still running; "
                        "that command may still take effect.")
 UNEXPECTED_SENTENCE = "This run stopped on an unexpected error of the tooling."
+INTERRUPTED_SENTENCE = ("This run was interrupted (Ctrl-C); a command that was still "
+                        "running may still take effect.")
+INTERRUPTED_LINE = "interrupted"
 READ_STATE_SENTENCE = "Read the state before running it again: the plan shows it."
 ABORTED_COST = {"fixed": False, "notes": "the run may have changed something"}
 
 
 def aborted_result(ctx, sentence):
-    """The result printed when a run was aborted (TimeLimit, or any unexpected
-    exception): `failed`, `sentence` (TIME_LIMIT_SENTENCE or UNEXPECTED_SENTENCE), what
+    """The result printed when a run was aborted (TimeLimit, an interruption by the
+    owner, or any unexpected exception): `failed`, `sentence` (TIME_LIMIT_SENTENCE,
+    INTERRUPTED_SENTENCE or UNEXPECTED_SENTENCE), what
     this run had already written, the lines the module registered (ctx.on_abort), then
     READ_STATE_SENTENCE. For a module that calls other commands, never that nothing was
     written: the lines it registered, or REFUSED_UNKNOWN (_written_lines). Nothing of
@@ -3219,7 +3531,8 @@ def version_result(ctx, sentence):
 def run_skill(module, args, ctx):
     """module.run(args, ctx), and every way it can end: (Result, exit code, the kind of
     ending or None). A refused read or write gives refused_result, the time limit and
-    any other exception aborted_result, each with EXIT_SOFTWARE; a run that returns no
+    any other exception aborted_result, each with EXIT_SOFTWARE; an interruption by the
+    owner (KeyboardInterrupt) aborted_result with EXIT_INTERRUPTED; a run that returns no
     Result is an unexpected error. The kind (`not a read`, `not an allowed write`, `time
     limit`, `unexpected error`) is for the one line on stderr."""
     try:
@@ -3236,6 +3549,10 @@ def run_skill(module, args, ctx):
         except AttributeError:
             pass
         return aborted_result(ctx, TIME_LIMIT_SENTENCE), EXIT_SOFTWARE, "time limit reached"
+    except KeyboardInterrupt:
+        # Ctrl-C: the result of an aborted run (what it had written, the lines the
+        # module registered), never a traceback.
+        return aborted_result(ctx, INTERRUPTED_SENTENCE), EXIT_INTERRUPTED, INTERRUPTED_LINE
     except Exception:  # noqa: BLE001 - never a traceback: its text may hold values
         return aborted_result(ctx, UNEXPECTED_SENTENCE), EXIT_SOFTWARE, "unexpected error"
     if not isinstance(result, Result):
@@ -3263,9 +3580,24 @@ def _converted(module, mode):
 
 
 def main(plugin, root, argv, stdout=None, stderr=None):
-    """Dispatch `<plugin> ...`. Returns the exit code."""
+    """Dispatch `<plugin> ...`. Returns the exit code. An interruption by the owner
+    (Ctrl-C) never ends in a traceback: while a skill runs it ends with the result of an
+    aborted run (run_skill); anywhere else (before the skill starts, or while its answer
+    is printed) with one fixed line on stderr. Either way the exit code is 130."""
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
+    try:
+        return _main(plugin, root, argv, stdout, stderr)
+    except KeyboardInterrupt:
+        try:
+            stderr.write("%s: %s\n" % (plugin, INTERRUPTED_LINE))
+            stderr.flush()
+        except Exception:  # noqa: BLE001 - a closed stream: the exit code still says it
+            pass
+        return EXIT_INTERRUPTED
+
+
+def _main(plugin, root, argv, stdout, stderr):
     try:
         inv = parse_command_line(argv)
     except UsageError as e:

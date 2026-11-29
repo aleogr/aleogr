@@ -1,0 +1,12 @@
+# The secret does not exist (or has no version): the key is not stored, and Cloudflare is never asked. The fake prints this failing read on its standard error, as gcloud does.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+NOT_CALLED ^curl
+OUTPUT "status": "unchanged"
+OUTPUT "key": "not stored"
+OUTPUT ^The DNS key is not stored: the secret cloudflare-dns of the project demo-shared-1 is missing or has no enabled version\.$
+# Nothing of gcloud's error text is in the answer.
+OUTPUT_NOT ERROR
+OUTPUT_NOT NOT_FOUND
+# The key is in no answer.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer

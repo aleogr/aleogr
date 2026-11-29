@@ -1,0 +1,1 @@
+/aleogr-cloud-gcp:gcp_secret-describe projectId=aleogr-shared-ab12 secret=Cloudflare_DNS

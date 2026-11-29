@@ -1,0 +1,1 @@
+/aleogr-cloud-gcp:gcp_secret-setup projectId=aleogr-shared-ab12 secret=cloudflare-dns mode=yes

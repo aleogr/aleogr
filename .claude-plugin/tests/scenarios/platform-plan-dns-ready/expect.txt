@@ -1,0 +1,27 @@
+# Everything of the platform exists and the DNS key is stored and accepted by Cloudflare for
+# the domain: the row dns, the last one, is ready / none and the plan has nothing to do.
+# The secret's container is read first (never its value); only then the key, hidden, and
+# the one read of the zone, with the key on curl's standard input and in no argument.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-zz99 --format=json$
+CALLED ^secrets versions list cloudflare-dns --project=aleogr-shared-zz99 --filter=state:ENABLED --limit=1 --format=json$
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-zz99$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=aleogr\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+ORDER ^secrets describe >> ^secrets versions access
+ORDER ^secrets versions access >> ^curl
+ORDER ^iap settings get >> ^secrets describe
+AT_MOST 1 ^curl
+AT_MOST 1 ^secrets versions access
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| dns \| ready \| none \|$
+OUTPUT "item": "dns", "state": "ready", "action": "none"
+OUTPUT ^\| login \| prepared \| none \|$
+OUTPUT "status": "unchanged"
+OUTPUT ^nothing to do$
+OUTPUT_NOT ^DNS$
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

@@ -1,0 +1,11 @@
+# The secret exists but its versions cannot be listed: failed, never empty.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+CALLED ^secrets versions list cloudflare-dns --project=aleogr-shared-ab12 --filter=state:ENABLED --limit=1 --format=json$
+OUTPUT "status": "failed"
+OUTPUT "secret": null
+OUTPUT_NOT "secret": "empty"
+OUTPUT_NOT secretmanager.versions.list
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

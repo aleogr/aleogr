@@ -1,0 +1,55 @@
+# As platform-apply-dns-api-off, but the API enabled by this run does not answer at once
+# (an enable takes a while to reach every part of Google Cloud): the secret's read and
+# its create are refused as if the API were off. The run waits thirty seconds, once, and
+# tries the secret's step again: the second create is accepted. One sentence says it
+# waited; the rest is the answer of the run that did not have to wait.
+CALLED ^services enable secretmanager\.googleapis\.com --project=aleogr-shared-zz99$
+COUNT 2 ^secrets create cloudflare-dns --project=aleogr-shared-zz99 --replication-policy=automatic --labels=aleogr-platform=shared$
+AT_MOST 2 ^secrets create
+COUNT 1 ^sleep 30$
+AT_MOST 1 ^sleep
+ORDER ^services enable >> ^secrets create
+ORDER ^secrets create >> ^sleep 30$
+NOT_CALLED ^(projects create|billing projects link|billing budgets create|sql instances create|scheduler jobs create)
+OUTPUT ^gcp_services-enable: updated$
+OUTPUT ^gcp_secret-setup: created$
+OUTPUT_NOT ^gcp_secret-setup: failed$
+OUTPUT ^Waited for the Secret Manager API enabled in this run: gcp_secret-setup was answered on try 2\.$
+OUTPUT_NOT was enabled moments ago
+OUTPUT ^\| services \| all enabled \| none \|$
+OUTPUT ^\| database switch \| ready \| none \|$
+OUTPUT ^\| database instance \| exists, stopped \| none \|$
+OUTPUT ^\| dns \| not prepared \| prepare \|$
+OUTPUT_NOT ^gcp-cloud-sql_
+OUTPUT_NOT ^Cost:
+OUTPUT_NOT ^nothing to do$
+OUTPUT_NOT SERVICE_DISABLED
+OUTPUT_NOT has not been used
+# The section DNS, every line as the command prints it.
+OUTPUT ^DNS$
+OUTPUT ^The DNS key is a Cloudflare API token\. The tooling reads it from the secret cloudflare-dns of the shared project to make the DNS records of the addresses under aleogr\.dev\. Never type or paste the token in this conversation: it goes only into the terminal command of step 7\.$
+OUTPUT ^1\. In Cloudflare's dashboard \(https://dash\.cloudflare\.com\), open the profile \(the icon at the top right, then Profile\) and choose API Tokens\.$
+OUTPUT ^2\. Choose Create Token, then Create Custom Token\.$
+OUTPUT ^3\. Token name: aleogr-dns\.$
+OUTPUT ^4\. Permissions, two rows: Zone / Zone / Read, and Zone / DNS / Edit\.$
+OUTPUT ^5\. Zone Resources: Include / Specific zone / aleogr\.dev\.$
+OUTPUT ^6\. Choose Continue to summary, then Create Token, and copy the token: it is shown only once\.$
+OUTPUT ^7\. In a terminal \(Cloud Shell\), run this command\. It waits without showing anything: paste the token, press Enter, then press Ctrl-D\.$
+OUTPUT ^gcloud secrets versions add cloudflare-dns --project=aleogr-shared-zz99 --data-file=-$
+OUTPUT ^8\. Run /aleogr:platform-plan; its row dns then reads ready\.$
+OUTPUT_NOT ^The DNS key stored in the secret cloudflare-dns is not accepted by Cloudflare for the domain aleogr\.dev\. Create a new token and store it with the same steps: the new version replaces the old one for the tooling, which reads the latest\. Never type or paste the token in this conversation: it goes only into the terminal command of step 7\.$
+OUTPUT "status": "pending"
+OUTPUT "item": "dns", "reason": "manual", "how": "create the Cloudflare token and store it with the command of the section DNS, then run /aleogr:platform-plan"
+# The steps and the command are for the answer only: none of it is in the block.
+RESULT_NOT gcloud secrets
+RESULT_NOT dash\.cloudflare\.com
+# The secret holds no value: it is never read and Cloudflare is never asked.
+NOT_CALLED ^secrets versions access
+NOT_CALLED ^curl
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

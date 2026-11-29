@@ -6,12 +6,15 @@ Run: python3 -m unittest discover -s .claude-plugin/tests/unit
 No provider is reached: a stand-in plugin runs against stand-in commands.
 """
 
+import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.dont_write_bytecode = True
@@ -340,6 +343,130 @@ class TestAbortedRun(unittest.TestCase):
         ctx.on_abort(["c"])
         self.assertEqual(common.refused_result(ctx).lines,
                          [common.REFUSED_SENTENCE, common.REFUSED_NOTHING_WRITTEN])
+
+
+class Interrupted(object):
+    """A skill made up for the tests: it is interrupted (Ctrl-C) where `how` says."""
+    FAMILY, PROVIDER, ACTION = "repo", "github", "repo-create"
+    WRITES = True
+    how = "before"
+
+    @classmethod
+    def run(cls, args, ctx):
+        if cls.how == "after a write":
+            ctx.writes_run.append("gh repo create example-org/example-repo --private")
+            ctx.on_abort(["The repository example-org/example-repo now exists."])
+        raise KeyboardInterrupt()
+
+
+class Caller(Interrupted):
+    CALLS_OTHERS = True
+    WRITES = False
+
+
+HANGING_GCLOUD = """#!/bin/sh
+echo started >> "$MARK"
+exec sleep 60
+"""
+
+
+class TestInterrupted(unittest.TestCase):
+    """Ctrl-C (finding 4 of the final review of stage 5a-1): no traceback, exit 130, and
+    the result of an aborted run, by the rule every aborted run follows."""
+
+    def command(self, module, mode="apply", json_mode=False):
+        inv = common.Invocation("github_repo-create", {}, json_mode=json_mode)
+        out, err = io.StringIO(), io.StringIO()
+        code = common.run_command("demo", "/x", inv, module, mode, out, err)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_before_any_write(self):
+        code, out, err = self.command(Interrupted)
+        self.assertEqual(code, 130)
+        self.assertEqual(code, common.EXIT_INTERRUPTED)
+        self.assertEqual(err, "demo: github_repo-create: interrupted\n")
+        self.assertEqual(out.split("\n\n")[0].splitlines(), [
+            common.INTERRUPTED_SENTENCE, common.REFUSED_NOTHING_WRITTEN,
+            common.READ_STATE_SENTENCE])
+        block = block_of(out)
+        self.assertEqual((block["status"], block["outputs"], block["cost"]),
+                         ("failed", {}, common.ABORTED_COST))
+
+    def test_after_a_write_it_names_the_write_and_the_registered_lines(self):
+        module = type("M", (Interrupted,), {"how": "after a write"})
+        code, out, err = self.command(module)
+        self.assertEqual(code, 130)
+        want = [common.INTERRUPTED_SENTENCE,
+                "Before it stopped, this run had already run these writes: `gh repo create "
+                "example-org/example-repo --private`.",
+                "The repository example-org/example-repo now exists.",
+                common.READ_STATE_SENTENCE]
+        self.assertEqual(out.split("\n\n")[0].splitlines(), want)
+        self.assertEqual(block_of(out)["cost"]["notes"], "the run may have changed something")
+        jcode, jout, _ = self.command(module, json_mode=True)
+        self.assertEqual((jcode, json.loads(jout)["answer"]), (130, want))
+
+    def test_a_module_that_calls_others_never_says_nothing_was_written(self):
+        code, out, _ = self.command(Caller)
+        self.assertEqual(code, 130)
+        self.assertEqual(out.split("\n\n")[0].splitlines(), [
+            common.INTERRUPTED_SENTENCE, common.REFUSED_UNKNOWN, common.READ_STATE_SENTENCE])
+
+    def test_the_sentence_is_fixed(self):
+        self.assertEqual(common.INTERRUPTED_SENTENCE,
+                         "This run was interrupted (Ctrl-C); a command that was still "
+                         "running may still take effect.")
+
+    def test_outside_a_skill_main_prints_one_line(self):
+        out, err = io.StringIO(), io.StringIO()
+
+        def interrupted(*a, **kw):
+            raise KeyboardInterrupt()
+        old = common._main
+        common._main = interrupted
+        try:
+            code = common.main("demo", "/x", ["tools-check"], out, err)
+        finally:
+            common._main = old
+        self.assertEqual((code, out.getvalue(), err.getvalue()), (130, "", "demo: interrupted\n"))
+
+    def test_ctrl_c_on_a_real_command_while_gcloud_runs(self):
+        top = tempfile.mkdtemp(prefix="aleogr-int-")
+        try:
+            bins = os.path.join(top, "bin")
+            os.makedirs(bins)
+            with open(os.path.join(bins, "gcloud"), "w") as f:
+                f.write(HANGING_GCLOUD)
+            os.chmod(os.path.join(bins, "gcloud"), 0o755)
+            mark = os.path.join(top, "mark")
+            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", MARK=mark,
+                       PATH=bins + os.pathsep + "/usr/bin" + os.pathsep + "/bin")
+            command = os.path.join(PLUGINS, "aleogr", "bin", "aleogr")
+            p = subprocess.Popen([sys.executable, command, "tools-check", "command=gcloud"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, env=env, cwd=top)
+            try:
+                for _ in range(200):
+                    if os.path.exists(mark):
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(os.path.exists(mark), "gcloud was started")
+                p.send_signal(signal.SIGINT)
+                out, err = p.communicate(timeout=30)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                    p.communicate()
+            out, err = out.decode(), err.decode()
+            self.assertEqual(p.returncode, 130)
+            self.assertNotIn("Traceback", out + err)
+            self.assertNotIn("KeyboardInterrupt", out + err)
+            self.assertEqual(err.splitlines()[-1], "aleogr: tools-check: interrupted")
+            self.assertEqual(len([l for l in err.splitlines() if not l.startswith("+ ")]), 1)
+            self.assertEqual(out.splitlines()[0], common.INTERRUPTED_SENTENCE)
+            self.assertEqual(block_of(out)["status"], "failed")
+        finally:
+            shutil.rmtree(top, ignore_errors=True)
 
 
 class TestBlockLayout(unittest.TestCase):

@@ -1,0 +1,16 @@
+# The Secret Manager API is off in the project: counted as missing, a normal answer,
+# with its own sentence and nothing of gcloud's text.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets versions
+OUTPUT "status": "unchanged"
+OUTPUT "secret": "missing"
+OUTPUT The Secret Manager API is off in aleogr-shared-ab12
+OUTPUT_NOT "status": "failed"
+OUTPUT_NOT SERVICE_DISABLED
+OUTPUT_NOT has not been used
+OUTPUT_NOT PERMISSION_DENIED
+OUTPUT_NOT console.developers
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

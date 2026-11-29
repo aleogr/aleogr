@@ -1,0 +1,16 @@
+# The plan: the secret is missing; it says what an apply would create and creates
+# nothing. The command that stores the value is already there.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions
+OUTPUT "status": "would-create"
+OUTPUT "mode": "plan"
+OUTPUT "secret": "missing"
+OUTPUT A run with mode=apply would create the secret cloudflare-dns in aleogr-shared-ab12
+OUTPUT "item": "value"
+OUTPUT "reason": "manual"
+OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT ^gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-$
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012
