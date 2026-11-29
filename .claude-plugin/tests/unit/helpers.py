@@ -101,10 +101,11 @@ def run_without_plugin(plugin, skill_name, module, args, absent, declaration=Non
 
 
 def run_with_other_suite(plugin, skill_name, module, args, other, declaration=None,
-                         absent=None):
+                         absent=None, commands=None):
     """Run `module` (an orchestrator of `plugin`) in a real Context, in a scratch folder
     (holding `.aleogr/project.json` when `declaration` is given), with a PATH of only
-    stand-ins: one per command of module.SUITE_COMMANDS (but `absent`, when given), the
+    stand-ins: one per command of module.SUITE_COMMANDS (or of `commands`, when given;
+    but `absent`, when given), the
     command `other` answering `--suite` with another digest, and gcloud, gh, git, go, curl
     and sleep that record being run. Returns (result, {command: its log lines}, the
     provider commands that ran)."""
@@ -125,7 +126,10 @@ def run_with_other_suite(plugin, skill_name, module, args, other, declaration=No
         with open(p, "w") as f:
             f.write('#!/bin/sh\necho "$0 $*" >> "%s"\nexit 3\n' % marks)
         os.chmod(p, 0o755)
-    logs = suite_stand_ins(bins, [c for c in module.SUITE_COMMANDS if c != absent], other)
+    # `commands`: the commands that get a stand-in, when not module.SUITE_COMMANDS (a
+    # command the module asks only for some declarations).
+    listed = module.SUITE_COMMANDS if commands is None else commands
+    logs = suite_stand_ins(bins, [c for c in listed if c != absent], other)
     old_path, old_cwd = os.environ["PATH"], os.getcwd()
     os.environ["PATH"] = bins
     aleogr_common.reset_suite_checks()

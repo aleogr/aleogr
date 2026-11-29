@@ -1,5 +1,5 @@
 ---
-description: aleogr project declare. Use to write or edit the project's declaration, `.aleogr/project.json` in the current folder (project name, GitHub repository, visibility, description, topics, settings, components and whether each uses the database, cloud and environments), pre-filled from the owner's defaults. It only writes that file: it runs no provider command and changes nothing on GitHub.
+description: aleogr project declare. Use to write or edit the project's declaration, `.aleogr/project.json` in the current folder (project name, GitHub repository, visibility, description, topics, settings, components, whether each uses the database and whether each has an address, cloud and environments), pre-filled from the owner's defaults. It only writes that file: it runs no provider command and changes nothing on GitHub.
 ---
 
 # project-declare

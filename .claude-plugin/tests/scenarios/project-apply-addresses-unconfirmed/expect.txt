@@ -1,0 +1,17 @@
+# The same state with no confirm=yes: nothing is made. The answer says what the confirmed run
+# makes in Google Cloud, with the fact that the names become public, and how to confirm.
+NOT_CALLED domain-mappings create
+NOT_CALLED --request POST
+OUTPUT ^With confirm=yes, this run makes in Google Cloud: the addresses of the components \(a domain mapping and a DNS record for each\), whose names become public\.$
+OUTPUT "item": "confirm", "reason": "manual", "how": "/aleogr:project-apply confirm=yes"
+OUTPUT "status": "pending"
+OUTPUT_NOT gcp_address-setup: created|cloudflare_record-add: created
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe)"

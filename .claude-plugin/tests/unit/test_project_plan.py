@@ -1047,6 +1047,407 @@ class TestEnvironmentRows(unittest.TestCase):
         self.assertIsNone(skill.decide(r).outputs["urls"])
 
 
+# ---------------------------------------------------------------------------
+# The addresses (stage 5a-2): the row, its reads, its lines
+
+API = {"name": "api", "stack": "go", "path": "api", "version": "1.27"}
+WEB_HOST, API_HOST = "demo-dev.aleogr.dev", "demo-api-dev.aleogr.dev"
+ADDRESSED = [dict(API, address="component"), dict(WEB, address="project")]
+
+
+def mappings(**states):
+    """gcp_address-describe's result: api=<state>, web=<state> (default ready)."""
+    items = [{"host": API_HOST, "service": "demo-api", "state": states.get("api", "ready")},
+             {"host": WEB_HOST, "service": "demo-web", "state": states.get("web", "ready")}]
+    return res(addresses=items)
+
+
+def records(key="ready", status="unchanged", differs=None, **states):
+    """cloudflare_record-describe's result: api=<record>, web=<record> (default ready)."""
+    if key != "ready":
+        return res(status, answer=["The DNS key is %s." % key], key=key, hosts=[])
+    items = []
+    for name, host in (("api", API_HOST), ("web", WEB_HOST)):
+        x = {"host": host, "record": states.get(name, "ready")}
+        if x["record"] == "other":
+            x["differs"] = list(differs or ["comment"])
+        items.append(x)
+    return res(status, key=key, hosts=items)
+
+
+def addressed(mapping=None, record=None, shared=True, **over):
+    """Every invocation answering "as declared" for two components with an address."""
+    a = everything()
+    services = [{"component": n, "exists": True, "differences": [], "placeholder": False,
+                 "url": "https://demo-%s.run.app" % n} for n in ("api", "web")]
+    a["gcp_deploy-describe"] = res(services=services, missing=[], differing=[], waiting=[])
+    dev = a["gcp_environment-describe"]
+    found = res(exists=True, billingLinked=True, projectId=SHARED,
+                enabledServices=["secretmanager.googleapis.com", "sqladmin.googleapis.com"])
+    a["gcp_environment-describe"] = (
+        lambda args: copy.deepcopy((found if shared else res(exists=False))
+                                   if args.get("platform") == "shared" else dev))
+    a["gcp_address-describe"] = mapping or mappings()
+    a["cloudflare_record-describe"] = record or records()
+    a.update(over)
+    return a
+
+
+class TestAddresses(Base):
+    def planned(self, answers=None, components=None, args=None):
+        return self.plan(decl(components or ADDRESSED, environments=True),
+                         answers or addressed(), args)
+
+    def row(self, p):
+        return self.rows(p).get("addresses")
+
+    def test_the_row_is_right_after_services_and_only_with_an_address(self):
+        p, c = self.planned()
+        items = [i for i, _s, _a in p.items]
+        self.assertEqual(items[items.index("services") + 1], "addresses")
+        self.assertEqual(self.row(p), ("as declared", "none"))
+        self.assertEqual(c.suites_asked, list(skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS))
+        # With the database too: services, addresses, database, ci secrets.
+        p, c = self.planned(addressed(), [dict(API, address="component"),
+                                          dict(WEB_DB, address="project")])
+        items = [i for i, _s, _a in p.items]
+        self.assertEqual(items[-4:], ["services", "addresses", "database", "ci secrets"])
+
+    def test_no_address_reads_nothing_new_and_prints_the_rows_of_before(self):
+        answers = addressed()
+        for forbidden in ("gcp_address-describe", "cloudflare_record-describe"):
+            del answers[forbidden]  # a call would raise KeyError
+        p, c = self.planned(answers, [API, WEB])
+        self.assertEqual([i for i, _s, _a in p.items], [
+            "repository", "settings", "visibility", "declaration", "components", "ci",
+            "protection", "environment dev", "apis", "registry", "ci identity", "services",
+            "ci secrets"])
+        self.assertEqual(c.suites_asked, list(skill.SUITE_COMMANDS))
+        self.assertNotIn(("gcp_environment-describe", {"project": "shared",
+                                                       "platform": "shared"}), c.calls)
+        self.assertNotIn("addresses", p.outputs)
+        self.assertNotIn("repositoryAddresses", p.outputs)
+        self.assertNotIn("domain", p.reads.values)  # the defaults are not even asked
+        self.assertEqual(p.status, "unchanged")
+
+    def test_the_two_reads_their_arguments_and_their_order(self):
+        p, c = self.planned()
+        names = c.skills()
+        a, shared, b = (names.index("gcp_address-describe"),
+                        len(names) - 1 - names[::-1].index("gcp_environment-describe"),
+                        names.index("cloudflare_record-describe"))
+        self.assertTrue(names.index("gcp_deploy-describe") < a < shared < b
+                        < names.index("github_variables-set"))
+        self.assertEqual(names.count("gcp_address-describe"), 1)
+        self.assertEqual(names.count("cloudflare_record-describe"), 1)
+        self.assertEqual(dict(c.calls)["gcp_address-describe"], {
+            "projectId": PID, "region": "us-central1",
+            "addresses": "%s=demo-api,%s=demo-web" % (API_HOST, WEB_HOST)})
+        self.assertEqual(dict(c.calls)["cloudflare_record-describe"], {
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo", "hosts": "%s,%s" % (API_HOST, WEB_HOST)})
+        # Neither is given a mode: both are reads.
+        for name, args in c.calls:
+            if name in ("gcp_address-describe", "cloudflare_record-describe"):
+                self.assertNotIn("mode", args)
+
+    def test_the_shared_project_is_read_once_with_the_database(self):
+        p, c = self.planned(addressed(), [dict(API, address="component"),
+                                          dict(WEB_DB, address="project")])
+        shared = [a for n, a in c.calls if n == "gcp_environment-describe"
+                  and a.get("platform") == "shared"]
+        self.assertEqual(len(shared), 1)
+        self.assertEqual(self.row(p), ("as declared", "none"))
+
+    def test_each_state_of_the_row(self):
+        both = "%s, %s" % (API_HOST, WEB_HOST)
+        for mapping, record, state, action, status in (
+                (mappings(), records(), "as declared", "none", "unchanged"),
+                (mappings(api="waiting", web="waiting"), records(),
+                 "waiting for the certificate: " + both, "none", "unchanged"),
+                (mappings(api="missing", web="missing"), records(api="missing", web="missing"),
+                 "missing: " + both, "create", "would-update"),
+                (mappings(api="waiting", web="waiting"), records(api="missing", web="missing"),
+                 "missing: " + both, "create", "would-update"),
+                (mappings(api="missing", web="missing"), records(),
+                 "missing: " + both, "create", "would-update"),
+                (mappings(api="ready"), records(api="missing"),
+                 "missing: " + API_HOST, "create", "would-update"),
+                (mappings(api="other", web="other"), records(),
+                 "needs attention: " + both, "fix by hand", "pending"),
+                (mappings(), records(api="other", web="other"),
+                 "needs attention: " + both, "fix by hand", "pending"),
+                (mappings(api="missing", web="missing"), records(key="not stored"),
+                 "waits for the DNS key", "prepare the platform", "pending"),
+                (mappings(), records(key="refused"),
+                 "waits for the DNS key", "prepare the platform", "pending")):
+            with self.subTest(state=state):
+                p, _c = self.planned(addressed(mapping, record))
+                self.assertEqual(self.row(p), (state, action))
+                self.assertEqual(p.status, status)
+
+    def test_a_host_is_as_declared_only_with_both_pieces_ready(self):
+        for m in skill.MAPPING_STATES:
+            for rec in skill.RECORD_STATES:
+                a = skill.Address("web", WEB_HOST, "demo-web", m, rec, [])
+                expected = (skill.ATTENTION if "other" in (m, rec) else
+                            skill.MISSING if "missing" in (m, rec) else
+                            skill.CERTIFICATE if m == "waiting" else skill.AS_DECLARED)
+                self.assertEqual(a.state, expected, (m, rec))
+        self.assertEqual(skill.Address("w", WEB_HOST, "s", "ready", "ready", []).state,
+                         "as declared")
+
+    def test_nothing_to_do_holds_while_the_certificate_is_awaited(self):
+        p, _c = self.planned(addressed(mappings(api="waiting")))
+        self.assertEqual(self.row(p), ("waiting for the certificate: " + API_HOST, "none"))
+        lines = skill.answer_lines(p)
+        self.assertEqual(lines[-1], skill.NOTHING_TO_DO)
+        self.assertIn(skill.CERTIFICATE_LINE % API_HOST, lines)
+        self.assertIn(skill.ADDRESSES_AS_DECLARED_LINE % WEB_HOST, lines)
+        self.assertEqual((p.status, p.pending), ("unchanged", []))
+
+    def test_mixed_states_show_the_most_urgent_and_the_lines_cover_the_others(self):
+        third = dict(API, name="job", path="job", address="component")
+        job = "demo-job-dev.aleogr.dev"
+
+        def answers(m, rec):
+            a = addressed()
+            a["gcp_deploy-describe"] = res(
+                services=[{"component": n, "exists": True, "differences": [],
+                           "placeholder": False, "url": "https://x"}
+                          for n in ("api", "job", "web")], missing=[], differing=[], waiting=[])
+            a["gcp_address-describe"] = res(addresses=[
+                {"host": h, "service": "s", "state": st}
+                for h, st in zip((API_HOST, job, WEB_HOST), m)])
+            a["cloudflare_record-describe"] = res(key="ready", hosts=[
+                dict({"host": h, "record": st}, **({"differs": ["proxied", "comment"]}
+                                                   if st == "other" else {}))
+                for h, st in zip((API_HOST, job, WEB_HOST), rec)])
+            return a
+        components = [dict(API, address="component"), third, dict(WEB, address="project")]
+        # attention (api), missing (job), waiting (web)
+        p, _c = self.planned(answers(("ready", "missing", "waiting"),
+                                     ("other", "missing", "ready")), components)
+        self.assertEqual(self.row(p), ("needs attention: " + API_HOST, "fix by hand"))
+        lines = skill.answer_lines(p)
+        self.assertIn(skill.ADDRESS_BY_HAND_LINE % skill._capital(
+            skill.RECORD_OTHER_HOW % (API_HOST, "proxied, comment", "aleogr.dev")), lines)
+        self.assertIn(skill.ADDRESSES_HELD_LINE % job, lines)
+        self.assertIn(skill.CERTIFICATE_LINE % WEB_HOST, lines)
+        self.assertEqual([x["item"] for x in p.pending], ["address: " + API_HOST])
+        self.assertEqual([a["state"] for a in p.outputs["addresses"]],
+                         ["needs attention", "missing", "waiting for the certificate"])
+        # missing (job), waiting (web), as declared (api): the row is missing, to create.
+        p, _c = self.planned(answers(("ready", "missing", "waiting"),
+                                     ("ready", "ready", "ready")), components)
+        self.assertEqual(self.row(p), ("missing: " + job, "create"))
+        lines = skill.answer_lines(p)
+        self.assertIn(skill.ADDRESSES_CREATE_LINE % job, lines)
+        self.assertIn(skill.CERTIFICATE_LINE % WEB_HOST, lines)
+        self.assertIn(skill.ADDRESSES_AS_DECLARED_LINE % API_HOST, lines)
+        self.assertEqual(p.pending, [])
+
+    def test_needs_attention_says_which_piece_and_what_to_look_at(self):
+        p, _c = self.planned(addressed(mappings(api="other"),
+                                       records(api="other", differs=["type", "content"])))
+        hows = [x["how"] for x in p.pending]
+        self.assertEqual(hows, [
+            skill.MAPPING_OTHER_HOW % (API_HOST, "demo-api", "demo-api", API_HOST,
+                                       "us-central1", PID),
+            skill.RECORD_OTHER_HOW % (API_HOST, "type, content", "aleogr.dev")])
+        self.assertTrue(all(x["item"] == "address: " + API_HOST for x in p.pending))
+        lines = skill.answer_lines(p)
+        for how in hows:
+            self.assertIn(skill.ADDRESS_BY_HAND_LINE % skill._capital(how), lines)
+        # A word of `differs` that the record skill does not give is not printed.
+        p, _c = self.planned(addressed(record=records(web="other", differs=["<b>", "name"])))
+        self.assertEqual(p.pending[0]["how"],
+                         skill.RECORD_OTHER_HOW % (WEB_HOST, "name", "aleogr.dev"))
+
+    def test_the_key_not_ready_shows_no_host_and_names_the_platform_plan(self):
+        p, c = self.planned(addressed(mappings(api="other"), records(key="not stored")))
+        self.assertEqual(self.row(p), ("waits for the DNS key", "prepare the platform"))
+        lines = skill.answer_lines(p)
+        self.assertIn(skill.KEY_LINE, lines)
+        self.assertIn("/aleogr:platform-plan", skill.KEY_LINE)
+        self.assertEqual(p.pending, [skill.pending_item("dns key", skill.KEY_HOW)])
+        self.assertEqual([a["state"] for a in p.outputs["addresses"]], [None, None])
+        self.assertNotIn("mapped to another service", " ".join(lines))
+        self.assertIn("the owner's to do (addresses)", lines[-1])
+
+    def test_no_shared_project_waits_for_the_key_and_reads_no_record(self):
+        answers = addressed(shared=False)
+        del answers["cloudflare_record-describe"]
+        p, c = self.planned(answers)
+        self.assertEqual(self.row(p), ("waits for the DNS key", "prepare the platform"))
+        self.assertNotIn("cloudflare_record-describe", c.skills())
+
+    def test_not_read_while_the_services_are_not_there(self):
+        for deploy, services in (
+                (res(services=[], missing=["api", "web"], differing=[], waiting=[]),
+                 "missing: api, web"),
+                (res(services=[{"component": "api", "exists": True,
+                                "differences": ["open"]}], missing=[], differing=["api"],
+                     waiting=[]), "differs: api"),
+                (res(services=[{"component": "api", "exists": True,
+                                "differences": ["login"]}], missing=[], differing=["api"],
+                     waiting=[]), "differs: api")):
+            with self.subTest(services=services):
+                answers = addressed(**{"gcp_deploy-describe": deploy})
+                del answers["gcp_address-describe"], answers["cloudflare_record-describe"]
+                p, c = self.planned(answers)
+                self.assertEqual(self.rows(p)["services"][0], services)
+                self.assertEqual(self.row(p), (skill.ADDRESSES_FOLLOW, "none"))
+                self.assertEqual(skill.ADDRESSES_FOLLOW, "not checked until the services exist")
+                self.assertNotIn(("gcp_environment-describe",
+                                  {"project": "shared", "platform": "shared"}), c.calls)
+        # The login not prepared: the same.
+        answers = addressed(**{"gcp_login-describe": res(prepared=False, readable=True)})
+        del answers["gcp_address-describe"], answers["cloudflare_record-describe"]
+        p, c = self.planned(answers)
+        self.assertEqual(self.row(p), (skill.ADDRESSES_FOLLOW, "none"))
+
+    def test_read_when_the_services_only_wait_for_their_first_deploy(self):
+        # A service that runs the placeholder differs in nothing else: its login is on.
+        deploy = res(services=[{"component": n, "exists": True, "differences": [],
+                                "placeholder": True, "url": "https://x"}
+                               for n in ("api", "web")],
+                     missing=[], differing=[], waiting=["api", "web"])
+        p, c = self.planned(addressed(mappings(api="missing", web="missing"),
+                                      records(api="missing", web="missing"),
+                                      **{"gcp_deploy-describe": deploy}))
+        self.assertEqual(self.rows(p)["services"],
+                         ("waiting for the first deploy: api, web", "none"))
+        self.assertEqual(self.row(p)[1], "create")
+
+    def test_not_checked_until_the_change_is_merged(self):
+        answers = addressed(**{"github_checkout-setup": res(state="differs"),
+                               "github_pull-request-open": res(
+                                   folder="ready", changed=[".aleogr/project.json"],
+                                   openPullRequest=None)})
+        del answers["gcp_address-describe"], answers["cloudflare_record-describe"]
+        p, c = self.planned(answers)
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertEqual(self.row(p), (skill.NOT_CHECKED_MERGE, "none"))
+        self.assertEqual(self.row(p), self.rows(p)["services"])
+        # A repository that does not exist: the row follows the creation, as the others.
+        p, c = self.planned(addressed(**{"github_repo-describe": res(exists=False)}))
+        self.assertEqual(self.row(p), (skill.FOLLOWS_CREATION, "none"))
+
+    def test_a_failed_read_fails_the_plan_with_the_skills_sentence(self):
+        for over, sentence in (
+                ({"gcp_address-describe": res("failed", answer=["The mapping failed."],
+                                              addresses=[])}, "The mapping failed."),
+                ({"cloudflare_record-describe": res("failed", answer=["The read failed."],
+                                                    key="ready", hosts=[])},
+                 "The read failed."),
+                ({"cloudflare_record-describe": res("failed", answer=["No secret read."],
+                                                    key=None, hosts=[])}, "No secret read."),
+                # A result that is not one state per host asked, or a state no skill gives.
+                ({"gcp_address-describe": res(addresses=[
+                    {"host": API_HOST, "service": "demo-api", "state": "ready"}],
+                    answer=["Short."])}, "Short."),
+                ({"gcp_address-describe": mappings(api="blocked")},
+                 "gcp_address-describe ended failed."),
+                ({"cloudflare_record-describe": res(key="ready", answer=["Odd."], hosts=[
+                    {"host": API_HOST, "record": "ready"},
+                    {"host": API_HOST, "record": "ready"}])}, "Odd.")):
+            with self.subTest(sentence=sentence):
+                answers = addressed(**over)
+                if "gcp_address-describe" in over:
+                    answers["gcp_address-describe"]["action"] = "gcp_address-describe"
+                p, c = self.planned(answers)
+                self.assertEqual(p.status, "failed")
+                self.assertEqual(p.items, [])
+                self.assertEqual(skill.answer_lines(p), [sentence])
+                self.assertEqual(p.pending[0]["item"], "addresses")
+                self.assertTrue(p.failure.called)
+                self.assertNotIn("github_variables-set", c.skills())  # nothing read after
+                if "gcp_address-describe" in over:
+                    self.assertNotIn("cloudflare_record-describe", c.skills())
+
+    def test_a_failed_read_never_names_the_shared_project(self):
+        # The record skill's sentence of a secret it could not read names the project
+        # that holds it: the plan says its own sentence instead.
+        failed = res("failed", key=None, hosts=[], answer=[
+            "The secret cloudflare-dns of the project %s could not be read. Check that the "
+            "active gcloud account is signed in." % SHARED])
+        p, _c = self.planned(addressed(record=failed))
+        self.assertEqual(skill.answer_lines(p), [skill.KEY_UNREADABLE])
+        self.assertEqual(p.pending, [skill.pending_item("addresses",
+                                                        skill.KEY_UNREADABLE[:-1])])
+        self.assertTrue(p.failure.called)
+        self.assertNotIn(SHARED, json.dumps([p.outputs, p.pending, skill.answer_lines(p)]))
+        self.assertIn("/aleogr:platform-plan", skill.KEY_UNREADABLE)
+
+    def test_a_shared_project_that_cannot_be_read_fails_the_plan(self):
+        dev = everything()["gcp_environment-describe"]
+        for answer, sentence in (
+                (["More than one GCP project carries the labels."], skill.SHARED_AMBIGUOUS),
+                (["gcloud failed."], skill.SHARED_UNREADABLE)):
+            answers = addressed()
+            answers["gcp_environment-describe"] = (
+                lambda args, answer=answer: res("failed", answer=answer)
+                if args.get("platform") == "shared" else copy.deepcopy(dev))
+            p, c = self.planned(answers)
+            self.assertEqual(skill.answer_lines(p), [sentence])
+            self.assertEqual(p.pending[0]["item"], "addresses")
+            self.assertNotIn("cloudflare_record-describe", c.skills())
+
+    def test_the_outputs_list_each_address_and_never_the_shared_project(self):
+        p, _c = self.planned(addressed(mappings(web="waiting")))
+        self.assertEqual(p.outputs["addresses"], [
+            {"component": "api", "host": API_HOST, "url": "https://" + API_HOST,
+             "state": "as declared", "mapping": "ready", "record": "ready"},
+            {"component": "web", "host": WEB_HOST, "url": "https://" + WEB_HOST,
+             "state": "waiting for the certificate", "mapping": "waiting",
+             "record": "ready"}])
+        self.assertEqual(p.outputs["repositoryAddresses"],
+                         {"api": "component", "web": "project"})
+        self.assertEqual(list(p.outputs)[-3:], ["database", "addresses",
+                                                "repositoryAddresses"])
+        text = json.dumps([p.outputs, p.pending, skill.answer_lines(p)])
+        self.assertNotIn(SHARED, text)
+        self.assertNotIn("cloudflare-dns", text)
+
+    def test_the_repository_copy_of_the_addresses(self):
+        copy_of = {"json": True, "value": decl([dict(API, address="project"), WEB],
+                                               environments=True)}
+        answers = addressed(**{"github_checkout-setup": res(
+            state="differs", data={"repositoryCopy": copy_of})})
+        answers["github_pull-request-open"] = res(folder="ready",
+                                                  changed=[".aleogr/project.json"],
+                                                  openPullRequest=None)
+        p, _c = self.planned(answers)
+        self.assertEqual(p.outputs["repositoryAddresses"], {"api": "project"})
+        answers["github_checkout-setup"] = res(state="differs")
+        p, _c = self.planned(answers)
+        self.assertIsNone(p.outputs["repositoryAddresses"])
+
+    def test_the_database_row_does_not_follow_the_addresses(self):
+        # An action on the addresses holds nothing of the database.
+        p, _c = self.planned(addressed(mappings(api="missing")),
+                             [dict(API, address="component"),
+                              dict(WEB_DB, address="project")])
+        self.assertEqual(self.row(p)[1], "create")
+        self.assertEqual(self.rows(p)["database"], ("as declared", "none"))
+
+    def test_the_defaults_give_the_domain_and_the_secret(self):
+        p, _c = self.planned()
+        self.assertEqual((p.reads.values["domain"], p.reads.values["dnsSecret"],
+                          p.reads.values["sharedProject"]),
+                         ("aleogr.dev", "cloudflare-dns", "shared"))
+        self.assertEqual(p.reads.hosts, [("api", API_HOST, "demo-api"),
+                                         ("web", WEB_HOST, "demo-web")])
+
+    def test_the_module_reads_no_secret_and_runs_no_curl(self):
+        # The plan never holds the key: it has no read of its own for it.
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        for word in ("read_secret(", "bearer", "curl", "secrets versions", "ctx.write("):
+            self.assertNotIn(word, text)
+
+
 class TestStatusAndLastLine(unittest.TestCase):
     def plan(self, items):
         r = reads()
@@ -1071,6 +1472,12 @@ class TestStatusAndLastLine(unittest.TestCase):
                       line)
         for action in skill.WRITE_ACTIONS:
             self.assertEqual(self.plan(base + [("x", "y", action)])[0], "would-update")
+        status, line = self.plan(base + [("addresses", skill.WAITS_FOR_KEY,
+                                          skill.PREPARE_PLATFORM)])
+        self.assertEqual(status, "pending")
+        self.assertIn("it is the owner's to do (addresses), not project-apply's", line)
+        self.assertEqual(self.plan(base + [("addresses", "waiting for the certificate: h",
+                                            "none")]), ("unchanged", skill.NOTHING_TO_DO))
 
 
 class TestCommand(unittest.TestCase):
@@ -1108,10 +1515,48 @@ class TestSuites(unittest.TestCase):
     orchestrator can call is asked `--suite` right after its arguments are validated."""
 
     def test_every_command_it_calls_is_in_its_list(self):
-        listed = list(skill.SUITE_COMMANDS)
+        # Its two lists: the commands of every declaration, and the DNS plugin's, which
+        # joins them only for a declaration with an address.
+        listed = list(skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS)
         self.assertEqual(len(listed), len(set(listed)))
         self.assertEqual(called_commands(skill) - set(listed), set())
         self.assertEqual(set(listed) - called_commands(skill), set())
+        self.assertEqual(skill.ADDRESS_COMMANDS, ("aleogr-dns-cloudflare",))
+        self.assertNotIn("aleogr-dns-cloudflare", skill.SUITE_COMMANDS)
+
+    def test_the_dns_plugin_is_asked_only_for_a_declaration_with_an_address(self):
+        every = skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS
+        dns = skill.ADDRESS_COMMANDS[0]
+        # No address: the DNS plugin's command is on the PATH and is not run at all.
+        result, logs, ran = run_with_other_suite(
+            PLUGIN, "project-plan", skill, {}, None,
+            declaration=decl([WEB], environments=True), commands=every)
+        self.assertEqual(logs[dns], [])
+        self.assertEqual(dict((c, logs[c]) for c in skill.SUITE_COMMANDS),
+                         dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
+        # With an address it is asked with the others, before anything is read, and a
+        # DNS plugin of another suite ends the plan before anything.
+        addressed = decl([dict(WEB, address="project")], environments=True)
+        result, logs, ran = run_with_other_suite(
+            PLUGIN, "project-plan", skill, {}, dns, declaration=addressed, commands=every)
+        sentence = common.VERSION_SENTENCE.format(callee=dns, caller="aleogr")
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(result.lines.count(sentence), 1)
+        self.assertEqual(logs, dict((c, ["--suite"]) for c in every))
+        self.assertEqual(ran, [])
+
+    def test_suite_commands_of_a_declaration(self):
+        self.assertEqual(skill.suite_commands(decl([WEB], environments=True)),
+                         skill.SUITE_COMMANDS)
+        self.assertEqual(skill.suite_commands(decl([dict(WEB, address="component")],
+                                                   environments=True)),
+                         skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS)
+        # Before the declaration is checked: anything that is not one has no address.
+        for data in (None, [], "x", {"components": "x"}, {"components": [1, None]}):
+            self.assertEqual(skill.suite_commands(data), skill.SUITE_COMMANDS)
+        # An address of a value the rules refuse still counts: the plan then fails on it.
+        self.assertEqual(skill.suite_commands({"components": [{"address": 5}]}),
+                         skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS)
 
     def test_another_suite_on_the_last_plugin_ends_before_anything(self):
         other = skill.SUITE_COMMANDS[-1]

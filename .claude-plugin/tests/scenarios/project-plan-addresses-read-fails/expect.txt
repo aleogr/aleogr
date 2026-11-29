@@ -1,0 +1,19 @@
+# The read of a mapping fails (not "missing": a refusal): the plan fails as it does on a
+# failed read of any skill it invokes, with that skill's sentence, no table, and nothing read
+# after it: no secret, no Cloudflare.
+OUTPUT ^The mapping of the address demo-api-dev\.aleogr\.dev could not be read in aleogr-dev-demo-ab12\.
+OUTPUT "status": "failed"
+OUTPUT "items": \[\]
+OUTPUT "item": "addresses", "reason": "manual"
+OUTPUT_NOT ^\| 
+OUTPUT_NOT PERMISSION_DENIED
+NOT_CALLED ^secrets
+NOT_CALLED ^curl
+NOT_CALLED ^gh secret list
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12

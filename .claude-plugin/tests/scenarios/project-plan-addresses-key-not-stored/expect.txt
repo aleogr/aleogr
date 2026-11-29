@@ -1,0 +1,20 @@
+# The DNS key of the platform is not stored: cloudflare_record-describe says so once, with no
+# read at Cloudflare. The row waits for the key, the action is the owner's (prepare the
+# platform), the line names /aleogr:platform-plan, and no host is shown in any state.
+OUTPUT ^\| addresses \| waits for the DNS key \| prepare the platform \|$
+OUTPUT ^The addresses wait for the DNS key of the platform: /aleogr:platform-plan shows what preparing it makes\. project-apply makes no address until it is ready\.$
+OUTPUT "item": "dns key", "reason": "manual", "how": "prepare the DNS key of the platform: /aleogr:platform-plan shows what it makes; then run /aleogr:project-plan again"
+OUTPUT ^1 item has an action other than none: it is the owner's to do \(addresses\), not project-apply's\.$
+OUTPUT "status": "pending"
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": null, "mapping": null, "record": null \}
+NOT_CALLED ^curl
+OUTPUT_NOT NOT_FOUND|111111111111/secrets
+OUTPUT "item": "ci secrets", "state": "as declared", "action": "none"
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

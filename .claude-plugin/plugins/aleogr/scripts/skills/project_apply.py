@@ -16,8 +16,9 @@ Layout, by the SKILL.md's steps:
   step_1() ... step_5() and the_files_after_the_cloud(), each a method of Apply;
 - step_4(): the declaration's update, the proposal (propose_and_generate), the
   repository's sub-steps 1 to 4 (repository_steps) and the environment's sub-steps 5 to
-  13 (one method each: substep_5 ... substep_13), with the database's sub-step 12a
-  driven by DATABASE_STEPS, the table of "Which steps run";
+  13 (one method each: substep_5 ... substep_13), with the addresses' sub-step 12c
+  (after the services and the plan made after them, before the database) and the
+  database's sub-step 12a driven by DATABASE_STEPS, the table of "Which steps run";
 - the answer: Apply.answer() builds the lines and the block of every ending.
 
 A run in more than one command (docs/plans/2026-11-27-scripts-step-3-design.md): before
@@ -50,11 +51,15 @@ CLOUD = "aleogr-cloud-gcp"
 REGISTRY = "aleogr-registry-gcp-artifact-registry"
 DB = "aleogr-db-gcp-cloud-sql"
 GO = "aleogr-stack-go"
+DNS = "aleogr-dns-cloudflare"
 # Every other plugin's command this skill can call, in any path, in the order it first
 # calls them: asked `--suite` (ctx.check_suites) right after the arguments are validated
 # and before the first read, so that a plugin of another release ends the run before
-# anything is read or written. A unit test checks the list against the module's calls.
+# anything is read or written. A unit test checks the lists against the module's calls.
 SUITE_COMMANDS = (GH, GO, CLOUD, REGISTRY, DB)  # its own and its plan's
+# The DNS plugin's command joins them only for a declaration with an address
+# (PP.suite_commands): a project with no `address` asks nothing of it.
+ADDRESS_COMMANDS = (DNS,)
 
 API_TRIES = 10  # the wait for just-enabled APIs: tries, the first one included
 INSTANCE_TRIES = 30  # the wait for the shared instance, for the whole run
@@ -94,6 +99,7 @@ START_NEEDS_CONFIRM = ("With confirm=yes, this run starts the shared database in
 CREATES_LINE = "This run creates the GCP project of dev, whose id is permanent."
 PROPOSAL_WARNING = ("Applying this change after the merge creates a Google Cloud project, whose "
                     "id is permanent.")
+ADDRESS_WARNING = "Applying this after the merge makes the addresses public names."
 DATABASE_WARNING = ("Applying this after the merge starts the shared database instance when it "
                     "is stopped: it then runs, charged by the hour, until the night stop.")
 START_SENTENCE = ("This run started the shared database instance: it runs, charged by the hour, "
@@ -185,6 +191,14 @@ BRANCH_ONLY_HOW = ("%s; the changed declaration is in the local branch %s, not i
                    "fix the cause, then %s")
 BRANCH_NEXT = "declare the components again and run /aleogr:project-apply confirm=yes"
 
+ADDRESS_HOW = "%s; then run /aleogr:project-apply confirm=yes"
+ADDRESSES_HOW = ("the addresses were not all made: run /aleogr:project-plan, and run "
+                 "/aleogr:project-apply confirm=yes when it shows what is left")
+RECORD_FAILED_HOW = ("the DNS record of %s was not made: run /aleogr:project-plan, and run "
+                     "/aleogr:project-apply confirm=yes when it shows what is left")
+KEY_NOT_READY_HOW = ("the DNS key of the platform is not ready: run /aleogr:platform-plan, make "
+                     "what it shows, then run /aleogr:project-apply confirm=yes")
+
 NO_COST = {"fixed": False, "notes": "no cost"}
 STARTED_COST = {"fixed": False,
                 "notes": "the shared instance started in this run is charged by the hour until "
@@ -228,9 +242,28 @@ COMMANDS_LIMIT = ("This run reached its limit of eight commands before %s; nothi
 COMMANDS_LIMIT_HOW = ("this run reached its limit of eight commands: run /aleogr:project-plan, "
                       "and run /aleogr:project-apply confirm=yes when it shows what is left")
 
+ADDRESSES_SHARED_NOT_READY = ("The shared platform, which keeps the DNS key, was not found: "
+                              "/aleogr:platform-plan shows what it makes. No address was made.")
+ADDRESSES_NOT_READ = "The addresses could not be read or made; nothing after them was made."
+KEY_NOT_READY = ("The DNS key of the platform is not ready, so no DNS record was made: "
+                 "/aleogr:platform-plan shows it.")
+RECORDS_NOT_MADE = ("The DNS records could not be read or made: the read of the DNS key, of "
+                    "the zone or of a name failed. /aleogr:project-plan shows what exists.")
+ADDRESSES_NOT_ALL_MADE = "The addresses were not all made; nothing after them was made."
+WAITING_FOR_CERTIFICATE = " (waiting for the certificate)"
+
 ENVIRONMENT_ITEMS = ("environment dev", "apis", "registry", "ci identity", "services",
-                     "database", "ci secrets")
-OWNER_ACTIONS = ("fix by hand", "prepare the login")
+                     "addresses", "database", "ci secrets")
+OWNER_ACTIONS = ("fix by hand", "prepare the login", PP.PREPARE_PLATFORM)
+# What the address skills say of a host in mode=apply: a host goes on to its DNS record
+# only when its mapping exists; its record is made when it ends `ready` or `created`.
+MAPPED = ("ready", "waiting", "created")
+SETUP_STATES = MAPPED + ("blocked", "other", "failed")
+RECORD_MADE = ("ready", "created")
+RECORD_APPLY_STATES = RECORD_MADE + ("other", "failed")
+# The end of gcp_address-setup's `how`s, which name the skill itself: here the way on
+# is this skill.
+SETUP_AGAIN_TAIL = ", then run gcp_address-setup again with the same arguments"
 
 
 def item(name, how, reason="manual"):
@@ -367,6 +400,7 @@ CALLED_SKILLS = (
     "gcp-artifact-registry_access-grant", "gcp-cloud-sql_instance-switch-setup",
     "gcp-cloud-sql_instance-start", "gcp-cloud-sql_database-describe",
     "gcp-cloud-sql_database-create", "gcp-cloud-sql_access-grant",
+    "gcp_address-setup", "cloudflare_record-add",
 )
 # The one key=value a line may name, by skill.
 LINE_QUALIFIERS = {"go_setup": re.compile(r"component=[a-z][a-z0-9-]{0,62}"),
@@ -733,12 +767,23 @@ class Apply(object):
         d = self.decl()
         if source is not None and d is not None:
             urls = source.outputs.get("urls") or {}
+            # A component with an address has a second line: its own name, once both
+            # of its pieces exist, marked until Google has issued its certificate.
+            own = {}
+            for a in source.outputs.get("addresses") or []:
+                if a.get("state") in (PP.AS_DECLARED, PP.CERTIFICATE):
+                    own[a.get("component")] = (a.get("url"), "" if a["state"] == PP.AS_DECLARED
+                                               else WAITING_FOR_CERTIFICATE)
             for n in d.names:
                 if urls.get(n):
                     lines.append("%s: %s" % (n, urls[n]))
+                if n in own:
+                    lines.append("%s: %s%s" % (n, own[n][0], own[n][1]))
             for n in d.database_names:
                 if urls.get(n):
                     lines.append("%s: %s/db" % (n, urls[n]))
+                if n in own:
+                    lines.append("%s: %s/db%s" % (n, own[n][0], own[n][1]))
         if self.last is not None and self.last.failure is None:
             waiting = _names_of(state(self.last, "services"), "waiting for the first deploy: ")
             if waiting:
@@ -993,6 +1038,11 @@ class Apply(object):
                          "placeholder image")
         if a("services") == "update":
             parts.append("the repair of the services")
+        if a("addresses") == "create" or (
+                state(p, "addresses") == PP.ADDRESSES_FOLLOW
+                and a("services") in ("create", "update")):
+            parts.append("the addresses of the components (a domain mapping and a DNS record "
+                         "for each), whose names become public")
         if (p.outputs.get("database") or {}).get("start"):
             parts.append("the start of the shared database instance, which then runs, charged "
                          "by the hour, until the night stop")
@@ -1202,6 +1252,15 @@ class Apply(object):
         listed = self.first.outputs.get("repositoryDatabaseComponents")
         return listed is None or any(n not in listed for n in names)
 
+    def adds_address(self):
+        """The folder's declaration gives a component an address the repository's copy
+        does not give it (or the copy could not be read)."""
+        declared = self.decl().addresses
+        if not declared:
+            return False
+        listed = self.first.outputs.get("repositoryAddresses")
+        return listed is None or any(listed.get(n) != v for n, v in declared.items())
+
     def propose_and_generate(self, plan, after_cloud):
         """Sub-steps 1 to 3 of the `propose` / `generate` step: the components' starting
         points, the CI file, the pull request. It always ends the run."""
@@ -1243,6 +1302,8 @@ class Apply(object):
             notes.append(PROPOSAL_WARNING)
         if self.adds_database():
             notes.append(DATABASE_WARNING)
+        if self.adds_address():
+            notes.append(ADDRESS_WARNING)
         title = self.title(plan, ci_written)
         a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(self.tooling_paths()),
              "title": title}
@@ -1323,7 +1384,8 @@ class Apply(object):
 
     def owner_item(self, plan, x):
         """The plan's items for `fix by hand` and `prepare the login`."""
-        return x.get("item") in ("registry", "ci identity", "login", "go") or (
+        return x.get("item") in ("registry", "ci identity", "login", "go", "dns key") or (
+            str(x.get("item")).startswith("address: ")) or (
             x.get("item") == "database" and state(plan, "database") in (PP.TOO_LONG,
                                                                         PP.SHARED_PLATFORM))
 
@@ -1440,6 +1502,7 @@ class Apply(object):
         self.substep_11(ran10)
         ran12 = self.substep_12()
         self.substep_12b(ran12)
+        self.substep_12c()
         self.substep_12a()
         self.substep_13()
         self.ran_environment = True
@@ -1742,12 +1805,136 @@ class Apply(object):
         self.deploy_stop(r)
 
     def substep_12b(self, ran12):
-        if ran12 not in ("created", "updated") or state(self.plan, "database") != PP.FOLLOWS_SERVICES:
+        """The plan again, after the services were made: the rows that waited for them
+        (the addresses, the database) are read only now."""
+        database = state(self.plan, "database") == PP.FOLLOWS_SERVICES
+        addresses = state(self.plan, "addresses") == PP.ADDRESSES_FOLLOW
+        if ran12 not in ("created", "updated") or not (database or addresses):
             return
-        p = self.make_plan(self.plan_args(), "the plan of the database")
+        p = self.make_plan(self.plan_args(), "the plan of the database" if database
+                           else "the plan of the addresses")
         if p.failure is not None:
             raise _Final("updated", [item("verify", VERIFY_HOW)])
         self.db_plan = p
+
+    # -- sub-step 12c: the addresses -------------------------------------------
+
+    def substep_12c(self):
+        """The addresses the plan made after the services says are missing: the mappings
+        (gcp_address-setup, every declared host: it creates only the missing ones), then
+        the DNS records (cloudflare_record-add) of the hosts whose mapping exists by
+        that result, never of a host whose mapping is blocked, other or failed. Each of
+        the two is invoked only when the plan says a piece of its kind is missing. Only
+        when the row's action is `create`: the row has that action only when the row
+        services has none (every service exists, its login on, nobody let in without
+        it) and the DNS key is ready, so no mapping is made for a service the security
+        pass has not closed, and none waits for a record that cannot be made."""
+        p = self.db_plan
+        if action(p, "addresses") != "create":
+            return
+        d = self.decl()
+        v = self.source.reads.values
+        hosts = PP.declared_hosts(d, PP.ENVIRONMENT, v["domain"])
+        if not hosts:
+            return
+        names = [h for _c, h, _s in hosts]
+        planned = dict((a.get("host"), a) for a in p.outputs.get("addresses") or []
+                       if isinstance(a, dict))
+        # Each skill is invoked only for what the plan says is missing: the mappings'
+        # when a host has none, the records' when a mapped host has none.
+        unmapped = [h for h in names
+                    if (planned.get(h) or {}).get("mapping") not in ("ready", "waiting")]
+        no_record = [h for h in names if (planned.get(h) or {}).get("record") != "ready"]
+        # The shared project, which keeps the key, by this skill's own read, before
+        # anything is made (a read: the step limit does not hold it).
+        r = self.call(CLOUD, "gcp_environment-describe",
+                      {"project": v["sharedProject"], "platform": "shared"}, read_only=True,
+                      what="the shared project", step=False)
+        shared = _out(r).get("projectId")
+        if _status(r) != "unchanged" or _out(r).get("exists") is not True or not shared:
+            if _status(r) == "unchanged":
+                sentence = ADDRESSES_SHARED_NOT_READY
+            elif first_sentence(r).startswith("More than one GCP project"):
+                sentence = SHARED_AMBIGUOUS
+            else:
+                sentence = SHARED_UNREADABLE
+            self.address_stop([sentence], [item("addresses", ADDRESSES_HOW)])
+        sentences, items = [], []
+        failed = False
+        mapped = list(names)
+        # 1. the mappings
+        if unmapped:
+            r = self.call(CLOUD, "gcp_address-setup",
+                          {"projectId": self.current_project_id(), "region": d.region,
+                           "addresses": PP.addresses_argument(hosts), "mode": "apply"},
+                          what="the addresses")
+            states = PP._host_states(_out(r).get("addresses"), names, "state", SETUP_STATES)
+            if any(x.get("state") == "created" for x in (states or {}).values()) \
+                    or _status(r) in ("created", "updated"):
+                self.add_line("gcp_address-setup: created")
+                self.mark_changed(cloud=True)
+            if states is None:
+                # A result that is not one state per host (a first read failed, gcloud
+                # has no beta commands): its sentence, and nothing of an address goes on.
+                self.address_stop(_answer(r)[:1] + [ADDRESSES_NOT_READ],
+                                  [item("addresses", ADDRESSES_HOW)], failed=True)
+            # A result is read by each host's state, never by its status alone: a host
+            # goes on to its record only when its mapping exists.
+            mapped = [h for h in names if states[h]["state"] in MAPPED]
+            for h in names:
+                if h in mapped:
+                    continue
+                failed = failed or states[h]["state"] == "failed"
+                sentences += host_lines(r, h)
+                hows = [x.get("how") for x in _pending(r) if x.get("item") == h
+                        and isinstance(x.get("how"), str)]
+                how = hows[0] if hows else None
+                if how and how.endswith(SETUP_AGAIN_TAIL):
+                    how = how[:-len(SETUP_AGAIN_TAIL)]
+                items.append(item("address: %s" % h,
+                                  ADDRESS_HOW % how if how else ADDRESSES_HOW))
+        # 2. the DNS records, of the hosts whose mapping exists
+        if mapped and any(h in no_record for h in mapped):
+            r = self.call(DNS, "cloudflare_record-add",
+                          {"projectId": shared, "secret": v["dnsSecret"],
+                           "domain": v["domain"], "project": d.name,
+                           "hosts": ",".join(mapped), "mode": "apply"},
+                          what="the DNS records")
+            o = _out(r)
+            if o.get("created") or _status(r) in ("created", "updated"):
+                self.add_line("cloudflare_record-add: created")
+                self.mark_changed(cloud=True)
+            records = PP._host_states(o.get("hosts"), mapped, "record", RECORD_APPLY_STATES)
+            if o.get("key") in PP.KEY_NOT_READY:
+                sentences.append(KEY_NOT_READY)
+                items.append(item("dns key", KEY_NOT_READY_HOW))
+            elif o.get("key") != "ready" or records is None:
+                failed = True
+                sentences.append(RECORDS_NOT_MADE)
+                items.append(item("addresses", ADDRESSES_HOW))
+            else:
+                for h in mapped:
+                    st = records[h]["record"]
+                    if st in RECORD_MADE:
+                        continue
+                    sentences += host_lines(r, h)
+                    hows = [x.get("how") for x in _pending(r)
+                            if x.get("item") == "record: %s" % h
+                            and isinstance(x.get("how"), str)]
+                    if st == "failed" or not hows:
+                        failed = failed or st == "failed"
+                        items.append(item("address: %s" % h, RECORD_FAILED_HOW % h))
+                    else:
+                        items.append(item("address: %s" % h, ADDRESS_HOW % hows[0]))
+        if items:
+            self.address_stop(sentences + [ADDRESSES_NOT_ALL_MADE], items, failed=failed)
+
+    def address_stop(self, sentences, items, failed=False):
+        """A stop of sub-step 12c: the sentences of what was not made and its items, and
+        only those; step 5 runs when something was changed in this run."""
+        if self.changed:
+            raise _ToStep5(items, sentences, own_items=True)
+        self.end("failed" if failed else "pending", items, sentences=sentences)
 
     # -- sub-step 12a: the database --------------------------------------------
 
@@ -2184,6 +2371,13 @@ START_FAILURES = (
     "The instance does not exist, so it was not started.",
 )
 
+def host_lines(result, host):
+    """The sentences of a called skill's answer that name `host` (and no longer name:
+    the host is not followed by another character of a name)."""
+    pattern = re.compile(r"(?<![a-z0-9.-])%s(?![a-z0-9-]|\.[a-z0-9])" % re.escape(host))
+    return [l.strip() for l in _answer(result) if pattern.search(l)]
+
+
 WROTE_PREFIX = common.REFUSED_WRITTEN.split("{writes}")[0]
 
 
@@ -2231,6 +2425,15 @@ def _capital(s):
     return s[:1].upper() + s[1:]
 
 
+def _parsed(raw):
+    """The declaration's bytes as JSON, or None: only to know, before the first read,
+    whether it has an address (the plan reads and checks the file itself)."""
+    try:
+        return PP.parse_json(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
 def run(args, ctx):
     raw = read_declaration_bytes()
     carried = ctx.carried(common.carry_digest(raw, args))
@@ -2251,5 +2454,5 @@ def run(args, ctx):
     # The versions of every plugin this run can call, before its first read: a plugin of
     # another release ends it here (PluginVersion: failed, its one sentence), before the
     # plan reads anything and before any step writes.
-    ctx.check_suites(SUITE_COMMANDS)
+    ctx.check_suites(PP.suite_commands(_parsed(raw)))
     return Apply(args, ctx, carry, lost=lost).run()

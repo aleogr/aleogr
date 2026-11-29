@@ -1,0 +1,14 @@
+# No GCP project carries the labels of the shared platform: nothing keeps the key. The row
+# waits for the key as when the secret is empty, and neither the secret nor Cloudflare is read.
+OUTPUT ^\| addresses \| waits for the DNS key \| prepare the platform \|$
+OUTPUT "status": "pending"
+NOT_CALLED ^secrets
+NOT_CALLED ^curl
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"
