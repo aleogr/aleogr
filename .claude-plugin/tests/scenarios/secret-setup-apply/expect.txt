@@ -1,0 +1,20 @@
+# The apply: read, create (the one write, argument for argument), read again. The new
+# secret is empty, so the result carries the item value.
+CALLED ^secrets create cloudflare-dns --project=aleogr-shared-ab12 --replication-policy=automatic --labels=aleogr-platform=shared$
+COUNT 1 ^secrets create
+COUNT 2 ^secrets describe
+COUNT 1 ^secrets versions list
+ORDER ^secrets describe >> ^secrets create
+ORDER ^secrets create >> ^secrets versions list
+OUTPUT "status": "created"
+OUTPUT "mode": "apply"
+OUTPUT "secret": "empty"
+OUTPUT "id": "aleogr-shared-ab12/cloudflare-dns"
+OUTPUT "aleogr-platform": "shared"
+OUTPUT Created the secret cloudflare-dns in aleogr-shared-ab12
+OUTPUT "item": "value"
+OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT_NOT could not be confirmed
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

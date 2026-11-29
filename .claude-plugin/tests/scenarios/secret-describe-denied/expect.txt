@@ -1,0 +1,15 @@
+# The account may not read the secret: failed, one fixed sentence, nothing of gcloud's
+# text (which names the permission and the resource).
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets versions
+OUTPUT "status": "failed"
+OUTPUT "secret": null
+OUTPUT The secret cloudflare-dns could not be read in aleogr-shared-ab12
+OUTPUT_NOT PERMISSION_DENIED
+OUTPUT_NOT secretmanager.secrets.get
+OUTPUT_NOT or it may not exist
+OUTPUT_NOT "secret": "missing"
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

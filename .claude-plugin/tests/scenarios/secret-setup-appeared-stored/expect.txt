@@ -1,0 +1,11 @@
+# The same, and the secret that appeared already holds a value: unchanged, stored, no
+# item value.
+COUNT 1 ^secrets create
+COUNT 2 ^secrets describe
+OUTPUT "status": "unchanged"
+OUTPUT "secret": "stored"
+OUTPUT_NOT "item": "value"
+OUTPUT_NOT versions add
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

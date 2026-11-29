@@ -126,8 +126,10 @@ class TestPluginReads(unittest.TestCase):
         # looked for in it.
         wide = dict(common.READS, gcloud=common.READS["gcloud"] + [("secrets",)])
         with mock.patch.object(common, "READS", wide):
+            # (`secrets describe` has an exact shape of its own in READS since task 2,
+            # which answers first: the control is a command only the wide entry opens.)
             self.assertIsNone(common.read_refusal(
-                ["gcloud", "secrets", "describe", "x", "--project=demo-12"]))
+                ["gcloud", "secrets", "list", "--project=demo-12"]))
             for plugin in [None] + OTHERS:
                 self.assertIsNotNone(common.read_refusal(SECRET, plugin), plugin)
             for cmd in SECRET_NEIGHBOURS:

@@ -1,0 +1,7 @@
+# A name that is not the form this tooling uses: nothing is run.
+NOT_CALLED ^secrets
+OUTPUT "status": "failed"
+OUTPUT secret must have 1 to 63 lowercase letters
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

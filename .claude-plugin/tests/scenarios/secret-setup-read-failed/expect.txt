@@ -1,0 +1,11 @@
+# The state cannot be read: failed, nothing created, even in apply.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets create
+OUTPUT "status": "failed"
+OUTPUT "secret": null
+OUTPUT could not be read in aleogr-shared-ab12; nothing was changed
+OUTPUT_NOT PERMISSION_DENIED
+OUTPUT_NOT "item": "value"
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

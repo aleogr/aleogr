@@ -357,6 +357,17 @@ def _only(*allowed):
 
 _GIT_NO_OUTPUT = _no_flags("--output", "--ext-diff")
 
+
+def _secret_read(*tail):
+    """The guard of a read of a secret's container (never of its value): after the
+    command's words, exactly the secret's name, `--project=<id>` and the words of
+    `tail`, in that order and nothing else. So no other filter, format, limit, version
+    or location can be asked of `gcloud secrets ...` through the table of reads."""
+    def guard(rest):
+        shape = (_T(_SECRET_NAME, "<secret>"), PROJECT_FLAG) + tail
+        return _match_shape(shape, list(rest), {})
+    return guard
+
 # READS is for every plugin's command. A read that only one plugin's command may run is
 # in PLUGIN_READS (below, after the matchers of the write shapes, which it uses):
 # read_refusal looks at READS, then at the shapes of the running command only.
@@ -403,6 +414,12 @@ READS = {
         ("organizations", "get-iam-policy"),
         ("iam", "roles", "describe"),
         ("scheduler", "jobs", "describe"),
+        # The secret's container (gcp_secret-describe, gcp_secret-setup): whether it
+        # exists, and whether it has an enabled version. Each is one exact command
+        # (_secret_read); `secrets versions access` is never looked for here.
+        ("secrets", "describe", _secret_read("--format=json")),
+        ("secrets", "versions", "list",
+         _secret_read("--filter=state:ENABLED", "--limit=1", "--format=json")),
     ],
     "gh": [
         ("--version",),
@@ -847,6 +864,7 @@ WRITE_TOOLS = {
 # the project and the names of one command agree with each other.
 
 _PID = r"[a-z][a-z0-9-]{4,28}[a-z0-9]"
+_SECRET_NAME = r"[a-z][a-z0-9-]{0,62}"
 _INSTANCE = r"[a-z][a-z0-9-]{0,59}"
 _REGION = r"[a-z]+(?:-[a-z]+)+[0-9]+"
 # The region of instance-create (no rule of its own) and of instance-switch-setup
@@ -1190,6 +1208,12 @@ WRITE_SHAPES.update({
          _F("--member", _ACTIVE_MEMBER, "member"), "--role=roles/iap.settingsAdmin",
          "--condition=None", "--quiet"),
         ("services", "enable", "iap.googleapis.com", PROJECT_FLAG),
+    ],
+    # The empty container of a secret: never a version (`versions add`), never a
+    # policy, never an update.
+    "gcp_secret-setup": [
+        ("secrets", "create", _T(_SECRET_NAME, "<secret>"), PROJECT_FLAG,
+         "--replication-policy=automatic", "--labels=aleogr-platform=shared"),
     ],
     "gcp_deploy-setup": [
         # 5.1 and 5.2, the security pass: only allUsers or allAuthenticatedUsers is ever
@@ -1584,7 +1608,6 @@ PLUGIN_TOOLS = {
     "curl": (DNS_COMMAND,),
 }
 
-_SECRET_NAME = r"[a-z][a-z0-9-]{0,62}"
 SECRET_FLAG = _F("--secret", _SECRET_NAME, "secret")
 CLOUDFLARE_API_RE = r"https://api\.cloudflare\.com/client/v4"
 # The arguments of every Cloudflare read, before its URL: the key comes on the standard

@@ -1,0 +1,12 @@
+# The plan with the API off: missing, would create; nothing of gcloud's text.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets create
+OUTPUT "status": "would-create"
+OUTPUT "secret": "missing"
+OUTPUT The Secret Manager API is off
+OUTPUT_NOT SERVICE_DISABLED
+OUTPUT_NOT has not been used
+OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

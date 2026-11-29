@@ -1,0 +1,15 @@
+# The create answers that the secret already exists (another run made it between the
+# check and the create): read again, unchanged, by what that read shows.
+CALLED ^secrets create cloudflare-dns --project=aleogr-shared-ab12 --replication-policy=automatic --labels=aleogr-platform=shared$
+COUNT 1 ^secrets create
+COUNT 2 ^secrets describe
+ORDER ^secrets create >> ^secrets versions list
+OUTPUT "status": "unchanged"
+OUTPUT "secret": "empty"
+OUTPUT created by another run
+OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT_NOT ALREADY_EXISTS
+OUTPUT_NOT subject of a conflict
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

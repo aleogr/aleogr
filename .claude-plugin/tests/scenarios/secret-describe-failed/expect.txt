@@ -1,0 +1,13 @@
+# Any other failure of the read (here: gcloud is not signed in): failed, the same fixed
+# sentence.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^secrets versions
+OUTPUT "status": "failed"
+OUTPUT "secret": null
+OUTPUT could not be read
+OUTPUT_NOT gcloud auth login
+OUTPUT_NOT credentialed
+NOT_CALLED ^secrets create
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012
