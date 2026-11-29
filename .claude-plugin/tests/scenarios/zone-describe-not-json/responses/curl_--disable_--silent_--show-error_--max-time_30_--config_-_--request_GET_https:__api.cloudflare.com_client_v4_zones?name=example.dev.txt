@@ -1,0 +1,1 @@
+<html><body><h1>502 Bad gateway</h1><pre>Authorization: Bearer fixture-key-000000000000000000000000</pre></body></html>

@@ -1,0 +1,15 @@
+# The answer is not JSON (a page of a proxy, which repeats the request's header): failed, nothing of it shown.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 ^secrets 
+AT_MOST 1 ^curl 
+NOT_CALLED ^curl .*(POST|PUT|PATCH|DELETE)
+OUTPUT "status": "failed"
+OUTPUT "key": null
+OUTPUT could not be understood
+OUTPUT_NOT html
+OUTPUT_NOT Bad gateway
+OUTPUT_NOT <key>
+# The key is in no answer.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer

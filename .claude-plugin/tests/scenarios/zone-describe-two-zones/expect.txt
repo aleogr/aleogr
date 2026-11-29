@@ -1,0 +1,15 @@
+# Two zones answer for the name: not what Cloudflare gives for one domain. Failed, nothing of the answer shown.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 ^secrets 
+AT_MOST 1 ^curl 
+NOT_CALLED ^curl .*(POST|PUT|PATCH|DELETE)
+OUTPUT "status": "failed"
+OUTPUT "key": null
+OUTPUT could not be understood
+# The key is in no answer.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+# Neither the zone's id nor the account's is repeated.
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210

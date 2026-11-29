@@ -85,6 +85,12 @@ rewrite() {
     if matches "$key" "$(basename "$d")"; then cp -a "$d." "$FAKE_FOLDER/"; fi
   done
 }
+# emit_failure <file>: a failing response. It goes to stdout, as every scenario written so
+# far expects, except for the one read whose stdout is a secret and is never kept as text
+# (gcloud secrets versions access): there it goes to stderr, where gcloud writes errors.
+emit_failure() {
+  case "$key" in secrets_versions_access_*) emit "$1" >&2 ;; *) emit "$1" ;; esac
+}
 dir="${FAKE_RESPONSES:-}"
 tool="${1:?tool is not set}"; shift
 line="$*"
@@ -132,8 +138,8 @@ if [ -d "$dir" ]; then
   if [ -n "$best" ]; then
     echo "$line" >> "$log"
     rewrite
+    case "$best" in *.exit1) emit_failure "$best"; exit 1 ;; esac
     emit "$best"
-    case "$best" in *.exit1) exit 1 ;; esac
     exit 0
   fi
 fi
@@ -177,8 +183,9 @@ if [ -n "$pick" ]; then
     [ -n "$chosen" ] || chosen="$f"
     f="$chosen"; base="$(basename "$f")"
   fi
+  case "$base" in *.exit1) emit_failure "$f"; exit 1 ;; esac
   emit "$f"
-  case "$base" in *.exit1) exit 1 ;; *.exit127) exit 127 ;; esac
+  case "$base" in *.exit127) exit 127 ;; esac
   exit 0
 fi
 if [ -f "$dir/default.txt" ]; then cat "$dir/default.txt"; fi

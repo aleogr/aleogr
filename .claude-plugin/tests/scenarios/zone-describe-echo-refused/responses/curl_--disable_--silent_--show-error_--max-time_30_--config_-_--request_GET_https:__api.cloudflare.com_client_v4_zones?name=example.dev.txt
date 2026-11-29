@@ -1,0 +1,1 @@
+{"success": false, "errors": [{"code": 6111, "message": "Invalid format for Authorization header: Bearer fixture-key-000000000000000000000000"}], "result": null}
