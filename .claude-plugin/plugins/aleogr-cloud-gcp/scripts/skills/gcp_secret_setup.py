@@ -103,7 +103,8 @@ def create_command(project_id, name):
 
 def value_how(project_id, name):
     """The command the owner types to store the value (never run by a skill)."""
-    return "gcloud secrets versions add %s --project=%s --data-file=-" % (name, project_id)
+    return ('read -rs T && printf %%s "$T" | gcloud secrets versions add %s --project=%s '
+            '--data-file=- ; unset T' % (name, project_id))
 
 
 def value_item(project_id, name):

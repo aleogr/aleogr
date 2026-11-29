@@ -6,7 +6,7 @@ OUTPUT "secret": "missing"
 OUTPUT The Secret Manager API is off
 OUTPUT_NOT SERVICE_DISABLED
 OUTPUT_NOT has not been used
-OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT "how": "read -rs T && printf %s \\"\$T\\" \| gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=- ; unset T"
 NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
 NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
 OUTPUT_NOT 123456789012

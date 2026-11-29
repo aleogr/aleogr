@@ -7,7 +7,7 @@ ORDER ^secrets create >> ^secrets versions list
 OUTPUT "status": "unchanged"
 OUTPUT "secret": "empty"
 OUTPUT created by another run
-OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT "how": "read -rs T && printf %s \\"\$T\\" \| gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=- ; unset T"
 OUTPUT_NOT ALREADY_EXISTS
 OUTPUT_NOT subject of a conflict
 NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)

@@ -52,7 +52,8 @@ DNS_ITEM = {"item": "dns", "reason": "manual",
             "how": "create the Cloudflare token and store it with the command of the section "
                    "DNS, then run /aleogr:platform-plan"}
 VALUE_ITEM = {"item": "value", "reason": "manual",
-              "how": "gcloud secrets versions add cloudflare-dns --project=%s --data-file=-" % PID}
+              "how": 'read -rs T && printf %%s "$T" | gcloud secrets versions add '
+                     'cloudflare-dns --project=%s --data-file=- ; unset T' % PID}
 SECRET_ARGS = {"projectId": PID, "secret": "cloudflare-dns", "mode": "apply"}
 STOP_HOW = ("/aleogr-db-gcp-cloud-sql:gcp-cloud-sql_instance-stop projectId=%s "
             "instance=aleogr-shared" % PID)
@@ -718,15 +719,15 @@ DNS_SECTION = """DNS
 
 The DNS key is a Cloudflare API token. The tooling reads it from the secret cloudflare-dns of the shared project to make the DNS records of the addresses under aleogr.dev. Never type or paste the token in this conversation: it goes only into the terminal command of step 7.
 
-1. In Cloudflare's dashboard (https://dash.cloudflare.com), open the profile (the icon at the top right, then Profile) and choose API Tokens.
-2. Choose Create Token, then Create Custom Token.
+1. In Cloudflare's dashboard (https://dash.cloudflare.com), open the settings (the icon at the top right) and choose Account API tokens, under Account settings.
+2. Choose Create token.
 3. Token name: aleogr-dns.
-4. Permissions, two rows: Zone / Zone / Read, and Zone / DNS / Edit.
-5. Zone Resources: Include / Specific zone / aleogr.dev.
-6. Choose Continue to summary, then Create Token, and copy the token: it is shown only once.
-7. In a terminal (Cloud Shell), run this command. It waits without showing anything: paste the token, press Enter, then press Ctrl-D.
+4. Under Permission policies choose Start from scratch; in the policy, change Entire Account to Specified Domains and choose aleogr.dev.
+5. Open the group DNS & Zones and tick two boxes only: Edit on the row DNS, and Read on the row Zone.
+6. Choose Review token (it lists DNS Write and Zone Read for aleogr.dev), then Create token, and copy the token: it is shown only once.
+7. In a terminal (Cloud Shell, outside Claude Code), run this command. It waits without showing anything: paste the token and press Enter. The token is not shown.
 ```bash
-gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-
+read -rs T && printf %s "$T" | gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=- ; unset T
 ```
 8. Run /aleogr:platform-plan; its row dns then reads ready.""".split("\n")
 DNS_REFUSED_INTRO = (
@@ -1014,8 +1015,8 @@ class TestDns(unittest.TestCase):
             self.assertNotIn(word, text)
         self.assertEqual(text.count("versions add"), 1)
         self.assertEqual(skill.DNS_COMMAND,
-                         "gcloud secrets versions add %(secret)s --project=%(project)s "
-                         "--data-file=-")
+                         'read -rs T && printf %%s "$T" | gcloud secrets versions add '
+                         '%(secret)s --project=%(project)s --data-file=- ; unset T')
         # No step of the apply invokes the DNS plugin: only the plan reads through it.
         cloud = Cloud(project=False, services=False, budget=False, switch=False,
                       instance=None, login=False)

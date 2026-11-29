@@ -13,7 +13,7 @@ OUTPUT "id": "aleogr-shared-ab12/cloudflare-dns"
 OUTPUT "aleogr-platform": "shared"
 OUTPUT Created the secret cloudflare-dns in aleogr-shared-ab12
 OUTPUT "item": "value"
-OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT "how": "read -rs T && printf %s \\"\$T\\" \| gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=- ; unset T"
 OUTPUT_NOT could not be confirmed
 NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
 NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)

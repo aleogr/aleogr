@@ -3,7 +3,7 @@ NOT_CALLED ^secrets create
 OUTPUT "status": "unchanged"
 OUTPUT "mode": "plan"
 OUTPUT "secret": "empty"
-OUTPUT "how": "gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-"
+OUTPUT "how": "read -rs T && printf %s \\"\$T\\" \| gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=- ; unset T"
 NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
 NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
 OUTPUT_NOT 123456789012
