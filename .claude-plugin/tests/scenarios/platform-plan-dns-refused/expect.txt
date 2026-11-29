@@ -1,0 +1,21 @@
+# The key is stored, and Cloudflare refuses it: the row dns is refused / fix by hand, one
+# line under the table names the section DNS of platform-apply, and nothing of
+# Cloudflare's answer or of the key is shown.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=aleogr\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 ^curl
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| dns \| refused \| fix by hand \|$
+OUTPUT "item": "dns", "state": "refused", "action": "fix by hand"
+OUTPUT ^The DNS key stored in the secret cloudflare-dns is not accepted by Cloudflare for the domain aleogr\.dev: the section DNS of /aleogr:platform-apply confirm=yes says how to create a new token and store it\.$
+OUTPUT ^1 item needs changes: /aleogr:platform-apply confirm=yes shows how to store a new DNS key\.$
+OUTPUT "status": "would-update"
+OUTPUT_NOT ^nothing to do$
+OUTPUT_NOT Invalid access token
+OUTPUT_NOT 9109
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

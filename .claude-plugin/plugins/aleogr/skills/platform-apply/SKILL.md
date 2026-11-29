@@ -1,17 +1,18 @@
 ---
-description: aleogr platform apply. Use to create the free part of the owner's shared platform on Google Cloud (shared project with billing, required APIs, one budget alert), then the shared Cloud SQL instance with the switch that stops it at night, from the owner's defaults, and prepares the login of the organization as far as a command can (the few clicks and the one command left are printed for the owner). Shows the plan and, without confirm=yes, changes nothing and ends with the command that confirms.
+description: aleogr platform apply. Use to create the free part of the owner's shared platform on Google Cloud (shared project with billing, required APIs, one budget alert), then the shared Cloud SQL instance with the switch that stops it at night, from the owner's defaults, and prepares the login of the organization and the key of the DNS provider as far as a command can (the few clicks and the one command left for each are printed for the owner). Shows the plan and, without confirm=yes, changes nothing and ends with the command that confirms.
 ---
 
 # platform-apply
 
-Creates what `platform-plan` lists as missing, in order: the shared project, its APIs, the budget alert, the database switch, the database instance; last, it prepares the login of the organization as far as a command can. Everything but the instance is free; the instance has a fixed cost of `about R$ 50 per month while stopped`. Then it plans again to prove nothing is left.
+Creates what `platform-plan` lists as missing, in order: the shared project, its APIs, the budget alert, the database switch, the database instance; last, it prepares the login of the organization as far as a command can, then the key of the DNS provider: it creates the empty secret that will hold the key, and the owner stores the key in it. Everything but the instance is free; the instance has a fixed cost of `about R$ 50 per month while stopped`. Then it plans again to prove nothing is left.
 
 The instance's fixed cost starts with its creation, and only a run given `confirm=yes` creates anything: without it, the run changes nothing, says what a confirmed run would create and what it costs, and ends `pending` with the command that confirms. While the instance is being created it runs and is charged by the hour; the run stops it and tests the night stop before it ends, also when that takes more than one command.
 
-Its answer may hold two sections for the owner, both part of the answer and given as printed:
+Its answer may hold three sections for the owner, all part of the answer and given as printed:
 
 - `GitHub secrets`: the three secrets of the database switch, with their values and where to paste them in the repository on GitHub, once, by hand.
 - `Login`: the few clicks left in the console and one command for the owner to paste in a terminal. Never run that command, never fill a value into it and never ask for one. Never ask for a client id or a secret in the conversation; if the owner pastes one, do not use, repeat or store it: point to the command of the list instead.
+- `DNS`: the steps to create a token in Cloudflare's dashboard and one command for the owner to run in a terminal, which stores the token in the secret. It comes after `Login`, and both may be in one answer. Never run that command and never fill a value into it. Never ask for the Cloudflare token in the conversation; if the owner pastes one, do not use, repeat or store it: point to the command of the section instead, and say that a token shown in a conversation should be deleted in Cloudflare and replaced by a new one.
 
 ## Arguments
 

@@ -1,11 +1,11 @@
 # Skill tests
 
-A headless harness that runs the real skills of `plugins/aleogr`,
+A headless harness that runs the real skills of the seven plugins (`plugins/aleogr`,
 `plugins/aleogr-cloud-gcp`, `plugins/aleogr-db-gcp-cloud-sql`,
-`plugins/aleogr-registry-gcp-artifact-registry`, `plugins/aleogr-repo-github` and
-`plugins/aleogr-stack-go` with `claude -p` (or, in the direct mode below, their
-commands, with no model), against a fake `gcloud`, a fake
-`gh`, a fake `git`, a fake `go` and a fake `sleep`, and checks which calls the skill made and which files it wrote. Nothing is created outside the repository.
+`plugins/aleogr-dns-cloudflare`, `plugins/aleogr-registry-gcp-artifact-registry`,
+`plugins/aleogr-repo-github` and `plugins/aleogr-stack-go`) with `claude -p` (or, in the
+direct mode below, their commands, with no model), against a fake `gcloud`, a fake
+`gh`, a fake `git`, a fake `go`, a fake `curl` and a fake `sleep`, and checks which calls the skill made and which files it wrote. Nothing is created outside the repository.
 
 ```
 bash .claude-plugin/tests/run.sh <scenario>
@@ -102,7 +102,9 @@ command of a run make exactly one step: that is how a real run proves the loop w
 wait. `project-apply-continue-step-limit` (as `project-apply-update-then-apply`: the
 folder's update, the configure, the last plan, in three commands) and
 `project-apply-continue-pull-rewrites` (below) have one, and pin `COMMANDS 3` and a final
-answer that is the one-command run's.
+answer that is the one-command run's. `platform-apply-continue-dns` has one too: the login's step,
+the DNS step (`gcp_secret-setup`) and the last plan in three commands, the carried file
+holding both steps, and the final answer with the sections `Login` and `DNS`.
 
 **The `random` file.** A skill that makes up a random suffix (the `<random>` of a new GCP
 project's id) cannot be pinned by a scenario. A scenario that has a file `random` holding one
@@ -159,7 +161,26 @@ not converted 6`: every scenario of every skill passes with no model (the 38 of
 `sql-create-resume-refused` and `deploy-setup-env-access-refused` among them); the 6 left are the `harness-selftest*`
 scenarios, which test `run.sh` with the model and whose prompts are not a slash command of a
 skill. After the fixes of part 3b's final review it prints `passed 681, failed 0, not
-converted 6`, with the new `platform-apply-continue-instance-resume-missing`.
+converted 6`, with the new `platform-apply-continue-instance-resume-missing`. At the end of
+stage 5a-1 (the platform's DNS key) it prints `passed 730, failed 0, not converted 6`: the 19
+`secret-*` scenarios of `gcp_secret-describe` and `gcp_secret-setup`, the 16 `zone-describe-*`
+of `cloudflare_zone-describe`, and 14 new ones of the platform's orchestrators (the 7
+`platform-plan-dns-*`, the 5 `platform-apply-dns-*`, `platform-apply-login-and-dns` and
+`platform-apply-continue-dns`, the last over three commands with a `step-limit` file).
+
+**The platform scenarios and the DNS key.** `platform-plan` and `platform-apply` read
+`defaults.json`, so their scenarios ask for the real domain of the defaults (the response of
+the zone's read is named `curl_..._zones?name=<that domain>.txt`); every other fixture uses
+`example.dev`. A platform scenario whose shared project exists holds four responses that make
+the row `dns` `ready` (`secrets_describe.txt`, `secrets_versions_list.txt`,
+`secrets_versions_access_latest_--secret=cloudflare-dns_--project=<id>.txt`, which holds the
+only key a fixture may hold, `fixture-key-000000000000000000000000`, and the `curl` response),
+and `secretmanager.googleapis.com` among its enabled services. Never give such a scenario a
+`default.txt`: it would answer `curl` and the read of the secret too. The harness puts every
+plugin's `bin/` on the `PATH`, so a scenario cannot show a plugin that is not installed: that
+the platform's orchestrators end with the fixed sentence when `aleogr-dns-cloudflare` is
+missing is a unit test (`helpers.run_without_plugin`, in `unit/test_platform_plan.py` and
+`unit/test_platform_apply.py`).
 
 A scenario of a command that writes runs in the scenario's working folder, a copy of its
 `files/`, so the `FILE`, `SAME_FILE`, `NO_FILE` and `FILE_NOT` lines check what the command
@@ -176,7 +197,12 @@ each waiting skill ends when the eight-minute budget is spent, that an argument 
 a refused command, the run's time limit and an unexpected error still end with a `failed` result
 (`test_refusals.py`), what each skill that creates something says when its run is aborted after
 the create, and that every
-script parses as Python 3.9:
+script parses as Python 3.9; and, for the key of the DNS provider (`test_key.py`,
+`test_cloudflare_zone_describe.py`, `test_gcp_secret_*.py`, `test_platform_*.py`), that it is
+in no `+` line, output, result, error or exception text whatever `curl` or `gcloud` answers,
+that only the DNS plugin's command may read a secret's value or run `curl`, that no skill
+adds, reads back or removes a version, and the section `DNS` of `platform-apply` word for word
+(1236 tests at the end of stage 5a-1):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
@@ -230,8 +256,8 @@ No skill is prose any more, and a rule is never tested with the model.
 ## How it works
 
 With the model, `run.sh` runs Claude from an empty temporary directory with `tests/bin` first on
-`PATH`, so the skill's `gcloud`, `gh`, `git` and `go` calls reach `bin/gcloud`, `bin/gh`, `bin/git` and
-`bin/go`, four wrappers of `bin/fake-cli`. The fake appends one line per call to a log and
+`PATH`, so the skill's `gcloud`, `gh`, `git`, `go` and `curl` calls reach `bin/gcloud`, `bin/gh`, `bin/git`,
+`bin/go` and `bin/curl`, five wrappers of `bin/fake-cli`. The fake appends one line per call to a log and
 prints a canned response. The `gcloud` line is its arguments; the `gh`, `git` and `go` lines are
 `gh <arguments>`, `git <arguments>` and `go <arguments>`, and when the arguments contain `--input <file>` it ends with
 ` <<< ` and the file's content with all whitespace removed (so a body file can be
@@ -246,6 +272,29 @@ runs, so such a refused call is not logged; a `sleep` run in the background is l
 returns at once, and the run goes on when its completion notice arrives. A `sleep` line
 starts with `s`, so `NOT_CALLED ^([a-fi-z-]|g[^hi])` (below) also holds that the skill
 did not wait.
+
+`bin/curl` is a fake `curl`: it reaches no network. It logs `curl <arguments>` and, when it
+was given a standard input (a pipe or a file, not empty), ` <<< <the input>` after them, so a
+scenario pins what `curl` was given there: `CALLED ^curl .*zones\?name=example\.dev <<< header
+= "Authorization: Bearer fixture-key-0{24}"$` (write `\?` for the `?` of an address: the lines
+are `grep -E` patterns). Its responses are named as `gh`'s (`curl_` first, spaces and `/`
+written `_`; `curl.txt` answers every call), and the input is not part of the name. Only the
+fake `curl` reads its standard input (`FAKE_STDIN`, which only `bin/curl` sets). A real `curl`
+exits 6, 22, 28...; the fake's failing response is `.exit1`, and a module must not depend on
+which. `run.sh` prints the call log when a scenario fails: it then holds the fixture key, which
+is why a fixture holds no other.
+
+**Where a failing response is printed.** The fake prints a `.exit1` response on its standard
+output, for every tool, as every scenario written before stage 5a-1 expects. One call is the
+exception: the `.exit1` response of `gcloud secrets versions access ...` is printed on the
+standard error, and nothing on the standard output. The standard output of that read is a
+secret's value, which the shared module never keeps as text, on a failure either; a command
+matches only its error text, which the real `gcloud` writes on its standard error. So
+`secrets_versions_access_latest_--secret=<name>_--project=<id>.txt.exit1` holding `gcloud`'s
+`NOT_FOUND` text is a secret that is missing (`zone-describe-not-stored`, `-disabled`,
+`-api-off`, `platform-plan-dns-not-stored`). A unit test of `test_cloudflare_zone_describe.py`
+pins the rule on the fake itself, and that the other failing responses stay on the standard
+output.
 
 `bin/go` is a fake Go command. It logs and answers through `bin/fake-cli` like the fake `gh`
 and `git` (response names start with `go_`, with spaces and `/` written as `_`:
@@ -273,7 +322,7 @@ Create `scenarios/<name>/` with:
 - `files/` (optional): copied, dotfiles included, into the working folder before Claude starts (`files/.aleogr/project.json` becomes `<cwd>/.aleogr/project.json`).
 - `after/` (optional): `after/<name>/` holds files copied over the working folder each time a call matching `<name>` is made (the pull that brings a merged declaration; see "The folder `after/`" above).
 - `clock` and `step-limit` (optional): one line each, `sleep-counts` and a whole number of seconds from 1 to 240 (see above).
-- `responses/`: the canned output of the fake `gcloud`, `gh`, `git` and `go`, and the
+- `responses/`: the canned output of the fake `gcloud`, `gh`, `git`, `go` and `curl`, and the
   `<prefix>.files/` folders of the fake `go` (above). A file answers a call
   when its name, without extension, is a prefix of the arguments with spaces
   written as `_` (`projects_list.txt` answers `projects list ...`). For `gh`, `git` and `go`
@@ -284,7 +333,9 @@ Create `scenarios/<name>/` with:
   answers `gh api repos/example-org/example-repo/rulesets` even next to the
   shorter file). Otherwise
   `default.txt` answers, or nothing is printed. A name ending in `.exit1`
-  (`projects_create.txt.exit1`) prints its content and makes the call fail; a name ending in `.exit127`
+  (`projects_create.txt.exit1`) prints its content and makes the call fail (on the standard
+  output, except for `gcloud secrets versions access`, whose failing response goes to the
+  standard error: see "Where a failing response is printed" above); a name ending in `.exit127`
   (`gh_--version.txt.exit127`) prints its content and exits 127, as an absent
   command does.
   Numbered files (`billing_projects_describe_x.1.txt`, `...2.txt`) answer the

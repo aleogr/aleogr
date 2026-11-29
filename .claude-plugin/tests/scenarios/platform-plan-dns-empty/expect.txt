@@ -1,0 +1,17 @@
+# The secret exists and holds no enabled version (platform-apply created it; the owner has
+# not stored the token yet): the row dns is not prepared / prepare.
+CALLED ^secrets versions list cloudflare-dns --project=aleogr-shared-zz99 --filter=state:ENABLED --limit=1 --format=json$
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| dns \| not prepared \| prepare \|$
+OUTPUT "status": "would-update"
+OUTPUT_NOT ^nothing to do$
+# The secret holds no value: it is never read and Cloudflare is never asked.
+NOT_CALLED ^secrets versions access
+NOT_CALLED ^curl
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

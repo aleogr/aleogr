@@ -93,12 +93,21 @@ def read_log(path):
         return f.read().splitlines()
 
 
-def run_with_other_suite(plugin, skill_name, module, args, other, declaration=None):
+def run_without_plugin(plugin, skill_name, module, args, absent, declaration=None):
+    """As run_with_other_suite, every stand-in of this suite, but with no command
+    `absent` on the PATH: a plugin that is not installed."""
+    return run_with_other_suite(plugin, skill_name, module, args, None, declaration,
+                                absent=absent)
+
+
+def run_with_other_suite(plugin, skill_name, module, args, other, declaration=None,
+                         absent=None):
     """Run `module` (an orchestrator of `plugin`) in a real Context, in a scratch folder
     (holding `.aleogr/project.json` when `declaration` is given), with a PATH of only
-    stand-ins: one per command of module.SUITE_COMMANDS, the command `other` answering
-    `--suite` with another digest, and gcloud, gh, git, go, curl and sleep that record
-    being run. Returns (result, {command: its log lines}, the provider commands that ran)."""
+    stand-ins: one per command of module.SUITE_COMMANDS (but `absent`, when given), the
+    command `other` answering `--suite` with another digest, and gcloud, gh, git, go, curl
+    and sleep that record being run. Returns (result, {command: its log lines}, the
+    provider commands that ran)."""
     import json
     import shutil
     import tempfile
@@ -116,7 +125,7 @@ def run_with_other_suite(plugin, skill_name, module, args, other, declaration=No
         with open(p, "w") as f:
             f.write('#!/bin/sh\necho "$0 $*" >> "%s"\nexit 3\n' % marks)
         os.chmod(p, 0o755)
-    logs = suite_stand_ins(bins, module.SUITE_COMMANDS, other)
+    logs = suite_stand_ins(bins, [c for c in module.SUITE_COMMANDS if c != absent], other)
     old_path, old_cwd = os.environ["PATH"], os.getcwd()
     os.environ["PATH"] = bins
     aleogr_common.reset_suite_checks()

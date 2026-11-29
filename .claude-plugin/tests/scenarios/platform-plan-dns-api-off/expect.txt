@@ -1,0 +1,21 @@
+# A platform made before the DNS key: the Secret Manager API is not enabled in the shared
+# project. The row services names it, the row dns is not prepared / prepare (never a
+# failed plan), and no word of gcloud's answer is in the plan's.
+CALLED ^secrets describe cloudflare-dns --project=aleogr-shared-zz99 --format=json$
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| services \| missing: secretmanager\.googleapis\.com \| update \|$
+OUTPUT ^\| dns \| not prepared \| prepare \|$
+OUTPUT "status": "would-update"
+OUTPUT_NOT "status": "failed"
+OUTPUT_NOT SERVICE_DISABLED
+OUTPUT_NOT has not been used
+# The secret holds no value: it is never read and Cloudflare is never asked.
+NOT_CALLED ^secrets versions access
+NOT_CALLED ^curl
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

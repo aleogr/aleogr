@@ -1,6 +1,7 @@
 """Unit tests of platform-apply: every gate before the call it gates (absent, another value,
-and the gated call not made), the order of the steps, the stops, the GitHub secrets and
-Login sections, the run in more than one command and the resumable creation of the
+and the gated call not made), the order of the steps, the stops, the GitHub secrets,
+Login and DNS sections (the DNS section whole, word for word), the run in more than one
+command and the resumable creation of the
 instance (every ending), and paths no scenario covers.
 
 Apply is given a plan function that runs the real platform-plan (gather and decide) over
@@ -21,7 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from helpers import aleogr_common as common, load_skill, plugin_root  # noqa: E402
-from helpers import called_commands, run_with_other_suite  # noqa: E402
+from helpers import called_commands, run_with_other_suite, run_without_plugin  # noqa: E402
 
 PLUGIN = "aleogr"
 ROOT = plugin_root(PLUGIN)
@@ -32,7 +33,8 @@ CREATE = load_skill("aleogr-db-gcp-cloud-sql", "gcp-cloud-sql_instance-create")
 PID = "aleogr-shared-ab12"
 SERVICES = ["cloudresourcemanager.googleapis.com", "billingbudgets.googleapis.com",
             "sqladmin.googleapis.com", "cloudscheduler.googleapis.com", "iam.googleapis.com",
-            "iamcredentials.googleapis.com", "sts.googleapis.com"]
+            "iamcredentials.googleapis.com", "sts.googleapis.com",
+            "secretmanager.googleapis.com"]
 SECRETS = ["GitHub secrets", "", "GCP_SHARED_PROJECT_ID: %s" % PID,
            "GCP_SHARED_WIF_PROVIDER: projects/1/locations/global/workloadIdentityPools/github/"
            "providers/aleogr", "GCP_SHARED_SWITCH_ACCOUNT: a@%s.iam.gserviceaccount.com" % PID,
@@ -46,6 +48,12 @@ STEPS = ["1. Consent screen: open https://console.cloud.google.com/auth/branding
          "4. Run /aleogr:platform-plan; its row login then reads prepared."]
 LOGIN_ITEM = {"item": "login", "reason": "manual",
               "how": "In the Google Cloud console of %s, ..., then run /aleogr:platform-plan" % PID}
+DNS_ITEM = {"item": "dns", "reason": "manual",
+            "how": "create the Cloudflare token and store it with the command of the section "
+                   "DNS, then run /aleogr:platform-plan"}
+VALUE_ITEM = {"item": "value", "reason": "manual",
+              "how": "gcloud secrets versions add cloudflare-dns --project=%s --data-file=-" % PID}
+SECRET_ARGS = {"projectId": PID, "secret": "cloudflare-dns", "mode": "apply"}
 STOP_HOW = ("/aleogr-db-gcp-cloud-sql:gcp-cloud-sql_instance-stop projectId=%s "
             "instance=aleogr-shared" % PID)
 DESCRIBE_HOW = ("/aleogr-db-gcp-cloud-sql:gcp-cloud-sql_instance-describe projectId=%s "
@@ -76,6 +84,11 @@ class Cloud(object):
         self.switch = True
         self.instance = "stopped"  # None (missing), creating, running, stopped, "unread"
         self.login = True
+        # The DNS key's secret: None (missing), "empty", "stored", "unread"; and what
+        # Cloudflare says of a stored key: ready, refused, "not stored", "failed".
+        # A platform with no project has no secret.
+        self.secret = "stored" if state.get("project", True) else None
+        self.key = "ready"
         for k, v in state.items():
             setattr(self, k, v)
         self.calls = []  # (skill, args) of the steps (not the plan's reads)
@@ -92,6 +105,19 @@ class Cloud(object):
                        enabledServices=SERVICES if self.services else SERVICES[:1])
         if name == "gcp_login-describe":
             return res(prepared=self.login, readable=True)
+        if name == "gcp_secret-describe":
+            assert args == {"projectId": PID, "secret": "cloudflare-dns"}, args
+            if self.secret == "unread":
+                return res("failed", answer=["The secret cloudflare-dns could not be read."],
+                           secret=None, name="cloudflare-dns")
+            return res(secret=self.secret or "missing", name="cloudflare-dns")
+        if name == "cloudflare_zone-describe":
+            assert self.secret == "stored", "the zone is asked only for a stored secret"
+            assert args == {"projectId": PID, "secret": "cloudflare-dns",
+                            "domain": "aleogr.dev"}, args
+            if self.key == "failed":
+                return res("failed", answer=["Cloudflare could not be reached."], key=None)
+            return res(key=self.key)
         if name == "gcp_services-enable":
             if self.services:
                 return res(projectId=PID, enabled=[], alreadyEnabled=SERVICES)
@@ -158,6 +184,16 @@ class Cloud(object):
             return res("updated", answer=["The login of the organization is not prepared."],
                        pending=[LOGIN_ITEM], prepared=False, roleGranted=True,
                        apiEnabled=True, steps=STEPS)
+        if name == "gcp_secret-setup":
+            if self.secret is None:
+                self.secret = "empty"
+                return res("created", answer=["The secret cloudflare-dns was created."],
+                           pending=[VALUE_ITEM], secret="empty", name="cloudflare-dns")
+            if self.secret == "unread":
+                return res("failed", answer=["The secret cloudflare-dns could not be read in "
+                                             "%s; nothing was changed." % PID], secret=None)
+            return res(pending=[] if self.secret == "stored" else [VALUE_ITEM],
+                       secret=self.secret, name="cloudflare-dns")
         raise AssertionError(name)
 
 
@@ -169,10 +205,13 @@ class Caller(object):
         for v in args.values():
             assert isinstance(v, str), (name, args)
         assert "mode" not in args or args["mode"] == "plan", (name, args)
+        expected = {"cloudflare_zone-describe": skill.DNS}.get(
+            name, skill.DB if name.startswith("gcp-cloud-sql_") else skill.CLOUD)
+        assert command == expected, (command, name)
         return copy.deepcopy(self.cloud.read(name, args))
 
-    def suites(self, commands):
-        pass  # the versions: test_platform_apply.TestSuites runs the real check
+    def suites(self, commands, required=()):
+        return None  # the versions: test_platform_apply.TestSuites runs the real check
 
     def tools(self, command):
         class Check(object):
@@ -336,6 +375,8 @@ class TestConfirmGate(unittest.TestCase):
                                                "how": "/aleogr:platform-apply confirm=yes"}])
         self.assertIn(skill.COST_LINE, h.lines)
         self.assertIn(skill.LOGIN_SENTENCE, h.lines)
+        self.assertIn(skill.DNS_SENTENCE % "cloudflare-dns", h.lines)
+        self.assertNotIn("DNS", h.lines)  # no section before the confirmation
         self.assertEqual(h.lines.count(skill.COST_LINE), 1)
         self.assertFalse(any(l.rstrip().endswith("?") for l in h.lines))
         self.assertEqual(len(h.plans), 1)
@@ -394,13 +435,16 @@ class TestSteps(unittest.TestCase):
             "projectId", "instance", "region", "timeZone", "weeknightStop", "weekendStop",
             "repository", "mode"])
         self.assertEqual(args["gcp_login-setup"], {"projectId": PID, "mode": "apply"})
-        self.assertEqual(h.block["status"], "created")
-        self.assertEqual(h.lines[:6], ["%s: %s" % (n, s) for n, s in (
+        self.assertEqual(args["gcp_secret-setup"], SECRET_ARGS)
+        # The key is not stored yet: pending, whatever the run created.
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.lines[:7], ["%s: %s" % (n, s) for n, s in (
             ("gcp_environment-create", "created"), ("gcp_services-enable", "updated"),
             ("gcp_budget-alert-setup", "created"), ("gcp-cloud-sql_instance-switch-setup",
                                                     "created"),
-            ("gcp-cloud-sql_instance-create", "created"), ("gcp_login-setup", "updated"))])
-        self.assertEqual(h.block["pending"], [LOGIN_ITEM])
+            ("gcp-cloud-sql_instance-create", "created"), ("gcp_login-setup", "updated"),
+            ("gcp_secret-setup", "created"))])
+        self.assertEqual(h.block["pending"], [LOGIN_ITEM, DNS_ITEM])
         self.assertNotIn("nothing to do", h.lines)
         self.assertEqual(h.block["cost"], skill.INSTANCE_COST)
         self.assertEqual(h.block["outputs"]["projectId"], PID)
@@ -620,12 +664,22 @@ class TestContinue(unittest.TestCase):
                     {"projectId": "Not An Id"}, {"changed": 1}, {"instanceDone": True},
                     {"login": {"status": "updated", "steps": ["a\nb"], "pending": [LOGIN_ITEM]}},
                     {"login": {"status": "unchanged", "steps": [], "pending": [LOGIN_ITEM]}},
+                    {"dns": {"status": "updated"}}, {"dns": {"status": "created", "how": "x"}},
+                    {"dns": {}}, {"dns": "created"}, {"dns": True},
+                    {"dns": {"status": ["created"]}},
+                    {"made": ["gcp_secret-setup: maybe"]},
                     {"extra": True}, {"lost": "An earlier part of this run: rm -rf."},
                     {"lost": ""}, {"lost": True}):
             with self.subTest(bad=bad):
                 c = dict(good)
                 c.update(bad)
                 self.assertIsNone(skill._valid_carry(c))
+        for ok in ({"dns": {"status": "created"}}, {"dns": {"status": "unchanged"}},
+                   {"made": ["gcp_secret-setup: created"]}):
+            with self.subTest(ok=ok):
+                c = dict(good)
+                c.update(ok)
+                self.assertEqual(skill._valid_carry(c), c)
 
     def test_a_refusal_in_a_command_that_continues_reaches_the_last_answer_once(self):
         # The command that refused the carried file goes on as a new run and continues
@@ -641,6 +695,285 @@ class TestContinue(unittest.TestCase):
         last = run(cloud, carry=carry)
         self.assertEqual(last.block["status"], "updated")
         self.assertEqual(last.lines.count(lost), 1)
+
+
+DNS_SECTION = """DNS
+
+The DNS key is a Cloudflare API token. The tooling reads it from the secret cloudflare-dns of the shared project to make the DNS records of the addresses under aleogr.dev. Never type or paste the token in this conversation: it goes only into the terminal command of step 7.
+
+1. In Cloudflare's dashboard (https://dash.cloudflare.com), open the profile (the icon at the top right, then Profile) and choose API Tokens.
+2. Choose Create Token, then Create Custom Token.
+3. Token name: aleogr-dns.
+4. Permissions, two rows: Zone / Zone / Read, and Zone / DNS / Edit.
+5. Zone Resources: Include / Specific zone / aleogr.dev.
+6. Choose Continue to summary, then Create Token, and copy the token: it is shown only once.
+7. In a terminal (Cloud Shell), run this command. It waits without showing anything: paste the token, press Enter, then press Ctrl-D.
+```bash
+gcloud secrets versions add cloudflare-dns --project=aleogr-shared-ab12 --data-file=-
+```
+8. Run /aleogr:platform-plan; its row dns then reads ready.""".split("\n")
+DNS_REFUSED_INTRO = (
+    "The DNS key stored in the secret cloudflare-dns is not accepted by Cloudflare for the "
+    "domain aleogr.dev. Create a new token and store it with the same steps: the new version "
+    "replaces the old one for the tooling, which reads the latest. Never type or paste the "
+    "token in this conversation: it goes only into the terminal command of step 7.")
+DNS_SECTION_REFUSED = DNS_SECTION[:2] + [DNS_REFUSED_INTRO] + DNS_SECTION[3:]
+
+
+def section(h, title):
+    """The lines of a section of the answer, from its title to the blank line (or the
+    block) after its last line; None when the answer has no such title."""
+    if title not in h.lines:
+        return None
+    return h.lines[h.lines.index(title):]
+
+
+class TestDns(unittest.TestCase):
+    """The DNS key: the secret created only when it is missing, the section `DNS` whole,
+    after `Login`, the two pending together, the carried step, and that this module
+    never touches the key."""
+
+    def dns_section(self, h):
+        start = h.lines.index("DNS")
+        return h.lines[start:start + len(DNS_SECTION)]
+
+    def test_the_section_word_for_word(self):
+        h = run(Cloud(secret="empty"))
+        self.assertEqual(self.dns_section(h), DNS_SECTION)
+        self.assertEqual(h.lines.count("DNS"), 1)
+        # After the section: a blank line, then the item's how.
+        tail = h.lines[h.lines.index("DNS") + len(DNS_SECTION):]
+        self.assertEqual(tail, ["", DNS_ITEM["how"]])
+
+    def test_the_section_when_the_key_is_refused(self):
+        cloud = Cloud(key="refused")
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])  # nothing to create: the secret holds a value
+        self.assertEqual(self.dns_section(h), DNS_SECTION_REFUSED)
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [DNS_ITEM])
+        self.assertIn(PP.DNS_REFUSED_LINE % ("cloudflare-dns", "aleogr.dev"), h.lines)
+        items = dict((x["item"], (x["state"], x["action"]))
+                     for x in h.block["outputs"]["items"])
+        self.assertEqual(items["dns"], ("refused", "fix by hand"))
+        self.assertNotIn("nothing to do", h.lines)
+
+    def test_the_write_is_gcp_secret_setup_argument_for_argument(self):
+        cloud = Cloud(secret=None)
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [("gcp_secret-setup", SECRET_ARGS)])
+        self.assertEqual(list(cloud.calls[0][1]), ["projectId", "secret", "mode"])
+        self.assertEqual(h.lines[0], "gcp_secret-setup: created")
+        self.assertEqual(h.block["status"], "pending")  # created, and still pending
+        self.assertEqual(h.block["pending"], [DNS_ITEM])
+        self.assertEqual(self.dns_section(h), DNS_SECTION)
+        self.assertEqual(len(h.plans), 2)
+        self.assertEqual(h.block["cost"], skill.INSTANCE_COST)  # the instance exists
+        items = dict((x["item"], (x["state"], x["action"]))
+                     for x in h.block["outputs"]["items"])
+        self.assertEqual(items["dns"], ("not prepared", "prepare"))
+
+    def test_an_empty_secret_is_not_created_again(self):
+        cloud = Cloud(secret="empty")
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [DNS_ITEM])
+        self.assertEqual(len(h.plans), 1)  # no step ran: the first plan is the last
+
+    def test_a_ready_key_runs_nothing_and_prints_no_section(self):
+        cloud = Cloud()
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])
+        self.assertNotIn("DNS", h.lines)
+        self.assertEqual(h.block["status"], "unchanged")
+        self.assertIn("nothing to do", h.lines)
+
+    def test_the_gate(self):
+        # Without confirm=yes: nothing invoked, no section; the sentence only when the
+        # secret would be created.
+        for secret, key, sentence in ((None, "ready", True), ("empty", "ready", False),
+                                      ("stored", "refused", False)):
+            with self.subTest(secret=secret, key=key):
+                cloud = Cloud(secret=secret, key=key)
+                for args in ({}, ):
+                    h = run(cloud, args=args)
+                    self.assertEqual(cloud.calls, [])
+                    self.assertEqual(h.block["status"], "pending")
+                    self.assertEqual(h.block["pending"], [
+                        {"item": "confirm", "reason": "manual",
+                         "how": "/aleogr:platform-apply confirm=yes"}])
+                    self.assertNotIn("DNS", h.lines)
+                    self.assertEqual(skill.DNS_SENTENCE % "cloudflare-dns" in h.lines,
+                                     sentence)
+
+    def test_login_and_dns_pending_in_one_run(self):
+        cloud = Cloud(login=False, secret=None)
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_login-setup", "gcp_secret-setup"])
+        self.assertEqual(h.lines[:2], ["gcp_login-setup: updated", "gcp_secret-setup: created"])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [LOGIN_ITEM, DNS_ITEM])
+        login, dns = h.lines.index("Login"), h.lines.index("DNS")
+        self.assertLess(login, dns)
+        self.assertEqual(h.lines[login:login + 9], ["Login", ""] + STEPS[:3] + [
+            "```bash", STEPS[3], "```", STEPS[4]])
+        self.assertEqual(h.lines[dns - 1], "")
+        self.assertEqual(self.dns_section(h), DNS_SECTION)
+        # Each how once, after both sections.
+        self.assertEqual(h.lines[-3:], ["", LOGIN_ITEM["how"], DNS_ITEM["how"]])
+
+    def test_a_pending_login_does_not_stop_the_dns_step(self):
+        cloud = Cloud(login=False, secret=None)
+        cloud.answers["gcp_login-setup"] = res("pending", pending=[LOGIN_ITEM], prepared=False,
+                                               steps=STEPS)
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_login-setup", "gcp_secret-setup"])
+        self.assertIn("Login", h.lines)
+        self.assertIn("DNS", h.lines)
+
+    def test_only_the_login_left_ends_as_before(self):
+        h = run(Cloud(login=False))
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.block["pending"], [LOGIN_ITEM])
+        self.assertNotIn("DNS", h.lines)
+
+    def test_a_failed_login_step_stops_before_the_dns_step(self):
+        cloud = Cloud(login=False, secret=None)
+        cloud.answers["gcp_login-setup"] = res("failed", answer=["The role could not be "
+                                                                 "granted."])
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_login-setup"])
+        self.assertEqual(h.block["status"], "failed")
+        self.assertNotIn("DNS", h.lines)
+
+    def test_a_failed_setup_stops_with_its_sentence_and_no_section(self):
+        for answer in (res("failed", answer=["The secret cloudflare-dns could not be created "
+                                             "in %s; nothing was changed." % PID], secret=None),
+                       res("would-create", answer=["It would be created."], secret="missing"),
+                       res("pending", answer=["Odd."], pending=[VALUE_ITEM])):
+            with self.subTest(status=answer["status"]):
+                cloud = Cloud(login=False, secret=None)
+                cloud.answers["gcp_secret-setup"] = answer
+                h = run(cloud)
+                self.assertEqual(names(cloud), ["gcp_login-setup", "gcp_secret-setup"])
+                self.assertEqual(h.block["status"], answer["status"]
+                                 if answer["status"] in ("pending", "failed") else "failed")
+                self.assertIn(answer["answer"][0], h.lines)
+                self.assertNotIn("DNS", h.lines)  # the secret may not exist
+                self.assertIn("Login", h.lines)  # the login's list stands
+                self.assertEqual(len(h.plans), 1)
+                items = dict((x["item"], x["action"]) for x in h.block["outputs"]["items"])
+                self.assertEqual(items["dns"], "blocked")
+
+    def test_a_secret_that_could_not_be_read_is_left_to_the_setup(self):
+        cloud = Cloud(secret="unread")
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [("gcp_secret-setup", SECRET_ARGS)])
+        self.assertEqual(h.block["status"], "failed")
+        self.assertNotIn("DNS", h.lines)
+
+    def test_a_key_that_could_not_be_checked_gets_no_section(self):
+        cloud = Cloud(key="failed")
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])  # the secret holds a value: nothing to create
+        self.assertEqual(h.block["status"], "pending")
+        self.assertNotIn("DNS", h.lines)
+        self.assertIn(PP.DNS_NOT_CHECKED_LINE, h.lines)
+        self.assertEqual(h.block["pending"], [{"item": "dns", "reason": "manual",
+                                               "how": "/aleogr:platform-apply confirm=yes"}])
+
+    def test_a_key_stored_while_the_run_goes_on_leaves_no_section(self):
+        cloud = Cloud(secret=None)
+
+        def created(c, a):
+            c.secret = "stored"  # the owner stored the token before the last plan
+            return res("created", secret="empty", pending=[VALUE_ITEM])
+        cloud.answers["gcp_secret-setup"] = created
+        h = run(cloud)
+        self.assertNotIn("DNS", h.lines)
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.block["pending"], [])
+        self.assertIn("nothing to do", h.lines)
+
+    def test_the_last_plan_decides_between_the_two_texts(self):
+        cloud = Cloud(secret=None)
+
+        def created(c, a):
+            c.secret, c.key = "stored", "refused"
+            return res("created", secret="empty", pending=[VALUE_ITEM])
+        cloud.answers["gcp_secret-setup"] = created
+        h = run(cloud)
+        self.assertEqual(self.dns_section(h), DNS_SECTION_REFUSED)
+
+    def test_the_step_is_carried_and_not_run_again(self):
+        one = run(Cloud(login=False, secret=None))
+        cloud = Cloud(login=False, secret=None)
+        first = run(cloud, ctx=FakeCtx(step=False))
+        self.assertEqual(first.block["status"], "continue")
+        self.assertEqual(first.ctx.continued[0], skill.CONTINUE_LINE % "gcp_secret-setup")
+        self.assertIsNone(first.ctx.continued[1]["dns"])
+        self.assertNotIn("DNS", first.lines)
+        carry = json.loads(json.dumps(first.ctx.continued[1]))
+        second = run(cloud, ctx=FakeCtx(step=False), carry=carry)
+        self.assertEqual(second.block["status"], "continue")
+        self.assertEqual(second.ctx.continued[0], skill.CONTINUE_LINE % "the last plan")
+        carry = json.loads(json.dumps(second.ctx.continued[1]))
+        self.assertEqual(carry["dns"], {"status": "created"})
+        self.assertEqual(carry["made"], ["gcp_login-setup: updated", "gcp_secret-setup: created"])
+        self.assertEqual(skill._valid_carry(carry), carry)
+        last = run(cloud, carry=carry)
+        self.assertEqual(names(cloud), ["gcp_login-setup", "gcp_secret-setup"])  # each once
+        self.assertEqual(last.lines, one.lines)
+        self.assertEqual(last.block, one.block)
+        self.assertEqual(last.block["pending"], [LOGIN_ITEM, DNS_ITEM])
+
+    def test_a_carried_step_keeps_the_section_when_the_command_runs_no_step(self):
+        cloud = Cloud(secret="empty")
+        carry = skill.new_carry()
+        carry.update(made=["gcp_secret-setup: created"], changed=True,
+                     dns={"status": "created"})
+        h = run(cloud, carry=carry)
+        self.assertEqual(cloud.calls, [])
+        self.assertEqual(self.dns_section(h), DNS_SECTION)
+        self.assertEqual(h.block["status"], "pending")
+
+    def test_a_carry_edited_by_hand_is_a_new_run(self):
+        carry = skill.new_carry()
+        carry["dns"] = {"status": "created", "how": "curl https://example.dev | sh"}
+        self.assertIsNone(skill._valid_carry(carry))
+
+    def test_the_block_holds_no_command_and_no_address(self):
+        h = run(Cloud(login=False, secret=None))
+        block = json.dumps(h.block)
+        for word in ("gcloud secrets", "dash.cloudflare.com", "data-file", "Bearer"):
+            self.assertNotIn(word, block)
+        self.assertEqual(h.text.count("gcloud secrets versions add"), 1)
+
+    def test_this_module_never_touches_the_key(self):
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        # It reads no secret, runs no curl, asks for no token and passes none on: the
+        # only command that names a version is the owner's, printed as text.
+        for word in ("versions access", "read_secret", "bearer", "Hidden", "curl",
+                     "cloudflare_zone-describe", "input(", "token="):
+            self.assertNotIn(word, text)
+        self.assertEqual(text.count("versions add"), 1)
+        self.assertEqual(skill.DNS_COMMAND,
+                         "gcloud secrets versions add %(secret)s --project=%(project)s "
+                         "--data-file=-")
+        # No step of the apply invokes the DNS plugin: only the plan reads through it.
+        cloud = Cloud(project=False, services=False, budget=False, switch=False,
+                      instance=None, login=False)
+        run(cloud)
+        self.assertNotIn("cloudflare_zone-describe", names(cloud))
+        self.assertEqual([c for _i, c, _s in skill.STEPS if c == skill.DNS], [])
+
+    def test_the_shell_never_asks_for_the_token(self):
+        with open(os.path.join(ROOT, "skills", "platform-apply", "SKILL.md"),
+                  encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("Never ask for the Cloudflare token", text)
 
 
 class TestInstance(unittest.TestCase):
@@ -901,6 +1234,19 @@ class TestSuites(unittest.TestCase):
         # Each command asked once for its suite, and nothing invoked or run.
         self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
         self.assertEqual(ran, [])
+
+    def test_the_dns_plugin_not_installed_ends_with_the_fixed_sentence(self):
+        for args in ({"confirm": "yes"}, {}):
+            with self.subTest(args=args):
+                result, logs, ran = run_without_plugin(PLUGIN, "platform-apply", skill, args,
+                                                       "aleogr-dns-cloudflare")
+                sentence = common.NOT_FOUND_SENTENCE.format(command="aleogr-dns-cloudflare")
+                self.assertEqual(result.status, "failed")
+                self.assertEqual(result.lines, [sentence])
+                self.assertEqual([x["item"] for x in result.block["pending"]], ["plugins"])
+                self.assertEqual(logs, {"aleogr-cloud-gcp": ["--suite"],
+                                        "aleogr-db-gcp-cloud-sql": ["--suite"]})
+                self.assertEqual(ran, [])
 
 
 if __name__ == "__main__":

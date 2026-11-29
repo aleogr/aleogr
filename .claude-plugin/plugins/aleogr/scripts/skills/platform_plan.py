@@ -1,7 +1,8 @@
 """platform-plan: compare the owner's defaults with the shared platform in Google Cloud
 (the shared project with billing, its APIs, the budget alert, the database switch, the
-shared Cloud SQL instance) and with the login of the organization; print a table of
-items, state and action. Read-only: it runs no provider command of its own except
+shared Cloud SQL instance), with the login of the organization and with the key of the
+DNS provider (whether it is stored in the shared project's secret and whether Cloudflare
+accepts it for the domain); print a table of items, state and action. Read-only: it runs no provider command of its own except
 tools-check's reads (in this plugin, called as a function), and it invokes the other
 plugins' commands with `--read-only` only.
 
@@ -22,6 +23,12 @@ function and gets the same object:
 - printing: answer_lines(plan) and run().
 
 plan(args, ctx) gives the Plan; run(args, ctx) prints it.
+
+The DNS key (the design of stage 5a, in docs/plans/): two reads, both read-only,
+right after the login's. First gcp_secret-describe, which never reads a value; only when
+it says `stored`, cloudflare_zone-describe of the DNS plugin, which reads the key hidden
+and asks Cloudflare for the zone. Neither the key nor the zone's id is in any result
+this module receives, so nothing of them can be in its answer.
 """
 
 import importlib.util
@@ -40,11 +47,16 @@ COST = {"fixed": False, "notes": "read-only plan"}
 
 CLOUD = "aleogr-cloud-gcp"
 DB = "aleogr-db-gcp-cloud-sql"
+DNS = "aleogr-dns-cloudflare"
 # Every other plugin's command this skill can call, in any path, in the order it first
 # calls them: asked `--suite` (ctx.check_suites) right after the arguments are validated
 # and before the first read, so that a plugin of another release ends the run before
 # anything is read or written. A unit test checks the list against the module's calls.
-SUITE_COMMANDS = (CLOUD, DB)
+SUITE_COMMANDS = (CLOUD, DB, DNS)
+# The commands that must be installed before the first read: a platform's run without the
+# DNS plugin ends at once with the fixed sentence that names it (common.NOT_FOUND_SENTENCE).
+# The others, when not installed, end the plan where it first calls them, as before.
+REQUIRED_COMMANDS = (DNS,)
 
 
 def _tools_check():
@@ -66,17 +78,21 @@ TC = _tools_check()
 # Items, states and actions (word for word)
 
 ITEMS = ("shared project", "services", "budget alert", "database switch",
-         "database instance", "login")
+         "database instance", "login", "dns")
 NONE = "none"
 CREATE = "create"
 UPDATE = "update"
 PREPARE = "prepare"
+FIX_BY_HAND = "fix by hand"
 BLOCKED = "blocked"
 UNKNOWN = "unknown"
 NOT_CHECKED_PROJECT = "not checked, will be checked after the project exists"
 NOT_CHECKED_SERVICES = "not checked, will be checked after the services are enabled"
 NOT_CHECKED_SWITCH = "not checked, the database switch is blocked"
 NOT_CHECKED = "not checked"
+NOT_PREPARED = "not prepared"
+READY = "ready"
+REFUSED = "refused"
 BUDGET_API = "billingbudgets.googleapis.com"
 RUNNING_STATES = ("running", "starting", "creating")
 
@@ -100,11 +116,20 @@ RUNNING_LINE = ("The database instance is running and is charged by the hour unt
 LOGIN_NOT_CHECKED_LINE = ("The login of the organization could not be checked; "
                           "/aleogr:platform-apply confirm=yes reads it again and prepares it when "
                           "it is not prepared.")
+DNS_REFUSED_LINE = ("The DNS key stored in the secret %s is not accepted by Cloudflare for "
+                    "the domain %s: the section DNS of /aleogr:platform-apply confirm=yes says "
+                    "how to create a new token and store it.")
+DNS_NOT_CHECKED_LINE = ("The DNS key could not be checked; /aleogr:platform-apply confirm=yes "
+                        "reads it again and creates its secret when it is missing.")
 NOTHING_TO_DO = "nothing to do"
 
 # Fixed here (the SKILL.md leaves their wording to the answer).
 ONLY_GCP = "Only GCP is implemented: cloud.provider in defaults.json is not gcp."
 ONLY_GCP_HOW = "only GCP is implemented: set cloud.provider to gcp in defaults.json"
+ONLY_CLOUDFLARE = ("Only Cloudflare is implemented: platform.dns.provider in defaults.json is "
+                   "not cloudflare.")
+ONLY_CLOUDFLARE_HOW = ("only Cloudflare is implemented: set platform.dns.provider to cloudflare "
+                       "in defaults.json")
 ARGUMENT_UNKNOWN = ("%s is not an argument of platform-plan: its one argument is "
                     "projectId=<id>.")
 PROJECT_ID_INVALID = ("projectId is not valid: it must have 6 to 30 characters of a-z, 0-9 "
@@ -114,6 +139,9 @@ NEEDS_CHANGES = "%d item%s need%s changes: /aleogr:platform-apply confirm=yes %s
 CREATES_THEM = "creates them"
 CREATES_IT = "creates it"
 PREPARES_LOGIN = "prepares the login as far as a command can"
+PREPARES_DNS = "prepares the DNS key as far as a command can"
+PREPARES_LOGIN_AND_DNS = "prepares the login and the DNS key as far as a command can"
+SHOWS_DNS = "shows how to store a new DNS key"
 BLOCKED_LINE = "The item %s is blocked: %s."
 
 _PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
@@ -241,6 +269,8 @@ PLAN_VALUES = (
     ("weekendStop", "platform.switch.weekendStop", "str"),
     ("repository", "platform.switch.repository", "str"),
     ("region", "cloud.region", "str"),
+    ("domain", "domain", "str"),
+    ("dnsSecret", "platform.dns.secret", "str"),
 )
 APPLY_VALUES = (
     ("version", "platform.database.version", "str"),
@@ -279,6 +309,8 @@ class Reads(object):
         self.gcloud = None  # tools-check (a tools_check.Check)
         self.environment = None  # step 3
         self.login = None  # step 3, gcp_login-describe
+        self.secret = None  # step 3, gcp_secret-describe (the DNS key's container)
+        self.zone = None  # step 3, cloudflare_zone-describe (only when the secret is stored)
         self.services = None  # step 4
         self.budget = None  # step 5 (None: not run)
         self.budget_checked = False  # step 5 was reached (run or skipped by its rule)
@@ -321,10 +353,11 @@ class Caller(object):
             raise common.PluginVersion(r)
         return r
 
-    def suites(self, commands):
+    def suites(self, commands, required=()):
         """Every command the plan can call, asked `--suite` before its first read
-        (ctx.check_suites): PluginVersion on a command of another suite."""
-        self.ctx.check_suites(commands)
+        (ctx.check_suites): PluginVersion on a command of another suite. Returns None,
+        or the fixed failure of a command of `required` that is not installed."""
+        return self.ctx.check_suites(commands, required=required)
 
     def tools(self, command):
         return TC.check(command, self.ctx.read)
@@ -373,8 +406,14 @@ def _gather(args, caller, r, wanted):
     if problem:
         r.failure = Failure(problem, "arguments", [pending_item("arguments", ARGUMENTS_HOW)])
         return
-    # The versions, before the first read (PluginVersion ends the plan, as in gather).
-    caller.suites(SUITE_COMMANDS)
+    # The versions, before the first read (PluginVersion ends the plan, as in gather), and
+    # the DNS plugin, which must be installed: its fixed sentence, alone, with no row.
+    absent = caller.suites(SUITE_COMMANDS, REQUIRED_COMMANDS)
+    if absent is not None:
+        sentence = cause(absent)
+        r.failure = Failure(sentence, "plugins", [pending_item("plugins", as_how(sentence))],
+                            called=True)
+        return
 
     # Step 1: the defaults.
     defaults = Defaults(caller.defaults_path())
@@ -388,10 +427,15 @@ def _gather(args, caller, r, wanted):
         r.failure = Failure(ONLY_GCP, "provider", [pending_item("provider", ONLY_GCP_HOW)])
         return
     try:
+        dns_provider = defaults.get("platform.dns.provider")
         r.values = read_values(defaults, wanted)
     except Invalid as e:
         r.failure = Failure("%s." % _capital(str(e)), "defaults",
                             [pending_item("defaults", str(e))])
+        return
+    if dns_provider != "cloudflare":
+        r.failure = Failure(ONLY_CLOUDFLARE, "provider",
+                            [pending_item("provider", ONLY_CLOUDFLARE_HOW)])
         return
     v = r.values
 
@@ -404,7 +448,7 @@ def _gather(args, caller, r, wanted):
                                r.again), "gcloud", [pending_item("gcloud", tool["fix"])])
         return
 
-    # Step 3: the shared project, then the login.
+    # Step 3: the shared project, then the login, then the DNS key.
     r.reached = 3
     if args.get("projectId"):
         a = {"projectId": args["projectId"]}
@@ -422,6 +466,15 @@ def _gather(args, caller, r, wanted):
         r.failure = _call_failure(r.environment, "shared project", r.again)
         return
     r.login = caller.call(CLOUD, "gcp_login-describe", {"projectId": pid})
+    # The DNS key: whether its secret holds a value (never read here); only then whether
+    # Cloudflare accepts it for the domain. A failure of either is the row's, never the
+    # plan's.
+    r.secret = caller.call(CLOUD, "gcp_secret-describe",
+                           {"projectId": pid, "secret": v["dnsSecret"]})
+    if secret_state(r) == "stored":
+        r.zone = caller.call(DNS, "cloudflare_zone-describe",
+                             {"projectId": pid, "secret": v["dnsSecret"],
+                              "domain": v["domain"]})
 
     # Step 4: services.
     r.reached = 4
@@ -470,6 +523,15 @@ def _gather(args, caller, r, wanted):
     if _status(r.instance) == "failed" or _out(r.instance).get("exists") not in (True, False):
         r.failure = _call_failure(r.instance, "database instance", r.again)
         return
+
+
+def secret_state(r):
+    """What gcp_secret-describe read: `missing`, `empty` or `stored`; None when it was not
+    run, failed, or said anything else."""
+    if r.secret is None or _status(r.secret) == "failed":
+        return None
+    s = _out(r.secret).get("secret")
+    return s if s in ("missing", "empty", "stored") else None
 
 
 def switch_args(v, project_id, mode):
@@ -578,13 +640,33 @@ def login_row(r):
     return ("login", "not prepared", PREPARE)
 
 
+def dns_row(r):
+    if r.environment is not None and not r.exists and r.failure is None:
+        return ("dns", NOT_CHECKED_PROJECT, PREPARE)
+    if r.secret is None:
+        return None
+    secret = secret_state(r)
+    if secret is None:
+        return ("dns", NOT_CHECKED, PREPARE)
+    if secret != "stored":
+        return ("dns", NOT_PREPARED, PREPARE)
+    key = _out(r.zone).get("key") if _status(r.zone) != "failed" else None
+    if key == "ready":
+        return ("dns", READY, NONE)
+    if key == "refused":
+        return ("dns", REFUSED, FIX_BY_HAND)
+    if key == "not stored":
+        return ("dns", NOT_PREPARED, PREPARE)
+    return ("dns", NOT_CHECKED, PREPARE)
+
+
 def items(r):
     """The rows (item, state, action), in the fixed order; only those checked. A command
     of another suite ends the plan with no row: nothing read before it is decided."""
     if r.failure is not None and r.failure.item == "plugins":
         return []
     rows = [f(r) for f in (project_row, services_row, budget_row, switch_row, instance_row,
-                           login_row)]
+                           login_row, dns_row)]
     return [row for row in rows if row is not None]
 
 
@@ -694,7 +776,8 @@ def switch_secrets(result):
 
 def lines_under(p):
     """The lines under the table, as they apply: the cause of a stop, the cost line, the
-    last runs of the night jobs, the running instance, the login not checked."""
+    last runs of the night jobs, the running instance, the login not checked, the DNS key
+    refused or not checked."""
     r = p.reads
     out = []
     if p.failure is not None and p.items:
@@ -710,6 +793,10 @@ def lines_under(p):
         out.append(RUNNING_LINE % (r.project_id, r.values["instance"]))
     if p.state("login") == NOT_CHECKED:
         out.append(LOGIN_NOT_CHECKED_LINE)
+    if p.state("dns") == REFUSED:
+        out.append(DNS_REFUSED_LINE % (r.values["dnsSecret"], r.values["domain"]))
+    elif p.state("dns") == NOT_CHECKED:
+        out.append(DNS_NOT_CHECKED_LINE)
     return out
 
 
@@ -722,14 +809,21 @@ def last_line(p):
     if not acting:
         return NOTHING_TO_DO
     n = len(acting)
-    made = [x for x in acting if x[0] != "login"]
+    made = [x for x in acting if x[0] not in ("login", "dns")]
     login = any(x[0] == "login" for x in acting)
-    if made and login:
-        what = "%s and %s" % (CREATES_THEM if len(made) > 1 else CREATES_IT, PREPARES_LOGIN)
-    elif made:
-        what = CREATES_THEM if n > 1 else CREATES_IT
-    else:
-        what = PREPARES_LOGIN
+    dns = p.action("dns")
+    parts = []
+    if made:
+        parts.append(CREATES_THEM if len(made) > 1 else CREATES_IT)
+    if login and dns == PREPARE:
+        parts.append(PREPARES_LOGIN_AND_DNS)
+    elif login:
+        parts.append(PREPARES_LOGIN)
+    elif dns == PREPARE:
+        parts.append(PREPARES_DNS)
+    if dns == FIX_BY_HAND:
+        parts.append(SHOWS_DNS)
+    what = parts[0] if len(parts) == 1 else "%s and %s" % (", ".join(parts[:-1]), parts[-1])
     return NEEDS_CHANGES % (n, "" if n == 1 else "s", "s" if n == 1 else "", what)
 
 

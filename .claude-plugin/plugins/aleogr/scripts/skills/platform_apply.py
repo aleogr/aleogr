@@ -1,7 +1,7 @@
 """platform-apply: create what platform-plan lists as missing, in a fixed order (the shared
 project, its APIs, the budget alert, the database switch, the database instance, then the
-login of the organization as far as a command can), under one confirmation, and end with
-a plan that proves it.
+login of the organization and the secret of the DNS key, each as far as a command can),
+under one confirmation, and end with a plan that proves it.
 
 The rules are this module's, pinned by its unit tests
 (tests/unit/test_platform_apply.py) and its scenarios. It was built from
@@ -14,7 +14,7 @@ something: every write is a called skill's, through its plugin's command (ctx.ca
 this plugin, platform_plan.plan).
 
 Layout, by the SKILL.md's steps: step_2() (the plan), step_3() (the confirmation),
-step_4() (one method per sub-step: step_4_1 ... step_4_6), step_5() (the last plan), and
+step_4() (one method per sub-step: step_4_1 ... step_4_7), step_5() (the last plan), and
 answer(), which builds the lines and the block of every ending.
 
 A run in more than one command (docs/plans/2026-11-27-scripts-step-3-design.md): before
@@ -34,6 +34,14 @@ to stop it, with the item to plan again; a plan of a later command that reads th
 instance as missing says the same and never creates it a second time. Without the
 carried file the run does not pass `resume=yes`, and the answer is the plan's: the
 instance exists, whether it runs, what it costs and how to stop it.
+
+The DNS key (the design of stage 5a, in docs/plans/): after the login's step,
+gcp_secret-setup creates the empty secret when it is missing; it never adds, reads or
+removes a version. The key itself is stored by the owner, in a terminal, with the one
+command the section `DNS` prints: this module never receives it, asks for it or builds a
+command that holds it. While the last plan reads the key as not prepared or refused, the
+run ends `pending` with that section, after the section `Login`; both may be pending in
+one run, and neither stops the other.
 
 Before its first read, right after its arguments are validated, the run asks every
 plugin command it can call (SUITE_COMMANDS) for its suite (ctx.check_suites): a plugin of
@@ -58,11 +66,12 @@ CONTINUES = True  # a run may take more than one command
 
 CLOUD = "aleogr-cloud-gcp"
 DB = "aleogr-db-gcp-cloud-sql"
+DNS = "aleogr-dns-cloudflare"  # its plan's read of the key; no step of this module calls it
 # Every other plugin's command this skill can call, in any path, in the order it first
 # calls them: asked `--suite` (ctx.check_suites) right after the arguments are validated
 # and before the first read, so that a plugin of another release ends the run before
 # anything is read or written. A unit test checks the list against the module's calls.
-SUITE_COMMANDS = (CLOUD, DB)  # its own and its plan's
+SUITE_COMMANDS = (CLOUD, DB, DNS)  # its own and its plan's
 STOP_JOB = "aleogr-shared-stop-weeknight"
 
 
@@ -81,6 +90,7 @@ def _plan_module():
 
 PP = _plan_module()
 NONE = PP.NONE
+REQUIRED_COMMANDS = PP.REQUIRED_COMMANDS  # the DNS plugin must be installed
 
 # ---------------------------------------------------------------------------
 # Prescribed sentences, word for word
@@ -93,6 +103,37 @@ LOGIN_SENTENCE = ("Preparing the login grants the account that runs this the rol
 CONFIRM_HOW = "/aleogr:platform-apply confirm=yes"
 SECRETS_TITLE = "GitHub secrets"
 LOGIN_TITLE = "Login"
+DNS_TITLE = "DNS"
+DNS_SENTENCE = ("Preparing the DNS key creates the empty secret %s in the shared project; it "
+                "is free. The key itself is never asked for here.")
+
+# The section `DNS`, word for word (a unit test holds it whole). %(secret)s is
+# platform.dns.secret, %(domain)s is domain, %(project)s is the shared project's id.
+DNS_INTRO = ("The DNS key is a Cloudflare API token. The tooling reads it from the secret "
+             "%(secret)s of the shared project to make the DNS records of the addresses "
+             "under %(domain)s. Never type or paste the token in this conversation: it goes "
+             "only into the terminal command of step 7.")
+DNS_INTRO_REFUSED = ("The DNS key stored in the secret %(secret)s is not accepted by "
+                     "Cloudflare for the domain %(domain)s. Create a new token and store it "
+                     "with the same steps: the new version replaces the old one for the "
+                     "tooling, which reads the latest. Never type or paste the token in this "
+                     "conversation: it goes only into the terminal command of step 7.")
+DNS_STEPS = (
+    "1. In Cloudflare's dashboard (https://dash.cloudflare.com), open the profile (the icon "
+    "at the top right, then Profile) and choose API Tokens.",
+    "2. Choose Create Token, then Create Custom Token.",
+    "3. Token name: aleogr-dns.",
+    "4. Permissions, two rows: Zone / Zone / Read, and Zone / DNS / Edit.",
+    "5. Zone Resources: Include / Specific zone / %(domain)s.",
+    "6. Choose Continue to summary, then Create Token, and copy the token: it is shown only "
+    "once.",
+    "7. In a terminal (Cloud Shell), run this command. It waits without showing anything: "
+    "paste the token, press Enter, then press Ctrl-D.",
+)
+DNS_COMMAND = "gcloud secrets versions add %(secret)s --project=%(project)s --data-file=-"
+DNS_LAST_STEP = "8. Run /aleogr:platform-plan; its row dns then reads ready."
+DNS_HOW = ("create the Cloudflare token and store it with the command of the section DNS, "
+           "then run /aleogr:platform-plan")
 
 INSTANCE_COST = {"fixed": True, "notes": "about R$ 50 per month while stopped"}
 FREE_COST = {"fixed": False, "notes": "everything created here is free"}
@@ -151,10 +192,12 @@ STEPS = (
     ("database switch", DB, "gcp-cloud-sql_instance-switch-setup"),
     ("database instance", DB, "gcp-cloud-sql_instance-create"),
     ("login", CLOUD, "gcp_login-setup"),
+    ("dns", CLOUD, "gcp_secret-setup"),
 )
 SKILLS = tuple(s for _i, _c, s in STEPS)
 ITEM_OF = dict((s, i) for i, _c, s in STEPS)
 LINE_STATUSES = ("created", "updated", "unchanged", "pending", "failed")
+DNS_STATUSES = ("created", "unchanged")  # how gcp_secret-setup ends when it did its part
 RANK = {"failed": 0, "unchanged": 1, "pending": 2, "updated": 3, "created": 4}
 
 
@@ -236,6 +279,7 @@ def new_carry():
         "instanceDone": False,  # its outcome is known (it ended, or a plan saw it stopped)
         "nightUnknown": False,  # seen stopped after a create the time limit cut
         "login": None,  # {"status", "steps", "pending"} of gcp_login-setup in this run
+        "dns": None,  # {"status"} of gcp_secret-setup in this run (it is not run again)
         "lost": None,  # CARRY_LOST_SENTENCE of a carry a command of this run refused
     }
 
@@ -289,6 +333,10 @@ def _valid_carry(c):
             and all(_valid_text(s) for s in login["steps"])
             and isinstance(login["pending"], list) and 0 < len(login["pending"]) <= 4
             and all(_valid_item(x) for x in login["pending"])):
+        return None
+    dns = c["dns"]
+    if dns is not None and not (isinstance(dns, dict) and set(dns) == {"status"}
+                                and dns["status"] in DNS_STATUSES):
         return None
     if c["instanceDone"] and not c["createAsked"]:
         return None
@@ -346,6 +394,7 @@ class Apply(object):
         self.secrets = None  # the last GitHub secrets section the switch printed
         self.switch_ready = False  # the switch, as the last read of it says
         self.steps_run = 0  # the steps of step 4 invoked in this command
+        self.dns_reached = False  # this command came to the DNS step (after the login's)
         if carry["nightUnknown"]:
             self.sentences.append(NIGHT_STOP_UNKNOWN)
         self.register_abort()
@@ -519,6 +568,28 @@ class Apply(object):
             return False
         return True
 
+    def dns_stands(self):
+        """The section `DNS` is due: the run came to the DNS step (in this command, or its
+        setup ran in an earlier one) and the last plan, made after it, reads the key as
+        not prepared or refused. A key that could not be checked gets no section: nothing
+        says a new token is needed."""
+        if not (self.dns_reached or self.carry["dns"] is not None):
+            return False
+        p = self.last
+        if p is None or p.failure is not None:
+            return False
+        return p.state("dns") in (PP.NOT_PREPARED, PP.REFUSED)
+
+    def dns_lines(self):
+        """The section `DNS`: fixed sentences, with the secret's name, the domain and the
+        shared project's id; the owner's command alone in a fenced bash block."""
+        p = self.last
+        v = {"secret": self.values.get("dnsSecret"), "domain": self.values.get("domain"),
+             "project": self.project_id()}
+        intro = DNS_INTRO_REFUSED if p.state("dns") == PP.REFUSED else DNS_INTRO
+        return ([DNS_TITLE, "", intro % v, ""] + [s % v for s in DNS_STEPS]
+                + ["```bash", DNS_COMMAND % v, "```", DNS_LAST_STEP])
+
     def cost(self):
         p = self.last
         if (p is not None and p.instance_exists is True) or self.carry["instanceCreated"] \
@@ -558,7 +629,7 @@ class Apply(object):
         """Every ending, in the SKILL.md's order: one line per step of step 4 that ran;
         the table of the last plan with the lines it printed under it (and `nothing to
         do`); the prescribed sentences, each once; the GitHub secrets section; the Login
-        section; the `how` of each pending item; the block."""
+        section; the DNS section; the `how` of each pending item; the block."""
         plan = plan if plan is not None else self.last
         lines = list(self.carry["made"])
         rows = self.plan_rows(plan) if plan is not None else []
@@ -590,6 +661,11 @@ class Apply(object):
             section = self.login_lines()
             if section:
                 lines += [""] + section
+        if self.dns_stands() and self.project_id():
+            dns_item = item("dns", DNS_HOW)
+            if dns_item not in pending:
+                pending.append(dns_item)
+            lines += [""] + self.dns_lines()
         hows = []
         for x in pending:
             if isinstance(x, dict) and x.get("how") and x["how"] not in hows:
@@ -657,6 +733,8 @@ class Apply(object):
             sentences.append(COST_LINE)
         if p.action("login") == PP.PREPARE:
             sentences.append(LOGIN_SENTENCE)
+        if self.dns_setup_due(p):
+            sentences.append(DNS_SENTENCE % p.reads.values["dnsSecret"])
         self.end("pending", [item("confirm", CONFIRM_HOW)], sentences=sentences)
 
     # ======================================================================
@@ -675,6 +753,7 @@ class Apply(object):
         self.step_4_5()
         if p.action("login") != NONE and self.carry["login"] is None:
             self.step_4_6()
+        self.step_4_7()
 
     def due_project_id(self, skill):
         pid = self.project_id()
@@ -852,6 +931,30 @@ class Apply(object):
                                    "pending": _pending(r)
                                    or [item("login", "/aleogr:platform-plan")]}
 
+    def dns_setup_due(self, p):
+        """gcp_secret-setup is due: the plan's row dns says prepare and the plan did not
+        read the secret as existing (empty, or stored: there is nothing to create)."""
+        return (p.action("dns") == PP.PREPARE
+                and PP.secret_state(p.reads) not in ("empty", "stored"))
+
+    def step_4_7(self):
+        """The DNS key's secret, after the login's step whatever that step left pending:
+        gcp_secret-setup when the secret is missing (or was not read: the setup reads it
+        first and creates it only when it is missing). It is not run again in a later
+        command of the run."""
+        skill = "gcp_secret-setup"
+        if self.carry["dns"] is None and self.dns_setup_due(self.first):
+            pid = self.due_project_id(skill)
+            self.check_step(skill)
+            r = self.call(skill, {"projectId": pid, "secret": self.values["dnsSecret"],
+                                  "mode": "apply"})
+            st = _status(r)
+            self.ran(skill, r)
+            if st not in DNS_STATUSES:
+                self.stop(skill, r)  # no section: the secret may not exist
+            self.carry["dns"] = {"status": st}
+        self.dns_reached = True
+
     # ======================================================================
     # Step 5: the last plan
 
@@ -870,9 +973,15 @@ class Apply(object):
         if not acting:
             self.end(self.final_status("unchanged"), [], nothing=True)
         login_ran = self.carry["login"] is not None
-        left = [x for x in acting if not (x[0] == "login" and login_ran)]
+        dns_stands = self.dns_stands()
+        left = [x for x in acting if not (x[0] == "login" and login_ran)
+                and not (x[0] == "dns" and dns_stands)]
         if left:
             self.end("pending", [item(x[0], CONFIRM_HOW) for x in left])
+        if dns_stands:
+            # The key is not ready: the run is pending, whatever it created, until the
+            # owner stores the token (the section DNS and its item, in answer()).
+            self.end("pending", [])
         # Only the login is left, after the login step: its items stand in its place.
         self.end(self.final_status("pending"), [])
 
@@ -915,5 +1024,11 @@ def run(args, ctx):
     # The versions of every plugin this run can call, before its first read: a plugin of
     # another release ends it here (PluginVersion: failed, its one sentence), before the
     # plan reads anything and before any step writes.
-    ctx.check_suites(SUITE_COMMANDS)
+    absent = ctx.check_suites(SUITE_COMMANDS, required=REQUIRED_COMMANDS)
+    if absent is not None:
+        # The DNS plugin is not installed: its fixed sentence, alone, nothing read.
+        sentence = PP.cause(absent)
+        return ctx.result("failed", {"projectId": None, "items": []},
+                          pending=[item("plugins", PP.as_how(sentence))],
+                          cost=dict(FREE_COST), lines=[sentence])
     return Apply(args, ctx, carry, lost=lost).run()

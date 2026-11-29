@@ -526,20 +526,29 @@ class TestTheCommand(unittest.TestCase):
         for line in calls:
             self.assertTrue(line == SECRET_LINE or line == CURL_LINE, line)
 
-    def test_the_fake_gcloud_s_failing_answer_is_on_its_standard_output(self):
-        """Why the not stored states are proven here and not by a scenario: the fake
-        prints a `.exit1` response on its standard output, which the read of a secret
-        drops. When this test fails, the fake changed: move those states to scenarios."""
+    def test_the_fake_gcloud_s_failing_answer_of_the_secret_s_read_is_on_its_standard_error(self):
+        """Why a scenario can show the not stored states (zone-describe-not-stored,
+        -disabled, -api-off): the fake prints a `.exit1` response of `gcloud secrets
+        versions access` on its standard error, where gcloud writes its errors, and
+        nothing on its standard output, which the read of a secret drops. Every other
+        failing response of the fake stays on its standard output."""
         name = "secrets_versions_access.txt.exit1"
         with open(os.path.join(self.responses, name), "w") as f:
+            f.write(NOT_FOUND + "\n")
+        with open(os.path.join(self.responses, "secrets_describe.txt.exit1"), "w") as f:
             f.write(NOT_FOUND + "\n")
         env = dict(os.environ, FAKE_LOG=self.log, FAKE_RESPONSES=self.responses)
         p = subprocess.run([os.path.join(TESTS_BIN, "gcloud")] + SECRET_READ[1:],
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=env, timeout=30)
-        self.assertEqual((p.returncode, p.stderr), (1, b""))
-        self.assertIn(b"NOT_FOUND", p.stdout)
-
+        self.assertEqual((p.returncode, p.stdout), (1, b""))
+        self.assertIn(b"NOT_FOUND", p.stderr)
+        other = subprocess.run([os.path.join(TESTS_BIN, "gcloud"), "secrets", "describe",
+                                "cloudflare-dns", "--project=" + PID, "--format=json"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, env=env, timeout=30)
+        self.assertEqual((other.returncode, other.stderr), (1, b""))
+        self.assertIn(b"NOT_FOUND", other.stdout)
 
 if __name__ == "__main__":
     unittest.main()
