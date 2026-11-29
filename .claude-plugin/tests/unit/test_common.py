@@ -402,9 +402,13 @@ class TestSuite(unittest.TestCase):
             self.assertEqual(self.log(log), ["--suite"] + ["--json x"] * 3)
 
     def test_another_suite_runs_nothing_on_that_command(self):
+        # A digest with no letter is its own upper case: then that case is the same suite.
+        upper = common.suite_digest().upper()
+        if upper == common.suite_digest():
+            upper = "ABCDEF012345"
         for answer in ("0123456789ab\n", "", "%s\n%s\n" % (common.suite_digest(),
                                                             common.suite_digest()),
-                       common.suite_digest().upper(), common.suite_digest() + "0",
+                       upper, common.suite_digest() + "0",
                        "usage: aleogr-fake <skill>\n"):
             with self.subTest(answer=answer), StandIns() as s:
                 log = self.stand_in(s, "aleogr-fake", answer)
