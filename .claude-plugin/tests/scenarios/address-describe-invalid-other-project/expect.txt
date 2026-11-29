@@ -1,0 +1,9 @@
+# Finding 2. A host of another project or outside the domain, and a service of another
+# project, are refused before anything is read: the rule of cloudflare_record-describe.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^address 1 has a host that is not one label under example\.dev, such as demo-dev\.example\.dev\.$
+OUTPUT ^address 2 has a host that does not begin with demo-, the name of the project\.$
+OUTPUT ^address 3 has a host that is not one label under example\.dev, such as demo-dev\.example\.dev\.$
+OUTPUT ^address 4 has a service that does not begin with demo-, the name of the project\.$
+OUTPUT "addresses": \[\]

@@ -1,0 +1,22 @@
+# Finding 1. A host whose mapping Google refused (Ready False) is refused, never waiting:
+# nothing is created for it, its service is not even read, and the answer gives the command
+# the owner runs by hand, as text. The other host, mapped and waiting, is left as it is.
+COUNT 2 ^beta run domain-mappings describe
+AT_MOST 2 ^beta run domain-mappings
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "apply"
+OUTPUT "refused": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT \{ ?"host": "demo-dev\.example\.dev", "service": "demo-web", "state": "refused" ?\}
+OUTPUT "createRan": \[\]
+OUTPUT ^Google refused the mapping of the address demo-dev\.example\.dev to the service demo-web: the name may be in use by another project or by another mapping\. The mapping stays there, serves nothing, and is removed by hand\.$
+OUTPUT ^The owner runs, by hand: gcloud beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+OUTPUT "item": "demo-dev\.example\.dev", "reason": "refused", "how": "Google refused the mapping of demo-dev\.example\.dev \(the name may be in use by another project or by another mapping\): find where the name is mapped, remove this mapping by hand \(gcloud beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\), then run gcp_address-setup again with the same arguments"
+OUTPUT ^This run changed nothing\.$
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

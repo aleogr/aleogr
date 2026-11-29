@@ -5,9 +5,9 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/aleogr-cloud-gcp" --read-only gcp
 
 # gcp_address-setup
 
-Reads the domain mapping of each address, then creates the mapping of each host that has none (`gcloud beta run domain-mappings create`), only when the host's service exists with its login on: IAP on, no public access, the invoker check on. Otherwise that host is `blocked` and nothing is created for it. A host that is mapped to its service is left as it is (`ready` or `waiting`); one mapped to another service is `other`, and the answer says what to remove by hand: this skill never changes or removes a mapping. A create that fails is that host's `failed`, and the other hosts go on.
+Reads the domain mapping of each address, then creates the mapping of each host that has none (`gcloud beta run domain-mappings create`), only when the host's service exists with its login on: IAP on, no public access, the invoker check on. Otherwise that host is `blocked` and nothing is created for it. A host that is mapped to its service is left as it is (`ready` or `waiting`); one mapped to another service is `other`, and the answer says what to remove by hand: this skill never changes or removes a mapping. A host whose mapping Google marked as failed (its condition `Ready` is `False`: the name may be in use by another project or by another mapping) is `refused`, never `waiting`: nothing is created for it, and the answer gives the command the owner runs by hand to remove it, as text. A create that fails is that host's `failed`, and a create that ran and is read back with `Ready` `False` is `refused`: neither ever counts as `created`, and the other hosts go on.
 
-Per host the answer says `ready`, `waiting`, `created`, `would-create`, `blocked`, `other` or `failed`, in the order given. It waits for nothing: a new address answers once its DNS record exists and Google has issued its certificate, which can take an hour or more. The answer holds the hosts and the services given and nothing else of what Google answers.
+Per host the answer says `ready`, `waiting`, `created`, `would-create`, `blocked`, `other`, `refused` or `failed`, in the order given; `createRan` names the hosts whose create ran to its end in this run. It waits for nothing: a new address answers once its DNS record exists and Google has issued its certificate, which can take an hour or more. The answer holds the hosts and the services given and nothing else of what Google answers.
 
 The commands need the beta commands of `gcloud` (Cloud Shell has them); without them the answer is `failed` and names `gcloud components install beta`.
 
@@ -19,7 +19,9 @@ Free text after the skill name, as `key=value` pairs. All are required except `m
 |---|---|
 | `projectId=<id>` | The GCP project id that holds the services (the project's own, of the environment). |
 | `region=<region>` | The region of the services, such as `us-central1`. |
-| `addresses=<host>=<service>[,<host>=<service>...]` | Each address and the Cloud Run service it must reach, such as `demo-dev.example.dev=demo-web`. A host is lowercase, with at least three labels; no host twice. |
+| `project=<project name>` | The project's name: every host and every service begins with `<project name>-`. |
+| `domain=<domain>` | The owner's domain, in lower case (`example.dev`): every host is one label under it. |
+| `addresses=<host>=<service>[,<host>=<service>...]` | Each address and the Cloud Run service it must reach, such as `demo-dev.example.dev=demo-web`. A host is lowercase, one label under the domain, beginning with `<project name>-`; its service begins with `<project name>-` too; no host twice. |
 | `mode=plan\|apply` | `plan` (default) reports what would change and changes nothing; `apply` executes. |
 
 The command checks the arguments itself: pass them as they were given, and never ask for one that is missing.

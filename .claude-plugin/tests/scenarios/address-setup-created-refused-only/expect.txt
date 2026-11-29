@@ -1,0 +1,17 @@
+# Finding 1. The only host: its create exits 0 and it is read back with Ready False. The
+# run ends failed, never created, and names the create that ran.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 1 domain-mappings create
+OUTPUT "status": "failed"
+OUTPUT "state": "refused"
+OUTPUT "created": \[\]
+OUTPUT "createRan": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "resources": \[\]
+OUTPUT ^The owner runs, by hand: gcloud beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+OUTPUT_NOT Mapped the address
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

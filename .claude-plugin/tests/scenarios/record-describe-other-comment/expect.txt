@@ -1,9 +1,13 @@
-# A record that is not the tooling's: other, with what differs in fixed words; nothing of the record is repeated.
+# The record of another project (its comment is aleogr:other): other, with the fixed word
+# owner (finding 3 of the final review of stage 5a-2). The name belongs to that project: the
+# sentence says so and that this project's declaration must change, never that the record be
+# removed; the other project's name is not printed.
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
 OUTPUT "status": "unchanged"
 OUTPUT "key": "ready"
-OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "other", "differs": \["comment"\] \}
-OUTPUT ^demo-dev\.example\.dev has a DNS record that is not the one the tooling makes \(another or no comment\)\. It is left as it is: look at the record of that name in the DNS zone example\.dev and remove or change it by hand\.$
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "other", "differs": \["owner"\] \}
+OUTPUT ^demo-dev\.example\.dev has the DNS record of another project: the comment of the record names the project it belongs to, and the name is that project's\. It is left as it is and must not be removed: change the declaration of demo so that it no longer asks for this name\.$
+OUTPUT_NOT remove or change it by hand
 OUTPUT_NOT 192\.0\.2\.1
 OUTPUT_NOT other\.example\.net
 OUTPUT_NOT aleogr:other

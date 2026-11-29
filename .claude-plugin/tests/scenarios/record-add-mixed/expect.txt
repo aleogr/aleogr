@@ -11,7 +11,11 @@ ORDER dns_records\?name=demo-web-dev >> --request POST
 OUTPUT "status": "created"
 OUTPUT \{ "host": "demo-api-dev\.example\.dev", "record": "ready" \}
 OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "created" \}
-OUTPUT \{ "host": "demo-web-dev\.example\.dev", "record": "other", "differs": \["comment"\] \}
+OUTPUT \{ "host": "demo-web-dev\.example\.dev", "record": "other", "differs": \["owner"\] \}
+OUTPUT "posted": \["demo-dev\.example\.dev"\]
+OUTPUT ^demo-web-dev\.example\.dev has the DNS record of another project: 
+OUTPUT "how": "the name demo-web-dev\.example\.dev belongs to another project: the comment of its record in the DNS zone example\.dev names that project\. Do not remove or change that record: change the declaration of demo \(the component's name or its address\) so that it no longer asks for this name"
+OUTPUT_NOT remove or change it by hand
 OUTPUT "created": \["demo-dev\.example\.dev"\]
 OUTPUT "item": "record: demo-web-dev\.example\.dev"
 OUTPUT_NOT "item": "record: demo-(api-)?dev\.

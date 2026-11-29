@@ -1,0 +1,18 @@
+# Finding 1, gcloud's own answer for a name in use elsewhere: the create exits 1 (and
+# leaves a mapping behind, which the next read shows as refused). A create that exits non-zero
+# never counts as created: the host is failed, with the fixed sentence; the other host goes on.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 2 domain-mappings create
+OUTPUT "status": "created"
+OUTPUT "failed": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "created": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT "createRan": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT The address demo-dev\.example\.dev could not be mapped to the service demo-web
+OUTPUT_NOT Mapped the address demo-dev\.example\.dev
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

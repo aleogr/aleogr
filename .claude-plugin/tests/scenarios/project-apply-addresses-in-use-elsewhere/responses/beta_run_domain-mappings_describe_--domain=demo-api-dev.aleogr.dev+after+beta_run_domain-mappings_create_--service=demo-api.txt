@@ -1,0 +1,33 @@
+{
+  "apiVersion": "domains.cloudrun.com/v1",
+  "kind": "DomainMapping",
+  "metadata": {
+    "name": "demo-api-dev.aleogr.dev",
+    "namespace": "123456789012",
+    "labels": {
+      "cloud.googleapis.com/location": "us-central1"
+    }
+  },
+  "spec": {
+    "routeName": "demo-api"
+  },
+  "status": {
+    "conditions": [
+      {
+        "status": "False",
+        "reason": "MappingAlreadyExists",
+        "message": "Domain mapping to [demo-api-dev.aleogr.dev] is already in use elsewhere.",
+        "type": "Ready"
+      },
+      {
+        "status": "Unknown",
+        "type": "CertificateProvisioned"
+      },
+      {
+        "status": "False",
+        "reason": "MappingAlreadyExists",
+        "type": "DomainRoutable"
+      }
+    ]
+  }
+}

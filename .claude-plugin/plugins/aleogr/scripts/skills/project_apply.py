@@ -258,7 +258,9 @@ OWNER_ACTIONS = ("fix by hand", "prepare the login", PP.PREPARE_PLATFORM)
 # What the address skills say of a host in mode=apply: a host goes on to its DNS record
 # only when its mapping exists; its record is made when it ends `ready` or `created`.
 MAPPED = ("ready", "waiting", "created")
-SETUP_STATES = MAPPED + ("blocked", "other", "failed")
+# `refused`: Google marked the host's mapping as failed (the name may be in use
+# elsewhere). It is not mapped, so no record is ever made for it.
+SETUP_STATES = MAPPED + ("blocked", "other", "refused", "failed")
 RECORD_MADE = ("ready", "created")
 RECORD_APPLY_STATES = RECORD_MADE + ("other", "failed")
 # The end of gcp_address-setup's `how`s, which name the skill itself: here the way on
@@ -1866,12 +1868,18 @@ class Apply(object):
         if unmapped:
             r = self.call(CLOUD, "gcp_address-setup",
                           {"projectId": self.current_project_id(), "region": d.region,
+                           "project": d.name, "domain": v["domain"],
                            "addresses": PP.addresses_argument(hosts), "mode": "apply"},
                           what="the addresses")
             states = PP._host_states(_out(r).get("addresses"), names, "state", SETUP_STATES)
+            # A create that ran changed the cloud, whatever its host's state is.
+            ran = _out(r).get("createRan")
+            ran = [h for h in (ran if isinstance(ran, list) else []) if h in names]
             if any(x.get("state") == "created" for x in (states or {}).values()) \
                     or _status(r) in ("created", "updated"):
                 self.add_line("gcp_address-setup: created")
+                self.mark_changed(cloud=True)
+            elif ran:
                 self.mark_changed(cloud=True)
             if states is None:
                 # A result that is not one state per host (a first read failed, gcloud
@@ -1884,7 +1892,7 @@ class Apply(object):
             for h in names:
                 if h in mapped:
                     continue
-                failed = failed or states[h]["state"] == "failed"
+                failed = failed or states[h]["state"] == "failed" or h in ran
                 sentences += host_lines(r, h)
                 hows = [x.get("how") for x in _pending(r) if x.get("item") == h
                         and isinstance(x.get("how"), str)]
@@ -1901,8 +1909,11 @@ class Apply(object):
                            "hosts": ",".join(mapped), "mode": "apply"},
                           what="the DNS records")
             o = _out(r)
+            # A POST that ran may have written, whatever its host's state is.
             if o.get("created") or _status(r) in ("created", "updated"):
                 self.add_line("cloudflare_record-add: created")
+                self.mark_changed(cloud=True)
+            elif o.get("posted"):
                 self.mark_changed(cloud=True)
             records = PP._host_states(o.get("hosts"), mapped, "record", RECORD_APPLY_STATES)
             if o.get("key") in PP.KEY_NOT_READY:
@@ -2454,5 +2465,14 @@ def run(args, ctx):
     # The versions of every plugin this run can call, before its first read: a plugin of
     # another release ends it here (PluginVersion: failed, its one sentence), before the
     # plan reads anything and before any step writes.
-    ctx.check_suites(PP.suite_commands(_parsed(raw)))
+    # A declaration with an address needs the DNS plugin's command: when it is not
+    # installed the run ends here, with its fixed sentence, before the first read.
+    parsed = _parsed(raw)
+    absent = ctx.check_suites(PP.suite_commands(parsed), required=PP.required_commands(parsed))
+    if absent is not None:
+        sentence = PP.cause(absent)
+        return ctx.result("failed", {"project": None, "repository": None, "url": None,
+                                     "items": [], "pullRequest": None},
+                          pending=[item("plugins", as_how(sentence))], cost=dict(NO_COST),
+                          lines=[sentence])
     return Apply(args, ctx, carry, lost=lost).run()

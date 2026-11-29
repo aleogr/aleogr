@@ -12,7 +12,10 @@ skill's allowlist of writes (checked in both modes, so a plan never announces a 
 the apply refuses). After each `POST`, whatever Cloudflare answered, that host is read
 again and the read decides: nothing read before the `POST` is kept. A host with a
 record that is not the tooling's is never touched: it is `other`, with an item in
-`pending` that says to fix it by hand.
+`pending` that says to fix it by hand. A host whose `POST` ran and whose name is read
+back as anything but the tooling's record is `failed`, never `other` or unchanged: the
+run wrote, or tried to, and its sentence says so and what to look at. `posted` names
+every host whose `POST` ran in this run, whatever came of it.
 
 This module builds one command that writes, that `POST`: no other method exists here.
 The key and the zone's id are in no output, and nothing of Cloudflare's answers is
@@ -72,6 +75,15 @@ CREATE_REFUSED = ("The record of %s could not be created: Cloudflare did not cre
 CREATE_NOT_CONFIRMED = ("The create of the record of %s was answered, but the record "
                         "could not be confirmed by reading the name again. A plan shows "
                         "whether it exists.")
+POSTED_OTHER = ("A record was written for %s in this run: Cloudflare accepted the create, "
+                "but the name is read back with a record that is not the one the tooling "
+                "makes (%s). Look at the records of the name %s in the DNS zone %s, in "
+                "Cloudflare's dashboard; the tooling never changes or removes a record.")
+POSTED_OTHER_REFUSED = ("A create of the record of %s ran in this run and Cloudflare did not "
+                        "accept it; the name is read back with a record that is not the "
+                        "one the tooling makes (%s). Look at the records of the name %s in "
+                        "the DNS zone %s, in Cloudflare's dashboard; the tooling never "
+                        "changes or removes a record.")
 # One fixed sentence for a create that this skill's allowlist of writes would refuse.
 UNUSABLE = ("The record of %s cannot be created with these arguments: the create command "
             "is not one this skill may run; nothing was changed.")
@@ -105,9 +117,11 @@ def _answered_success(text):
     return isinstance(data, dict) and data.get("success") is True
 
 
-def outputs(key, hosts=()):
+def outputs(key, hosts=(), posted=()):
+    """`posted`: the hosts whose `POST` ran in this run, whatever came of it."""
     o = D.outputs(key, hosts)
     o["created"] = [h["host"] for h in hosts if h["record"] == CREATED]
+    o["posted"] = list(posted)
     return o
 
 
@@ -115,9 +129,11 @@ def run(args, ctx):
     mode = args.get("mode") or DEFAULT_MODE
     shown_mode = mode if mode in ("plan", "apply") else DEFAULT_MODE
 
+    posted_hosts = []  # the hosts whose POST ran in this run
+
     def result(status, key, entries=(), pending=(), lines=()):
-        return ctx.result(status, outputs(key, entries), pending=pending, cost=dict(COST),
-                          lines=lines, mode=shown_mode)
+        return ctx.result(status, outputs(key, entries, posted_hosts), pending=pending,
+                          cost=dict(COST), lines=lines, mode=shown_mode)
 
     problem = validate(args)
     if problem:
@@ -155,7 +171,7 @@ def run(args, ctx):
 
     def other(host, differs):
         entries.append(D.host_entry(host, OTHER, differs))
-        pending.append(D.other_item(host, domain, project))
+        pending.append(D.other_item(host, domain, project, differs))
         lines.append(D.state_line(host, D.OTHER, differs, args))
 
     for host, state, differs in found:
@@ -173,6 +189,7 @@ def run(args, ctx):
             continue
         # Step 4: create it, then read the name again; the read decides.
         posted = True
+        posted_hosts.append(host)
         c = ctx.write(create_command(zone.zone_id, host, project), bearer=zone.key)
         if not c.ok:
             entries.append(D.host_entry(host, FAILED))
@@ -187,7 +204,14 @@ def run(args, ctx):
             entries.append(D.host_entry(host, FAILED))
             lines.append(CREATE_REFUSED % (host, secret, domain))
         elif after == D.OTHER:
-            other(host, differs)
+            # The POST ran and the name is not the tooling's record: failed, with what
+            # differs and the item of a record to look at by hand.
+            entry = D.host_entry(host, FAILED)
+            entry["differs"] = list(differs)
+            entries.append(entry)
+            pending.append(D.other_item(host, domain, project, differs))
+            lines.append((POSTED_OTHER if accepted else POSTED_OTHER_REFUSED)
+                         % (host, D.difference_words(differs), host, domain))
         elif accepted:
             entries.append(D.host_entry(host, CREATED))
             lines.append(CREATED_LINE % (host, comment))

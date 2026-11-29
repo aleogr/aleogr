@@ -237,7 +237,7 @@ class TestWhenThePostIsMade(unittest.TestCase):
                     r, ctx = run_skill({H: records(), H2: bad}, mode=mode, args=args)
                     self.assertEqual(ctx.methods(), ["secret", "GET", "GET", "GET"])
                     self.assertEqual((r.status, r.block["outputs"], r.lines),
-                                     ("failed", {"key": "ready", "hosts": [], "created": []},
+                                     ("failed", {"key": "ready", "hosts": [], "created": [], "posted": []},
                                       [line, skill.NOTHING_CHANGED]))
 
     def test_nothing_is_read_or_written_without_the_key_or_the_zone(self):
@@ -265,7 +265,7 @@ class TestWhenThePostIsMade(unittest.TestCase):
                 with self.subTest(mode=mode, kw=kw):
                     r, ctx = run_skill({H: records()}, mode=mode, **kw)
                     self.assertEqual((r.status, r.block["outputs"], r.lines, ctx.methods()),
-                                     (status, {"key": key, "hosts": [], "created": []},
+                                     (status, {"key": key, "hosts": [], "created": [], "posted": []},
                                       [line], calls))
                     self.assertEqual((r.block["mode"], r.block["pending"]), (mode, []))
 
@@ -287,7 +287,7 @@ class TestArguments(unittest.TestCase):
                                          base.answers_of({H: records()}), mode="apply")
                 r = skill.run(dict(args), ctx)
                 self.assertEqual((r.status, ctx.calls, r.block["outputs"]),
-                                 ("failed", [], {"key": None, "hosts": [], "created": []}))
+                                 ("failed", [], {"key": None, "hosts": [], "created": [], "posted": []}))
                 self.assertIn(sentence, r.lines[0])
                 self.assertEqual(len(r.lines), 1)
 
@@ -313,7 +313,7 @@ class TestTheApply(unittest.TestCase):
         r, ctx = run_skill({H: [records(), records(record())]})
         self.assertEqual((r.status, r.block["mode"], r.block["pending"]),
                          ("created", "apply", []))
-        self.assertEqual(r.block["outputs"], {"key": "ready", "created": [H],
+        self.assertEqual(r.block["outputs"], {"key": "ready", "created": [H], "posted": [H],
                                               "hosts": [{"host": H, "record": "created"}]})
         self.assertEqual(r.lines, [skill.CREATED_LINE % (H, "aleogr:demo")])
         self.assertEqual(r.block["cost"], {"fixed": False, "notes": "a DNS record costs nothing"})
@@ -334,10 +334,15 @@ class TestTheApply(unittest.TestCase):
                 self.assertEqual(r.lines, [skill.CREATE_REFUSED % (H, "cloudflare-dns",
                                                                   "example.dev")])
             with self.subTest(post=post, after="other"):
+                # Finding 5: the POST ran, so the run never ends `unchanged`.
                 r, ctx = run_skill({H: [records(), records(A_RECORD)]}, post=post)
                 self.assertEqual((r.status, r.block["outputs"]["hosts"]),
-                                 ("unchanged", [{"host": H, "record": "other",
-                                                 "differs": ["type", "content"]}]))
+                                 ("failed", [{"host": H, "record": "failed",
+                                              "differs": ["type", "content"]}]))
+                self.assertEqual((r.block["outputs"]["posted"],
+                                  r.block["outputs"]["created"]), ([H], []))
+                self.assertEqual(r.lines, [skill.POSTED_OTHER_REFUSED % (
+                    H, "another type, another target", H, "example.dev")])
                 self.assertEqual(r.block["pending"],
                                  [describe.other_item(H, "example.dev", "demo")])
                 self.assertEqual(len(posts(ctx)), 1)
@@ -346,10 +351,19 @@ class TestTheApply(unittest.TestCase):
         r, _ = run_skill({H: [records(), records()]})
         self.assertEqual((r.status, states(r), r.lines),
                          ("failed", [(H, "failed")], [skill.CREATE_NOT_CONFIRMED % H]))
+        # Finding 5 (the review's probe): an accepted POST read back `proxied: true`.
         r, ctx = run_skill({H: [records(), records(record(proxied=True))]})
         self.assertEqual((r.status, r.block["outputs"]["hosts"], r.block["outputs"]["created"]),
-                         ("unchanged", [{"host": H, "record": "other", "differs": ["proxied"]}],
+                         ("failed", [{"host": H, "record": "failed", "differs": ["proxied"]}],
                           []))
+        self.assertEqual(r.block["outputs"]["posted"], [H], "named among the writes that ran")
+        self.assertEqual(r.lines, [
+            "A record was written for demo-dev.example.dev in this run: Cloudflare accepted "
+            "the create, but the name is read back with a record that is not the one the "
+            "tooling makes (proxied). Look at the records of the name demo-dev.example.dev "
+            "in the DNS zone example.dev, in Cloudflare's dashboard; the tooling never "
+            "changes or removes a record."])
+        self.assertEqual(r.block["pending"], [describe.other_item(H, "example.dev", "demo")])
         self.assertEqual(len(posts(ctx)), 1)
         for bad in (REFUSED, "<html>", common.Completed(6, "", "curl: (6)")):
             with self.subTest(read_again=bad):
@@ -357,6 +371,19 @@ class TestTheApply(unittest.TestCase):
                 self.assertEqual((r.status, states(r), r.lines),
                                  ("failed", [(H, "failed")], [skill.CREATE_NOT_CONFIRMED % H]))
                 self.assertEqual(ctx.methods(), ["secret", "GET", "GET", "POST", "GET"])
+
+    def test_posted_names_every_host_whose_post_ran(self):
+        args = dict(ARGS, hosts=",".join((H, H2, H3)))
+        r, ctx = run_skill({H: records(record()), H2: [records(), records(record(H2))],
+                            H3: [records(), records(record(H3, proxied=True))]}, args=args,
+                           post={H2: DONE, H3: json.dumps({"success": True})})
+        self.assertEqual(states(r), [(H, "ready"), (H2, "created"), (H3, "failed")])
+        self.assertEqual((r.status, r.block["outputs"]["created"],
+                          r.block["outputs"]["posted"]), ("failed", [H2], [H2, H3]))
+        for mode, per_host in (("plan", {H: records()}), ("apply", {H: records(record())}),
+                               ("apply", {H: records(A_RECORD)})):
+            r, _ = run_skill(per_host, mode=mode)
+            self.assertEqual(r.block["outputs"]["posted"], [], (mode, per_host))
 
     def test_a_failed_post_is_that_host_s_and_the_others_go_on(self):
         args = dict(ARGS, hosts=",".join((H, H2, H3)))
@@ -438,13 +465,18 @@ class TestTheApply(unittest.TestCase):
             self.assertEqual((b["family"], b["provider"], b["action"]),
                              ("dns", "cloudflare", "record-add"))
             self.assertEqual((list(b["outputs"]), b["resources"]),
-                             (["key", "hosts", "created"], []))
+                             (["key", "hosts", "created", "posted"], []))
             self.assertEqual(len(b["pending"]), len([h for h in b["outputs"]["hosts"]
-                                                     if h["record"] == "other"]))
+                                                     if "differs" in h]))
             for h in b["outputs"]["hosts"]:
                 self.assertIn(h["record"], ("ready", "would-create", "created", "other",
                                             "failed"))
-                self.assertEqual("differs" in h, h["record"] == "other")
+                if h["record"] == "other":
+                    self.assertIn("differs", h)
+                elif "differs" in h:
+                    # Only a host whose POST ran and whose name is not the tooling's.
+                    self.assertEqual(h["record"], "failed")
+                    self.assertIn(h["host"], b["outputs"]["posted"])
 
 
 class TestTheCommand(base.CommandCase):
@@ -577,7 +609,7 @@ class TestTheCommand(base.CommandCase):
                     options=("--json",))
                 doc = json.loads(out)
                 self.assertEqual((code, calls, doc["status"], doc["outputs"]),
-                                 (0, [], "failed", {"key": None, "hosts": [], "created": []}))
+                                 (0, [], "failed", {"key": None, "hosts": [], "created": [], "posted": []}))
                 self.assertNotIn("+ ", err)
 
     def test_the_command_has_both_modes(self):

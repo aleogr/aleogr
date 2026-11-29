@@ -1,0 +1,25 @@
+# Finding 1 of the final review of stage 5a-2. api's mapping is of its service and Google
+# marked it as failed (Ready False, as for a name in use elsewhere), and its name has no DNS
+# record. It is never `waiting for the certificate` and never `missing ... create`: the row
+# needs attention, the line says Google refused the mapping and gives the command the owner
+# runs by hand, as text, and nothing is made. web, mapped and waiting, is said apart.
+OUTPUT ^\| addresses \| needs attention: demo-api-dev\.aleogr\.dev \| fix by hand \|$
+OUTPUT ^Google refused the mapping of the address demo-api-dev\.aleogr\.dev to demo-api: the name may be in use by another project or by another mapping\. The mapping serves nothing and is removed by hand: find where the name is mapped, then run gcloud beta run domain-mappings delete --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, then run /aleogr:project-plan again\. The owner does this by hand: the tooling never changes or removes a mapping or a DNS record\.$
+OUTPUT ^Google is issuing the certificate of demo-dev\.aleogr\.dev: it can take an hour or more\.
+OUTPUT "item": "address: demo-api-dev\.aleogr\.dev", "reason": "manual", "how": "Google refused the mapping of the address demo-api-dev\.aleogr\.dev to demo-api: 
+OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "needs attention", "mapping": "refused", "record": "missing" \}
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "waiting for the certificate", "mapping": "waiting", "record": "ready" \}
+OUTPUT ^1 item has an action other than none: it is the owner's to do \(addresses\), not project-apply's\.$
+OUTPUT "status": "pending"
+OUTPUT_NOT project-apply makes the missing mapping and DNS record
+OUTPUT_NOT Google is issuing the certificate of demo-api-dev
+OUTPUT_NOT ^nothing to do$
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

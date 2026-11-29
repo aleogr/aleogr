@@ -31,7 +31,8 @@ P = "aleogr-dev-demo-ab12"
 R = "us-central1"
 H1, S1 = "demo-dev.example.dev", "demo-web"
 H2, S2 = "demo-api-dev.example.dev", "demo-api"
-ARGS = {"projectId": P, "region": R, "addresses": "%s=%s,%s=%s" % (H1, S1, H2, S2),
+ARGS = {"projectId": P, "region": R, "project": "demo", "domain": "example.dev",
+        "addresses": "%s=%s,%s=%s" % (H1, S1, H2, S2),
         "mode": "apply"}
 ONE = "%s=%s" % (H1, S1)
 
@@ -69,6 +70,17 @@ def mapping(host, service, ready=False):
             "spec": {"routeName": service},
             "status": {"conditions": [dict(state, type="Ready")],
                        "resourceRecords": [{"rrdata": "ghs.googlehosted.com."}]}}
+
+
+def refused_mapping(host, service):
+    """The mapping Google marked as failed: `Ready` `False` (a name in use elsewhere)."""
+    doc = mapping(host, service)
+    doc["status"]["conditions"] = [
+        {"type": "Ready", "status": "False", "reason": "MappingAlreadyExists",
+         "message": "Domain mapping to [%s] is already in use elsewhere." % host},
+        {"type": "CertificateProvisioned", "status": "Unknown"},
+        {"type": "DomainRoutable", "status": "False"}]
+    return doc
 
 
 def service(name, iap="true", invoker_off=None):
@@ -195,7 +207,7 @@ class TestGoldenCommands(unittest.TestCase):
         self.assertEqual(b["outputs"], {
             "addresses": [{"host": H1, "service": S1, "state": "created"}],
             "ready": [], "waiting": [], "created": [H1], "would-create": [], "blocked": [],
-            "other": [], "failed": []})
+            "other": [], "refused": [], "failed": [], "createRan": [H1]})
         self.assertEqual(b["cost"], skill.COST)
         self.assertEqual(b["cost"]["fixed"], False)
         self.assertEqual(b["pending"], [])
@@ -210,6 +222,67 @@ class TestGoldenCommands(unittest.TestCase):
         self.assertEqual(len(common.WRITE_SHAPES[SKILL]), 1)
         self.assertEqual(common.WRITE_TOOLS[SKILL], "gcloud")
         self.assertIsNotNone(common.read_refusal(argv), "the create is not a read")
+
+    def test_the_create_is_held_to_the_project_of_its_gcp_project(self):
+        # Finding 2: the guard itself, argument for argument. The project is read from
+        # `--project` (aleogr-<environment>-<project>-<random>, in one way only), and
+        # the service and the host's first label both begin with `<project>-`.
+        def refusal(project_id, host, service):
+            return common.write_refusal(SKILL, skill.create_command(project_id, R, host,
+                                                                    service), root=ROOT)
+        for project_id, host, service in (
+                (P, H1, S1), (P, "demo-web-dev.example.dev", S1),
+                ("aleogr-dev-a-b-ab12", "a-b-dev.example.dev", "a-b-web"),
+                ("aleogr-dev-a-ab12", "a-dev.example.dev", "a-webby"),
+                # a name of `a` that `a-b` would also derive: the collision of the names
+                ("aleogr-dev-a-ab12", "a-b-dev.example.dev", "a-b-web"),
+                ("aleogr-prd-demo-0000", "demo-prd.example.dev", "demo-api"),
+                # the domain and its depth are not the guard's to know
+                (P, "demo-dev.sub.example.dev", S1), (P, "demo-dev.example.net", S1)):
+            self.assertIsNone(refusal(project_id, host, service), (project_id, host, service))
+        for project_id, host, service, why in (
+                # the project `a-b` never takes a name of the project `a`
+                ("aleogr-dev-a-b-ab12", "a-dev.example.dev", "a-b-web", "host"),
+                ("aleogr-dev-a-b-ab12", "a-web-dev.example.dev", "a-b-web", "host"),
+                ("aleogr-dev-a-b-ab12", "a-b-dev.example.dev", "a-webby", "service"),
+                (P, "other-dev.example.dev", S1, "host"),
+                (P, "other-dev.example.net", S1, "host"),  # the review's probe
+                (P, "demos-dev.example.dev", S1, "host"),
+                (P, "demo.example.dev", S1, "host"),
+                (P, H1, "other-web", "service"), (P, H1, "demoxx-web", "service"),
+                (P, "other-dev.example.dev", "other-web", "host"),
+                # a GCP project that is not a project's environment
+                ("demo-project-1", H1, S1, "--project"),
+                ("aleogr-shared-ab12", "shared-dev.example.dev", "shared-web", "--project"),
+                ("aleogr-dev-demo-ab123", H1, S1, "--project"),
+                ("aleogr-dev-demo-AB12", H1, S1, "--project"),
+                ("aleogr-qa-demo-ab12", H1, S1, "--project")):
+            got = refusal(project_id, host, service)
+            self.assertIsNotNone(got, (project_id, host, service))
+        def why(project_id, host, service):
+            return common._address_check(skill.create_command(project_id, R, host, service)[1:])
+        self.assertIsNone(why(P, H1, S1))
+        self.assertEqual(why("aleogr-dev-a-b-ab12", "a-dev.example.dev", "a-b-web"),
+                         "the host is not an address of the project that --project names")
+        self.assertEqual(why(P, H1, "other-web"),
+                         "the service is not one of the project that --project names")
+        self.assertEqual(why("demo-project-1", H1, S1),
+                         "--project is not the GCP project of a project's environment")
+
+    def test_a_create_the_guard_refuses_is_never_tried_by_the_skill(self):
+        # The skill's validation lets a generic project id through; the guard does not.
+        for mode in ("plan", "apply"):
+            ctx_answers = {
+                "gcloud beta run domain-mappings describe --domain=%s --region=%s "
+                "--project=demo-project-1 --format=json" % (H1, R): [NOT_FOUND],
+                "gcloud run services describe %s --project=demo-project-1 --region=%s "
+                "--format=json" % (S1, R): [ok(service(S1))],
+                "gcloud run services get-iam-policy %s --project=demo-project-1 --region=%s "
+                "--format=json" % (S1, R): [ok(policy())]}
+            r, ctx = run(ctx_answers, addresses=ONE, projectId="demo-project-1", mode=mode)
+            self.assertEqual(ctx.writes, [])
+            self.assertEqual((r.status, states(r)), ("failed", ["failed"]))
+            self.assertEqual(r.lines, [skill.UNUSABLE % H1])
 
     def test_neighbours_of_the_create_are_refused(self):
         base = create(H1, S1).split(" ")
@@ -290,6 +363,18 @@ class TestGates(unittest.TestCase):
         for over, sentence in (({"projectId": None}, "projectId is missing."),
                                ({"region": None}, "region is missing."),
                                ({"addresses": None}, "addresses is missing."),
+                               ({"project": None}, "project is missing."),
+                               ({"domain": None}, "domain is missing."),
+                               ({"project": "Demo"}, D.PROJECT_FORM),
+                               ({"domain": "Example.dev"}, D.DOMAIN_FORM),
+                               ({"addresses": "other-dev.example.net=%s" % S1},
+                                D.HOST_DOMAIN % (1, "example.dev", "demo", "example.dev")),
+                               ({"addresses": "demo-dev.sub.example.dev=%s" % S1},
+                                D.HOST_DOMAIN % (1, "example.dev", "demo", "example.dev")),
+                               ({"addresses": "other-dev.example.dev=%s" % S1},
+                                D.HOST_PROJECT % (1, "demo")),
+                               ({"addresses": "%s=other-web" % H1},
+                                D.SERVICE_PROJECT % (1, "demo")),
                                ({"projectId": "Demo"}, "projectId is not a GCP project id."),
                                ({"addresses": "%s=%s,%s=%s" % (H1, S1, H1, S2)},
                                 D.HOST_TWICE % H1),
@@ -530,6 +615,75 @@ class TestPaths(unittest.TestCase):
         r, _ = run(creating(after=ok(mapping(H1, S1))), addresses=ONE)
         self.assertNotIn(skill.CREATED_NOT_READ % H1, r.lines)
 
+    # -- finding 1: a mapping Google refused (`Ready` `False`) ------------------
+
+    COMMAND = ("gcloud beta run domain-mappings delete --domain=%s --region=%s --project=%s"
+               % (H1, R, P))
+
+    def test_a_refused_mapping_is_never_waiting_and_nothing_is_made_for_it(self):
+        for mode, last in (("apply", "This run changed nothing."),
+                           ("plan", "A run with mode=apply would change nothing.")):
+            r, ctx = run({describe(H1): [ok(refused_mapping(H1, S1))]}, addresses=ONE,
+                         mode=mode)
+            self.assertEqual(ctx.ran, [describe(H1)], "its service is not read")
+            self.assertEqual(ctx.writes, [])
+            self.assertEqual((r.status, states(r)), ("unchanged", ["refused"]))
+            self.assertEqual(outputs(r)["refused"], [H1])
+            self.assertEqual((outputs(r)["waiting"], outputs(r)["createRan"]), ([], []))
+            self.assertEqual(r.block["resources"], [])
+            self.assertEqual(r.lines, [D.REFUSED_LINE % (H1, S1),
+                                       "The owner runs, by hand: " + self.COMMAND,
+                                       skill.OTHER_NOTE, last])
+            self.assertEqual(r.block["pending"], [{
+                "item": H1, "reason": "refused",
+                "how": D.REFUSED_HOW % (H1, self.COMMAND, skill.AGAIN)}])
+            self.assertTrue(r.block["pending"][0]["how"].endswith(
+                ", then run gcp_address-setup again with the same arguments"))
+            self.assertNotIn("MappingAlreadyExists", text_of(r))
+            self.assertNotIn("in use elsewhere", text_of(r))
+
+    def test_a_create_read_back_with_ready_false_never_counts_as_created(self):
+        r, ctx = run(creating(after=ok(refused_mapping(H1, S1))), addresses=ONE)
+        self.assertEqual(ctx.ran, [describe(H1), service_read(S1), policy_read(S1),
+                                   create(H1, S1), describe(H1)])
+        self.assertEqual((r.status, states(r)), ("failed", ["refused"]))
+        self.assertEqual(outputs(r)["created"], [])
+        self.assertEqual(outputs(r)["createRan"], [H1], "the create that ran is named")
+        self.assertEqual(r.block["resources"], [])
+        self.assertEqual(r.lines, [skill.CREATED_REFUSED % H1, D.REFUSED_LINE % (H1, S1),
+                                   "The owner runs, by hand: " + self.COMMAND,
+                                   skill.OTHER_NOTE])
+        self.assertEqual([p["reason"] for p in r.block["pending"]], ["refused"])
+        self.assertNotIn(skill.CREATED_LINE % (H1, S1), r.lines)
+
+    def test_a_refused_create_does_not_stop_the_other_host(self):
+        answers = merged(creating(H1, S1, after=ok(refused_mapping(H1, S1))),
+                         creating(H2, S2, after=ok(mapping(H2, S2))))
+        r, ctx = run(answers)
+        self.assertEqual(len(ctx.writes), 2)
+        self.assertEqual((r.status, states(r)), ("created", ["refused", "created"]))
+        self.assertEqual((outputs(r)["created"], outputs(r)["createRan"]), ([H2], [H1, H2]))
+        self.assertEqual([x["name"] for x in r.block["resources"]], [H2])
+
+    def test_a_create_that_exits_non_zero_never_counts_as_created(self):
+        # gcloud's own answer for a name in use elsewhere: exit 1, the mapping left behind.
+        answer = err("(gcloud.beta.run.domain-mappings.create) Domain mapping to [%s] is "
+                     "already in use elsewhere." % H1)
+        r, ctx = run(creating(answer=answer, after=ok(mapping(H1, S1))), addresses=ONE)
+        self.assertEqual((r.status, states(r)), ("failed", ["failed"]))
+        self.assertEqual((outputs(r)["created"], outputs(r)["createRan"]), ([], []))
+        self.assertEqual(r.block["resources"], [])
+        self.assertNotIn("in use elsewhere", text_of(r))
+        # ... and the next run reads what it left: refused, never waiting.
+        r, ctx = run({describe(H1): [ok(refused_mapping(H1, S1))]}, addresses=ONE)
+        self.assertEqual((r.status, states(r), ctx.writes), ("unchanged", ["refused"], []))
+
+    def test_already_exists_read_back_refused_is_refused(self):
+        r, ctx = run(creating(answer=EXISTS, after=ok(refused_mapping(H1, S1))),
+                     addresses=ONE)
+        self.assertEqual((r.status, states(r)), ("unchanged", ["refused"]))
+        self.assertEqual(outputs(r)["createRan"], [])
+
     def test_the_plan_of_a_mix(self):
         answers = merged(creating(H1, S1),
                          {describe(H2): [ok(mapping(H2, "demo-old"))]})
@@ -574,7 +728,8 @@ class TestPaths(unittest.TestCase):
         r, _ = run(merged(creating(H1, S1, after=ok(mapping(H1, S1))),
                           {describe(H2): [ok(mapping(H2, "demo-old"))]}))
         o = outputs(r)
-        self.assertEqual(sorted(o), sorted(["addresses"] + list(skill.STATES)))
+        self.assertEqual(sorted(o), sorted(["addresses", "createRan"] + list(skill.STATES)))
+        self.assertEqual(o["createRan"], [H1])
         for a in o["addresses"]:
             self.assertEqual(sorted(a), ["host", "service", "state"])
             self.assertIn((a["host"], a["service"]), ((H1, S1), (H2, S2)))

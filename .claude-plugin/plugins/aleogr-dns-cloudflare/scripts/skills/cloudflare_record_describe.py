@@ -11,7 +11,10 @@ and never in a result. The zone's id is needed for the records' URL and for noth
 else: the URL is a hidden argument, so the `+ ` line shows `<zone>` in its place, and
 it is in no result. Nothing of Cloudflare's answer is printed: every sentence is fixed
 text with the arguments in it, and what differs in a record is said in a fixed
-vocabulary."""
+vocabulary. A record whose comment is `aleogr:<another project's name>` is the record
+of that project: the word is `owner` (in place of `comment`), the other project's name
+is never printed, and the sentence says the name belongs to that project and that this
+project's declaration must change, never that the record be removed."""
 
 import importlib.util
 import json
@@ -55,7 +58,7 @@ RECORDS_SHOWN = RECORDS_URL % "<zone>"  # what a `+ ` line shows of the URL
 # The states of a host.
 MISSING, READY, OTHER = "missing", "ready", "other"
 # What differs in a record that is `other`, in this order. `several` stands alone.
-DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment")
+DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment", "owner")
 _DIFFERENCE_WORDS = {
     "several": "more than one record",
     "name": "another name",
@@ -63,6 +66,7 @@ _DIFFERENCE_WORDS = {
     "content": "another target",
     "proxied": "proxied",
     "comment": "another or no comment",
+    "owner": "the comment of another project",
 }
 
 READY_LINE = ("%s has the record the tooling makes: a CNAME to ghs.googlehosted.com, not "
@@ -75,6 +79,14 @@ HOW_OTHER = ("look at the record of the name %s in the DNS zone %s, in Cloudflar
              "dashboard, and remove or change it by hand: the tooling makes there a CNAME "
              "to ghs.googlehosted.com, not proxied, with the comment %s, and never changes "
              "a record it finds")
+OWNER_LINE = ("%s has the DNS record of another project: the comment of the record names "
+              "the project it belongs to, and the name is that project's. It is left as it "
+              "is and must not be removed: change the declaration of %s so that it no "
+              "longer asks for this name.")
+HOW_OWNER = ("the name %s belongs to another project: the comment of its record in the DNS "
+             "zone %s names that project. Do not remove or change that record: change the "
+             "declaration of %s (the component's name or its address) so that it no longer "
+             "asks for this name")
 ZONE_ID_FAILED = ("Cloudflare's answer about the zone %s could not be understood. Nothing "
                   "of it is shown.")
 RECORDS_REFUSED = ("Cloudflare refused the read of the DNS records of %s with the key "
@@ -133,9 +145,22 @@ def difference_words(differs):
     return ", ".join(_DIFFERENCE_WORDS[d] for d in differs)
 
 
-def other_item(host, domain, project):
+def other_item(host, domain, project, differs=()):
+    if "owner" in differs:
+        return {"item": "record: %s" % host, "reason": "manual",
+                "how": HOW_OWNER % (host, domain, project)}
     return {"item": "record: %s" % host, "reason": "manual",
             "how": HOW_OTHER % (host, domain, common.record_comment(project))}
+
+
+def other_project(comment, project):
+    """Whether `comment` is the mark of another project: `aleogr:` and a name by the
+    rule of project names (matched in full) that is not `project`."""
+    prefix = common.RECORD_COMMENT_PREFIX
+    if not isinstance(comment, str) or not comment.startswith(prefix):
+        return False
+    name = comment[len(prefix):]
+    return bool(_PROJECT.fullmatch(name)) and name != project
 
 
 def record_state(text, host, project):
@@ -172,7 +197,8 @@ def record_state(text, host, project):
     if record.get("proxied") is not False:
         differs.append("proxied")
     if record.get("comment") != common.record_comment(project):
-        differs.append("comment")
+        differs.append("owner" if other_project(record.get("comment"), project)
+                       else "comment")
     return (OTHER, differs) if differs else (READY, [])
 
 
@@ -217,6 +243,8 @@ def state_line(host, state, differs, args):
         return READY_LINE % (host, common.record_comment(args["project"]))
     if state == MISSING:
         return MISSING_LINE % host
+    if "owner" in differs:
+        return OWNER_LINE % (host, args["project"])
     return OTHER_LINE % (host, difference_words(differs), args["domain"])
 
 

@@ -1,1 +1,1 @@
-/aleogr-cloud-gcp:gcp_address-describe projectId=aleogr-dev-demo-ab12 region=us-central1 addresses=demo-dev.example.dev=demo-web
+/aleogr-cloud-gcp:gcp_address-describe projectId=aleogr-dev-demo-ab12 region=us-central1 project=demo domain=example.dev addresses=demo-dev.example.dev=demo-web

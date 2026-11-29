@@ -104,9 +104,14 @@ OTHERS = (
     ([record(proxied=0)], ["proxied"]),
     ([record(proxied="false")], ["proxied"]),
     ([dict((k, v) for k, v in record().items() if k != "proxied")], ["proxied"]),
-    ([record(comment="aleogr:other")], ["comment"]),
     ([record(comment="aleogr:demo ")], ["comment"]),
-    ([record(comment="aleogr:demo-x")], ["comment"]),
+    ([record(comment="aleogr:Other")], ["comment"]),
+    ([record(comment="aleogr:")], ["comment"]),
+    ([record(comment="aleogr:other-")], ["comment"]),
+    ([record(comment="aleogr:" + "o" * 15)], ["comment"]),
+    ([record(comment="aleogr:other\n")], ["comment"]),
+    ([record(comment="other")], ["comment"]),
+    ([record(comment=["aleogr:other"])], ["comment"]),
     ([record(comment="")], ["comment"]),
     ([record(comment=None)], ["comment"]),
     ([dict((k, v) for k, v in record().items() if k != "comment")], ["comment"]),
@@ -409,7 +414,34 @@ class TestTheRecord(unittest.TestCase):
                          dict(ARGS, project="other", hosts="other-dev.example.dev"))
         self.assertEqual(r.block["outputs"]["hosts"][0],
                          {"host": "other-dev.example.dev", "record": "other",
-                          "differs": ["comment"]})
+                          "differs": ["owner"]})
+
+    def test_the_record_of_another_project_is_owner_and_is_never_to_be_removed(self):
+        # Finding 3: the comment `aleogr:<another project's name>`.
+        for comment in ("aleogr:other", "aleogr:demo-x", "aleogr:d", "aleogr:" + "o" * 14):
+            with self.subTest(comment=comment):
+                r, _ = run_skill({H: records(record(comment=comment))})
+                self.assertEqual((r.status, r.block["outputs"]["hosts"]),
+                                 ("unchanged", [{"host": H, "record": "other",
+                                                 "differs": ["owner"]}]))
+                self.assertEqual(r.lines, [
+                    "demo-dev.example.dev has the DNS record of another project: the comment "
+                    "of the record names the project it belongs to, and the name is that "
+                    "project's. It is left as it is and must not be removed: change the "
+                    "declaration of demo so that it no longer asks for this name."])
+                # The other project's name is never printed, and nothing advises removal.
+                self.assertNotIn(comment, shown(r))
+                self.assertNotIn("remove or change it by hand", shown(r))
+        r, _ = run_skill({H: records(record(type="A", content="192.0.2.1",
+                                            comment="aleogr:other"))})
+        self.assertEqual(r.block["outputs"]["hosts"][0]["differs"],
+                         ["type", "content", "owner"])
+        item = skill.other_item(H, "example.dev", "demo", ["owner"])
+        self.assertEqual(item["how"], skill.HOW_OWNER % (H, "example.dev", "demo"))
+        self.assertIn("Do not remove or change that record", item["how"])
+        self.assertIn("change the declaration of demo", item["how"])
+        self.assertEqual(skill.other_item(H, "example.dev", "demo", ["comment"]),
+                         skill.other_item(H, "example.dev", "demo"))
 
     def test_anything_else_is_other_in_fixed_words(self):
         for items, differs in OTHERS:

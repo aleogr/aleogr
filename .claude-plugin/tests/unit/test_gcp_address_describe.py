@@ -28,7 +28,8 @@ P = "aleogr-dev-demo-ab12"
 R = "us-central1"
 H1, S1 = "demo-dev.example.dev", "demo-web"
 H2, S2 = "demo-api-dev.example.dev", "demo-api"
-ARGS = {"projectId": P, "region": R, "addresses": "%s=%s,%s=%s" % (H1, S1, H2, S2)}
+ARGS = {"projectId": P, "region": R, "project": "demo", "domain": "example.dev",
+        "addresses": "%s=%s,%s=%s" % (H1, S1, H2, S2)}
 
 
 def golden(host):
@@ -127,7 +128,7 @@ class TestGoldenReads(Case):
         self.assertEqual(b["outputs"], {
             "addresses": [{"host": H1, "service": S1, "state": "ready"},
                           {"host": H2, "service": S2, "state": "missing"}],
-            "missing": [H2], "ready": [H1], "waiting": [], "other": []})
+            "missing": [H2], "ready": [H1], "waiting": [], "refused": [], "other": []})
         self.assertEqual(b["resources"], [{"type": "domain-mapping",
                                            "id": "%s/%s/%s" % (P, R, H1), "name": H1,
                                            "labels": {}}])
@@ -152,7 +153,12 @@ class TestGoldenReads(Case):
 
 class TestStates(Case):
     def test_missing_in_each_wording(self):
-        for text in ("NOT_FOUND: no such mapping", "The domain mapping could not be found.",
+        # gcloud's own two wordings (SDK 570: the API's text, which GetDomainMapping does
+        # not catch, and describe.py's), each naming the domain mapping.
+        for text in ("(gcloud.beta.run.domain-mappings.describe) NOT_FOUND: Resource '%s' "
+                     "of kind 'DOMAIN_MAPPING' in region '%s' in project '%s' does not "
+                     "exist." % (H1, R, P),
+                     "NOT_FOUND: Resource 'x' of kind 'DOMAIN_MAPPING'",
                      "Resource 'x' of kind 'DOMAIN_MAPPING' does not exist.",
                      "(gcloud.beta.run.domain-mappings.describe) Cannot find domain mapping "
                      "for domain name [%s]" % H1):
@@ -160,14 +166,82 @@ class TestStates(Case):
             self.assertEqual((r.status, states(r)), ("unchanged", ["missing"]), text)
             self.assertEqual(r.block["resources"], [])
 
+    def test_not_found_about_anything_else_is_a_failed_read(self):
+        # Finding 4: a bare NOT_FOUND or `does not exist` does not name the mapping.
+        for text in ("NOT_FOUND: no such mapping", "The domain mapping could not be found.",
+                     "The project %s does not exist or you lack permission." % P,
+                     "(gcloud.beta.run.domain-mappings.describe) NOT_FOUND: Requested "
+                     "entity was not found.",
+                     "Region us-central9 does not exist.",
+                     "NOT_FOUND: Resource '%s' of kind 'PROJECT' does not exist." % P,
+                     "The service demo-web does not exist."):
+            r, ctx = self.one(err(text))
+            self.assertEqual((r.status, states(r)), ("failed", []), text)
+            self.assertEqual(r.lines, [skill.READ_FAILED % (H1, P)], text)
+            self.assertFalse(skill.not_found(text), text)
+
     def test_ready_needs_the_condition_ready_true(self):
         r, _ = self.one(ok(mapping(H1, S1, True)))
         self.assertEqual(states(r), ["ready"])
-        for status in ("Unknown", "False", "true", True, None):
+        for status in ("Unknown", "true", "TRUE", "false", "", 1, 0, None):
             doc = mapping(H1, S1, True)
             doc["status"]["conditions"][0]["status"] = status
             r, _ = self.one(ok(doc))
             self.assertEqual(states(r), ["waiting"], status)
+
+    def refused_doc(self, reason="MappingAlreadyExists", status="False"):
+        doc = mapping(H1, S1)
+        doc["status"]["conditions"][0] = {
+            "type": "Ready", "status": status, "reason": reason,
+            "message": "Domain mapping to [%s] is already in use elsewhere." % H1}
+        return doc
+
+    def test_ready_false_is_refused_never_waiting(self):
+        # Finding 1: the mapping Google marked as failed (gcloud's poller: `Ready`
+        # `False` is failure, distinct from unknown).
+        for status in ("False", False):
+            r, ctx = self.one(ok(self.refused_doc(status=status)))
+            self.assertEqual((r.status, states(r)), ("unchanged", ["refused"]), status)
+            self.assertEqual(outputs(r)["refused"], [H1])
+            self.assertEqual(outputs(r)["waiting"], [])
+            self.assertEqual(r.block["resources"], [], "a refused mapping is not a resource")
+            command = ("gcloud beta run domain-mappings delete --domain=%s --region=%s "
+                       "--project=%s" % (H1, R, P))
+            self.assertEqual(r.lines, [skill.REFUSED_LINE % (H1, S1),
+                                       "The owner runs, by hand: " + command])
+            self.assertIn("Google refused the mapping", r.lines[0])
+            self.assertIn("in use by another project or by another mapping", r.lines[0])
+            self.assertEqual(r.block["pending"], [{
+                "item": H1, "reason": "refused",
+                "how": skill.REFUSED_HOW % (H1, command, skill.AGAIN)}])
+            self.assertEqual(ctx.ran, [golden(H1)], "the delete is text: nothing ran it")
+
+    def test_only_ready_decides_and_its_reason_is_never_shown(self):
+        # CertificateProvisioned or DomainRoutable `False` alone decide nothing.
+        for i in (1, 2):
+            for ready, state in ((True, "ready"), (False, "waiting")):
+                doc = mapping(H1, S1, ready)
+                doc["status"]["conditions"][i] = dict(
+                    doc["status"]["conditions"][i], status="False", reason="CertificateFailed")
+                r, _ = self.one(ok(doc))
+                self.assertEqual(states(r), [state], (i, ready))
+        for reason in ("MappingAlreadyExists", "CertificateFailed", "a reason; rm -rf"):
+            r, _ = self.one(ok(self.refused_doc(reason=reason)))
+            text = common.render_answer(r) + common.render_json(r)
+            self.assertNotIn(reason, text)
+            self.assertNotIn("already in use elsewhere", text)
+
+    def test_two_ready_conditions_that_disagree_are_refused(self):
+        doc = mapping(H1, S1, True)
+        doc["status"]["conditions"].append({"type": "Ready", "status": "False"})
+        r, _ = self.one(ok(doc))
+        self.assertEqual(states(r), ["refused"])
+
+    def test_a_refused_mapping_of_another_service_is_other(self):
+        doc = self.refused_doc()
+        doc["spec"]["routeName"] = "demo-old"
+        r, _ = self.one(ok(doc))
+        self.assertEqual(states(r), ["other"])
 
     def test_another_condition_that_is_true_is_not_ready(self):
         doc = mapping(H1, S1)
@@ -254,7 +328,7 @@ class TestFailedReads(Case):
         self.assertEqual((r.status, ctx.ran), ("failed", [golden(H1), golden(H2)]))
         self.assertEqual(r.lines, [skill.READ_FAILED % (H2, P)])
         self.assertEqual(outputs(r), {"addresses": [], "missing": [], "ready": [],
-                                      "waiting": [], "other": []})
+                                      "waiting": [], "refused": [], "other": []})
 
 
 class TestNothingOfTheAnswerIsPrinted(Case):
@@ -288,8 +362,45 @@ class TestArguments(Case):
         self.assertEqual(outputs(r)["addresses"], [])
 
     def test_missing_arguments(self):
-        for key in ("projectId", "region", "addresses"):
+        for key in ("projectId", "region", "project", "domain", "addresses"):
             self.refused("%s is missing." % key, **{key: None})
+
+    def test_project_and_domain(self):
+        for project in ("Demo", "demo-", "1demo", "d" * 15, "demo\n", "demo.x"):
+            self.refused(skill.PROJECT_FORM, project=project)
+        for domain in ("Example.dev", "example", "example.dev.", ".example.dev",
+                       "example.d3v", "ex ample.dev", "a" * 250 + ".dev"):
+            self.refused(skill.DOMAIN_FORM, domain=domain)
+
+    def test_a_host_outside_the_domain_or_the_project(self):
+        # Finding 2: the rule of cloudflare_record-describe.validate for the same hosts.
+        for host in ("demo-dev.example.net", "demo-dev.sub.example.dev", "demo-dev.xexample.dev",
+                     "demo-dev.example.dev.org"):
+            self.refused(skill.HOST_DOMAIN % (1, "example.dev", "demo", "example.dev"),
+                         addresses="%s=%s" % (host, S1))
+        for host in ("other-dev.example.dev", "demo.example.dev", "demos-dev.example.dev",
+                     "dem-dev.example.dev"):
+            self.refused(skill.HOST_PROJECT % (1, "demo"), addresses="%s=%s" % (host, S1))
+        self.refused(skill.HOST_DOMAIN % (1, "example.dev", "demo", "example.dev"),
+                     addresses="other-dev.example.net=%s" % S1)  # the review's probe
+        self.refused(skill.HOST_PROJECT % (2, "demo"),
+                     addresses="%s=%s,other-dev.example.dev=%s" % (H1, S1, S2))
+
+    def test_a_service_of_another_project(self):
+        for service in ("other-web", "demos-web", "demoweb"):
+            self.refused(skill.SERVICE_PROJECT % (1, "demo"),
+                         addresses="%s=%s" % (H1, service))
+
+    def test_the_project_a_and_the_project_a_b(self):
+        # The names of `a-b` are names of `a` too (a component `b`): the skill holds the
+        # other direction, and the names of `a` are never names of `a-b`.
+        args = dict(projectId="aleogr-dev-a-b-ab12", project="a-b")
+        self.refused(skill.HOST_PROJECT % (1, "a-b"),
+                     addresses="a-dev.example.dev=a-b-web", **args)
+        self.refused(skill.SERVICE_PROJECT % (1, "a-b"),
+                     addresses="a-b-dev.example.dev=a-webby", **args)
+        r, ctx = self.run_skill({}, addresses="a-b-dev.example.dev=a-b-web", **args)
+        self.assertEqual(len(ctx.ran), 1)
 
     def test_project_and_region(self):
         self.refused("projectId is not a GCP project id.", projectId="Demo")
@@ -338,8 +449,10 @@ class TestArguments(Case):
         self.assertIs(skill._SERVICE, common.SERVICE_ARG.re)
 
     def test_the_longest_names_pass_the_table_of_reads(self):
-        host = "a" * 63 + "." + "b" * 63 + ".dev"
-        r, ctx = self.run_skill({}, addresses="%s=%s" % (host, "d" * 30))
+        host = "a" * 14 + "-" + "c" * 48 + "." + "b" * 63 + ".dev"
+        self.assertEqual(len(host.split(".")[0]), 63)
+        r, ctx = self.run_skill({}, addresses="%s=%s" % (host, "a" * 14 + "-" + "d" * 15),
+                                project="a" * 14, domain="b" * 63 + ".dev")
         self.assertEqual(len(ctx.ran), 1)
         self.assertEqual(r.status, "failed")  # no answer was given: the read failed
 

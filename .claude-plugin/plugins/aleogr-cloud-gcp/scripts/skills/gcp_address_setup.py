@@ -8,7 +8,10 @@ The rules are this module's, pinned by its unit tests
    order. A read that fails ends the run `failed` before anything is made.
 2. A host that is `ready` or `waiting` is left as it is; one mapped to another service
    is `other`: a mapping cannot be changed, only deleted and created, and this tooling
-   deletes nothing, so the result says what to do by hand.
+   deletes nothing, so the result says what to do by hand. A host whose mapping Google
+   refused (the condition `Ready` `False`: the name may be in use elsewhere) is
+   `refused`, never `waiting`: nothing is created for it, and the result gives the
+   command the owner runs by hand, as text.
 3. For a host that is `missing`, its service is read, with the reads of
    gcp_deploy-setup, right before its create: the service must exist with its login on
    (IAP on, no allUsers or allAuthenticatedUsers in its access policy, the invoker
@@ -16,9 +19,12 @@ The rules are this module's, pinned by its unit tests
    never reaches a service that is not behind the login.
 4. The one write, `gcloud beta run domain-mappings create`, runs only with mode=apply,
    through ctx.write, after the command passed this skill's allowlist of writes (checked
-   in both modes). After a create the host is read again once. A create that answers
-   `already exists in this region` is read again and judged by that read. Any other
-   failed create is that host's `failed`; the other hosts go on.
+   in both modes). After a create the host is read again once: a create that exited 0
+   and is read back with `Ready` `False` is `refused`, never `created` (the run then
+   ends `failed` unless another host was created). A create that answers `already exists in this region` is
+   read again and judged by that read. Any other failed create is that host's `failed`
+   (never `created`, whatever it left behind: the next read shows it); the other hosts
+   go on. `createRan` names the hosts whose create exited 0, whatever was read after.
 
 Nothing waits: a mapping whose certificate is pending is a state with no action. This
 module never changes or removes a mapping and builds no such command. The answer and the
@@ -66,7 +72,7 @@ CREATED = "created"
 WOULD_CREATE = "would-create"
 BLOCKED = "blocked"
 FAILED = "failed"
-STATES = (D.READY, D.WAITING, CREATED, WOULD_CREATE, BLOCKED, D.OTHER, FAILED)
+STATES = (D.READY, D.WAITING, CREATED, WOULD_CREATE, BLOCKED, D.OTHER, D.REFUSED, FAILED)
 
 # What the read of a service found.
 LOGIN_ON = "on"
@@ -83,6 +89,7 @@ BETA_MISSING = ("The beta commands of gcloud are not installed on this machine, 
 WOULD_LINE = "A run with mode=apply would map the address %s to the service %s."
 CREATED_LINE = "Mapped the address %s to the service %s."
 CREATED_NOT_READ = "The mapping of %s could not be confirmed by reading it again."
+CREATED_REFUSED = "The create of the mapping of the address %s ran in this run."
 AFTER_LINE = ("A new address answers once its DNS record exists and Google has issued its "
               "certificate, which can take an hour or more; nothing waits for it here.")
 APPEARED = "The address %s was mapped by another run between the check and the create."
@@ -110,6 +117,7 @@ HOW_LOGIN = ("turn the login of the service %s on and remove any public access "
              "(gcp_deploy-setup mode=apply does both), " + AGAIN)
 HOW_OTHER = ("if %s should reach the service %s, remove its mapping by hand (gcloud beta "
              "run domain-mappings delete --domain=%s --region=%s --project=%s), " + AGAIN)
+HOW_REFUSED = D.REFUSED_HOW
 HOW_FAILED = ("read the state (gcp_address-describe with the same addresses), fix what the "
               "answer names, " + AGAIN)
 
@@ -165,11 +173,13 @@ def read_login(ctx, project_id, region, service):
     return LOGIN_ON
 
 
-def outputs(items=(), why=None):
-    """The outputs of a list of (host, service, state)."""
+def outputs(items=(), why=None, ran=()):
+    """The outputs of a list of (host, service, state); `ran`: the hosts whose create
+    exited 0 in this run."""
     o = {"addresses": [{"host": h, "service": s, "state": state} for h, s, state in items]}
     for word in STATES:
         o[word] = [h for h, _s, state in items if state == word]
+    o["createRan"] = list(ran)
     if why == D.WHY_BETA:
         o["betaMissing"] = True  # only when gcloud has no beta commands
     return o
@@ -183,9 +193,11 @@ def run(args, ctx):
     mode = args.get("mode") or DEFAULT_MODE
     shown_mode = mode if mode in ("plan", "apply") else DEFAULT_MODE
 
+    ran = []  # the hosts whose create exited 0 in this run
+
     def result(status, items=(), resources=(), pending=(), lines=(), why=None):
-        return ctx.result(status, outputs(items, why), resources=resources, pending=pending,
-                          cost=dict(COST), lines=lines, mode=shown_mode)
+        return ctx.result(status, outputs(items, why, ran), resources=resources,
+                          pending=pending, cost=dict(COST), lines=lines, mode=shown_mode)
 
     problems, pairs = validate(args)
     if problems:
@@ -215,6 +227,13 @@ def run(args, ctx):
         pending.append(item(host, FAILED, HOW_FAILED))
         return FAILED
 
+    def refused(host, service):
+        command = D.delete_by_hand(project_id, region, host)
+        lines.extend([D.REFUSED_LINE % (host, service), D.REFUSED_COMMAND % command,
+                      OTHER_NOTE])
+        pending.append(item(host, D.REFUSED, HOW_REFUSED % (host, command, AGAIN)))
+        return D.REFUSED
+
     def exists(host, service, state):
         resources.append(D.resource(project_id, region, host))
         lines.append(D.state_line(state, project_id, host, service))
@@ -223,10 +242,12 @@ def run(args, ctx):
     def one(host, service):
         """The state of one host at the end of the run, after what the run did for it."""
         state = states[host]
-        if state in (D.READY, D.WAITING):
+        if state in D.MAPPED:
             return exists(host, service, state)
         if state == D.OTHER:
             return other(host, service)
+        if state == D.REFUSED:
+            return refused(host, service)
 
         # Steps 2 and 3: the host is missing; its service, read now.
         login = read_login(ctx, project_id, region, service)
@@ -253,16 +274,24 @@ def run(args, ctx):
             if not already_exists(c.text):
                 return failed(host, CREATE_FAILED % (host, service, project_id))
             after, _why = D.read_state(ctx, project_id, region, host, service)
-            if after in (D.READY, D.WAITING):
+            if after in D.MAPPED:
                 lines.append(APPEARED % host)
                 return exists(host, service, after)
             if after == D.OTHER:
                 return other(host, service)
+            if after == D.REFUSED:
+                return refused(host, service)
             return failed(host, NOT_CONFIRMED % host)
+        # The create exited 0: the read after it decides, never the create's answer.
+        ran.append(host)
+        after, _why = D.read_state(ctx, project_id, region, host, service)
+        if after == D.REFUSED:
+            # Google marked the new mapping as failed: it is not `created`.
+            lines.append(CREATED_REFUSED % host)
+            return refused(host, service)
         resources.append(D.resource(project_id, region, host))
         lines.append(CREATED_LINE % (host, service))
-        after, _why = D.read_state(ctx, project_id, region, host, service)
-        if after not in (D.READY, D.WAITING):
+        if after not in D.MAPPED:
             lines.append(CREATED_NOT_READ % host)
         return CREATED
 
@@ -278,7 +307,8 @@ def run(args, ctx):
     elif WOULD_CREATE in words:
         status = "would-create"
         lines = [COST_LINE] + lines + [AFTER_LINE]
-    elif FAILED in words:
+    elif FAILED in words or any(h in ran for h, _s, state in items if state != CREATED):
+        # A host failed, or a create ran and its mapping is not the one wanted.
         status = "failed"
     else:
         status = "unchanged"

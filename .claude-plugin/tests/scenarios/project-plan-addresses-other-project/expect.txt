@@ -1,0 +1,21 @@
+# Finding 3 of the final review of stage 5a-2. web's name has the record of another project
+# (its comment is aleogr:other). The name belongs to that project: the line says so and that
+# this project's declaration must change, and never advises removing the other project's
+# record; that project's name is not printed. Nothing is made for the name.
+OUTPUT ^\| addresses \| needs attention: demo-dev\.aleogr\.dev \| fix by hand \|$
+OUTPUT ^The name demo-dev\.aleogr\.dev belongs to another project: the comment of its record in the DNS zone aleogr\.dev names that project\. Do not remove or change that record: change the declaration of demo \(the component's name or its address\) so that it no longer asks for this name, then run /aleogr:project-plan again\. No record is made for it, and the tooling never changes or removes a DNS record\.$
+OUTPUT ^As declared: demo-api-dev\.aleogr\.dev\.$
+OUTPUT "item": "address: demo-dev\.aleogr\.dev", "reason": "manual", "how": "the name demo-dev\.aleogr\.dev belongs to another project: 
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "needs attention", "mapping": "ready", "record": "other" \}
+OUTPUT "status": "pending"
+OUTPUT_NOT remove or change it by hand
+OUTPUT_NOT The owner does this by hand
+OUTPUT_NOT aleogr:other|"owner"
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

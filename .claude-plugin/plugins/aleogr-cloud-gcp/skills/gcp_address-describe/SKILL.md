@@ -1,23 +1,25 @@
 ---
-description: Google Cloud (GCP) address describe. Use to learn whether each address of a project is mapped to its Cloud Run service (a domain mapping) - missing, ready, waiting or mapped to another service. Read-only; the project's plan calls it for the declared addresses.
+description: Google Cloud (GCP) address describe. Use to learn whether each address of a project is mapped to its Cloud Run service (a domain mapping) - missing, ready, waiting, refused by Google or mapped to another service. Read-only; the project's plan calls it for the declared addresses.
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/aleogr-cloud-gcp" gcp_address-describe), Bash("${CLAUDE_PLUGIN_ROOT}/bin/aleogr-cloud-gcp" gcp_address-describe *)
 ---
 
 # gcp_address-describe
 
-Reads the domain mapping of each address, one read per host (`gcloud beta run domain-mappings describe`). Per host the answer says `missing` (no mapping of that name in the region), `ready` (mapped to the service given, and the mapping is ready), `waiting` (mapped to that service and not ready yet: its DNS record or its certificate is not there) or `other` (mapped to another service). A read that fails makes the whole answer `failed`. It never creates, changes or deletes anything, has no `mode`, and waits for nothing. The answer holds the hosts and the services given and nothing else of what Google answers.
+Reads the domain mapping of each address, one read per host (`gcloud beta run domain-mappings describe`). Per host the answer says `missing` (no mapping of that name in the region), `ready` (mapped to the service given, and the mapping is ready), `waiting` (mapped to that service and not ready yet: its DNS record or its certificate is not there), `refused` (mapped to that service and Google marked the mapping as failed, its condition `Ready` being `False`: the name may be in use by another project or by another mapping; the answer gives the command the owner runs by hand to remove it, as text, and never runs it) or `other` (mapped to another service). Only the condition `Ready` decides between `ready`, `waiting` and `refused`. `missing` is only gcloud's own wording of a domain mapping that is not there; a read that fails in any other way makes the whole answer `failed`. It never creates, changes or deletes anything, has no `mode`, and waits for nothing. The answer holds the hosts and the services given and nothing else of what Google answers.
 
 The reads need the beta commands of `gcloud` (Cloud Shell has them); without them the answer is `failed` and names `gcloud components install beta`.
 
 ## Arguments
 
-Free text after the skill name, as `key=value` pairs. All three are required.
+Free text after the skill name, as `key=value` pairs. All five are required.
 
 | Argument | Meaning |
 |---|---|
 | `projectId=<id>` | The GCP project id that holds the services (the project's own, of the environment). |
 | `region=<region>` | The region of the services, such as `us-central1`. |
-| `addresses=<host>=<service>[,<host>=<service>...]` | Each address and the Cloud Run service it must reach, such as `demo-dev.example.dev=demo-web`. A host is lowercase, with at least three labels; no host twice. |
+| `project=<project name>` | The project's name: every host and every service begins with `<project name>-`. |
+| `domain=<domain>` | The owner's domain, in lower case (`example.dev`): every host is one label under it. |
+| `addresses=<host>=<service>[,<host>=<service>...]` | Each address and the Cloud Run service it must reach, such as `demo-dev.example.dev=demo-web`. A host is lowercase, one label under the domain, beginning with `<project name>-`; its service begins with `<project name>-` too; no host twice. |
 
 The command checks the arguments itself: pass them as they were given, and never ask for one that is missing.
 

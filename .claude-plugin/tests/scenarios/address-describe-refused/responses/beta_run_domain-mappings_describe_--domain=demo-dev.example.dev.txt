@@ -1,0 +1,33 @@
+{
+  "apiVersion": "domains.cloudrun.com/v1",
+  "kind": "DomainMapping",
+  "metadata": {
+    "name": "demo-dev.example.dev",
+    "namespace": "123456789012",
+    "labels": {
+      "cloud.googleapis.com/location": "us-central1"
+    }
+  },
+  "spec": {
+    "routeName": "demo-web"
+  },
+  "status": {
+    "conditions": [
+      {
+        "status": "False",
+        "reason": "MappingAlreadyExists",
+        "message": "Domain mapping to [demo-dev.example.dev] is already in use elsewhere.",
+        "type": "Ready"
+      },
+      {
+        "status": "Unknown",
+        "type": "CertificateProvisioned"
+      },
+      {
+        "status": "False",
+        "reason": "MappingAlreadyExists",
+        "type": "DomainRoutable"
+      }
+    ]
+  }
+}

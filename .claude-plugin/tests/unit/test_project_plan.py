@@ -127,8 +127,13 @@ class FakeCaller(object):
             return a(args)
         return copy.deepcopy(a)
 
-    def suites(self, commands):
-        self.suites_asked = list(commands)  # the versions, before the first read
+    absent = None  # the failure of a required command that is not installed
+
+    def suites(self, commands, required=()):
+        assert self.calls == [], self.calls  # the versions, before the first read
+        self.suites_asked = list(commands)
+        self.required_asked = list(required)
+        return self.absent
 
     def tools(self, command):
         self.calls.append(("tools-check", {"command": command}))
@@ -1141,7 +1146,8 @@ class TestAddresses(Base):
         self.assertEqual(names.count("gcp_address-describe"), 1)
         self.assertEqual(names.count("cloudflare_record-describe"), 1)
         self.assertEqual(dict(c.calls)["gcp_address-describe"], {
-            "projectId": PID, "region": "us-central1",
+            "projectId": PID, "region": "us-central1", "project": "demo",
+            "domain": "aleogr.dev",
             "addresses": "%s=demo-api,%s=demo-web" % (API_HOST, WEB_HOST)})
         self.assertEqual(dict(c.calls)["cloudflare_record-describe"], {
             "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
@@ -1177,6 +1183,13 @@ class TestAddresses(Base):
                  "needs attention: " + both, "fix by hand", "pending"),
                 (mappings(), records(api="other", web="other"),
                  "needs attention: " + both, "fix by hand", "pending"),
+                # Finding 1: a mapping Google refused is never waiting for a certificate.
+                (mappings(api="refused", web="refused"), records(),
+                 "needs attention: " + both, "fix by hand", "pending"),
+                (mappings(api="refused", web="refused"), records(api="missing", web="missing"),
+                 "needs attention: " + both, "fix by hand", "pending"),
+                (mappings(api="refused"), records(api="missing"),
+                 "needs attention: " + API_HOST, "fix by hand", "pending"),
                 (mappings(api="missing", web="missing"), records(key="not stored"),
                  "waits for the DNS key", "prepare the platform", "pending"),
                 (mappings(), records(key="refused"),
@@ -1190,7 +1203,7 @@ class TestAddresses(Base):
         for m in skill.MAPPING_STATES:
             for rec in skill.RECORD_STATES:
                 a = skill.Address("web", WEB_HOST, "demo-web", m, rec, [])
-                expected = (skill.ATTENTION if "other" in (m, rec) else
+                expected = (skill.ATTENTION if "other" in (m, rec) or m == "refused" else
                             skill.MISSING if "missing" in (m, rec) else
                             skill.CERTIFICATE if m == "waiting" else skill.AS_DECLARED)
                 self.assertEqual(a.state, expected, (m, rec))
@@ -1263,6 +1276,82 @@ class TestAddresses(Base):
         p, _c = self.planned(addressed(record=records(web="other", differs=["<b>", "name"])))
         self.assertEqual(p.pending[0]["how"],
                          skill.RECORD_OTHER_HOW % (WEB_HOST, "name", "aleogr.dev"))
+
+    def test_a_refused_mapping_needs_attention_with_the_command_as_text(self):
+        # Finding 1: `Ready` `False`. Never `waiting`, never `missing ... create`.
+        self.assertIn("refused", skill.MAPPING_STATES)
+        p, c = self.planned(addressed(mappings(api="refused"), records(api="missing")))
+        self.assertEqual(self.row(p), ("needs attention: " + API_HOST, "fix by hand"))
+        command = ("gcloud beta run domain-mappings delete --domain=%s --region=us-central1 "
+                   "--project=%s" % (API_HOST, PID))
+        how = ("Google refused the mapping of the address %s to demo-api: the name may be "
+               "in use by another project or by another mapping. The mapping serves nothing "
+               "and is removed by hand: find where the name is mapped, then run %s, then "
+               "run /aleogr:project-plan again" % (API_HOST, command))
+        self.assertEqual(p.pending, [skill.pending_item("address: " + API_HOST, how)])
+        lines = skill.answer_lines(p)
+        self.assertIn(how + ". The owner does this by hand: the tooling never changes or "
+                      "removes a mapping or a DNS record.", lines)
+        self.assertEqual([(a["state"], a["mapping"], a["record"])
+                          for a in p.outputs["addresses"]],
+                         [("needs attention", "refused", "missing"),
+                          ("as declared", "ready", "ready")])
+        text = " ".join(lines)
+        self.assertNotIn(skill.CERTIFICATE_LINE % API_HOST, lines)
+        self.assertNotIn("project-apply makes the missing mapping and DNS record", text)
+        self.assertNotEqual(lines[-1], skill.NOTHING_TO_DO)
+        self.assertEqual(p.status, "pending")
+        # The plan runs nothing but its reads: the command is text.
+        self.assertNotIn("delete", " ".join(c.skills()))
+
+    def test_the_record_of_another_project_is_that_project_s_name(self):
+        # Finding 3: never the advice to remove the other project's record.
+        p, _c = self.planned(addressed(mappings(api="waiting"),
+                                       records(api="other", differs=["owner"])))
+        self.assertEqual(self.row(p), ("needs attention: " + API_HOST, "fix by hand"))
+        how = ("the name %s belongs to another project: the comment of its record in the "
+               "DNS zone aleogr.dev names that project. Do not remove or change that record: "
+               "change the declaration of demo (the component's name or its address) so "
+               "that it no longer asks for this name, then run /aleogr:project-plan again"
+               % API_HOST)
+        self.assertEqual(p.pending, [skill.pending_item("address: " + API_HOST, how)])
+        lines = skill.answer_lines(p)
+        self.assertIn(skill._capital(how) + ". No record is made for it, and the tooling "
+                      "never changes or removes a DNS record.", lines)
+        self.assertNotIn("remove or change it by hand", " ".join(lines) + p.pending[0]["how"])
+        self.assertNotIn("The owner does this by hand", " ".join(lines))
+        # With something else differing too, it is still the other project's.
+        p, _c = self.planned(addressed(record=records(api="other",
+                                                      differs=["proxied", "owner"])))
+        self.assertEqual(p.pending[0]["how"], how)
+        # Any other comment keeps the advice of a record that is not the tooling's.
+        p, _c = self.planned(addressed(record=records(api="other", differs=["comment"])))
+        self.assertEqual(p.pending[0]["how"],
+                         skill.RECORD_OTHER_HOW % (API_HOST, "comment", "aleogr.dev"))
+
+    def test_the_dns_plugin_is_required_before_the_first_read(self):
+        # Finding 7: with an address declared, a missing DNS plugin ends the plan at
+        # once, with the fixed sentence, before anything is read.
+        sentence = common.NOT_FOUND_SENTENCE.format(command=skill.DNS)
+
+        class Absent(FakeCaller):
+            absent = {"status": "failed", "callError": "not-found", "answer": [sentence]}
+
+        self.write(decl(ADDRESSED, environments=True))
+        c = Absent(self.dir, addressed())
+        p = skill.decide(skill.gather({}, c))
+        self.assertEqual(c.calls, [], "nothing is read")
+        self.assertEqual(c.required_asked, [skill.DNS])
+        self.assertEqual(p.status, "failed")
+        self.assertEqual(skill.answer_lines(p), [sentence])
+        self.assertEqual(p.pending, [skill.pending_item("plugins", sentence[:-1])])
+        # Without an address nothing is required of it.
+        p, c = self.planned(addressed(), [API, WEB])
+        self.assertEqual(c.required_asked, [])
+        self.assertEqual(skill.required_commands({"components": [{"address": "project"}]}),
+                         (skill.DNS,))
+        self.assertEqual(skill.required_commands({"components": [{}]}), ())
+        self.assertEqual(skill.required_commands(None), ())
 
     def test_the_key_not_ready_shows_no_host_and_names_the_platform_plan(self):
         p, c = self.planned(addressed(mappings(api="other"), records(key="not stored")))
@@ -1544,6 +1633,24 @@ class TestSuites(unittest.TestCase):
         self.assertEqual(result.lines.count(sentence), 1)
         self.assertEqual(logs, dict((c, ["--suite"]) for c in every))
         self.assertEqual(ran, [])
+
+    def test_the_dns_plugin_not_installed_ends_before_the_first_read(self):
+        # Finding 7, through the real check: no provider command runs.
+        every = skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS
+        dns = skill.ADDRESS_COMMANDS[0]
+        addressed = decl([dict(WEB, address="project")], environments=True)
+        result, logs, ran = run_with_other_suite(
+            PLUGIN, "project-plan", skill, {}, None, declaration=addressed, absent=dns,
+            commands=every)
+        sentence = common.NOT_FOUND_SENTENCE.format(command=dns)
+        self.assertEqual((result.status, result.lines), ("failed", [sentence]))
+        self.assertEqual([x["item"] for x in result.block["pending"]], ["plugins"])
+        self.assertEqual(ran, [])
+        self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
+        result, logs, ran = run_with_other_suite(
+            PLUGIN, "project-plan", skill, {}, None,
+            declaration=decl([WEB], environments=True), absent=dns, commands=every)
+        self.assertNotIn(sentence, result.lines)
 
     def test_suite_commands_of_a_declaration(self):
         self.assertEqual(skill.suite_commands(decl([WEB], environments=True)),

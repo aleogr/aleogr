@@ -1044,6 +1044,34 @@ def _deploy_update_check(args):
     return None
 
 
+# The GCP project of a project's environment, as gcp_environment-create names it: the
+# project's name is all that stands between the environment and the four last
+# characters, so it is read from the id in one way only.
+_ENVIRONMENT_PROJECT_ID = r"aleogr-(?:dev|hom|prd)-(" + _PROJECT_NAME + r")-[a-z0-9]{4}"
+
+
+def _address_check(args):
+    """The create of gcp_address-setup: `--project` is the GCP project of a project's
+    environment (`aleogr-<environment>-<project>-<random>`), and both the service and
+    the first label of the host begin with `<project>-`, the project being the one that
+    id names. So a create in the GCP project of the project `a-b` never takes a name of
+    the project `a` (`a-dev`), and a service is never reached under a name of a project
+    that is not the one its GCP project names. What this cannot know: the domain (any
+    name HOST_RE accepts passes, of any depth), and whether a name such as `a-b-dev`,
+    asked in the GCP project of `a`, is the one the project `a-b` would also derive:
+    the skill's own validation holds the domain, and that collision is in the names."""
+    project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
+    if project is None:
+        return "--project is not the GCP project of a project's environment"
+    service = _flag_value(args, "--service") or ""
+    host = _flag_value(args, "--domain") or ""
+    if not service.startswith(project + "-"):
+        return "the service is not one of the project that --project names"
+    if not host.split(".")[0].startswith(project + "-"):
+        return "the host is not an address of the project that --project names"
+    return None
+
+
 _DEPLOY_SIZE = [_F("--cpu", "1|2", "cpu"), _F("--memory", "512Mi|1Gi|2Gi", "memory")]
 _DEPLOY_ENV = r"[A-Z][A-Z0-9_]{0,63}=[a-zA-Z0-9._:@-]{1,200}"
 _CI_PROJECT = r"[a-z][a-z0-9-]{1,12}[a-z0-9]"
@@ -1313,10 +1341,12 @@ WRITE_SHAPES.update({
             "^##^NAME=value"),
          REGION_FLAG, PROJECT_FLAG, "--quiet"),
     ],
-    # The mapping of an address to a service: created, never changed or removed.
+    # The mapping of an address to a service: created, never changed or removed, and
+    # only for a service and a host of the project of `--project` (_address_check).
     "gcp_address-setup": [
-        ("beta", "run", "domain-mappings", "create", _F("--service", _SERVICE, "service"),
-         DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG),
+        _Shape("beta", "run", "domain-mappings", "create",
+               _F("--service", _SERVICE, "service"), DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG,
+               check=_address_check),
     ],
     "gcp_access-grant": [
         ("iap", "web", "add-iam-policy-binding", "--resource-type=cloud-run",
@@ -1757,7 +1787,14 @@ def record_body_refusal(body):
     `aleogr:<project>` with the project's name by the rule of project names; the host's
     first label begins with `<project>-` (every address of a project does); and the
     text is the one record_body writes, so no other way of writing the same values
-    (spaces, escapes, another order) is ever sent."""
+    (spaces, escapes, another order) is ever sent.
+
+    What it does not hold: the domain. The command carries the zone only as an id in
+    its URL, never as a name, so this guard cannot tell `demo-dev.example.dev` from
+    `demo-dev.sub.example.dev` or from a name of another domain: that the host is one
+    label under the owner's domain is the rule of cloudflare_record-describe's
+    validate() alone (and Cloudflare itself refuses a name outside the zone of the
+    URL)."""
     if not isinstance(body, str):
         return "the body is not text"
     try:

@@ -828,8 +828,8 @@ class TestAddresses(unittest.TestCase):
         self.assertEqual(h.calls[0], ("gcp_environment-describe",
                                       {"project": "shared", "platform": "shared"}, True))
         self.assertEqual(h.calls[1], ("gcp_address-setup", {
-            "projectId": PID, "region": "us-central1", "addresses": ADDRESSES_ARG,
-            "mode": "apply"}, False))
+            "projectId": PID, "region": "us-central1", "project": "demo",
+            "domain": "aleogr.dev", "addresses": ADDRESSES_ARG, "mode": "apply"}, False))
         self.assertEqual(h.calls[2], ("cloudflare_record-add", {
             "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
             "project": "demo", "hosts": "%s,%s" % (API_HOST, WEB_HOST), "mode": "apply"},
@@ -941,7 +941,7 @@ class TestAddresses(unittest.TestCase):
     def test_a_result_is_read_by_its_hosts_never_by_its_status(self):
         # Every status with a host that has no mapping: that host never gets a record.
         for status in ("created", "unchanged", "failed"):
-            for bad in ("blocked", "other", "failed"):
+            for bad in ("blocked", "other", "refused", "failed"):
                 with self.subTest(status=status, bad=bad):
                     r = setup(status, api=bad, web="waiting")
                     h = Harness([MISSING, MISSING], address_answers(**{
@@ -952,13 +952,119 @@ class TestAddresses(unittest.TestCase):
                     self.assertEqual([x["item"] for x in h.block["pending"]],
                                      ["address: " + API_HOST])
         # No host mapped: the record skill is not invoked at all.
-        for bad in ("blocked", "other", "failed"):
+        for bad in ("blocked", "other", "refused", "failed"):
             h = Harness([MISSING], address_answers(**{
                 "gcp_address-setup": setup("failed" if bad == "failed" else "unchanged",
                                            api=bad, web=bad)})).run()
             self.assertEqual(h.called("cloudflare_record-add"), [])
             self.assertEqual(h.block["status"], "failed" if bad == "failed" else "pending")
             self.assertEqual(len(h.block["pending"]), 2)
+
+    # -- finding 1: a mapping Google refused -----------------------------------
+
+    COMMAND = ("gcloud beta run domain-mappings delete --domain=%s --region=us-central1 "
+               "--project=%s" % (API_HOST, PID))
+    REFUSED_HOW = ("Google refused the mapping of %s (the name may be in use by another "
+                   "project or by another mapping): find where the name is mapped, remove "
+                   "this mapping by hand (%s), then run gcp_address-setup again with the "
+                   "same arguments" % (API_HOST, COMMAND))
+    REFUSED_ANSWER = [
+        "A mapping costs nothing.",
+        "Google refused the mapping of the address %s to the service demo-api: the name "
+        "may be in use by another project or by another mapping. The mapping stays there, "
+        "serves nothing, and is removed by hand." % API_HOST,
+        "The owner runs, by hand: " + COMMAND,
+        "Mapped the address %s to the service demo-web." % WEB_HOST]
+
+    def refused_setup(self, status="created", ran=(), web="created"):
+        r = setup(status, api="refused", web=web, answer=self.REFUSED_ANSWER, pending=[
+            {"item": API_HOST, "reason": "refused", "how": self.REFUSED_HOW}])
+        r["outputs"]["createRan"] = list(ran)
+        return r
+
+    def test_a_refused_mapping_gets_no_record_and_the_other_host_does(self):
+        h = Harness([MISSING, MISSING], address_answers(**{
+            "gcp_address-setup": self.refused_setup(ran=[API_HOST, WEB_HOST]),
+            "cloudflare_record-add": added(web="created")})).run()
+        # No record for the refused host: it is not even named to the record skill.
+        self.assertEqual([c[1]["hosts"] for c in h.called("cloudflare_record-add")],
+                         [WEB_HOST])
+        self.assertEqual(h.lines[:2], ["gcp_address-setup: created",
+                                       "cloudflare_record-add: created"])
+        self.assertIn(self.REFUSED_ANSWER[1], h.lines)
+        self.assertIn("The owner runs, by hand: " + self.COMMAND, h.lines)
+        self.assertIn(skill.ADDRESSES_NOT_ALL_MADE, h.lines)
+        self.assertEqual(h.block["pending"], [skill.item(
+            "address: " + API_HOST,
+            "Google refused the mapping of %s (the name may be in use by another project "
+            "or by another mapping): find where the name is mapped, remove this mapping by "
+            "hand (%s); then run /aleogr:project-apply confirm=yes" % (API_HOST, self.COMMAND))])
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(names(h), ["gcp_environment-describe", "gcp_address-setup",
+                                    "cloudflare_record-add"], "the delete is text only")
+
+    def test_a_create_that_ran_and_was_refused_is_a_change_and_a_failure(self):
+        # The only host: its create ran (exit 0) and is read back refused. No record, and
+        # the run does not end as if nothing had been done.
+        r = self.refused_setup("failed", ran=[API_HOST], web="refused")
+        h = Harness([MISSING, MISSING], address_answers(**{"gcp_address-setup": r})).run()
+        self.assertEqual(h.called("cloudflare_record-add"), [])
+        self.assertNotIn("gcp_address-setup: created", h.lines)
+        self.assertEqual(h.block["status"], "updated")  # a create ran: step 5 runs
+        self.assertEqual(len(h.plan_calls), 2)
+        # Refused without a create of this run: nothing changed, the owner's to do.
+        r = self.refused_setup("unchanged", web="refused")
+        h = Harness([MISSING], address_answers(**{"gcp_address-setup": r})).run()
+        self.assertEqual(h.called("cloudflare_record-add"), [])
+        self.assertEqual(h.block["status"], "pending")
+
+    def test_a_failed_create_of_one_host_gets_no_record_and_the_other_goes_on(self):
+        failed = setup("created", api="failed", pending=[
+            {"item": API_HOST, "reason": "failed",
+             "how": "read the state (gcp_address-describe with the same addresses), fix "
+                    "what the answer names, then run gcp_address-setup again with the same "
+                    "arguments"}],
+            answer=["The address %s could not be mapped to the service demo-api." % API_HOST])
+        h = Harness([MISSING, MISSING], address_answers(**{
+            "gcp_address-setup": failed, "cloudflare_record-add": added(web="created")})
+        ).run()
+        self.assertEqual([c[1]["hosts"] for c in h.called("cloudflare_record-add")],
+                         [WEB_HOST])
+        self.assertEqual(h.lines[:2], ["gcp_address-setup: created",
+                                       "cloudflare_record-add: created"])
+        self.assertEqual([x["item"] for x in h.block["pending"]], ["address: " + API_HOST])
+        self.assertEqual(h.block["status"], "updated")
+
+    def test_the_plan_after_a_failed_create_makes_no_record_for_the_refused_host(self):
+        # The next run: the plan reads what the failed create left (refused), so the row
+        # needs attention and nothing of an address is invoked: no create, no record.
+        left = aplan(("needs attention: " + API_HOST, "fix by hand"),
+                     ("refused", "waiting"), ("missing", "ready"),
+                     pending=[skill.item("address: " + API_HOST, "x")])
+        self.assertEqual([a["state"] for a in left.outputs["addresses"]],
+                         ["needs attention", "waiting for the certificate"])
+        h = Harness([left], address_answers()).run()
+        self.assertEqual(h.calls, [])
+        self.assertIn(skill.item("address: " + API_HOST, "x"), h.block["pending"])
+        self.assertEqual(h.block["status"], "pending")
+        # ... and the other host, already made, is listed with its mark.
+        self.assertIn("web: https://%s (waiting for the certificate)" % WEB_HOST, h.lines)
+        self.assertEqual([l for l in h.lines if API_HOST in l and l.startswith("api:")], [])
+
+    # -- finding 5: a POST that ran and is not the tooling's record --------------
+
+    def test_a_post_that_ran_and_is_read_back_other_is_a_change_and_a_failure(self):
+        r = res("failed", key="ready", created=[], posted=[API_HOST],
+                hosts=[{"host": API_HOST, "record": "failed", "differs": ["proxied"]},
+                       {"host": WEB_HOST, "record": "ready"}],
+                answer=["A record was written for %s in this run." % API_HOST],
+                pending=[{"item": "record: " + API_HOST, "reason": "manual", "how": "x"}])
+        h = Harness([MISSING, MISSING], address_answers(**{"cloudflare_record-add": r})).run()
+        self.assertIn("A record was written for %s in this run." % API_HOST, h.lines)
+        self.assertNotIn("cloudflare_record-add: created", h.lines)
+        self.assertEqual(h.block["pending"], [skill.item(
+            "address: " + API_HOST, skill.RECORD_FAILED_HOW % API_HOST)])
+        self.assertEqual(len(h.plan_calls), 2, "the POST ran: the last plan is made")
 
     def test_a_setup_that_gives_no_state_per_host_stops_before_the_records(self):
         for r in (res("failed", answer=["The mapping of the address x could not be read."],
@@ -1834,6 +1940,26 @@ class TestSuites(unittest.TestCase):
         self.assertEqual(result.lines.count(sentence), 1)
         self.assertEqual(logs, dict((c, ["--suite"]) for c in every))
         self.assertEqual(ran, [])
+
+    def test_the_dns_plugin_not_installed_ends_before_the_first_read(self):
+        # Finding 7: with an address declared its command is required with the others.
+        every = skill.SUITE_COMMANDS + skill.ADDRESS_COMMANDS
+        dns = skill.ADDRESS_COMMANDS[0]
+        result, logs, ran = run_with_other_suite(
+            PLUGIN, "project-apply", skill, {"confirm": "yes"}, None,
+            declaration=ADDRESS_DECL, absent=dns, commands=every)
+        sentence = common.NOT_FOUND_SENTENCE.format(command=dns)
+        self.assertEqual((result.status, result.lines), ("failed", [sentence]))
+        self.assertEqual(result.block["pending"], [skill.item(
+            "plugins", "The command %s was not found: install the plugin %s of the aleogr "
+            "marketplace (/plugin install %s@aleogr)" % (dns, dns, dns))])
+        self.assertEqual(ran, [], "no provider command ran: not one read")
+        self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
+        # Without an address the run does not end on it (it asks nothing of the plugin).
+        result, logs, ran = run_with_other_suite(
+            PLUGIN, "project-apply", skill, {"confirm": "yes"}, None, declaration=DECL,
+            absent=dns, commands=every)
+        self.assertNotIn(sentence, result.lines)
 
     def test_another_suite_on_the_last_plugin_ends_before_anything(self):
         other = skill.SUITE_COMMANDS[-1]

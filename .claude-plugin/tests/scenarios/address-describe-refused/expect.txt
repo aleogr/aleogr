@@ -1,0 +1,24 @@
+# Finding 1 of the final review of stage 5a-2. The mapping is of the service given and
+# Google marked it as failed (Ready False, as for a name in use elsewhere): its own state,
+# refused, never waiting. The answer gives the command the owner runs by hand, as text;
+# nothing runs it, and neither the reason nor the message of the condition is shown.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 1 ^beta run domain-mappings
+AT_MOST 1 ^beta run domain-mappings
+OUTPUT "status": "unchanged"
+OUTPUT "state": "refused"
+OUTPUT "refused": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "waiting": \[\]
+OUTPUT "resources": \[\]
+OUTPUT_NOT "state": "waiting"|is not ready yet
+OUTPUT ^Google refused the mapping of the address demo-dev\.example\.dev to the service demo-web: the name may be in use by another project or by another mapping\. The mapping stays there, serves nothing, and is removed by hand\.$
+OUTPUT ^The owner runs, by hand: gcloud beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+OUTPUT "item": "demo-dev\.example\.dev", "reason": "refused"
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

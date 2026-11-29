@@ -152,6 +152,9 @@ ADDRESSES_HELD_LINE = ("Not made yet: %s. project-apply makes what is missing on
 ADDRESSES_AS_DECLARED_LINE = "As declared: %s."
 ADDRESS_BY_HAND_LINE = ("%s. The owner does this by hand: the tooling never changes or removes "
                         "a mapping or a DNS record.")
+# A name that is another project's: nothing is removed, by hand or otherwise.
+ADDRESS_OWNER_LINE = ("%s. No record is made for it, and the tooling never changes or removes "
+                      "a DNS record.")
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
@@ -162,6 +165,16 @@ MAPPING_OTHER_HOW = ("the address %s is mapped to another service, not to %s: lo
                      "reach %s, remove the mapping by hand (gcloud beta run domain-mappings "
                      "delete --domain=%s --region=%s --project=%s), then run "
                      "/aleogr:project-plan again")
+MAPPING_REFUSED_HOW = ("Google refused the mapping of the address %s to %s: the name may be "
+                       "in use by another project or by another mapping. The mapping "
+                       "serves nothing and is removed by hand: find where the name is "
+                       "mapped, then run gcloud beta run domain-mappings delete --domain=%s "
+                       "--region=%s --project=%s, then run /aleogr:project-plan again")
+RECORD_OWNER_HOW = ("the name %s belongs to another project: the comment of its record in "
+                    "the DNS zone %s names that project. Do not remove or change that "
+                    "record: change the declaration of %s (the component's name or its "
+                    "address) so that it no longer asks for this name, then run "
+                    "/aleogr:project-plan again")
 RECORD_OTHER_HOW = ("the DNS record of %s is not the one the tooling makes (%s): look at the "
                     "record of that name in the DNS zone %s, in Cloudflare's dashboard, and "
                     "remove or change it by hand, then run /aleogr:project-plan again")
@@ -208,9 +221,9 @@ ADDRESS_ACTIONS = {ATTENTION: "fix by hand", MISSING: "create", CERTIFICATE: "no
                    AS_DECLARED: "none"}
 # What gcp_address-describe and cloudflare_record-describe say of a host, and the words
 # of a record that is not the tooling's (anything else they answer is a failed read).
-MAPPING_STATES = ("missing", "ready", "waiting", "other")
+MAPPING_STATES = ("missing", "ready", "waiting", "refused", "other")
 RECORD_STATES = ("missing", "ready", "other")
-RECORD_DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment")
+RECORD_DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment", "owner")
 KEY_NOT_READY = ("not stored", "refused")
 SHARED_PLATFORM = "needs the shared platform"
 TOO_LONG = "user name too long"
@@ -519,6 +532,13 @@ def suite_commands(data):
     return SUITE_COMMANDS + (ADDRESS_COMMANDS if has_address(data) else ())
 
 
+def required_commands(data):
+    """The commands that must be installed before the first read: the DNS plugin's, for
+    a declaration with an address (every other command's absence is said where the run
+    first needs it)."""
+    return ADDRESS_COMMANDS if has_address(data) else ()
+
+
 def addresses_argument(hosts):
     """`<host>=<service>[,...]`: the argument `addresses` of the address skills."""
     return ",".join("%s=%s" % (h, s) for _c, h, s in hosts)
@@ -777,10 +797,11 @@ class Caller(object):
     def call(self, command, skill, args):
         return self.ctx.call(command, skill, args)
 
-    def suites(self, commands):
+    def suites(self, commands, required=()):
         """Every command the plan can call, asked `--suite` before its first read
-        (ctx.check_suites): PluginVersion on a command of another suite."""
-        self.ctx.check_suites(commands)
+        (ctx.check_suites): PluginVersion on a command of another suite. Returns None,
+        or the not-found failure of a command of `required` that is not installed."""
+        return self.ctx.check_suites(commands, required=required)
 
     def tools(self, command):
         return TC.check(command, self.ctx.read)
@@ -962,7 +983,13 @@ def _gather(args, caller, r):
         r.failure = Failure(problem, "arguments", _how(problem))
         return r
     # The versions, before the first read (PluginVersion ends the plan, as in gather).
-    caller.suites(suite_commands(r.decl.data))
+    # A declaration with an address needs the DNS plugin's command: when it is not
+    # installed the plan ends here, with its fixed sentence, before the first read.
+    absent = caller.suites(suite_commands(r.decl.data), required_commands(r.decl.data))
+    if absent is not None:
+        sentence = cause(absent)
+        r.failure = Failure(sentence, "plugins", _how(sentence), called=True)
+        return r
     d = r.decl
 
     # Step 2
@@ -1200,8 +1227,8 @@ def read_addresses(r, caller):
         return True
     names = [h for _c, h, _s in r.hosts]
     r.mappings = caller.call(CLOUD, "gcp_address-describe", {
-        "projectId": r.project_id, "region": d.region,
-        "addresses": addresses_argument(r.hosts)})
+        "projectId": r.project_id, "region": d.region, "project": d.name,
+        "domain": r.values["domain"], "addresses": addresses_argument(r.hosts)})
     if _failed(r.mappings) or _host_states(_out(r.mappings).get("addresses"), names, "state",
                                            MAPPING_STATES) is None:
         r.failure = _call_failure(r.mappings, "addresses")
@@ -1579,7 +1606,9 @@ class Address(object):
     def __init__(self, component, host, service, mapping, record, differs):
         self.component, self.host, self.service = component, host, service
         self.mapping, self.record, self.differs = mapping, record, differs
-        if mapping == "other" or record == "other":
+        if mapping in ("other", "refused") or record == "other":
+            # A mapping Google refused is never `waiting`: it is fixed by hand, and no
+            # record is made for its name.
             self.state = ATTENTION
         elif mapping == "missing" or record == "missing":
             self.state = MISSING
@@ -1627,16 +1656,26 @@ def addresses_row(r):
 
 
 def address_hows(r):
-    """[(host, how)] of what the owner fixes by hand, one per piece that is not the
-    tooling's, in the declaration's order."""
+    """[(host, how, line)] of what the owner fixes by hand, one per piece that is not
+    the tooling's, in the declaration's order; `line` is the answer's line of it."""
     out = []
+
+    def add(host, how, form=ADDRESS_BY_HAND_LINE):
+        out.append((host, how, form % _capital(how)))
+
     for a in addresses_read(r) or []:
         if a.mapping == "other":
-            out.append((a.host, MAPPING_OTHER_HOW % (a.host, a.service, a.service, a.host,
-                                                     r.decl.region, r.project_id)))
-        if a.record == "other":
-            out.append((a.host, RECORD_OTHER_HOW % (a.host, ", ".join(a.differs) or "other",
-                                                    r.values["domain"])))
+            add(a.host, MAPPING_OTHER_HOW % (a.host, a.service, a.service, a.host,
+                                             r.decl.region, r.project_id))
+        if a.mapping == "refused":
+            add(a.host, MAPPING_REFUSED_HOW % (a.host, a.service, a.host, r.decl.region,
+                                               r.project_id))
+        if a.record == "other" and "owner" in a.differs:
+            add(a.host, RECORD_OWNER_HOW % (a.host, r.values["domain"], r.decl.name),
+                ADDRESS_OWNER_LINE)
+        elif a.record == "other":
+            add(a.host, RECORD_OTHER_HOW % (a.host, ", ".join(a.differs) or "other",
+                                            r.values["domain"]))
     return out
 
 
@@ -1931,7 +1970,7 @@ def pending(r, items):
     if addresses is not None and addresses[2] == PREPARE_PLATFORM:
         add(pending_item("dns key", KEY_HOW))
     if addresses is not None and addresses[2] == "fix by hand":
-        for host, how in address_hows(r):
+        for host, how, _line in address_hows(r):
             add(pending_item("address: %s" % host, how))
     database = _row(items, "database")
     if database is not None and database[1] == TOO_LONG:
@@ -2085,7 +2124,7 @@ def _address_lines(r, row):
     addresses = addresses_read(r)
     if row[1] == ADDRESSES_FOLLOW or not addresses:
         return []
-    out = [ADDRESS_BY_HAND_LINE % _capital(how) for _host, how in address_hows(r)]
+    out = [line for _host, _how, line in address_hows(r)]
     attention = _hosts_in(addresses, ATTENTION)
     missing = _hosts_in(addresses, MISSING)
     if missing:

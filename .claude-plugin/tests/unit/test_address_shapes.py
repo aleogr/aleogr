@@ -24,7 +24,7 @@ sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from helpers import plugin_commands, plugin_root  # noqa: E402
+from helpers import load_skill, plugin_commands, plugin_root  # noqa: E402
 
 import aleogr_common as common  # noqa: E402
 
@@ -210,6 +210,25 @@ class TestRecordBody(unittest.TestCase):
                               ("abc-dev.sub.example.dev", "abc")):
             with self.subTest(host=host):
                 self.assertIsNone(common.record_body_refusal(common.record_body(host, project)))
+
+    def test_the_guard_does_not_hold_the_domain_and_says_so(self):
+        """Finding 6 of the final review of stage 5a-2: no new mechanism. The command
+        carries the zone as an id in its URL, never as a name, so the body's guard
+        cannot hold the name to the zone: it accepts any depth and any domain, and the
+        skill's validate() is what refuses them (DESIGN 10.4 says exactly this)."""
+        for host in ("demo-dev.sub.example.dev", "demo-dev.a.b.example.dev",
+                     "demo-dev.example.net"):
+            self.assertIsNone(common.record_body_refusal(common.record_body(host, "demo")))
+        doc = " ".join(common.record_body_refusal.__doc__.split())
+        self.assertIn("What it does not hold: the domain.", doc)
+        self.assertIn("is the rule of cloudflare_record-describe's validate() alone", doc)
+        validate = load_skill(DNS, "cloudflare_record-describe").validate
+        base = {"projectId": "demo-shared-1", "secret": "cloudflare-dns",
+                "domain": "example.dev", "project": "demo"}
+        self.assertIsNone(validate(dict(base, hosts="demo-dev.example.dev")))
+        for host in ("demo-dev.sub.example.dev", "demo-dev.a.b.example.dev",
+                     "demo-dev.example.net"):
+            self.assertIn("one label under example.dev", validate(dict(base, hosts=host)))
 
     REFUSED = {
         "proxied true": body(proxied=True),
@@ -593,6 +612,69 @@ class TestMappingCreate(unittest.TestCase):
         for cmd in refused:
             with self.subTest(cmd=cmd):
                 self.assertIsNotNone(common.write_refusal(ADDRESS_SETUP, cmd))
+
+    @staticmethod
+    def create(project_id, host, service):
+        return ["gcloud", "beta", "run", "domain-mappings", "create", "--service=" + service,
+                "--domain=" + host, "--region=us-central1", "--project=" + project_id]
+
+    def test_the_service_and_the_host_are_of_the_project_of_the_gcp_project(self):
+        """Finding 2 of the final review of stage 5a-2. The project is read from
+        `--project` (`aleogr-<environment>-<project>-<random>`: one way to read it), and
+        the service and the host's first label both begin with `<project>-`."""
+        allowed = (
+            ("aleogr-dev-demo-ab12", "demo-dev.example.dev", "demo-web"),
+            ("aleogr-dev-demo-ab12", "demo-web-dev.example.dev", "demo-web"),
+            ("aleogr-hom-demo-0a1b", "demo-hom.example.dev", "demo-api"),
+            ("aleogr-dev-a-ab12", "a-dev.example.dev", "a-webby"),
+            ("aleogr-dev-a-b-ab12", "a-b-dev.example.dev", "a-b-web"),
+            ("aleogr-dev-a-b-ab12", "a-b-web-dev.example.dev", "a-b-web"),
+            # Not the guard's to know: a name of `a` that `a-b` would derive too, and
+            # the domain with its depth (the skill's validation holds the domain).
+            ("aleogr-dev-a-ab12", "a-b-dev.example.dev", "a-b-web"),
+            ("aleogr-dev-demo-ab12", "demo-dev.sub.example.dev", "demo-web"),
+            ("aleogr-dev-demo-ab12", "demo-dev.example.net", "demo-web"),
+        )
+        for case in allowed:
+            with self.subTest(allowed=case):
+                self.assertIsNone(common.write_refusal(ADDRESS_SETUP, self.create(*case)))
+        refused = (
+            # The project `a-b` never takes a name of the project `a`, nor its service.
+            ("aleogr-dev-a-b-ab12", "a-dev.example.dev", "a-b-web"),
+            ("aleogr-dev-a-b-ab12", "a-web-dev.example.dev", "a-b-web"),
+            ("aleogr-dev-a-b-ab12", "a-b-dev.example.dev", "a-webby"),
+            ("aleogr-dev-a-b-ab12", "a-bc-dev.example.dev", "a-b-web"),
+            # Another project's name or service.
+            ("aleogr-dev-demo-ab12", "other-dev.example.dev", "demo-web"),
+            ("aleogr-dev-demo-ab12", "other-dev.example.net", "demo-web"),
+            ("aleogr-dev-demo-ab12", "demos-dev.example.dev", "demo-web"),
+            ("aleogr-dev-demo-ab12", "demo.example.dev", "demo-web"),
+            ("aleogr-dev-demo-ab12", "demo-dev.example.dev", "other-web"),
+            ("aleogr-dev-demo-ab12", "demo-dev.example.dev", "demoxx-web"),
+            ("aleogr-dev-demo-ab12", "other-dev.example.dev", "other-web"),
+            # A GCP project that is not a project's environment names no project.
+            ("demo-project-1", "demo-dev.example.dev", "demo-web"),
+            ("aleogr-shared-ab12", "shared-dev.example.dev", "shared-web"),
+            ("aleogr-dev-demo-ab123", "demo-dev.example.dev", "demo-web"),
+            ("aleogr-qa-demo-ab12", "demo-dev.example.dev", "demo-web"),
+            ("aleogr-dev-" + "d" * 15 + "-ab12", "d" * 15 + "-dev.example.dev",
+             "d" * 15 + "-web"),
+        )
+        for case in refused:
+            with self.subTest(refused=case):
+                self.assertIsNotNone(common.write_refusal(ADDRESS_SETUP, self.create(*case)))
+                self.assertIsNotNone(common._address_check(self.create(*case)[1:]))
+
+    def test_the_project_is_read_from_the_gcp_project_in_one_way_only(self):
+        for project_id, project in (("aleogr-dev-a-ab12", "a"), ("aleogr-dev-a-b-ab12", "a-b"),
+                                    ("aleogr-prd-a-b-c-d-0000", "a-b-c-d"),
+                                    ("aleogr-dev-dev-dev1", "dev"),
+                                    ("aleogr-dev-ab12-ab12", "ab12")):
+            m = re.fullmatch(common._ENVIRONMENT_PROJECT_ID, project_id)
+            self.assertEqual(m.group(1), project, project_id)
+        for project_id in ("aleogr-dev-a-", "aleogr-dev--ab12", "aleogr-dev-a--ab12",
+                           "aleogr-dev-1a-ab12", "aleogr-dev-a-ab12\n", "xaleogr-dev-a-ab12"):
+            self.assertIsNone(re.fullmatch(common._ENVIRONMENT_PROJECT_ID, project_id))
 
     def test_the_other_writes_are_not_its(self):
         for cmd in (POST, GET, ["gcloud", "run", "services", "update", "demo-web",

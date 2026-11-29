@@ -1,0 +1,5 @@
+# Finding 2. project and domain are required: without them nothing is read.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^project is missing\.$
+OUTPUT ^domain is missing\.$
