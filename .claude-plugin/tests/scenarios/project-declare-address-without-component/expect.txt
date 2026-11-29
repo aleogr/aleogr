@@ -1,0 +1,6 @@
+# The address describes a component: given without `component`, the run fails.
+OUTPUT "status": "failed"
+OUTPUT ^.address. given without .component.: they describe a component: give .component=<name>.\.$
+FILE_NOT .aleogr/project.json address
+OUTPUT "changes": \[\]
+NOT_CALLED .

@@ -31,10 +31,11 @@ Free text after the skill name, as `key=value` pairs. A value with spaces is wri
 | `path=<folder>` | `path` of the component | Default for a new component: its name. For an existing component, when given, it equals the component's `path`. |
 | `version=<major.minor>` | `version` of the component | Default for a new component: `stacks.<stack>.version` of the defaults. For an existing component, the new version. |
 | `database=<yes\|no>` | `database` of the component | `yes` writes `"database": true`: the component uses the project's database. `no` removes the key. Default: a new component has no `database` key; an existing one keeps what it has. |
+| `address=<project\|component\|no>` | `address` of the component | The component answers at an address under the owner's domain, in each environment: `project` writes `"address": "project"` (`<project>-<environment>.<domain>`; at most one component of the project has it), `component` writes `"address": "component"` (`<project>-<component>-<environment>.<domain>`). `no` removes the key. It needs an environment: the declaration has one, or `environment=` is given in the same call. Default: a new component has no `address` key; an existing one keeps what it has. |
 | `environment=<dev>` | `environments` | The environment this run adds: `dev`, the only one built yet. When the declaration has no `cloud`, it is written too, with `cloud.provider` and `cloud.region` of the defaults. An environment already declared stays as it is. |
 | `cloudRoot=<tst>` | `cloud.root` | `tst`, the only value: the project tests the tooling, and its cloud projects are created inside the folder `tst`. It needs `cloud`: the declaration has one, or `environment=` is given in the same call. |
 
-`stack`, `path`, `version` and `database` describe the component named by `component`: given without `component`, the run fails. Removing a component is not done by this skill, nor removing an environment, the cloud or the root, nor changing the region.
+`stack`, `path`, `version`, `database` and `address` describe the component named by `component`: given without `component`, the run fails. Removing a component is not done by this skill, nor removing an environment, the cloud or the root, nor changing the region.
 
 An argument given twice fails, and so does an argument that is not in the table (`mode` included: this skill has no `mode`, and every run writes the file when a value changes).
 

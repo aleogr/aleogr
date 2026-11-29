@@ -70,7 +70,7 @@
       }
     },
     "components": {
-      "description": "The project's components (written sorted by name). Each name and each path is unique in the list (this rule is not expressed in the schema).",
+      "description": "The project's components (written sorted by name). Each name and each path is unique in the list (this rule is not expressed in the schema). At most one component has the address project.",
       "type": "array",
       "items": {
         "type": "object",
@@ -97,6 +97,10 @@
           "database": {
             "description": "Optional: true when the component uses the project's database on the shared instance, in each environment; absent or false, it does not (written only when true, last in the component's line). A component with database true needs cloud and environments, and a version of stacks.<stack>.database.minVersion of the owner's defaults or later (1.26 with the defaults of the plugin aleogr): the modules of the database check need it. The minimum version is stated in prose only.",
             "type": "boolean"
+          },
+          "address": {
+            "description": "Optional: the component answers at an address under the owner's domain, in each environment. project gives <project>-<environment>.<domain>, the project's own address, which at most one component has; component gives <project>-<component>-<environment>.<domain>. Absent, the component answers only at the address the cloud gives its service. The host is never declared: it is derived (the domain is domain of the owner's defaults). A component with an address needs cloud and environments. Written last in the component's line, after database.",
+            "enum": ["project", "component"]
           }
         }
       }
@@ -140,6 +144,22 @@
         "properties": { "components": { "contains": { "required": ["database"], "properties": { "database": { "const": true } } } } }
       },
       "then": { "required": ["cloud", "environments"] }
+    },
+    {
+      "if": {
+        "required": ["components"],
+        "properties": { "components": { "contains": { "required": ["address"] } } }
+      },
+      "then": { "required": ["cloud", "environments"] }
+    },
+    {
+      "properties": {
+        "components": {
+          "contains": { "required": ["address"], "properties": { "address": { "const": "project" } } },
+          "minContains": 0,
+          "maxContains": 1
+        }
+      }
     }
   ]
 }

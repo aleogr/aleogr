@@ -189,7 +189,9 @@ _TOP_KEYS = ("$schema", "version", "name", "repo", "components", "cloud", "envir
 _REPO_KEYS = ("provider", "owner", "name", "visibility", "description", "topics", "settings")
 SETTINGS_KEYS = ("mergeCommit", "squash", "rebase", "deleteBranchOnMerge", "issues", "wiki",
                  "projects")
-_COMPONENT_KEYS = ("name", "stack", "path", "version", "database")
+_COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address")
+# The values of a component's `address`: the project's own address, or one of its own.
+ADDRESS_VALUES = ("project", "component")
 _CLOUD_KEYS = ("provider", "region", "root")
 
 _NAME = re.compile(r"^[a-z](?:[a-z0-9-]{0,12}[a-z0-9])?$")
@@ -325,6 +327,7 @@ def check_declaration(data, min_version=None):
         raise Invalid("components is not a list")
     names, paths = [], []
     database_any = False
+    project_address = None
     for i, c in enumerate(components):
         where = "components[%d]" % i
         if not isinstance(c, dict):
@@ -373,6 +376,19 @@ def check_declaration(data, min_version=None):
                 if vt < version_tuple(minimum):
                     raise Invalid("the component %s uses the database, which needs Go %s or "
                                   "later" % (cname, minimum))
+        if "address" in c:
+            address = c["address"]
+            if not _is_str(address) or address not in ADDRESS_VALUES:
+                raise Invalid("the address of the component %s must be project or component"
+                              % cname)
+            if "cloud" not in data or "environments" not in data:
+                raise Invalid("the component %s has an address, which needs cloud and "
+                              "environments" % cname)
+            if address == "project":
+                if project_address is not None:
+                    raise Invalid("the components %s and %s both have the address project: "
+                                  "at most one component has it" % (project_address, cname))
+                project_address = cname
 
     if "cloud" in data:
         cloud = data["cloud"]
@@ -406,6 +422,34 @@ def check_declaration(data, min_version=None):
     if "notes" in data and not _is_str(data["notes"]):
         raise Invalid("notes is not a string")
     return database_any
+
+
+def host(project, component, address, environment, domain):
+    """The address of a component in an environment, by its declared `address`:
+    "project" gives <project>-<environment>.<domain>, "component" gives
+    <project>-<component>-<environment>.<domain>. The host is never declared: it is
+    always derived here."""
+    if address == "project":
+        return "%s-%s.%s" % (project, environment, domain)
+    if address == "component":
+        return "%s-%s-%s.%s" % (project, component, environment, domain)
+    raise ValueError("not an address: %r" % (address,))
+
+
+def declared_hosts(declaration, environment, domain):
+    """[(component, host, service)] of the components that declare an `address`, in the
+    declaration's order (the order of its `components`; the canonical file has them
+    sorted by name). `declaration` is the parsed, valid file (or a Declaration);
+    `domain` is `domain` of defaults.json; the service is <project>-<component>, the
+    component's Cloud Run service. A declaration with no address gives the empty list."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    project = data["name"]
+    out = []
+    for c in data.get("components", []):
+        if c.get("address") in ADDRESS_VALUES:
+            out.append((c["name"], host(project, c["name"], c["address"], environment, domain),
+                        "%s-%s" % (project, c["name"])))
+    return out
 
 
 def _reject_constant(word):

@@ -154,6 +154,29 @@ class TestCanonicalForm(Folder):
         self.assertTrue(text.endswith('  "environments": { "dev": {} },\n'
                                       '  "notes": "Free \\"text\\"\\nhere"\n}\n'))
 
+    def test_the_address_key_is_last_in_its_line(self):
+        d = decl([dict(WEB, address="project", database=True),
+                  {"name": "api", "address": "component", "stack": "go", "path": "api",
+                   "version": "1.27"},
+                  dict(WEB, name="job", path="job")], environments=True)
+        text = skill.canonical_text(skill.canonical(d))
+        self.assertIn(
+            '    { "name": "api", "stack": "go", "path": "api", "version": "1.27", '
+            '"address": "component" },\n'
+            '    { "name": "job", "stack": "go", "path": "job", "version": "1.27" },\n'
+            '    { "name": "web", "stack": "go", "path": "web", "version": "1.27", '
+            '"database": true, "address": "project" }\n  ],\n', text)
+
+    def test_the_example_with_addresses_is_canonical(self):
+        path = os.path.join(ROOT, "..", "..", "schemas", "examples", "with-addresses.json")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        data = json.loads(text)
+        self.assertEqual(skill.canonical_text(skill.canonical(data)), text)
+        self.assertEqual(skill.PP.declared_hosts(data, "dev", "example.dev"), [
+            ("api", "demo-api-dev.example.dev", "demo-api"),
+            ("web", "demo-dev.example.dev", "demo-web")])
+
     def test_a_new_declaration_is_written_exactly(self):
         r, ctx = self.run_skill(name="demo", owner="example-org", description="Demo project",
                                 topics="sample")
@@ -288,6 +311,55 @@ class TestUpdates(Folder):
         self.assertIn('{ "name": "web", "stack": "go", "path": "web", "version": "1.22" }',
                       self.content())
 
+    def test_the_address_of_an_existing_component(self):
+        self.put(decl([dict(WEB, database=True), dict(WEB, name="api", path="api")],
+                      environments=True))
+        r, _ = self.run_skill(component="web", address="project")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.web"])
+        self.assertIn('"version": "1.27", "database": true, "address": "project" }',
+                      self.content())
+        # The same value again: nothing is written.
+        text = self.content()
+        r, ctx = self.run_skill(component="web", address="project")
+        self.assertEqual((r.status, ctx.files, self.content()), ("unchanged", [], text))
+        # Another component takes one of its own; the first one keeps the project's.
+        r, _ = self.run_skill(component="api", address="component")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.api"])
+        self.assertIn('"path": "api", "version": "1.27", "address": "component" }',
+                      self.content())
+        # project to component is a change of the one key.
+        r, _ = self.run_skill(component="web", address="component")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.web"])
+        self.assertIn('"database": true, "address": "component" }', self.content())
+        # Now the project's address is free for the other one.
+        r, _ = self.run_skill(component="api", address="project")
+        self.assertEqual(r.status, "updated")
+        # no removes the key, and the database stays; no again changes nothing.
+        r, _ = self.run_skill(component="web", address="no")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.web"])
+        self.assertIn('"version": "1.27", "database": true }', self.content())
+        r, ctx = self.run_skill(component="web", address="no")
+        self.assertEqual((r.status, ctx.files), ("unchanged", []))
+        # database=no keeps the address of the other component.
+        r, _ = self.run_skill(component="api", version="1.26")
+        self.assertIn('"version": "1.26", "address": "project" }', self.content())
+
+    def test_an_address_with_a_new_component_and_a_new_environment(self):
+        self.put(decl([WEB]))
+        r, _ = self.run_skill(component="api", stack="go", address="component",
+                              environment="dev")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(r.block["outputs"]["changes"],
+                         ["components.api", "cloud", "environments.dev"])
+        got = json.loads(self.content())
+        self.assertEqual(got["components"][0],
+                         {"name": "api", "stack": "go", "path": "api",
+                          "version": DEFAULTS["stacks"]["go"]["version"],
+                          "address": "component"})
+        self.assertEqual(list(got["components"][0]),
+                         ["name", "stack", "path", "version", "address"])
+
     def test_the_public_line(self):
         r, _ = self.run_skill(name="demo", owner="example-org", description="D",
                               visibility="public")
@@ -338,6 +410,45 @@ class TestFailures(Folder):
         self.failed(skill.ANOTHER_PROJECT % ("owner", "other", "owner", "example-org"),
                     owner="other")
         self.failed(skill.DESCRIBE_COMPONENT % "`path`, `version`", path="x", version="1.27")
+
+    def test_the_address(self):
+        text = self.put(decl([dict(WEB, address="project"), dict(WEB, name="api", path="api")],
+                             environments=True))
+        for value in ("yes", "", "Project", "true", "host.example.dev"):
+            self.failed(skill.ADDRESS_VALUE % value, component="api", address=value)
+        self.failed(skill.DESCRIBE_COMPONENT % "`address`", address="project")
+        self.failed(skill.DESCRIBE_COMPONENT % "`database`, `address`", address="x",
+                    database="yes")
+        # One component at most has the project's address: the sentence names it.
+        self.failed(skill.ADDRESS_TAKEN % "web", component="api", address="project")
+        self.failed(skill.ADDRESS_TAKEN % "web", component="job", stack="go",
+                    address="project")
+        self.assertEqual(self.content(), text)
+        self.assertIn("`web`", skill.ADDRESS_TAKEN % "web")
+
+    def test_an_address_needs_an_environment(self):
+        self.put(decl([WEB]))
+        for value in ("project", "component"):
+            self.failed(skill.ADDRESS_NEEDS_ENVIRONMENT % value, component="web",
+                        address=value)
+        # `no` asks for nothing.
+        r, _ = self.run_skill(component="web", address="no")
+        self.assertEqual(r.status, "unchanged")
+        r, _ = self.run_skill(component="web", address="project", environment="dev")
+        self.assertEqual(r.status, "updated")
+
+    def test_a_file_with_a_bad_address_is_not_valid(self):
+        for comps, words in (
+                ([dict(WEB, address="yes")], "must be project or component"),
+                ([dict(WEB, address="project"),
+                  dict(WEB, name="api", path="api", address="project")],
+                 "both have the address project")):
+            self.put(decl(comps, environments=True))
+            r = self.failed(wiki="true")
+            self.assertIn(words, r.lines[0])
+        self.put(decl([dict(WEB, address="component")]))
+        r = self.failed(wiki="true")
+        self.assertIn("needs cloud and environments", r.lines[0])
 
     def test_a_folder_inside_the_new_one(self):
         self.put(decl([{"name": "api", "stack": "go", "path": "web/api", "version": "1.27"}]))

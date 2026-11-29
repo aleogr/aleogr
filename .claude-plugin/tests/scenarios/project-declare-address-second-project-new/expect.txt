@@ -1,0 +1,6 @@
+# The same refusal for a component the call would add: nothing is added.
+OUTPUT "status": "failed"
+OUTPUT ^.address=project. is already the address of the component .web.: at most one component of a project has it\.$
+FILE_NOT .aleogr/project.json admin
+OUTPUT "changes": \[\]
+NOT_CALLED .

@@ -1,0 +1,7 @@
+# A new component declared with its address in one call: its four keys by the defaults, then
+# the address; the components stay sorted by name.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "status", "stack": "go", "path": "status", "version": "1\.27", "address": "component" \},$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+OUTPUT "changes": \["components\.status"\]
+NOT_CALLED .

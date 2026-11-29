@@ -1,0 +1,8 @@
+# The address and the environment in one call: the cloud of the defaults, the environment
+# and the key are written together.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+FILE .aleogr/project.json ^  "cloud": \{ "provider": "gcp", "region": "us-central1" \},$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{\} \}$
+OUTPUT "changes": \["components\.web", "cloud", "environments\.dev"\]
+NOT_CALLED .

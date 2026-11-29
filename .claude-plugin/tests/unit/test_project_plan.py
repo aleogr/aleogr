@@ -8,6 +8,7 @@ temporary folder. The scenarios project-plan-* cover the rest, in the direct mod
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -296,6 +297,30 @@ class TestDeclarationRules(unittest.TestCase):
         skill.check_declaration(decl([dict(WEB, database=False)]),
                                 lambda: self.fail("defaults read"))
 
+    def test_address(self):
+        api = dict(WEB, name="api", path="api")
+        for value in ("project", "component"):
+            skill.check_declaration(decl([dict(WEB, address=value)], environments=True),
+                                    lambda: self.fail("defaults read"))
+        skill.check_declaration(decl([dict(WEB_DB, address="project"),
+                                      dict(api, address="component"),
+                                      dict(api, name="job", path="job", address="component")],
+                                     environments=True), "1.26")
+        for value in ("yes", "no", "", "Project", "host", True, False, None, 1,
+                      ["project"], {"project": True}):
+            self.bad(decl([dict(WEB, address=value)], environments=True),
+                     "the address of the component web must be project or component")
+        for value in ("project", "component"):
+            self.bad(decl([dict(WEB, address=value)]),
+                     "the component web has an address, which needs cloud and environments")
+        d = decl([dict(WEB, address="component")], environments=True)
+        del d["environments"]
+        self.bad(d, "needs cloud and environments")
+        self.bad(decl([dict(api, address="project"), dict(WEB, address="project")],
+                      environments=True),
+                 "the components api and web both have the address project: at most one "
+                 "component has it")
+
     def test_cloud_and_environments(self):
         d = decl(environments=True)
         d["cloud"]["provider"] = "aws"
@@ -336,6 +361,69 @@ class TestArguments(unittest.TestCase):
         self.assertIn("projectId", skill.validate_args({"projectId": "abcde"}))
         self.assertIn("projectId", skill.validate_args({"projectId": "abcdef-"}))
         self.assertIn("readCloud", skill.validate_args({"readCloud": "no"}))
+
+
+# ---------------------------------------------------------------------------
+# The hosts of a declaration: one rule in code (host, declared_hosts).
+
+
+class TestDeclaredHosts(unittest.TestCase):
+    def test_the_naming_rule(self):
+        self.assertEqual(skill.host("demo", "web", "project", "dev", "example.dev"),
+                         "demo-dev.example.dev")
+        self.assertEqual(skill.host("demo", "web", "component", "dev", "example.dev"),
+                         "demo-web-dev.example.dev")
+        self.assertEqual(skill.host("my-app", "status-page", "component", "hom", "a.example"),
+                         "my-app-status-page-hom.a.example")
+        for value in (None, "", "yes", True):
+            with self.assertRaises(ValueError):
+                skill.host("demo", "web", value, "dev", "example.dev")
+
+    def test_the_hosts_in_the_declarations_order(self):
+        d = decl([dict(WEB, address="component"),
+                  dict(WEB, name="job", path="job"),
+                  dict(WEB, name="admin", path="admin", address="project")],
+                 environments=True)
+        want = [("web", "demo-web-dev.example.dev", "demo-web"),
+                ("admin", "demo-dev.example.dev", "demo-admin")]
+        self.assertEqual(skill.declared_hosts(d, "dev", "example.dev"), want)
+        self.assertEqual(skill.declared_hosts(skill.Declaration(d), "dev", "example.dev"),
+                         want)
+        for row in skill.declared_hosts(d, "dev", "example.dev"):
+            self.assertIsInstance(row, tuple)
+
+    def test_no_address_no_host(self):
+        self.assertEqual(skill.declared_hosts(decl(), "dev", "example.dev"), [])
+        self.assertEqual(skill.declared_hosts(decl([WEB_DB], environments=True), "dev",
+                                              "example.dev"), [])
+
+    def test_every_host_is_one_the_shapes_accept(self):
+        # The longest names the rules allow: 14, 20 and 3 characters, 39 in the label.
+        d = decl([dict(WEB, name="c" + "o" * 19, address="component")], environments=True,
+                 name="p" + "r" * 13)
+        (_, host, service), = skill.declared_hosts(d, "dev", "example.dev")
+        self.assertEqual(len(host.split(".")[0]), 39)
+        self.assertIsNotNone(re.fullmatch(common.HOST_RE, host))
+        self.assertIsNone(common.record_body_refusal(
+            common.record_body(host, d["name"])))
+        self.assertEqual(service, d["name"] + "-" + d["components"][0]["name"])
+
+    def test_the_domain_of_the_defaults(self):
+        with open(os.path.join(ROOT, "defaults.json"), encoding="utf-8") as f:
+            domain = json.load(f)["domain"]
+        d = decl([dict(WEB, address="project")], environments=True)
+        self.assertEqual(skill.declared_hosts(d, "dev", domain),
+                         [("web", "demo-dev." + domain, "demo-web")])
+
+    def test_project_declare_and_the_plan_use_the_one_rule(self):
+        declare = load_skill(PLUGIN, "project-declare")
+        # project-declare has no rules of its own: it loads this very file.
+        self.assertEqual(os.path.realpath(declare.PP.__file__),
+                         os.path.realpath(skill.__file__))
+        with open(declare.__file__, encoding="utf-8") as f:
+            self.assertIn("PP.check_declaration(", f.read())
+        self.assertEqual(declare.PP.ADDRESS_VALUES, skill.ADDRESS_VALUES)
+        self.assertEqual(declare.ADDRESS_ARGS, ("project", "component", "no"))
 
 
 # ---------------------------------------------------------------------------
