@@ -37,7 +37,9 @@ GOLDEN_DESCRIBE = "gcloud secrets describe %s --project=%s --format=json" % (N, 
 GOLDEN_VERSIONS = ("gcloud secrets versions list %s --project=%s --filter=state:ENABLED "
                    "--limit=1 --format=json" % (N, P))
 # The command of the item `value`: the owner's, never run by a skill.
-GOLDEN_HOW = "gcloud secrets versions add %s --project=%s --data-file=-" % (N, P)
+# `read -rs` takes the pasted value without showing it on the terminal.
+GOLDEN_HOW = ('read -rs T && printf %%s "$T" | gcloud secrets versions add %s --project=%s '
+              '--data-file=- ; unset T' % (N, P))
 VALUE_ITEM = {"item": "value", "reason": "manual", "how": GOLDEN_HOW}
 
 SECRET = {"labels": {"aleogr-platform": "shared"},
@@ -336,8 +338,10 @@ class TestTheItemValue(unittest.TestCase):
     def test_how_is_the_plan_s_command(self):
         self.assertEqual(skill.value_how(P, N), GOLDEN_HOW)
         self.assertEqual(skill.value_item(P, N), VALUE_ITEM)
-        self.assertTrue(GOLDEN_HOW.endswith(" --data-file=-"),
-                        "the value is typed at the prompt, never an argument or a file")
+        self.assertIn(" --data-file=- ", GOLDEN_HOW,
+                      "the value is typed at the prompt, never an argument or a file")
+        self.assertTrue(GOLDEN_HOW.startswith("read -rs T && "),
+                        "the pasted value is not shown on the terminal")
 
     def test_present_while_no_version_is_enabled(self):
         cases = {

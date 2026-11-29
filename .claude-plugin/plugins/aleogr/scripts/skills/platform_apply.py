@@ -131,18 +131,21 @@ DNS_INTRO_REFUSED = ("The DNS key stored in the secret %(secret)s is not accepte
                      "tooling, which reads the latest. Never type or paste the token in this "
                      "conversation: it goes only into the terminal command of step 7.")
 DNS_STEPS = (
-    "1. In Cloudflare's dashboard (https://dash.cloudflare.com), open the profile (the icon "
-    "at the top right, then Profile) and choose API Tokens.",
-    "2. Choose Create Token, then Create Custom Token.",
+    "1. In Cloudflare's dashboard (https://dash.cloudflare.com), open the settings (the "
+    "icon at the top right) and choose Account API tokens, under Account settings.",
+    "2. Choose Create token.",
     "3. Token name: aleogr-dns.",
-    "4. Permissions, two rows: Zone / Zone / Read, and Zone / DNS / Edit.",
-    "5. Zone Resources: Include / Specific zone / %(domain)s.",
-    "6. Choose Continue to summary, then Create Token, and copy the token: it is shown only "
-    "once.",
-    "7. In a terminal (Cloud Shell), run this command. It waits without showing anything: "
-    "paste the token, press Enter, then press Ctrl-D.",
+    "4. Under Permission policies choose Start from scratch; in the policy, change Entire"
+    " Account to Specified Domains and choose %(domain)s.",
+    "5. Open the group DNS & Zones and tick two boxes only: Edit on the row DNS, and Read"
+    " on the row Zone.",
+    "6. Choose Review token (it lists DNS Write and Zone Read for %(domain)s), then "
+    "Create token, and copy the token: it is shown only once.",
+    "7. In a terminal (Cloud Shell, outside Claude Code), run this command. It waits "
+    "without showing anything: paste the token and press Enter. The token is not shown.",
 )
-DNS_COMMAND = "gcloud secrets versions add %(secret)s --project=%(project)s --data-file=-"
+DNS_COMMAND = ('read -rs T && printf %%s "$T" | gcloud secrets versions add %(secret)s '
+               '--project=%(project)s --data-file=- ; unset T')
 DNS_LAST_STEP = "8. Run /aleogr:platform-plan; its row dns then reads ready."
 # The Secret Manager API enabled in this run, moments before the secret's step.
 SECRET_TRIES = 5  # tries of gcp_secret-setup after an enable of this run, the first included
