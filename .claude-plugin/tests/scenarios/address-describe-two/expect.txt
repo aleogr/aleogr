@@ -1,0 +1,15 @@
+# Two hosts, read in the argument's order: one ready, one missing.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 2 ^beta run domain-mappings describe
+ORDER --domain=demo-dev\.example\.dev >> --domain=demo-api-dev\.example\.dev
+OUTPUT "status": "unchanged"
+OUTPUT "ready": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "missing": \[ ?"demo-api-dev\.example\.dev" ?\]
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

@@ -1,0 +1,23 @@
+# Finding 1. The create of the first host exits 0 and the host is read back with Ready
+# False: it is refused, never created (createRan names the create that ran). The second host
+# is created. No record is this skill's to make; the delete is text only.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 2 domain-mappings create
+COUNT 2 ^beta run domain-mappings describe --domain=demo-dev\.example\.dev
+OUTPUT "status": "created"
+OUTPUT "refused": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "created": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT "createRan": \[ ?"demo-dev\.example\.dev", "demo-api-dev\.example\.dev" ?\]
+OUTPUT ^The create of the mapping of the address demo-dev\.example\.dev ran in this run\.$
+OUTPUT ^Google refused the mapping of the address demo-dev\.example\.dev to the service demo-web
+OUTPUT ^The owner runs, by hand: gcloud beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+OUTPUT "reason": "refused"
+OUTPUT_NOT Mapped the address demo-dev\.example\.dev
+OUTPUT_NOT "id": "aleogr-dev-demo-ab12/us-central1/demo-dev\.example\.dev"
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

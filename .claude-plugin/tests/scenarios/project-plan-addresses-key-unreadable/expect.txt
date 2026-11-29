@@ -1,0 +1,18 @@
+# The read of the key is refused (not "not stored": the account may not read the secret's
+# value). The plan fails as on a failed read of any skill it invokes, but with its own sentence:
+# the record skill's names the shared project's id, which is in no answer of the plan.
+OUTPUT ^The DNS key of the platform could not be read in the shared project: check that the active gcloud account may read the secret's value \(/aleogr:platform-plan shows the key\), then run /aleogr:project-plan again\.$
+OUTPUT "status": "failed"
+OUTPUT "items": \[\]
+OUTPUT "item": "addresses", "reason": "manual"
+OUTPUT_NOT ^\| 
+OUTPUT_NOT aleogr-shared-ab12|PERMISSION_DENIED
+NOT_CALLED ^curl
+NOT_CALLED ^gh secret list
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12

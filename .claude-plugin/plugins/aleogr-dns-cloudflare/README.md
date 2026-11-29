@@ -18,12 +18,22 @@ skill in `scripts/skills/`, and one shell per skill in `skills/`. It ships no MC
 The command shapes this plugin may run are in the shared module (`PLUGIN_READS`, and
 `WRITE_SHAPES` for a skill that writes). Nothing else runs.
 
-The one `curl` shape today, argument for argument (`--disable` first, so no configuration
-file of the machine is read):
+The `curl` shapes, argument for argument (`--disable` first, so no configuration file of
+the machine is read): two reads, and one write, which only `cloudflare_record-add` may run
+and only in `mode=apply`.
 
 ```
 curl --disable --silent --show-error --max-time 30 --config - --request GET https://api.cloudflare.com/client/v4/zones?name=<domain>
+curl --disable --silent --show-error --max-time 30 --config - --request GET https://api.cloudflare.com/client/v4/zones/<zone id>/dns_records?name=<host>
+curl --disable --silent --show-error --max-time 30 --config - --request POST --header "Content-Type: application/json" --data <the record> https://api.cloudflare.com/client/v4/zones/<zone id>/dns_records
 ```
+
+`<the record>` is accepted only as the exact text of the one record the tooling makes
+for a host: `{"type":"CNAME","name":"<host>","content":"ghs.googlehosted.com","proxied":false,"ttl":1,"comment":"aleogr:<project>"}`.
+The comment marks a record the tooling made, and for which project. The zone's id is
+found by the domain's name on every run, is written nowhere, and is hidden in the `+ `
+lines (`zones/<zone>/dns_records`). No `PUT`, `PATCH` or `DELETE` exists in the plugin,
+and the shared module refuses them for every skill.
 
 ## Skills
 
@@ -31,9 +41,13 @@ curl --disable --silent --show-error --max-time 30 --config - --request GET http
 |---|---|
 | `cloudflare_zone-describe projectId=<shared project id> secret=<name> domain=<domain>` | Reads whether the key is stored, is accepted by Cloudflare and reaches the zone of the domain. Read-only, no `mode`. Result field `key`: `ready`, `not stored` (the secret or an enabled latest version is missing), `refused` (Cloudflare refuses the key, shows it no zone of that name, or the stored value is not a token); `failed` for anything else, with one fixed sentence. The zone's id is in no output. |
 
-`cloudflare_record-describe` and `cloudflare_record-add` come with stage 5a-2
-(the design of stage 5a, in `docs/plans/`). No `PUT`, `PATCH` or `DELETE` exists in
-the plugin.
+| `cloudflare_record-describe projectId=<shared project id> secret=<name> domain=<domain> project=<project name> hosts=<host>[,<host>...]` | Reads the key and the zone, once, then the records at each host's name. Read-only, no `mode`. Per host, `record`: `missing` (no record of any type at the name), `ready` (exactly the record the tooling makes for that project) or `other` (anything else: another type, another target, proxied, another or no comment, more than one record; `differs` says which, and says `owner` when the comment is `aleogr:<another project's name>`: the name is then that project's, and the answer says to change this project's declaration, never to remove the record). A key `not stored` or `refused` is said once, as `cloudflare_zone-describe` says it, with no host read. |
+| `cloudflare_record-add` with the same arguments and `mode=plan\|apply` (default `plan`) | Creates the record of each host that has none: one `POST`, then the host is read again and the read decides. Per host, `record`: `ready`, `would-create`, `created`, `other` or `failed`. It never changes or removes a record: a host that is `other` is left as it is, with an item in `pending` that says what to look at. Every host is read before the first write, so a read that fails writes nothing. A host whose `POST` ran and whose name is read back with a record that is not the tooling's is `failed`, with a sentence that says a record was written and what to look at; `posted` names every host whose `POST` ran. Its status is `failed` when one host failed, while the hosts it made are still in `created`: a caller reads the hosts, not the status alone. |
+
+A host is one label under the domain, lower case, and begins with `<project>-`
+(`<project>-<environment>.<domain>` or `<project>-<component>-<environment>.<domain>`,
+`docs/DESIGN.md` section 6.1). The key, the zone's id, a record's id and Cloudflare's
+messages are in no output. A record costs nothing.
 
 ## Who uses it
 
@@ -43,3 +57,11 @@ The platform's orchestrators (`/aleogr:platform-plan`, `/aleogr:platform-apply`)
 without its command they end before their first read, with the sentence that names it.
 The key is stored by the owner, in a terminal, with the command the section `DNS` of
 `platform-apply` prints (`docs/DESIGN.md` section 6.8); no skill takes it as an argument.
+
+The project's orchestrators call the record skills, only for a declaration that gives a
+component an `address`: `/aleogr:project-plan` calls `cloudflare_record-describe` for its
+row `addresses`, once for all hosts, after `gcp_address-describe` of `aleogr-cloud-gcp`
+read the mappings; `/aleogr:project-apply confirm=yes` calls `cloudflare_record-add
+mode=apply` for the hosts whose mapping exists, after `gcp_address-setup` made the
+missing mappings (`docs/DESIGN.md` section 12). A project with no address never runs this
+plugin's command: not one `curl`, not one read of the secret.

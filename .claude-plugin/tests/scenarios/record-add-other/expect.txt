@@ -1,0 +1,18 @@
+# The name has a record that is not the tooling's: it is never touched; the item of pending says to fix it by hand.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED --request POST
+AT_MOST 1 dns_records
+OUTPUT "status": "unchanged"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "other", "differs": \["type", "content"\] \}
+OUTPUT "item": "record: demo-dev\.example\.dev", "reason": "manual", "how": "look at the record of the name demo-dev\.example\.dev in the DNS zone example\.dev, in Cloudflare.s dashboard, and remove or change it by hand
+OUTPUT ^demo-dev\.example\.dev has a DNS record that is not the one the tooling makes \(another type, another target\)\.
+OUTPUT ^This run changed nothing\.$
+OUTPUT_NOT 192\.0\.2\.1
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

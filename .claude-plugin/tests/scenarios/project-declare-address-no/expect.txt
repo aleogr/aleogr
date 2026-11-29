@@ -1,0 +1,8 @@
+# address=no removes the key: the component keeps its other keys (the database too), and
+# the other component keeps its address.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "api", "stack": "go", "path": "services/api", "version": "1\.27", "address": "component" \},$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "database": true \}$
+FILE_NOT .aleogr/project.json "address": "project"
+OUTPUT "changes": \["components\.web"\]
+NOT_CALLED .

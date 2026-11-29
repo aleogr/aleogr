@@ -1,0 +1,34 @@
+# The plan read both services as declared, but when gcp_address-setup reads api's access
+# right before its create it finds the service open to everyone (changed since the plan): the
+# host is blocked and no mapping is made for it. The result's status is still `created` (web's
+# mapping was made), so it is read host by host: the record of the blocked host is not made, the
+# other host's is. The run stops there with the blocked host's item and still plans last.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.aleogr\.dev
+NOT_CALLED domain-mappings create --service=demo-api
+CALLED ^curl .* --request POST .*"name":"demo-dev\.aleogr\.dev"
+NOT_CALLED --request POST .*"name":"demo-api-dev\.aleogr\.dev"
+AT_MOST 1 --request POST
+# The record skill is given only the host whose mapping exists: api's name is read by the
+# first plan alone (the last plan does not read the addresses: the service differs).
+AT_MOST 1 dns_records\?name=demo-api-dev
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^The address demo-api-dev\.aleogr\.dev was not mapped: the login of its service demo-api is not on, and an address is mapped only to a service behind the login\.$
+OUTPUT ^The addresses were not all made; nothing after them was made\.$
+OUTPUT "item": "address: demo-api-dev\.aleogr\.dev", "reason": "manual", "how": "turn the login of the service demo-api on and remove any public access \(gcp_deploy-setup mode=apply does both\); then run /aleogr:project-apply confirm=yes"
+OUTPUT "status": "updated"
+# The last plan reads the service as open: it differs, so the addresses are not read (and
+# not listed) until the next run repairs the service, which then makes api's address.
+OUTPUT ^\| services \| differs: api \| update \|$
+OUTPUT ^\| addresses \| not checked until the services exist \| none \|$
+OUTPUT_NOT ^(api|web): https://demo-(api-)?dev\.aleogr\.dev
+OUTPUT_NOT allUsers
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe)"

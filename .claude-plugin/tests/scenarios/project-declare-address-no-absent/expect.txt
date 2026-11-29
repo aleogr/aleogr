@@ -1,0 +1,7 @@
+# address=no on a component that has no address, in a declaration with no environment:
+# nothing changes and nothing is asked for (absent is never written).
+OUTPUT "status": "unchanged"
+OUTPUT is unchanged: no key changed\.$
+FILE_NOT .aleogr/project.json address
+OUTPUT "changes": \[\]
+NOT_CALLED .

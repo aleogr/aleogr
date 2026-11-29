@@ -1,0 +1,19 @@
+# Both pieces of both addresses exist and Google has not issued the certificates yet (the
+# mappings' condition Ready is Unknown, CertificatePending): a state with no action. The row
+# names the hosts, the line under the table says how long it can take, the plan has nothing to
+# do and its status is unchanged. Nothing waits: no sleep.
+OUTPUT ^\| addresses \| waiting for the certificate: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev \| none \|$
+OUTPUT ^Google is issuing the certificate of demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev: it can take an hour or more\. /aleogr:project-plan shows when it is ready\.$
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "waiting for the certificate", "mapping": "[a-z]+", "record": "[a-z]+" \}
+OUTPUT_NOT CertificatePending|Waiting for certificate provisioning
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

@@ -1,0 +1,15 @@
+# A read that fails (permission denied) ends the whole result failed, with the
+# fixed sentence; the next host is not read.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 1 ^beta run domain-mappings
+OUTPUT "status": "failed"
+OUTPUT could not be read in aleogr-dev-demo-ab12
+OUTPUT "addresses": \[\]
+OUTPUT_NOT PERMISSION_DENIED|run\.domainmappings|betaMissing
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

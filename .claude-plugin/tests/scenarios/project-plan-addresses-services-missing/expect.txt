@@ -1,0 +1,14 @@
+# project-plan-services-missing with an address on each component: the declared services
+# do not exist yet, so the hosts are not read at all: no mapping, no shared project, no key, no
+# Cloudflare. The row says so, with no action; the services are what project-apply makes first.
+OUTPUT ^\| services \| missing: api, web \| create \|$
+OUTPUT ^\| addresses \| not checked until the services exist \| none \|$
+OUTPUT "item": "addresses", "state": "not checked until the services exist", "action": "none"
+OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": null, "mapping": null, "record": null \}
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT "status": "would-update"
+NOT_CALLED domain-mappings
+NOT_CALLED ^curl
+NOT_CALLED ^secrets
+NOT_CALLED labels.aleogr-project=shared
+NOT_CALLED --method|^gh pr create|^gh (variable|secret) set|^git (switch|add|commit|-c credential)|create|add-iam-policy-binding|set-iam-policy|update-oidc|set-cleanup-policies|services enable|^run (deploy|services (update|delete))

@@ -1,0 +1,13 @@
+# The addresses are declared in this folder and the repository's copy has none: the
+# declaration is changed here, so the cloud rows are not checked until the change is merged,
+# the row addresses with them, in the same words. Nothing of the cloud is read.
+OUTPUT ^\| declaration \| changed here \| propose \|$
+OUTPUT ^\| services \| not checked until the change is merged \| none \|$
+OUTPUT ^\| addresses \| not checked until the change is merged \| none \|$
+OUTPUT ^\| ci secrets \| not checked until the change is merged \| none \|$
+OUTPUT "repositoryAddresses": \{\}
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": null, "mapping": null, "record": null \}
+NOT_CALLED domain-mappings
+NOT_CALLED ^curl
+NOT_CALLED ^secrets
+NOT_CALLED ^run services

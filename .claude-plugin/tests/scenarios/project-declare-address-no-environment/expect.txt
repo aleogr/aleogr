@@ -1,0 +1,8 @@
+# An address is the address of an environment: on a declaration without environments it
+# fails with its sentence, and the file is left as it was.
+OUTPUT "status": "failed"
+OUTPUT ^.address=component. needs an environment: an address is the address of an environment; give .environment=dev. in the same call\.$
+FILE_NOT .aleogr/project.json address
+FILE .aleogr/project.json "name": "web", "stack": "go", "path": "web", "version": "1\.27" \}$
+OUTPUT "changes": \[\]
+NOT_CALLED .

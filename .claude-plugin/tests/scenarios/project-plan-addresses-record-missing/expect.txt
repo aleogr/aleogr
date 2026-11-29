@@ -1,0 +1,18 @@
+# web's address is mapped and waits, but its DNS record is missing; api's address is as
+# declared. A host with one piece missing is missing: the row names it alone, and the line of
+# the hosts in another state says which are as declared.
+OUTPUT ^\| addresses \| missing: demo-dev\.aleogr\.dev \| create \|$
+OUTPUT ^project-apply makes the missing mapping and DNS record of demo-dev\.aleogr\.dev: 
+OUTPUT ^As declared: demo-api-dev\.aleogr\.dev\.$
+OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "as declared", "mapping": "[a-z]+", "record": "[a-z]+" \}
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "missing", "mapping": "[a-z]+", "record": "[a-z]+" \}
+OUTPUT "status": "would-update"
+OUTPUT_NOT Google is issuing
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

@@ -1,0 +1,15 @@
+# Finding 4. An error that says `does not exist` about something that is not the domain
+# mapping (here the project) is a failed read, never `missing`: nothing would be created on it.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "failed"
+OUTPUT "addresses": \[\]
+OUTPUT ^The mapping of the address demo-dev\.example\.dev could not be read in aleogr-dev-demo-ab12\.
+OUTPUT_NOT "state": "missing"|has no mapping
+OUTPUT_NOT does not exist or you lack
+NOT_CALLED domain-mappings create
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

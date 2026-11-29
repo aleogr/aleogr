@@ -1,0 +1,20 @@
+# Hosts in different states: api's address is mapped to another service (needs attention),
+# web's is missing. The row shows the most urgent state with its host; the lines under the
+# table cover the other: web's address is not made yet, and project-apply makes it only once
+# nothing of the addresses is left to fix by hand (the row's action is not create).
+OUTPUT ^\| addresses \| needs attention: demo-api-dev\.aleogr\.dev \| fix by hand \|$
+OUTPUT ^The address demo-api-dev\.aleogr\.dev is mapped to another service, not to demo-api: 
+OUTPUT ^Not made yet: demo-dev\.aleogr\.dev\. project-apply makes what is missing once the row addresses has nothing to fix by hand\.$
+OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "needs attention", "mapping": "[a-z]+", "record": "[a-z]+" \}
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "missing", "mapping": "[a-z]+", "record": "[a-z]+" \}
+OUTPUT "status": "pending"
+OUTPUT_NOT "item": "address: demo-dev\.aleogr\.dev"
+OUTPUT_NOT project-apply makes the missing mapping
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

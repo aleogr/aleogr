@@ -14,8 +14,11 @@ as a function and get the same object:
 
 - reading: gather(args, ctx_or_caller) runs steps 1 to 16 and returns a Reads, which holds
   every input (the declaration, the defaults, each called skill's result) and, when a
-  step ended the plan, its Failure;
-- deciding: the row functions (declaration_row, ..., secrets_row), rows(), status(),
+  step ended the plan, its Failure; step 13b (read_addresses, stage 5a-2) reads the two
+  pieces of each declared address, only for a declaration with an address and only once
+  the services are as declared;
+- deciding: the row functions (declaration_row, ..., addresses_row, secrets_row),
+  rows(), status(),
   outputs() and pending() are pure functions of a Reads; decide() returns a Plan;
 - printing: answer_lines(plan) and run().
 
@@ -46,11 +49,16 @@ CLOUD = "aleogr-cloud-gcp"
 REGISTRY = "aleogr-registry-gcp-artifact-registry"
 DB = "aleogr-db-gcp-cloud-sql"
 GO = "aleogr-stack-go"
+DNS = "aleogr-dns-cloudflare"
 # Every other plugin's command this skill can call, in any path, in the order it first
 # calls them: asked `--suite` (ctx.check_suites) right after the arguments are validated
 # and before the first read, so that a plugin of another release ends the run before
-# anything is read or written. A unit test checks the list against the module's calls.
+# anything is read or written. A unit test checks the lists against the module's calls.
 SUITE_COMMANDS = (GH, GO, CLOUD, REGISTRY, DB)
+# The commands that join them only for a declaration with an address (suite_commands): a
+# project with no `address` asks nothing of the DNS plugin, which it may not have.
+ADDRESS_COMMANDS = (DNS,)
+ENVIRONMENT = "dev"  # the one environment
 
 
 def _tools_check():
@@ -85,6 +93,11 @@ SHARED_AMBIGUOUS = ("More than one GCP project carries the labels of the shared 
                     "one, then run /aleogr:project-plan again.")
 SHARED_UNREADABLE = ("The shared project could not be read: check that the active gcloud "
                      "account may list and read projects, then run /aleogr:project-plan again.")
+# In place of a sentence of the record skill that names the shared project's id (the
+# read of the secret that failed): that id is in no answer of this skill.
+KEY_UNREADABLE = ("The DNS key of the platform could not be read in the shared project: check "
+                  "that the active gcloud account may read the secret's value "
+                  "(/aleogr:platform-plan shows the key), then run /aleogr:project-plan again.")
 
 EXPOSES_LINE = ("This plan makes the repository public: project-apply runs it only with "
                 "confirmVisibility=public.")
@@ -127,9 +140,44 @@ TOO_LONG_LINE = ("The name of the component %s is too long for a database user i
                  "project: its user would have %d characters, and PostgreSQL allows 63; "
                  "choose a shorter component name.")
 SECRETS_LINE = "The CI secrets are compared by name only: a secret's value cannot be read back."
+KEY_LINE = ("The addresses wait for the DNS key of the platform: /aleogr:platform-plan shows "
+            "what preparing it makes. project-apply makes no address until it is ready.")
+CERTIFICATE_LINE = ("Google is issuing the certificate of %s: it can take an hour or more. "
+                    "/aleogr:project-plan shows when it is ready.")
+ADDRESSES_CREATE_LINE = ("project-apply makes the missing mapping and DNS record of %s: a name "
+                         "becomes public once Google issues its certificate, and the service "
+                         "stays behind the login.")
+ADDRESSES_HELD_LINE = ("Not made yet: %s. project-apply makes what is missing once the row "
+                       "addresses has nothing to fix by hand.")
+ADDRESSES_AS_DECLARED_LINE = "As declared: %s."
+ADDRESS_BY_HAND_LINE = ("%s. The owner does this by hand: the tooling never changes or removes "
+                        "a mapping or a DNS record.")
+# A name that is another project's: nothing is removed, by hand or otherwise.
+ADDRESS_OWNER_LINE = ("%s. No record is made for it, and the tooling never changes or removes "
+                      "a DNS record.")
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
+KEY_HOW = ("prepare the DNS key of the platform: /aleogr:platform-plan shows what it makes; "
+           "then run /aleogr:project-plan again")
+MAPPING_OTHER_HOW = ("the address %s is mapped to another service, not to %s: look at its "
+                     "domain mapping in the GCP project of dev and, if the address should "
+                     "reach %s, remove the mapping by hand (gcloud beta run domain-mappings "
+                     "delete --domain=%s --region=%s --project=%s), then run "
+                     "/aleogr:project-plan again")
+MAPPING_REFUSED_HOW = ("Google refused the mapping of the address %s to %s: the name may be "
+                       "in use by another project or by another mapping. The mapping "
+                       "serves nothing and is removed by hand: find where the name is "
+                       "mapped, then run gcloud beta run domain-mappings delete --domain=%s "
+                       "--region=%s --project=%s, then run /aleogr:project-plan again")
+RECORD_OWNER_HOW = ("the name %s belongs to another project: the comment of its record in "
+                    "the DNS zone %s names that project. Do not remove or change that "
+                    "record: change the declaration of %s (the component's name or its "
+                    "address) so that it no longer asks for this name, then run "
+                    "/aleogr:project-plan again")
+RECORD_OTHER_HOW = ("the DNS record of %s is not the one the tooling makes (%s): look at the "
+                    "record of that name in the DNS zone %s, in Cloudflare's dashboard, and "
+                    "remove or change it by hand, then run /aleogr:project-plan again")
 GO_HOW = ("install Go (https://go.dev/doc/install), or run from Cloud Shell, which has it; "
           "then run /aleogr:project-plan again")
 LOGIN_HOW = ("prepare the login of the organization: /aleogr:platform-plan shows what it makes "
@@ -147,7 +195,9 @@ NOT_DOCKER_HOW = ("the repository %s in %s is not a Docker repository (its forma
 
 # Actions
 NONE = "none"
-OWNER_ACTIONS = ("merge it", "fix the folder", "fix by hand", "prepare the login")
+PREPARE_PLATFORM = "prepare the platform"
+OWNER_ACTIONS = ("merge it", "fix the folder", "fix by hand", "prepare the login",
+                 PREPARE_PLATFORM)
 WRITE_ACTIONS = ("create", "update", "send", "propose", "generate", "repair", "enable",
                  "configure", "grant", "set")
 
@@ -158,6 +208,23 @@ NOT_CHECKED_SENT = "not checked until the declaration is sent"
 FOLLOWS_ENVIRONMENT = "follows the environment"
 FOLLOWS_APIS = "follows the apis"
 FOLLOWS_SERVICES = "follows the services"
+ADDRESSES_FOLLOW = "not checked until the services exist"
+WAITS_FOR_KEY = "waits for the DNS key"
+# The states of one address (a host), the most urgent first: the row shows the first one
+# that a host has, with its hosts.
+ATTENTION = "needs attention"
+MISSING = "missing"
+CERTIFICATE = "waiting for the certificate"
+AS_DECLARED = "as declared"
+ADDRESS_STATES = (ATTENTION, MISSING, CERTIFICATE, AS_DECLARED)
+ADDRESS_ACTIONS = {ATTENTION: "fix by hand", MISSING: "create", CERTIFICATE: "none",
+                   AS_DECLARED: "none"}
+# What gcp_address-describe and cloudflare_record-describe say of a host, and the words
+# of a record that is not the tooling's (anything else they answer is a failed read).
+MAPPING_STATES = ("missing", "ready", "waiting", "refused", "other")
+RECORD_STATES = ("missing", "ready", "other")
+RECORD_DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment", "owner")
+KEY_NOT_READY = ("not stored", "refused")
 SHARED_PLATFORM = "needs the shared platform"
 TOO_LONG = "user name too long"
 NEEDS_GO = "needs Go on this machine"
@@ -189,7 +256,9 @@ _TOP_KEYS = ("$schema", "version", "name", "repo", "components", "cloud", "envir
 _REPO_KEYS = ("provider", "owner", "name", "visibility", "description", "topics", "settings")
 SETTINGS_KEYS = ("mergeCommit", "squash", "rebase", "deleteBranchOnMerge", "issues", "wiki",
                  "projects")
-_COMPONENT_KEYS = ("name", "stack", "path", "version", "database")
+_COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address")
+# The values of a component's `address`: the project's own address, or one of its own.
+ADDRESS_VALUES = ("project", "component")
 _CLOUD_KEYS = ("provider", "region", "root")
 
 _NAME = re.compile(r"^[a-z](?:[a-z0-9-]{0,12}[a-z0-9])?$")
@@ -325,6 +394,7 @@ def check_declaration(data, min_version=None):
         raise Invalid("components is not a list")
     names, paths = [], []
     database_any = False
+    project_address = None
     for i, c in enumerate(components):
         where = "components[%d]" % i
         if not isinstance(c, dict):
@@ -373,6 +443,19 @@ def check_declaration(data, min_version=None):
                 if vt < version_tuple(minimum):
                     raise Invalid("the component %s uses the database, which needs Go %s or "
                                   "later" % (cname, minimum))
+        if "address" in c:
+            address = c["address"]
+            if not _is_str(address) or address not in ADDRESS_VALUES:
+                raise Invalid("the address of the component %s must be project or component"
+                              % cname)
+            if "cloud" not in data or "environments" not in data:
+                raise Invalid("the component %s has an address, which needs cloud and "
+                              "environments" % cname)
+            if address == "project":
+                if project_address is not None:
+                    raise Invalid("the components %s and %s both have the address project: "
+                                  "at most one component has it" % (project_address, cname))
+                project_address = cname
 
     if "cloud" in data:
         cloud = data["cloud"]
@@ -406,6 +489,59 @@ def check_declaration(data, min_version=None):
     if "notes" in data and not _is_str(data["notes"]):
         raise Invalid("notes is not a string")
     return database_any
+
+
+def host(project, component, address, environment, domain):
+    """The address of a component in an environment, by its declared `address`:
+    "project" gives <project>-<environment>.<domain>, "component" gives
+    <project>-<component>-<environment>.<domain>. The host is never declared: it is
+    always derived here."""
+    if address == "project":
+        return "%s-%s.%s" % (project, environment, domain)
+    if address == "component":
+        return "%s-%s-%s.%s" % (project, component, environment, domain)
+    raise ValueError("not an address: %r" % (address,))
+
+
+def declared_hosts(declaration, environment, domain):
+    """[(component, host, service)] of the components that declare an `address`, in the
+    declaration's order (the order of its `components`; the canonical file has them
+    sorted by name). `declaration` is the parsed, valid file (or a Declaration);
+    `domain` is `domain` of defaults.json; the service is <project>-<component>, the
+    component's Cloud Run service. A declaration with no address gives the empty list."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    project = data["name"]
+    out = []
+    for c in data.get("components", []):
+        if c.get("address") in ADDRESS_VALUES:
+            out.append((c["name"], host(project, c["name"], c["address"], environment, domain),
+                        "%s-%s" % (project, c["name"])))
+    return out
+
+
+def has_address(data):
+    """Whether the parsed declaration (valid or not) gives a component an `address`."""
+    components = data.get("components") if isinstance(data, dict) else None
+    return any(isinstance(c, dict) and "address" in c
+               for c in (components if isinstance(components, list) else []))
+
+
+def suite_commands(data):
+    """The commands asked `--suite` before the first read: the DNS plugin's joins the
+    others only for a declaration with an address."""
+    return SUITE_COMMANDS + (ADDRESS_COMMANDS if has_address(data) else ())
+
+
+def required_commands(data):
+    """The commands that must be installed before the first read: the DNS plugin's, for
+    a declaration with an address (every other command's absence is said where the run
+    first needs it)."""
+    return ADDRESS_COMMANDS if has_address(data) else ()
+
+
+def addresses_argument(hosts):
+    """`<host>=<service>[,...]`: the argument `addresses` of the address skills."""
+    return ",".join("%s=%s" % (h, s) for _c, h, s in hosts)
 
 
 def _reject_constant(word):
@@ -457,6 +593,16 @@ class Declaration(object):
     @property
     def database_names(self):
         return [c["name"] for c in self.database_components]
+
+    @property
+    def address_names(self):
+        return [c["name"] for c in self.components if c.get("address") in ADDRESS_VALUES]
+
+    @property
+    def addresses(self):
+        """{component: its declared `address`}."""
+        return dict((c["name"], c["address"]) for c in self.components
+                    if c.get("address") in ADDRESS_VALUES)
 
     @property
     def database(self):
@@ -582,6 +728,7 @@ class Reads(object):
         self.checkout = None  # step 5
         self.repository_environments = None
         self.repository_database_components = None
+        self.repository_addresses = None  # {component: address} of the repository's copy
         self.pull_request = None  # step 6
         self.go_setup = []  # step 8: (component, result)
         self.environment = None  # step 9
@@ -593,6 +740,11 @@ class Reads(object):
         self.shared_project_id = None  # never printed
         self.deploy = None  # step 13
         self.deploy_env = False  # step 13 got env
+        self.hosts = []  # [(component, host, service)] of the declared addresses
+        self.mappings = None  # step 13b: gcp_address-describe
+        self.address_shared = None  # step 13b: the shared project, when 12a did not read it
+        self.dns_key = None  # step 13b: "ready", "not stored" or "refused"
+        self.records = None  # step 13b: cloudflare_record-describe
         self.database = None  # step 13a
         self.instance = None  # step 13a, after a failed read of the instance
         self.secrets = None  # step 14
@@ -645,10 +797,11 @@ class Caller(object):
     def call(self, command, skill, args):
         return self.ctx.call(command, skill, args)
 
-    def suites(self, commands):
+    def suites(self, commands, required=()):
         """Every command the plan can call, asked `--suite` before its first read
-        (ctx.check_suites): PluginVersion on a command of another suite."""
-        self.ctx.check_suites(commands)
+        (ctx.check_suites): PluginVersion on a command of another suite. Returns None,
+        or the not-found failure of a command of `required` that is not installed."""
+        return self.ctx.check_suites(commands, required=required)
 
     def tools(self, command):
         return TC.check(command, self.ctx.read)
@@ -732,12 +885,19 @@ def read_declaration(r, caller):
                    ("minVersion", "stacks.go.database.minVersion", "version"),
                    ("sharedProject", "platform.shared.project", "str"),
                    ("instance", "platform.database.instance", "str")]
+    if d.address_names:
+        wanted += [("domain", "domain", "str"),
+                   ("dnsSecret", "platform.dns.secret", "str"),
+                   ("sharedProject", "platform.shared.project", "str")]
     try:
         for key, dotted, kind in wanted:
             r.values[key] = defaults.get(dotted, kind)
     except Invalid as e:
         r.failure = Failure("%s." % _capital(str(e)), "defaults", str(e))
         r.decl = d
+        return
+    if d.address_names:
+        r.hosts = declared_hosts(d, ENVIRONMENT, r.values["domain"])
 
 
 class _DefaultsProblem(Exception):
@@ -772,14 +932,17 @@ def note_repository_copy(r):
     if state == "equal":
         r.repository_environments = ["dev"] if d.environments else []
         r.repository_database_components = list(d.database_names)
+        r.repository_addresses = d.addresses
         return
     if state in ("not-sent", "missing"):
         r.repository_environments, r.repository_database_components = [], []
+        r.repository_addresses = {}
         return
     data = r.checkout.get("data") if isinstance(r.checkout, dict) else None
     copy = data.get("repositoryCopy") if isinstance(data, dict) else None
     if not isinstance(copy, dict) or not copy.get("json"):
         r.repository_environments, r.repository_database_components = None, None
+        r.repository_addresses = None
         return
     value = copy.get("value")
     envs = value.get("environments") if isinstance(value, dict) else None
@@ -789,6 +952,10 @@ def note_repository_copy(r):
         c["name"] for c in (comps if isinstance(comps, list) else [])
         if isinstance(c, dict) and c.get("database") is True and isinstance(c.get("name"),
                                                                             str))
+    r.repository_addresses = dict(
+        (c["name"], c["address"]) for c in (comps if isinstance(comps, list) else [])
+        if isinstance(c, dict) and isinstance(c.get("name"), str)
+        and isinstance(c.get("address"), str))
 
 
 def gather(args, caller, again=None):
@@ -816,7 +983,13 @@ def _gather(args, caller, r):
         r.failure = Failure(problem, "arguments", _how(problem))
         return r
     # The versions, before the first read (PluginVersion ends the plan, as in gather).
-    caller.suites(SUITE_COMMANDS)
+    # A declaration with an address needs the DNS plugin's command: when it is not
+    # installed the plan ends here, with its fixed sentence, before the first read.
+    absent = caller.suites(suite_commands(r.decl.data), required_commands(r.decl.data))
+    if absent is not None:
+        sentence = cause(absent)
+        r.failure = Failure(sentence, "plugins", _how(sentence), called=True)
+        return r
     d = r.decl
 
     # Step 2
@@ -848,6 +1021,7 @@ def _gather(args, caller, r):
         return r
     if not r.exists:
         r.repository_environments, r.repository_database_components = [], []
+        r.repository_addresses = {}
         return r
 
     # Step 5
@@ -1015,6 +1189,10 @@ def read_environment(r, caller):
         r.failure = _call_failure(r.deploy, "services")
         return False
 
+    # Step 13b (the addresses' row is printed before the database's, and read before it)
+    if not read_addresses(r, caller):
+        return False
+
     # Step 13a
     missing = _out(r.deploy).get("missing") or []
     if (r.shared_project_id and not any(n in missing for n in d.database_names)
@@ -1034,6 +1212,72 @@ def read_environment(r, caller):
 
     # Step 14
     return read_secrets(r, caller)
+
+
+def read_addresses(r, caller):
+    """Step 13b: the two pieces of every declared address, both read-only and once each
+    for all hosts: the mappings (gcp_address-describe), then the DNS records
+    (cloudflare_record-describe, with the key kept in the shared project, found as the
+    database's rows find it). Only when the row services has no action: every declared
+    service exists and differs in nothing (its login is on and nobody is let in without
+    it), so an address is never read, and never made, for a service the security pass
+    has not closed. False when a read ended the plan."""
+    d = r.decl
+    if not r.hosts or services_row(r)[2] != NONE:
+        return True
+    names = [h for _c, h, _s in r.hosts]
+    r.mappings = caller.call(CLOUD, "gcp_address-describe", {
+        "projectId": r.project_id, "region": d.region, "project": d.name,
+        "domain": r.values["domain"], "addresses": addresses_argument(r.hosts)})
+    if _failed(r.mappings) or _host_states(_out(r.mappings).get("addresses"), names, "state",
+                                           MAPPING_STATES) is None:
+        r.failure = _call_failure(r.mappings, "addresses")
+        return False
+    shared = r.shared
+    if shared is None:
+        shared = r.address_shared = caller.call(
+            CLOUD, "gcp_environment-describe",
+            {"project": r.values["sharedProject"], "platform": "shared"})
+        if _failed(shared):
+            sentence = (SHARED_AMBIGUOUS if cause(shared).startswith(
+                "More than one GCP project") else SHARED_UNREADABLE)
+            r.failure = Failure(sentence, "addresses", _how(sentence))
+            return False
+    shared_id = _out(shared).get("projectId")
+    if _out(shared).get("exists") is not True or not shared_id:
+        # No shared project: no secret holds the key.
+        r.dns_key = KEY_NOT_READY[0]
+        return True
+    r.records = caller.call(DNS, "cloudflare_record-describe", {
+        "projectId": shared_id, "secret": r.values["dnsSecret"],
+        "domain": r.values["domain"], "project": d.name, "hosts": ",".join(names)})
+    key = _out(r.records).get("key")
+    if not _failed(r.records) and key in KEY_NOT_READY:
+        r.dns_key = key
+        return True
+    if (_failed(r.records) or key != "ready"
+            or _host_states(_out(r.records).get("hosts"), names, "record",
+                            RECORD_STATES) is None):
+        r.failure = _call_failure(r.records, "addresses")
+        if shared_id in r.failure.sentence:
+            r.failure = Failure(KEY_UNREADABLE, "addresses", _how(KEY_UNREADABLE), called=True)
+        return False
+    r.dns_key = "ready"
+    return True
+
+
+def _host_states(listed, names, field, allowed):
+    """{host: its item} of a called skill's list of hosts, or None when the list is not
+    exactly the hosts asked for, each once, with a state the skill gives."""
+    if not isinstance(listed, list) or len(listed) != len(names):
+        return None
+    out = {}
+    for x in listed:
+        if not isinstance(x, dict) or x.get("host") not in names or x["host"] in out \
+                or x.get(field) not in allowed:
+            return None
+        out[x["host"]] = x
+    return out
 
 
 def read_secrets(r, caller):
@@ -1356,6 +1600,85 @@ def database_row(r, earlier):
     return ("database", "as declared", NONE)
 
 
+class Address(object):
+    """One declared address as the plan read it: its two pieces and its state."""
+
+    def __init__(self, component, host, service, mapping, record, differs):
+        self.component, self.host, self.service = component, host, service
+        self.mapping, self.record, self.differs = mapping, record, differs
+        if mapping in ("other", "refused") or record == "other":
+            # A mapping Google refused is never `waiting`: it is fixed by hand, and no
+            # record is made for its name.
+            self.state = ATTENTION
+        elif mapping == "missing" or record == "missing":
+            self.state = MISSING
+        elif mapping == "waiting":
+            self.state = CERTIFICATE
+        else:
+            self.state = AS_DECLARED
+
+
+def addresses_read(r):
+    """[Address] in the declaration's order, or None when the two pieces were not both
+    read (the services are not there yet, or the key is not ready)."""
+    if r.mappings is None or r.records is None or r.dns_key != "ready":
+        return None
+    names = [h for _c, h, _s in r.hosts]
+    mappings = _host_states(_out(r.mappings).get("addresses"), names, "state", MAPPING_STATES)
+    records = _host_states(_out(r.records).get("hosts"), names, "record", RECORD_STATES)
+    if mappings is None or records is None:
+        return None
+    out = []
+    for c, h, s in r.hosts:
+        differs = records[h].get("differs")
+        differs = [w for w in (differs if isinstance(differs, list) else [])
+                   if w in RECORD_DIFFERENCES]
+        out.append(Address(c, h, s, mappings[h]["state"], records[h]["record"], differs))
+    return out
+
+
+def _hosts_in(addresses, state):
+    return sorted(a.host for a in addresses if a.state == state)
+
+
+def addresses_row(r):
+    """One state for the row, by the worst of its hosts (ADDRESS_STATES, in order)."""
+    if services_row(r)[2] != NONE or r.mappings is None:
+        return ("addresses", ADDRESSES_FOLLOW, NONE)
+    if r.dns_key in KEY_NOT_READY:
+        return ("addresses", WAITS_FOR_KEY, PREPARE_PLATFORM)
+    addresses = addresses_read(r) or []
+    for state in ADDRESS_STATES[:-1]:
+        hosts = _hosts_in(addresses, state)
+        if hosts:
+            return ("addresses", "%s: %s" % (state, ", ".join(hosts)), ADDRESS_ACTIONS[state])
+    return ("addresses", AS_DECLARED, NONE)
+
+
+def address_hows(r):
+    """[(host, how, line)] of what the owner fixes by hand, one per piece that is not
+    the tooling's, in the declaration's order; `line` is the answer's line of it."""
+    out = []
+
+    def add(host, how, form=ADDRESS_BY_HAND_LINE):
+        out.append((host, how, form % _capital(how)))
+
+    for a in addresses_read(r) or []:
+        if a.mapping == "other":
+            add(a.host, MAPPING_OTHER_HOW % (a.host, a.service, a.service, a.host,
+                                             r.decl.region, r.project_id))
+        if a.mapping == "refused":
+            add(a.host, MAPPING_REFUSED_HOW % (a.host, a.service, a.host, r.decl.region,
+                                               r.project_id))
+        if a.record == "other" and "owner" in a.differs:
+            add(a.host, RECORD_OWNER_HOW % (a.host, r.values["domain"], r.decl.name),
+                ADDRESS_OWNER_LINE)
+        elif a.record == "other":
+            add(a.host, RECORD_OTHER_HOW % (a.host, ", ".join(a.differs) or "other",
+                                            r.values["domain"]))
+    return out
+
+
 def secrets_row(r):
     if r.secrets is not None:
         if r.secrets.get("status") == "unchanged":
@@ -1371,6 +1694,8 @@ def _environment_items(d):
     items = ["environment dev", "apis", "registry", "ci identity"]
     if d.components:
         items.append("services")
+        if d.address_names:
+            items.append("addresses")
         if d.database_components:
             items.append("database")
         items.append("ci secrets")
@@ -1425,8 +1750,11 @@ def rows(r):
     if d.components:
         services = services_row(r)
         env_rows.append(services)
+        earlier = list(env_rows)  # the database follows these rows, not the addresses
+        if d.address_names:
+            env_rows.append(addresses_row(r))
         if d.database_components:
-            env_rows.append(database_row(r, list(env_rows)))
+            env_rows.append(database_row(r, earlier))
         env_rows.append(secrets_row(r))
     return out + env_rows
 
@@ -1513,6 +1841,21 @@ def urls(r):
     return out
 
 
+def addresses_output(r):
+    """One item per declared address, in the declaration's order: its component, its
+    host, its URL, its state, and the state of each of its two pieces as the skills gave
+    it (all three None while the two pieces were not both read)."""
+    read = dict((a.host, a) for a in (addresses_read(r) or []))
+    out = []
+    for c, h, _s in r.hosts:
+        a = read.get(h)
+        out.append({"component": c, "host": h, "url": "https://%s" % h,
+                    "state": a.state if a else None,
+                    "mapping": a.mapping if a else None,
+                    "record": a.record if a else None})
+    return out
+
+
 def outputs(r, items):
     d = r.decl
     failed = r.failure is not None
@@ -1523,6 +1866,15 @@ def outputs(r, items):
             pid = _out(r.environment).get("projectId")
         environment = {"name": "dev", "projectId": pid}
     ci_ran = r.ci is not None and not _failed(r.ci)
+    out = _outputs(r, items, d, environment, ci_ran)
+    if d is not None and d.address_names and not failed:
+        # Only for a declaration with an address: without one the block is what it was.
+        out["addresses"] = addresses_output(r)
+        out["repositoryAddresses"] = r.repository_addresses
+    return out
+
+
+def _outputs(r, items, d, environment, ci_ran):
     return {
         "project": d.name if d else None,
         "repository": d.full if d else None,
@@ -1614,6 +1966,12 @@ def pending(r, items):
     services = _row(items, "services")
     if services is not None and services[2] == "prepare the login":
         add(pending_item("login", LOGIN_HOW))
+    addresses = _row(items, "addresses")
+    if addresses is not None and addresses[2] == PREPARE_PLATFORM:
+        add(pending_item("dns key", KEY_HOW))
+    if addresses is not None and addresses[2] == "fix by hand":
+        for host, how, _line in address_hows(r):
+            add(pending_item("address: %s" % host, how))
     database = _row(items, "database")
     if database is not None and database[1] == TOO_LONG:
         for n, length in too_long_users(r):
@@ -1718,6 +2076,7 @@ def _lines_under(p):
         out.append(LOGIN_LINE)
     if services is not None and services[1].startswith("waiting for the first deploy: "):
         out.append(WAITING_LINE % services[1][len("waiting for the first deploy: "):])
+    out += _address_lines(r, row("addresses"))
     for c, res in r.go_setup:
         if c.get("database") is True and _out(res).get("route") == "manual":
             out.append(ROUTE_LINE % c["path"])
@@ -1751,6 +2110,32 @@ def _lines_under(p):
     secrets = row("ci secrets")
     if secrets is not None and secrets[2] == "set":
         out.append(SECRETS_LINE)
+    return out
+
+
+def _address_lines(r, row):
+    """The lines of the row addresses: the key, one line per piece to fix by hand, and,
+    when the hosts are in different states, a line for each state the row does not
+    show."""
+    if row is None:
+        return []
+    if row[2] == PREPARE_PLATFORM:
+        return [KEY_LINE]
+    addresses = addresses_read(r)
+    if row[1] == ADDRESSES_FOLLOW or not addresses:
+        return []
+    out = [line for _host, _how, line in address_hows(r)]
+    attention = _hosts_in(addresses, ATTENTION)
+    missing = _hosts_in(addresses, MISSING)
+    if missing:
+        out.append((ADDRESSES_HELD_LINE if attention else ADDRESSES_CREATE_LINE)
+                   % ", ".join(missing))
+    waiting = _hosts_in(addresses, CERTIFICATE)
+    if waiting:
+        out.append(CERTIFICATE_LINE % ", ".join(waiting))
+    declared = _hosts_in(addresses, AS_DECLARED)
+    if declared and (attention or missing or waiting):
+        out.append(ADDRESSES_AS_DECLARED_LINE % ", ".join(declared))
     return out
 
 

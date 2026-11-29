@@ -1,0 +1,10 @@
+# Arguments refused before any read: a host twice, a mode that is not one.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT the host demo-dev\.example\.dev is given twice
+OUTPUT mode must be plan or apply
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

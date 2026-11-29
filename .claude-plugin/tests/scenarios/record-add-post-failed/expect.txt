@@ -1,0 +1,23 @@
+# curl fails on the POST of the first host, its error text repeating the key: that host is failed, and the second host is still created.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-dev\.example\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-api-dev\.example\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 2 --request POST
+AT_MOST 1 dns_records\?name=demo-dev\.
+COUNT 2 dns_records\?name=demo-api-dev
+OUTPUT "status": "failed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "failed" \}
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "record": "created" \}
+OUTPUT "created": \["demo-api-dev\.example\.dev"\]
+OUTPUT ^The record of demo-dev\.example\.dev could not be created: Cloudflare could not be reached
+OUTPUT_NOT Could not resolve
+OUTPUT_NOT curl: \(
+OUTPUT_NOT <key>
+OUTPUT_NOT changed nothing
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

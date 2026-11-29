@@ -1,0 +1,21 @@
+# Neither mapping exists and the DNS key of the platform is not stored. With confirm=yes the
+# run makes nothing of an address: no mapping (it would wait for a record that cannot be
+# made), no record. The row waits for the key, which is the owner's to prepare, and the run
+# ends pending with that one item.
+NOT_CALLED domain-mappings create
+NOT_CALLED ^curl
+OUTPUT ^\| addresses \| waits for the DNS key \| prepare the platform \|$
+OUTPUT ^The addresses wait for the DNS key of the platform: /aleogr:platform-plan shows what preparing it makes\. project-apply makes no address until it is ready\.$
+OUTPUT "item": "dns key", "reason": "manual"
+OUTPUT "status": "pending"
+OUTPUT_NOT gcp_address-setup|cloudflare_record-add
+OUTPUT_NOT ^(api|web): https://demo-(api-)?dev\.aleogr\.dev
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe)"

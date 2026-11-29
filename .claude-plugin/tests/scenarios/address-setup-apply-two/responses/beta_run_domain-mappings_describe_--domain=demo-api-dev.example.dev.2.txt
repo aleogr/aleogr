@@ -1,0 +1,42 @@
+{
+  "apiVersion": "domains.cloudrun.com/v1",
+  "kind": "DomainMapping",
+  "metadata": {
+    "name": "demo-api-dev.example.dev",
+    "namespace": "123456789012",
+    "labels": {
+      "cloud.googleapis.com/location": "us-central1"
+    }
+  },
+  "spec": {
+    "routeName": "demo-api"
+  },
+  "status": {
+    "conditions": [
+      {
+        "status": "Unknown",
+        "reason": "CertificatePending",
+        "message": "Waiting for certificate provisioning. You must configure your DNS records for certificate issuance to begin.",
+        "type": "Ready"
+      },
+      {
+        "status": "Unknown",
+        "reason": "CertificatePending",
+        "message": "Waiting for certificate provisioning. You must configure your DNS records for certificate issuance to begin.",
+        "type": "CertificateProvisioned"
+      },
+      {
+        "status": "True",
+        "type": "DomainRoutable"
+      }
+    ],
+    "mappedRouteName": "demo-api",
+    "resourceRecords": [
+      {
+        "name": "demo-api-dev",
+        "rrdata": "ghs.googlehosted.com.",
+        "type": "CNAME"
+      }
+    ]
+  }
+}

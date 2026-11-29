@@ -1,0 +1,19 @@
+# The POST is refused and the name now has something else: never touched again. A POST ran
+# and the name is not the tooling's record, so the run ends failed for that host, never
+# unchanged (finding 5 of the final review of stage 5a-2), and names the POST that ran.
+AT_MOST 1 --request POST
+OUTPUT "status": "failed"
+OUTPUT "record": "failed", "differs": \["type", "content"\]
+OUTPUT "posted": \["demo-dev\.example\.dev"\]
+OUTPUT "created": \[\]
+OUTPUT ^A create of the record of demo-dev\.example\.dev ran in this run and Cloudflare did not accept it; the name is read back with a record that is not the one the tooling makes \(another type, another target\)\. Look at the records of the name demo-dev\.example\.dev in the DNS zone example\.dev, in Cloudflare's dashboard; the tooling never changes or removes a record\.$
+OUTPUT "item": "record: demo-dev\.example\.dev"
+OUTPUT_NOT 81053
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

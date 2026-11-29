@@ -1,0 +1,16 @@
+# The key is accepted for the zone but the read of a name's records is refused: the plan
+# fails with cloudflare_record-describe's sentence. Nothing of Cloudflare's answer is shown.
+OUTPUT ^Cloudflare refused the read of the DNS records of demo-dev\.aleogr\.dev with the key stored in the secret cloudflare-dns: 
+OUTPUT "status": "failed"
+OUTPUT "items": \[\]
+OUTPUT "item": "addresses", "reason": "manual"
+OUTPUT_NOT ^\| 
+OUTPUT_NOT Authentication error|10000
+NOT_CALLED ^gh secret list
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12

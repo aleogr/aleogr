@@ -1,0 +1,29 @@
+# Three hosts: one ready, one missing, one other. Exactly one POST, of the missing one; the others are not touched.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-api-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-web-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-dev\.example\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 --request POST
+AT_MOST 1 dns_records\?name=demo-api-dev
+AT_MOST 1 dns_records\?name=demo-web-dev
+COUNT 2 dns_records\?name=demo-dev\.
+ORDER dns_records\?name=demo-web-dev >> --request POST
+OUTPUT "status": "created"
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "record": "ready" \}
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "created" \}
+OUTPUT \{ "host": "demo-web-dev\.example\.dev", "record": "other", "differs": \["owner"\] \}
+OUTPUT "posted": \["demo-dev\.example\.dev"\]
+OUTPUT ^demo-web-dev\.example\.dev has the DNS record of another project: 
+OUTPUT "how": "the name demo-web-dev\.example\.dev belongs to another project: the comment of its record in the DNS zone example\.dev names that project\. Do not remove or change that record: change the declaration of demo \(the component's name or its address\) so that it no longer asks for this name"
+OUTPUT_NOT remove or change it by hand
+OUTPUT "created": \["demo-dev\.example\.dev"\]
+OUTPUT "item": "record: demo-web-dev\.example\.dev"
+OUTPUT_NOT "item": "record: demo-(api-)?dev\.
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

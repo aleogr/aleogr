@@ -1,0 +1,15 @@
+# Cloudflare refuses the stored key for the zone: the same row as a key that is not stored.
+# No record is read.
+OUTPUT ^\| addresses \| waits for the DNS key \| prepare the platform \|$
+OUTPUT ^The addresses wait for the DNS key of the platform: /aleogr:platform-plan shows what preparing it makes\.
+OUTPUT "status": "pending"
+NOT_CALLED dns_records
+OUTPUT_NOT Authentication error|10000
+# Every plan of the addresses: nothing is created or changed, no method but GET, and neither
+# the key, the zone's id nor the shared project's id is in the answer's block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

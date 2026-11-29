@@ -1,0 +1,18 @@
+# The first host is mapped to another service: nothing is created or removed for
+# it, the result says what to do by hand, and the second host goes on.
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 1 domain-mappings create
+NOT_CALLED create --service=demo-web
+OUTPUT "status": "created"
+OUTPUT "other": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "created": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT "item": "demo-dev\.example\.dev"
+OUTPUT "reason": "other"
+OUTPUT "how": "if demo-dev\.example\.dev should reach the service demo-web, remove its mapping by hand
+OUTPUT never changes or removes a mapping
+OUTPUT_NOT demo-old
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

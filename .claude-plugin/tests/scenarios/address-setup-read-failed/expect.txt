@@ -1,0 +1,14 @@
+# The second host cannot be read: failed before anything is made, though the
+# first host is missing and could be created.
+COUNT 2 ^beta run domain-mappings describe
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+OUTPUT "status": "failed"
+OUTPUT could not be read in aleogr-dev-demo-ab12; nothing was changed
+OUTPUT "addresses": \[\]
+OUTPUT_NOT PERMISSION_DENIED
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

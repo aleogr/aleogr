@@ -1,0 +1,18 @@
+# The first create is refused (the domain is not verified): that host is failed,
+# with the fixed sentence, not read again; the second host is created.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 2 domain-mappings create
+COUNT 1 ^beta run domain-mappings describe --domain=demo-dev\.example\.dev
+ORDER create --service=demo-web >> create --service=demo-api
+OUTPUT "status": "created"
+OUTPUT "failed": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "created": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT "reason": "failed"
+OUTPUT The address demo-dev\.example\.dev could not be mapped to the service demo-web
+OUTPUT_NOT does not appear to be verified|cloud\.google\.com
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

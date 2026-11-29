@@ -219,9 +219,11 @@ class TestWrites(unittest.TestCase):
                     self.assertIsNotNone(common.write_refusal(skill, CURL, plugin=plugin,
                                                               bearer=key()))
 
-    def test_no_skill_writes_with_curl_yet(self):
-        for skill in sorted(common.WRITE_SHAPES):
-            self.assertNotEqual(common.WRITE_TOOLS.get(skill), "curl", skill)
+    def test_one_skill_writes_with_curl(self):
+        # cloudflare_record-add, since stage 5a-2 (its shape: test_address_shapes.py).
+        self.assertEqual([skill for skill in sorted(common.WRITE_SHAPES)
+                          if common.WRITE_TOOLS.get(skill) == "curl"],
+                         ["cloudflare_record-add"])
 
     def test_a_curl_write_is_of_the_dns_command_and_takes_the_key(self):
         with WriteShape():

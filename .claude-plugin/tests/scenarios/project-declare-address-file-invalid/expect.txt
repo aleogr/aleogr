@@ -1,0 +1,7 @@
+# A file whose address is not one of the two values is not a valid declaration: failed, one
+# sentence saying which rule it breaks, and the file untouched.
+OUTPUT "status": "failed"
+OUTPUT ^The declaration \.aleogr/project\.json is not valid: the address of the component web must be project or component\.$
+FILE .aleogr/project.json "address": "yes"
+FILE .aleogr/project.json "wiki": false
+NOT_CALLED .

@@ -1,0 +1,21 @@
+# The apply: read, the service's login read, the one create (argument for
+# argument), the host read again once. No wait for the certificate.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 1 domain-mappings create
+COUNT 2 ^beta run domain-mappings describe
+ORDER ^beta run domain-mappings describe >> ^run services describe
+ORDER ^run services get-iam-policy >> domain-mappings create
+OUTPUT "status": "created"
+OUTPUT "mode": "apply"
+OUTPUT "state": "created"
+OUTPUT "created": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT Mapped the address demo-dev\.example\.dev to the service demo-web
+OUTPUT "id": "aleogr-dev-demo-ab12/us-central1/demo-dev\.example\.dev"
+OUTPUT "pending": \[\]
+OUTPUT_NOT could not be confirmed
+OUTPUT_NOT Creating\.\.\.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

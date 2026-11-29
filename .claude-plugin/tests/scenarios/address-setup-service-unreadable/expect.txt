@@ -1,0 +1,11 @@
+# The service's access policy cannot be read: that host is failed, nothing created.
+NOT_CALLED domain-mappings create
+OUTPUT "status": "failed"
+OUTPUT "state": "failed"
+OUTPUT its service demo-web or the service's access could not be read
+OUTPUT_NOT PERMISSION_DENIED
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

@@ -1,0 +1,18 @@
+# The plan (no mode): the host is missing and its service has the login on, so a
+# run would create the mapping. Nothing is written.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^run services describe demo-web --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+CALLED ^run services get-iam-policy demo-web --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+ORDER ^beta run domain-mappings describe >> ^run services describe
+NOT_CALLED domain-mappings create
+OUTPUT "status": "would-create"
+OUTPUT "mode": "plan"
+OUTPUT "state": "would-create"
+OUTPUT "would-create": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT would map the address demo-dev\.example\.dev to the service demo-web
+OUTPUT "pending": \[\]
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

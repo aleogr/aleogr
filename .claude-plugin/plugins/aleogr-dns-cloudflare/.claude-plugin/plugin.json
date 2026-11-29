@@ -1,6 +1,6 @@
 {
   "name": "aleogr-dns-cloudflare",
-  "version": "0.1.1",
-  "description": "Cloudflare DNS family: whether the platform's DNS key is stored and accepted by Cloudflare for the zone of the domain.",
+  "version": "0.2.1",
+  "description": "Cloudflare DNS family: whether the platform's DNS key is stored and accepted by Cloudflare for the zone of the domain, and the DNS record of each address of a project: read, and created when the name has none, never changed or removed.",
   "author": { "name": "aleogr" }
 }

@@ -1,0 +1,1 @@
+{"success": true, "errors": [], "messages": [], "result": [{"id": "aaaabbbbccccddddeeeeffff00001111", "zone_id": "0123456789abcdef0123456789abcdef", "zone_name": "example.dev", "name": "demo-web-dev.example.dev", "type": "CNAME", "content": "ghs.googlehosted.com", "proxied": true, "proxiable": true, "ttl": 1, "comment": "aleogr:demo", "tags": []}]}

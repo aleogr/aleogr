@@ -1,0 +1,10 @@
+# The only create is refused: nothing could be done, failed.
+COUNT 1 domain-mappings create
+OUTPUT "status": "failed"
+OUTPUT "state": "failed"
+OUTPUT_NOT does not appear to be verified
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

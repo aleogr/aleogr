@@ -1,0 +1,5 @@
+# The canonical place of the key: last in the component's line, after `database`.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "database": true, "address": "project" \}$
+OUTPUT "changes": \["components\.web"\]
+NOT_CALLED .

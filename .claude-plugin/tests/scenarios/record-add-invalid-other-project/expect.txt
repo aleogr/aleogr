@@ -1,0 +1,4 @@
+# A host that does not begin with the project's name: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^hosts is not valid: each host must begin with demo-, the name of the project\.$

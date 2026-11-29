@@ -371,6 +371,16 @@ def _secret_read(*tail):
         return _match_shape(shape, list(rest), {})
     return guard
 
+
+def _exactly(items):
+    """The guard of a read that is one exact command: after the command's words, the
+    words and patterns that `items()` gives, in that order and nothing else (a function,
+    so that it may name what is defined further down)."""
+    def guard(rest):
+        return _match_shape(tuple(items()), list(rest), {})
+    return guard
+
+
 # READS is for every plugin's command. A read that only one plugin's command may run is
 # in PLUGIN_READS (below, after the matchers of the write shapes, which it uses):
 # read_refusal looks at READS, then at the shapes of the running command only.
@@ -423,6 +433,12 @@ READS = {
         ("secrets", "describe", _secret_read("--format=json")),
         ("secrets", "versions", "list",
          _secret_read("--filter=state:ENABLED", "--limit=1", "--format=json")),
+        # The domain mappings of Cloud Run (gcp_address-describe, gcp_address-setup): a
+        # beta command, each read one exact command.
+        ("beta", "run", "domain-mappings", "describe",
+         _exactly(lambda: (DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG, "--format=json"))),
+        ("beta", "run", "domain-mappings", "list",
+         _exactly(lambda: (REGION_FLAG, PROJECT_FLAG, "--format=json"))),
     ],
     "gh": [
         ("--version",),
@@ -883,6 +899,13 @@ _SERVICE = _SA_ID  # <project>-<component>: a service's name and its account's i
 _SA = _SA_ID + "@" + _PID + r"\.iam\.gserviceaccount\.com"
 _DOMAIN = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{1,63}"
 _EMAIL = r"[A-Za-z0-9._%+-]{1,64}@" + _DOMAIN
+# An address of a project: one label under the owner's domain, `<label>.<domain>`, every
+# label in lower case (a-z, 0-9 and -, not starting or ending with -), the first one
+# starting with a letter, the last one letters only; 253 characters at most. Nothing
+# else: no upper case, no `_`, no `*`, no final dot, and none of `&`, `#`, `%`, `?`, `/`.
+_HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+HOST_RE = (r"(?=[a-z0-9.-]{1,253}$)[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\." + _HOST_LABEL
+           + r")+\.[a-z]{2,63}")
 # One person: never a service account (its domain in any case of letters).
 _PERSON = r"(?!(?i:[^@]*@(?:.*\.)?gserviceaccount\.com$))[A-Za-z0-9._+-]{1,64}@" + _DOMAIN
 _ANY_SA = r"[a-z0-9][a-z0-9._-]{0,99}@(?:[a-z0-9-]{1,63}\.)*gserviceaccount\.com"
@@ -906,6 +929,7 @@ PROJECT_FLAG = _F("--project", _PID, "projectId")
 REGION_FLAG = _F("--region", _REGION, "region")
 INSTANCE_ARG = _T(_INSTANCE, "<instance>")
 SERVICE_ARG = _T(_SERVICE, "<service>")
+DOMAIN_FLAG = _F("--domain", HOST_RE, "host")
 SA_ARG = _T(_SA, "<account>")
 STOP_BODY_FILE_ARG = _PluginFile("stop-body.json", prefix="--message-body-from-file=")
 CLEANUP_POLICY_FILE_ARG = _AnyOf(
@@ -1017,6 +1041,34 @@ def _deploy_update_check(args):
     if _flag_value(flags, "--update-labels") is not None \
             and _labels_name("--update-labels")(flags) != _service_name(args):
         return "the labels name another service"
+    return None
+
+
+# The GCP project of a project's environment, as gcp_environment-create names it: the
+# project's name is all that stands between the environment and the four last
+# characters, so it is read from the id in one way only.
+_ENVIRONMENT_PROJECT_ID = r"aleogr-(?:dev|hom|prd)-(" + _PROJECT_NAME + r")-[a-z0-9]{4}"
+
+
+def _address_check(args):
+    """The create of gcp_address-setup: `--project` is the GCP project of a project's
+    environment (`aleogr-<environment>-<project>-<random>`), and both the service and
+    the first label of the host begin with `<project>-`, the project being the one that
+    id names. So a create in the GCP project of the project `a-b` never takes a name of
+    the project `a` (`a-dev`), and a service is never reached under a name of a project
+    that is not the one its GCP project names. What this cannot know: the domain (any
+    name HOST_RE accepts passes, of any depth), and whether a name such as `a-b-dev`,
+    asked in the GCP project of `a`, is the one the project `a-b` would also derive:
+    the skill's own validation holds the domain, and that collision is in the names."""
+    project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
+    if project is None:
+        return "--project is not the GCP project of a project's environment"
+    service = _flag_value(args, "--service") or ""
+    host = _flag_value(args, "--domain") or ""
+    if not service.startswith(project + "-"):
+        return "the service is not one of the project that --project names"
+    if not host.split(".")[0].startswith(project + "-"):
+        return "the host is not an address of the project that --project names"
     return None
 
 
@@ -1289,6 +1341,13 @@ WRITE_SHAPES.update({
             "^##^NAME=value"),
          REGION_FLAG, PROJECT_FLAG, "--quiet"),
     ],
+    # The mapping of an address to a service: created, never changed or removed, and
+    # only for a service and a host of the project of `--project` (_address_check).
+    "gcp_address-setup": [
+        _Shape("beta", "run", "domain-mappings", "create",
+               _F("--service", _SERVICE, "service"), DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG,
+               check=_address_check),
+    ],
     "gcp_access-grant": [
         ("iap", "web", "add-iam-policy-binding", "--resource-type=cloud-run",
          _F("--service", _SERVICE, "service"), REGION_FLAG, PROJECT_FLAG,
@@ -1418,6 +1477,29 @@ def always_refused(argv):
             # A secret's value is read only by the hidden read (ctx.read_secret).
             return "gcloud secrets ... access"
         return _gcloud_refused(rest)
+    elif tool == "curl":
+        return _curl_refused(rest)
+    return None
+
+
+# The methods no `curl` of any skill ever asks: the tooling creates a record and never
+# changes or removes one.
+CURL_REFUSED_METHODS = ("PUT", "PATCH", "DELETE")
+
+
+def _curl_refused(rest):
+    """The reason when `curl <rest>` is a command no skill may ever run, whatever an
+    entry of WRITE_SHAPES says: a method that changes or removes (`PUT`, `PATCH`,
+    `DELETE`), written as a word of its own (`--request DELETE`, `-X DELETE`) or with
+    its flag (`--request=DELETE`, `-XDELETE`), in any case of letters."""
+    for a in rest:
+        value = a
+        if a.startswith("--request="):
+            value = a[len("--request="):]
+        elif a.startswith("-X") and len(a) > 2:
+            value = a[2:]
+        if value.upper() in CURL_REFUSED_METHODS:
+            return "curl %s" % value.upper()
     return None
 
 
@@ -1439,6 +1521,9 @@ GCLOUD_BILLING_PROJECT_COMMANDS = (
     ("billing", "budgets", "create"), ("billing", "budgets", "update"),
     ("iap", "settings", "get"),
 )
+
+# gcloud's release tracks: a word before the command, which is the same command.
+GCLOUD_TRACKS = ("beta", "alpha", "preview")
 
 _GCLOUD_PRIMITIVE_ROLES = ("roles/owner", "roles/editor", "roles/viewer", "owner", "editor",
                            "viewer")
@@ -1475,12 +1560,21 @@ def _gcloud_refused(rest):
       `--billing-project` except as `--billing-project=<id>` on a command of
       GCLOUD_BILLING_PROJECT_COMMANDS;
     - `gcloud auth` other than `auth list`, `gcloud config` other than `config
-      get-value`, `gcloud iam service-accounts keys` (anything)."""
+      get-value`, `gcloud iam service-accounts keys` (anything);
+    - `--force-override` (it moves a domain mapping from another service);
+    - `domain-mappings` with any verb but `describe`, `list` and `create` (`update`,
+      `delete`): a mapping is created and never changed or removed.
+
+    A release track written first (`gcloud beta ...`, `gcloud alpha ...`) is not a word
+    of the command: every rule above looks at the command after it, so nothing refused
+    becomes reachable by writing `beta` before it."""
     if not rest:
         return None
     if rest[0].startswith("-") and rest != ["--version"]:
         return "gcloud with a flag before its command"
     words = [a for a in rest if not a.startswith("-")]
+    while words and words[0] in GCLOUD_TRACKS:
+        words = words[1:]
     lead = words[:5]
     if "delete" in lead:
         return "gcloud ... delete"
@@ -1496,6 +1590,8 @@ def _gcloud_refused(rest):
             return "gcloud --allow-unauthenticated"
         if "password" in name:
             return "gcloud %s" % name
+        if name in ("--force-override", "--no-force-override"):
+            return "gcloud --force-override"
         if name in GCLOUD_REFUSED_FLAGS or (
                 name.startswith("--no-") and "--" + name[5:] in GCLOUD_REFUSED_FLAGS):
             return "gcloud %s" % name
@@ -1508,6 +1604,10 @@ def _gcloud_refused(rest):
         return "gcloud config other than get-value"
     if words[:3] == ["iam", "service-accounts", "keys"]:
         return "gcloud iam service-accounts keys"
+    if "domain-mappings" in words:
+        verb = words[words.index("domain-mappings") + 1:][:1]
+        if verb not in (["describe"], ["list"], ["create"]):
+            return "gcloud domain-mappings other than describe, list and create"
     members = _gcloud_flag_values(rest, "--member")
     public = [m for m in members if m.lower() in _GCLOUD_PUBLIC_MEMBERS]
     if "remove-iam-policy-binding" in lead:
@@ -1622,6 +1722,10 @@ CLOUDFLARE_API_RE = r"https://api\.cloudflare\.com/client/v4"
 CURL_GET = ("--disable", "--silent", "--show-error", "--max-time", "30", "--config", "-",
             "--request", "GET")
 
+# A zone's id, as Cloudflare gives it: 32 hexadecimal digits.
+ZONE_ID_RE = r"[0-9a-f]{32}"
+_RECORDS_URL_RE = CLOUDFLARE_API_RE + "/zones/" + ZONE_ID_RE + "/dns_records"
+
 PLUGIN_READS = {
     DNS_COMMAND: {
         "gcloud": [
@@ -1630,9 +1734,125 @@ PLUGIN_READS = {
         "curl": [
             CURL_GET + (_T(CLOUDFLARE_API_RE + r"/zones\?name=" + _DOMAIN,
                            "<the zones of a domain>"),),
+            # The records at one name (any type): the URL in full, the host by HOST_RE.
+            CURL_GET + (_T(_RECORDS_URL_RE + r"\?name=" + HOST_RE,
+                           "<the records of a host>"),),
         ],
     },
 }
+
+# The one record the tooling makes for an address, and never changes or removes: an
+# unproxied CNAME to Google's front end, TTL automatic, marked with its project.
+RECORD_TYPE = "CNAME"
+RECORD_CONTENT = "ghs.googlehosted.com"
+RECORD_TTL = 1  # Cloudflare's "automatic"
+RECORD_COMMENT_PREFIX = "aleogr:"
+RECORD_KEYS = ("type", "name", "content", "proxied", "ttl", "comment")
+
+
+def record_comment(project):
+    """The comment of a record the tooling made for `project`."""
+    return RECORD_COMMENT_PREFIX + project
+
+
+def record_body(host, project):
+    """The body of the one `POST` (the `--data` argument of cloudflare_record-add): the
+    record of `host` for `project`, as the text the allowlist accepts, byte for byte.
+    Its keys are RECORD_KEYS in that order, with no space."""
+    record = {}
+    for key, value in zip(RECORD_KEYS, (RECORD_TYPE, host, RECORD_CONTENT, False, RECORD_TTL,
+                                        record_comment(project))):
+        record[key] = value
+    return json.dumps(record, separators=(",", ":"), ensure_ascii=True)
+
+
+def _no_repeated_key(pairs):
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError("the key %s twice" % k)
+        out[k] = v
+    return out
+
+
+def _not_json(word):
+    raise ValueError("not JSON: %s" % word)
+
+
+def record_body_refusal(body):
+    """None when `body` is the body of the one record the tooling may create, otherwise
+    the reason. Parsed as JSON it is an object of exactly the six keys of RECORD_KEYS
+    (none twice): `type` "CNAME", `name` a host by HOST_RE, `content`
+    "ghs.googlehosted.com", `proxied` false, `ttl` the number 1, `comment`
+    `aleogr:<project>` with the project's name by the rule of project names; the host's
+    first label begins with `<project>-` (every address of a project does); and the
+    text is the one record_body writes, so no other way of writing the same values
+    (spaces, escapes, another order) is ever sent.
+
+    What it does not hold: the domain. The command carries the zone only as an id in
+    its URL, never as a name, so this guard cannot tell `demo-dev.example.dev` from
+    `demo-dev.sub.example.dev` or from a name of another domain: that the host is one
+    label under the owner's domain is the rule of cloudflare_record-describe's
+    validate() alone (and Cloudflare itself refuses a name outside the zone of the
+    URL)."""
+    if not isinstance(body, str):
+        return "the body is not text"
+    try:
+        data = json.loads(body, object_pairs_hook=_no_repeated_key, parse_constant=_not_json)
+    except (ValueError, TypeError, RecursionError):
+        return "the body is not JSON, or has a key twice"
+    if not isinstance(data, dict):
+        return "the body is not a JSON object"
+    for k in data:
+        if k not in RECORD_KEYS:
+            return "the body has the key %s" % k
+    for k in RECORD_KEYS:
+        if k not in data:
+            return "the body lacks the key %s" % k
+    if not isinstance(data["type"], str) or data["type"] != RECORD_TYPE:
+        return "the record's type is not %s" % RECORD_TYPE
+    name = data["name"]
+    if not isinstance(name, str) or not re.fullmatch(HOST_RE, name):
+        return "the record's name is not a host"
+    if not isinstance(data["content"], str) or data["content"] != RECORD_CONTENT:
+        return "the record's content is not %s" % RECORD_CONTENT
+    if data["proxied"] is not False:
+        return "the record's proxied is not false"
+    ttl = data["ttl"]
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or ttl != RECORD_TTL:
+        return "the record's ttl is not %d" % RECORD_TTL
+    comment = data["comment"]
+    if not isinstance(comment, str) or not re.fullmatch(
+            re.escape(RECORD_COMMENT_PREFIX) + _PROJECT_NAME, comment):
+        return "the record's comment is not %s<project>" % RECORD_COMMENT_PREFIX
+    project = comment[len(RECORD_COMMENT_PREFIX):]
+    if not name.split(".")[0].startswith(project + "-"):
+        return "the record's name is not an address of the project of its comment"
+    if body != record_body(name, project):
+        return "the body is not written as record_body writes it"
+    return None
+
+
+class _RecordBody(object):
+    """One argument that is the body of the one record (record_body_refusal)."""
+
+    name = "<the record of an address>"
+
+    def match(self, arg, env):
+        return record_body_refusal(arg) is None
+
+
+# The arguments of the one Cloudflare write, before its body and its URL.
+CURL_POST = ("--disable", "--silent", "--show-error", "--max-time", "30", "--config", "-",
+             "--request", "POST", "--header", "Content-Type: application/json", "--data")
+
+# The one write of the DNS provider: of cloudflare_record-add only, and, `curl` being a
+# tool of PLUGIN_TOOLS, in the command aleogr-dns-cloudflare only; with the key on its
+# standard input, as every `curl`.
+WRITE_SHAPES["cloudflare_record-add"] = [
+    CURL_POST + (_RecordBody(), _T(_RECORDS_URL_RE, "<the records of a zone>")),
+]
+WRITE_TOOLS["cloudflare_record-add"] = "curl"
 
 # The key of the DNS provider: what the owner stored, less the newline of the paste.
 KEY_RE = re.compile(r"[A-Za-z0-9_-]{20,200}")

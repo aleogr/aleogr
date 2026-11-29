@@ -1,0 +1,6 @@
+# Only project, component and no: any other value fails with its sentence (the value given).
+OUTPUT "status": "failed"
+OUTPUT ^.address=yes. must be .project., .component. or .no.\.$
+FILE_NOT .aleogr/project.json address
+OUTPUT "changes": \[\]
+NOT_CALLED .

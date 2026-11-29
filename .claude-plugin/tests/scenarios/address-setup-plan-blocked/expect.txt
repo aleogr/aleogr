@@ -1,0 +1,11 @@
+# The plan says blocked too, and announces no create.
+NOT_CALLED domain-mappings create
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "plan"
+OUTPUT "state": "blocked"
+OUTPUT_NOT would map
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

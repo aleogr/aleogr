@@ -1,0 +1,1 @@
+/aleogr:project-declare component=admin stack=go address=project

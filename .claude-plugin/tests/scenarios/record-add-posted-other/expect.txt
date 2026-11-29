@@ -1,0 +1,24 @@
+# Finding 5 of the final review of stage 5a-2, the review's probe: Cloudflare accepts the
+# POST and the name is read back with a record that is proxied. The run wrote: it ends failed
+# for that host, never unchanged, says a record was written and what to look at, and names the
+# host among the POSTs that ran. Nothing is changed or removed after it.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-dev\.example\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+COUNT 2 dns_records\?name=demo-dev
+AT_MOST 2 dns_records\?name=demo-dev
+AT_MOST 1 --request POST
+OUTPUT "status": "failed"
+OUTPUT "mode": "apply"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "failed", "differs": \["proxied"\] \}
+OUTPUT "created": \[\]
+OUTPUT "posted": \["demo-dev\.example\.dev"\]
+OUTPUT ^A record was written for demo-dev\.example\.dev in this run: Cloudflare accepted the create, but the name is read back with a record that is not the one the tooling makes \(proxied\)\. Look at the records of the name demo-dev\.example\.dev in the DNS zone example\.dev, in Cloudflare's dashboard; the tooling never changes or removes a record\.$
+OUTPUT "item": "record: demo-dev\.example\.dev"
+OUTPUT_NOT "status": "unchanged"|^Created the record
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

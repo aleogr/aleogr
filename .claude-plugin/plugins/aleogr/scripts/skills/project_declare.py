@@ -61,8 +61,10 @@ SETTINGS_KEYS = PP.SETTINGS_KEYS
 # The arguments of the table, in its order.
 ARGUMENTS = ("name", "owner", "repoName", "visibility", "description", "topics") + \
     SETTINGS_KEYS + ("notes", "component", "stack", "path", "version", "database",
-                     "environment", "cloudRoot")
-COMPONENT_ARGS = ("stack", "path", "version", "database")
+                     "address", "environment", "cloudRoot")
+COMPONENT_ARGS = ("stack", "path", "version", "database", "address")
+# The values of `address=`: the two the file holds, and `no`, which removes the key.
+ADDRESS_ARGS = PP.ADDRESS_VALUES + ("no",)
 
 # ---------------------------------------------------------------------------
 # Sentences: the prescribed ones word for word, with their placeholders; the others
@@ -97,6 +99,11 @@ NO_MIN_VERSION = ("The defaults have no `stacks.%s.database.minVersion`, which a
 DATABASE_VERSION = ("The component `%s` uses the database and declares Go `%s`: a component "
                     "that uses the database needs Go %s or later; give `version=%s` or later "
                     "in the same call.")
+ADDRESS_VALUE = "`address=%s` must be `project`, `component` or `no`."
+ADDRESS_NEEDS_ENVIRONMENT = ("`address=%s` needs an environment: an address is the address of "
+                             "an environment; give `environment=dev` in the same call.")
+ADDRESS_TAKEN = ("`address=project` is already the address of the component `%s`: at most one "
+                 "component of a project has it.")
 ROOT_NEEDS_CLOUD = ("`cloudRoot=tst` needs the declaration's `cloud`: give `environment=dev` "
                     "in the same call.")
 ANOTHER_PROJECT = "`%s=%s` is not the declaration's %s (`%s`): that is another project."
@@ -334,6 +341,9 @@ def check_args(args, data, defaults):
     if "database" in args and "database" not in bad and args["database"] not in ("yes", "no"):
         problems.append(DATABASE_VALUE % args["database"])
         bad.add("database")
+    if "address" in args and "address" not in bad and args["address"] not in ADDRESS_ARGS:
+        problems.append(ADDRESS_VALUE % args["address"])
+        bad.add("address")
     if comp is not None:
         p = _component_name_problem(comp)
         if p:
@@ -439,6 +449,16 @@ def check_args(args, data, defaults):
             problems.append(DATABASE_VERSION % (name, version, minimum, minimum))
             break
 
+    # The address: it needs an environment, and one component at most has the project's.
+    if "address" not in bad and args.get("address") in PP.ADDRESS_VALUES:
+        if not has_env and "environment" not in args:
+            problems.append(ADDRESS_NEEDS_ENVIRONMENT % args["address"])
+        if args["address"] == "project":
+            holders = sorted(c["name"] for c in components
+                             if c["name"] != comp and c.get("address") == "project")
+            if holders:
+                problems.append(ADDRESS_TAKEN % holders[0])
+
     if (args.get("cloudRoot") == "tst" and "environment" not in args
             and (new or "cloud" not in data)):
         problems.append(ROOT_NEEDS_CLOUD)
@@ -537,6 +557,10 @@ def build(args, data, defaults):
             c["database"] = True
         elif args.get("database") == "no":
             c.pop("database", None)
+        if args.get("address") in PP.ADDRESS_VALUES:
+            c["address"] = args["address"]
+        elif args.get("address") == "no":
+            c.pop("address", None)
 
     cloud_from_defaults = False
     if args.get("environment") == "dev":
@@ -566,7 +590,8 @@ def build(args, data, defaults):
 def canonical(d):
     """The declaration `d` (valid) with its keys in the canonical order and the values
     the canonical form writes: $schema always, topics sorted, components sorted by name
-    and only when there are some, a component's database only when true."""
+    and only when there are some, a component's database only when true, its address
+    (after the database) only when it has one."""
     repo = d["repo"]
     out = {"$schema": SCHEMA, "version": 1, "name": d["name"]}
     out["repo"] = {
@@ -583,6 +608,8 @@ def canonical(d):
         x = dict((k, c[k]) for k in ("name", "stack", "path", "version"))
         if c.get("database") is True:
             x["database"] = True
+        if "address" in c:
+            x["address"] = c["address"]
         comps.append(x)
     if comps:
         out["components"] = comps
@@ -681,7 +708,8 @@ def changes(old, new):
     for c in new.get("components", []):
         o = before.get(c["name"])
         if (o is None or o["version"] != c["version"]
-                or o.get("database", False) != c.get("database", False)):
+                or o.get("database", False) != c.get("database", False)
+                or o.get("address") != c.get("address")):
             out.append("components.%s" % c["name"])
     if "cloud" in new:
         if "cloud" not in old:

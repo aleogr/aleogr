@@ -72,7 +72,7 @@ only under these fakes; it only adds to the clock, so it can only shorten a run)
 seconds per wait reach the step limit of four minutes after eight waits, so such a scenario
 continues over several commands, as a real run would. A `clock` file with any other content
 is a bad scenario (exit 2). The loop and the `clock` file are tested on a copy of the
-harness with stand-in commands (`unit/test_continue.py`). Nine scenarios have a `clock`
+harness with stand-in commands (`unit/test_continue.py`). Ten scenarios have a `clock`
 file. Three are of `platform-apply`: `platform-apply-continue-instance-create` (the instance's
 creation cut by the clock in the first command and resumed with `resume=yes` in the second,
 with the one-command answer), `platform-apply-continue-instance-resume-missing` (the same,
@@ -81,7 +81,7 @@ the run ends `failed`, saying the instance may run) and
 `platform-apply-continue-instance-commands-limit` (an instance that never leaves its
 creation: eight commands, one create and seven resumes, the eighth `pending`);
 `platform-apply-continue-instance-carry-lost` is the second command of that run with its
-carried file lost. Six are of `project-apply`: the two of the
+carried file lost. Seven are of `project-apply`: the three of the
 `step-limit` file (below), and four, each made from a one-command scenario whose final
 answer it pins: `project-apply-continue-start-wait-limit` (the instance's wait over three commands, to
 its limit of thirty tries), `project-apply-continue-create-stopped` (the instance started in
@@ -102,7 +102,10 @@ command of a run make exactly one step: that is how a real run proves the loop w
 wait. `project-apply-continue-step-limit` (as `project-apply-update-then-apply`: the
 folder's update, the configure, the last plan, in three commands) and
 `project-apply-continue-pull-rewrites` (below) have one, and pin `COMMANDS 3` and a final
-answer that is the one-command run's. `platform-apply-continue-dns` has one too: the login's step,
+answer that is the one-command run's. `project-apply-continue-addresses` has one too (as
+`project-apply-addresses-create`: the mappings, the DNS records, the last plan, in three
+commands; the second command's plan reads the mappings as made, so `gcp_address-setup` runs
+once in the run). `platform-apply-continue-dns` has one too: the login's step,
 the DNS step (`gcp_secret-setup`) and the last plan in three commands, the carried file
 holding both steps, and the final answer with the sections `Login` and `DNS`.
 
@@ -174,7 +177,41 @@ answers: five tries, four waits, `pending` with the table of a plan made after t
 `secret-setup-create-api-off` (the setup's own answer to a create refused because the API is
 off); `platform-apply-dns-api-off` and `platform-plan-dns-api-off` now pin that the rows of the
 database are read as they are, that their skills are not invoked and that no cost line is
-printed, and `platform-plan-dns-unreadable` the line of a stored key that could not be checked.
+printed, and `platform-plan-dns-unreadable` the line of a stored key that could not be checked. At the
+end of stage 5a-2 (the addresses) it prints `passed 841, failed 0, not converted 6`: the 15
+`project-declare-address-*`, the 10 `address-describe-*` and the 19 `address-setup-*` of the two
+address skills, the 24 `record-describe-*` and the 19 `record-add-*` of the two record skills,
+and the 21 of the row `addresses`: the 14 `project-plan-addresses-*` (each state of the row,
+hosts in different states, the key not stored, refused or unreadable, no shared project, a failed read of
+either skill, the services missing, the change not merged), `project-plan-no-address-no-new-reads`
+and the 6 of the apply (`project-apply-addresses-create`, `-unconfirmed`, `-one-blocked`,
+`-key-not-ready`, `-propose-warns` and `project-apply-continue-addresses`).
+`project-plan-addresses-as-declared` is `project-plan-address-declared-same-rows` of the
+stage's first task, renamed when the row was built.
+
+**The project scenarios with an address.** `project-plan` and `project-apply` read the domain
+of `defaults.json`, so the hosts of their scenarios are under the real domain of the defaults
+(`demo-dev.<that domain>`, `demo-api-dev.<that domain>`), as the platform scenarios' zone is
+(below). Such a scenario holds, beside the responses of a project as declared: the shared
+project's three reads (`projects_list_--filter=labels.aleogr-project=shared.txt`,
+`projects_describe_aleogr-shared-ab12_--format=json.txt`,
+`services_list_--enabled_--project=aleogr-shared-ab12.txt`), the key
+(`secrets_versions_access_latest_--secret=cloudflare-dns_--project=aleogr-shared-ab12.txt`), the
+zone, one `beta_run_domain-mappings_describe_--domain=<host>.txt` per host (`.txt.exit1` with
+`NOT_FOUND` for a host with no mapping) and one records' read per host. In an apply, a mapping's
+read after its create is a state response
+(`beta_run_domain-mappings_describe_--domain=<host>+after+beta_run_domain-mappings_create_--service=<service>.txt`),
+and a name's records are numbered files (`.1.txt`, `.2.txt`, ...: one per read of that name in
+the run, the plans' reads included, the last one repeated), because the key of a `POST` is too
+long for a `+after+` name. Never give such a scenario a `default.txt`. Each one pins that no
+mapping is deleted or changed, that no method but `GET` and the one `POST` is used, that
+nothing waits, and that neither the key, the zone's id nor the shared project's id is in the
+answer's block. A declaration with no address must not reach any of this:
+`project-plan-no-address-no-new-reads` is `project-plan-services-as-declared` with those
+lines added, and the scenarios written before the addresses pass unchanged. That the DNS
+plugin's command is not asked for its suite without an address is a unit test
+(`TestSuites` of `unit/test_project_plan.py` and `unit/test_project_apply.py`, with
+`helpers.run_with_other_suite(..., commands=...)`).
 
 **The platform scenarios and the DNS key.** `platform-plan` and `platform-apply` read
 `defaults.json`, so their scenarios ask for the real domain of the defaults (the response of
@@ -210,7 +247,13 @@ script parses as Python 3.9; and, for the key of the DNS provider (`test_key.py`
 in no `+` line, output, result, error or exception text whatever `curl` or `gcloud` answers,
 that only the DNS plugin's command may read a secret's value or run `curl`, that no skill
 adds, reads back or removes a version, and the section `DNS` of `platform-apply` word for word
-(1236 tests at the end of stage 5a-1, 1288 after the fixes of its final review):
+(1236 tests at the end of stage 5a-1, 1288 after the fixes of its final review); and, for
+the addresses (`test_address_shapes.py`, `test_gcp_address_*.py`, `test_cloudflare_record_*.py`,
+`TestAddresses` of `test_project_plan.py` and of `test_project_apply.py`), each refusal of the
+new shapes and the golden command of each of the two writes, each state of a host and of the
+row `addresses`, that a result of `gcp_address-setup` is read host by host whatever its status,
+and that a declaration with no address asks nothing of the DNS plugin (1524 tests at the end of
+stage 5a-2):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
@@ -291,6 +334,16 @@ fake `curl` reads its standard input (`FAKE_STDIN`, which only `bin/curl` sets).
 exits 6, 22, 28...; the fake's failing response is `.exit1`, and a module must not depend on
 which. `run.sh` prints the call log when a scenario fails: it then holds the fixture key, which
 is why a fixture holds no other.
+
+A `POST` is answered and logged as a `GET` is: its body is an argument (`--data <body>`,
+before the URL), so it is in the log line and in the response's key. The whole key is longer
+than a file name may be (255 bytes), so a response of a `POST` is named by a prefix:
+`curl_--disable_--silent_--show-error_--max-time_30_--config_-_--request_POST.txt` answers
+every `POST`, and a name that goes on to `..._--data_{"type":"CNAME","name":"<host>".txt`
+answers one host's (end it with the host's closing quote). In `expect.txt`, escape `?`, `.`,
+`{` and `}` of the body: `CALLED ^curl .* --request POST .*"name":"demo-dev\.example\.dev"`.
+A read that must answer otherwise after a `POST` is a numbered response of that read (the
+name with its host and a `+after+` marker of a `POST` would not fit).
 
 **Where a failing response is printed.** The fake prints a `.exit1` response on its standard
 output, for every tool, as every scenario written before stage 5a-1 expects. One call is the

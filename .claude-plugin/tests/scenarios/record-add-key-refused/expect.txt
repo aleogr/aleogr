@@ -1,0 +1,15 @@
+# Cloudflare refuses the key: said once; no host is read, nothing is created.
+AT_MOST 1 ^curl 
+NOT_CALLED dns_records
+NOT_CALLED --request POST
+OUTPUT "status": "unchanged"
+OUTPUT "key": "refused"
+OUTPUT "hosts": \[\]
+# No method but GET and the one POST; the key and the zone's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd

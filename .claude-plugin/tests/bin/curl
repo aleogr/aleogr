@@ -4,4 +4,14 @@
 # spaces and "/" written as "_"; numbered, +after+, .exit1 and .exit127 files work).
 # It reaches no network. FAKE_STDIN=1 makes fake-cli also log what the call was given
 # on its standard input (" <<< <the input>"): the one line that carries the key.
+# A POST is answered and logged by the same rules: its method, its header and its body
+# (--data <body>) are arguments like the others, so the log line shows them with the
+# URL, and they are part of the response key, the body before the URL:
+#   curl_--disable_--silent_--show-error_--max-time_30_--config_-_--request_POST
+# answers every POST, and that name followed by
+#   _--header_Content-Type:_application_json_--data_{"type":"CNAME","name":"<host>"
+# answers the POST of one host. The whole key of a POST is longer than a file name may
+# be (255 bytes): a response file is always a prefix of it. For the same reason a
+# "+after+" file can only join two short names; a read that answers otherwise after a
+# POST of its host uses numbered files (<key of the read>.1.txt, .2.txt).
 FAKE_STDIN=1 exec "$(dirname "${BASH_SOURCE[0]}")/fake-cli" curl "$@"

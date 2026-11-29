@@ -1,0 +1,8 @@
+# Finding 2, the review's probe: a name of another project and another domain, asked with
+# mode=apply. Refused before anything is read; no create.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT "mode": "apply"
+OUTPUT ^address 1 has a host that is not one label under example\.dev, such as demo-dev\.example\.dev\.$
+OUTPUT "created": \[\]
+OUTPUT "createRan": \[\]

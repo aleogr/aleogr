@@ -1,0 +1,35 @@
+# Finding 1 of the final review of stage 5a-2, with gcloud's own answer for a name in use
+# elsewhere: api's create exits 1 and leaves a mapping behind. A create that exits non-zero
+# never counts as created: api is failed and gets no DNS record; web goes on (its mapping, then
+# its record). The last plan reads what the create left (Ready False): needs attention, never
+# waiting for the certificate, with the command the owner runs by hand, as text.
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 2 domain-mappings create
+CALLED ^curl .* --request POST .*"name":"demo-dev\.aleogr\.dev"
+NOT_CALLED --request POST .*"name":"demo-api-dev\.aleogr\.dev"
+AT_MOST 1 --request POST
+ORDER domain-mappings create --service=demo-web >> --request POST
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^The address demo-api-dev\.aleogr\.dev could not be mapped to the service demo-api\. 
+OUTPUT ^The addresses were not all made; nothing after them was made\.$
+OUTPUT "item": "address: demo-api-dev\.aleogr\.dev", "reason": "manual"
+OUTPUT "status": "updated"
+OUTPUT ^\| addresses \| needs attention: demo-api-dev\.aleogr\.dev \| fix by hand \|$
+OUTPUT ^Google refused the mapping of the address demo-api-dev\.aleogr\.dev to demo-api: the name may be in use by another project or by another mapping\. The mapping serves nothing and is removed by hand: find where the name is mapped, then run gcloud beta run domain-mappings delete --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, then run /aleogr:project-plan again\. The owner does this by hand: the tooling never changes or removes a mapping or a DNS record\.$
+OUTPUT ^Google is issuing the certificate of demo-dev\.aleogr\.dev: 
+OUTPUT ^web: https://demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT_NOT ^api: https://demo-api-dev\.aleogr\.dev
+OUTPUT_NOT Google is issuing the certificate of demo-api-dev
+OUTPUT_NOT ^nothing to do$
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe)"
+OUTPUT_NOT MappingAlreadyExists|in use elsewhere

@@ -1,0 +1,7 @@
+# address=component on one of two components: only that component's line changes, and the
+# other keeps the project's address.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "api", "stack": "go", "path": "services/api", "version": "1\.27", "address": "component" \},$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+OUTPUT "changes": \["components\.api"\]
+NOT_CALLED .

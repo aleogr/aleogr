@@ -1,0 +1,39 @@
+# Stage 5a-2: everything is as declared but the addresses of api and web, of which neither
+# piece exists. Under the run's confirm=yes, after the services' step: the shared project (the
+# key's), gcp_address-setup mode=apply for both hosts (it reads each service and its login
+# before each create), then cloudflare_record-add mode=apply for the two hosts whose mapping now
+# exists; then the last plan. It ends with one line per skill that made something, the row
+# waiting for the certificate, nothing to do, and each address under its service's own.
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-api-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header
+AT_MOST 2 domain-mappings create
+AT_MOST 2 --request POST
+# The mapping first, then the record: a name never resolves before its mapping exists.
+ORDER domain-mappings create --service=demo-web >> --request POST
+ORDER domain-mappings create --service=demo-api >> --request POST
+# Each service and its access are read right before its create.
+ORDER ^run services get-iam-policy demo-web >> domain-mappings create --service=demo-web
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^\| addresses \| waiting for the certificate: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev \| none \|$
+OUTPUT ^Google is issuing the certificate of demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev: it can take an hour or more\. /aleogr:project-plan shows when it is ready\.$
+OUTPUT ^nothing to do$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT ^api: https://demo-api-123456789012\.us-central1\.run\.app$
+OUTPUT ^api: https://demo-api-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT ^web: https://demo-web-123456789012\.us-central1\.run\.app$
+OUTPUT ^web: https://demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT "cost": \{ "fixed": false, "notes": "no cost" \}
+OUTPUT_NOT RECORD TYPE|CONTENTS|Creating\.\.\.
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe)"

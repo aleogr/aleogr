@@ -1,0 +1,16 @@
+# Mapped to the service given, the condition Ready True: ready.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "unchanged"
+OUTPUT "state": "ready"
+OUTPUT "ready": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "service": "demo-web"
+OUTPUT "type": "domain-mapping"
+OUTPUT "id": "aleogr-dev-demo-ab12/us-central1/demo-dev\.example\.dev"
+OUTPUT is ready
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

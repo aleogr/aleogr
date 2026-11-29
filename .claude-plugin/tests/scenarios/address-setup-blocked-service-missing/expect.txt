@@ -1,0 +1,17 @@
+# The first host's service does not exist: blocked, nothing created for it; the
+# second host goes on.
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 1 domain-mappings create
+NOT_CALLED create --service=demo-web
+NOT_CALLED ^run services get-iam-policy demo-web
+OUTPUT "status": "created"
+OUTPUT "blocked": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "created": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT "reason": "blocked"
+OUTPUT its service demo-web does not exist
+OUTPUT_NOT Cannot find service
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
