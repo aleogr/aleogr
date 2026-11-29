@@ -1,0 +1,22 @@
+# The create is refused because the Secret Manager API is off, or was enabled moments ago
+# and does not answer yet: failed, a fixed sentence of its own that says so, `apiOff` in
+# the outputs (a caller that enabled the API in its own run waits and tries again),
+# nothing of gcloud's text, nothing read again, no wait of its own, and no item value.
+CALLED ^secrets create cloudflare-dns --project=aleogr-shared-ab12 --replication-policy=automatic --labels=aleogr-platform=shared$
+COUNT 1 ^secrets create
+AT_MOST 1 ^secrets create
+COUNT 1 ^secrets describe
+AT_MOST 1 ^secrets describe
+NOT_CALLED ^sleep
+OUTPUT "status": "failed"
+OUTPUT "secret": null
+OUTPUT "apiOff": true
+OUTPUT ^The secret cloudflare-dns could not be created in aleogr-shared-ab12 because the Secret Manager API is off there, or was enabled moments ago and does not answer yet; nothing was changed\. Wait a minute when it was just enabled, or enable secretmanager\.googleapis\.com there, then run this again\.$
+OUTPUT_NOT PERMISSION_DENIED
+OUTPUT_NOT SERVICE_DISABLED
+OUTPUT_NOT has not been used
+OUTPUT_NOT "item": "value"
+OUTPUT "pending": \[\]
+NOT_CALLED ^secrets versions (access|add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+OUTPUT_NOT 123456789012

@@ -386,8 +386,7 @@ class TestPaths(unittest.TestCase):
     def test_a_create_that_fails_says_only_the_sentence(self):
         for text in ("(gcloud.secrets.create) PERMISSION_DENIED: Permission "
                      "'secretmanager.secrets.create' denied for resource 'projects/%s'" % P,
-                     "Secret Manager API has not been used in project x\n reason: "
-                     "SERVICE_DISABLED", "INVALID_ARGUMENT", ""):
+                     "INVALID_ARGUMENT", ""):
             with self.subTest(text=text):
                 r, ctx = run(write=err(text))
                 self.assertEqual(r.status, "failed")
@@ -400,6 +399,39 @@ class TestPaths(unittest.TestCase):
                 for word in ("PERMISSION_DENIED", "SERVICE_DISABLED", "secretmanager.secrets",
                              "INVALID_ARGUMENT", "ERROR"):
                     self.assertNotIn(word, out)
+
+    def test_a_create_refused_because_the_api_is_off_says_so(self):
+        # The API is off, or was enabled moments ago and does not answer yet: a sentence
+        # of its own and `apiOff` in the outputs, so a caller that enabled it can wait
+        # and try again. Nothing of gcloud's text, nothing read again, no item value.
+        for text in ("Secret Manager API has not been used in project x\n reason: "
+                     "SERVICE_DISABLED",
+                     "PERMISSION_DENIED: Secret Manager API has not been used in project %s "
+                     "before or it is disabled." % P,
+                     "API [secretmanager.googleapis.com] not enabled on project [%s]" % P):
+            for describes in ((MISSING,), (API_OFF,)):
+                with self.subTest(text=text, describes=describes):
+                    r, ctx = run(describes=describes, write=err(text))
+                    self.assertEqual(r.status, "failed")
+                    self.assertEqual(r.lines, [skill.CREATE_API_OFF % (N, P)])
+                    self.assertEqual(ctx.ran, [GOLDEN_DESCRIBE, GOLDEN_CREATE])
+                    self.assertEqual(outputs(r), {"secret": None, "name": N, "apiOff": True})
+                    self.assertEqual(r.block["resources"], [])
+                    self.assertEqual(r.block["pending"], [])
+                    out = common.render_answer(r)
+                    for word in ("PERMISSION_DENIED", "SERVICE_DISABLED", "ERROR",
+                                 "has not been used"):
+                        self.assertNotIn(word, out)
+
+    def test_api_off_is_in_the_outputs_of_no_other_ending(self):
+        for kw in (dict(describes=(MISSING, ok(SECRET)), versions=(ok([]),)),
+                   dict(describes=(ok(SECRET),), versions=(ok([VERSION]),)),
+                   dict(describes=(DENIED,)), dict(mode="plan"), dict(describes=(API_OFF,),
+                                                                      mode="plan"),
+                   dict(write=err("PERMISSION_DENIED: denied"))):
+            with self.subTest(kw=kw):
+                r, _ = run(**kw)
+                self.assertNotIn("apiOff", outputs(r))
 
     def test_already_exists_is_read_again_by_text(self):
         for write in (CONFLICT, ALREADY,

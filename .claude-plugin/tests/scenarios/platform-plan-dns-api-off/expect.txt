@@ -6,6 +6,17 @@ NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets
 OUTPUT ^\| services \| missing: secretmanager\.googleapis\.com \| update \|$
 OUTPUT ^\| dns \| not prepared \| prepare \|$
 OUTPUT "status": "would-update"
+# The switch and the instance do not need that API: they are read and shown as they are,
+# never as `not checked` / `create`, with no cost line; two items need changes, and one
+# plain line says what the row dns waits for.
+OUTPUT ^\| database switch \| ready \| none \|$
+OUTPUT ^\| database instance \| exists, stopped \| none \|$
+OUTPUT_NOT not checked
+OUTPUT_NOT ^Cost:
+OUTPUT_NOT fixed cost
+OUTPUT ^The DNS key waits for the Secret Manager API \(secretmanager\.googleapis\.com\), which is not enabled in the shared project yet: /aleogr:platform-apply confirm=yes enables it, then creates the empty secret\.$
+OUTPUT ^2 items need changes: /aleogr:platform-apply confirm=yes creates it and prepares the DNS key as far as a command can\.$
+OUTPUT_NOT 4 items
 OUTPUT_NOT "status": "failed"
 OUTPUT_NOT SERVICE_DISABLED
 OUTPUT_NOT has not been used

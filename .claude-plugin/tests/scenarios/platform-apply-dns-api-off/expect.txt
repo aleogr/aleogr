@@ -1,6 +1,26 @@
 # A platform made before the DNS key (the first real run of stage 5a-1): the Secret
 # Manager API is off. The run enables it with the services' step, then creates the empty
 # secret, and ends pending with the section DNS.
+# Nothing of the database is touched: the switch and the instance do not need that API,
+# so the plan reads them as they are (ready; exists, stopped), their two skills are not
+# invoked (each plan reads the instance once: a create would read it a third time), and
+# no cost line is printed.
+OUTPUT_NOT ^gcp-cloud-sql_instance-switch-setup:
+OUTPUT_NOT ^gcp-cloud-sql_instance-create:
+OUTPUT_NOT ^gcp_budget-alert-setup:
+OUTPUT_NOT ^Cost:
+OUTPUT_NOT fixed cost
+OUTPUT_NOT not checked
+OUTPUT ^\| database switch \| ready \| none \|$
+OUTPUT ^\| database instance \| exists, stopped \| none \|$
+COUNT 2 ^sql instances describe
+AT_MOST 2 ^sql instances describe
+AT_MOST 2 ^iam roles describe
+NOT_CALLED ^sql operations
+NOT_CALLED ^sql instances (create|patch)
+NOT_CALLED ^scheduler jobs (create|update|run|resume|pause)
+NOT_CALLED ^iam .* (create|add-iam-policy-binding)
+NOT_CALLED ^sleep
 CALLED ^services enable secretmanager\.googleapis\.com --project=aleogr-shared-zz99$
 CALLED ^secrets create cloudflare-dns --project=aleogr-shared-zz99 --replication-policy=automatic --labels=aleogr-platform=shared$
 ORDER ^services enable >> ^secrets create

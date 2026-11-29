@@ -11,7 +11,8 @@ change): the same invocations, in the same order, the same gates, the same presc
 sentences and the same result block. This module runs no provider command that changes
 something: every write is a called skill's, through its plugin's command (ctx.call) in
 `mode=apply`; its own commands are the plan's reads (the plan is called as a function of
-this plugin, platform_plan.plan).
+this plugin, platform_plan.plan) and the wait `sleep 30` (ctx.wait), used only between
+two tries of gcp_secret-setup after an enable of this run.
 
 Layout, by the SKILL.md's steps: step_2() (the plan), step_3() (the confirmation),
 step_4() (one method per sub-step: step_4_1 ... step_4_7), step_5() (the last plan), and
@@ -24,7 +25,10 @@ called command was ended by a limit of the run, the command ends `continue`
 carried is only what the answer needs and cannot be read again (new_carry).
 
 The creation of the instance is resumable: when this run asked for the creation in an
-earlier command (`createAsked`, set before the create is invoked) and the plan of a
+earlier command (`createAsked`, set before the create is invoked, and only once the
+instance is known to be missing: by the plan's own read of it, or, when the plan could
+not read it yet, by gcp-cloud-sql_instance-describe, invoked first; an instance that
+check finds is left to the last plan and the create is not invoked) and the plan of a
 later command finds the instance existing and not stopped, the create is invoked again
 with `resume=yes`: it skips the creation, waits for the instance, stops it and tests the
 night stop. With `resume=yes` the create never creates: when it does not find the
@@ -42,6 +46,13 @@ command the section `DNS` prints: this module never receives it, asks for it or 
 command that holds it. While the last plan reads the key as not prepared or refused, the
 run ends `pending` with that section, after the section `Login`; both may be pending in
 one run, and neither stops the other.
+
+The API of the secrets may have been enabled by this same run, moments before
+(gcp_services-enable, its step 4.2): a create that Google refuses because the API does
+not answer yet (gcp_secret-setup says so: `apiOff` in its outputs) is tried again after
+the shared wait of thirty seconds, SECRET_TRIES times at most, within the run's limits
+for waits. When it still does not answer, the run ends `pending` with one fixed sentence
+and the table of a plan made after the enable, never the first plan's.
 
 Before its first read, right after its arguments are validated, the run asks every
 plugin command it can call (SUITE_COMMANDS) for its suite (ctx.check_suites): a plugin of
@@ -73,6 +84,7 @@ DNS = "aleogr-dns-cloudflare"  # its plan's read of the key; no step of this mod
 # anything is read or written. A unit test checks the list against the module's calls.
 SUITE_COMMANDS = (CLOUD, DB, DNS)  # its own and its plan's
 STOP_JOB = "aleogr-shared-stop-weeknight"
+INSTANCE_DESCRIBE = "gcp-cloud-sql_instance-describe"  # the instance's own check (step 4.5)
 
 
 def _plan_module():
@@ -132,6 +144,15 @@ DNS_STEPS = (
 )
 DNS_COMMAND = "gcloud secrets versions add %(secret)s --project=%(project)s --data-file=-"
 DNS_LAST_STEP = "8. Run /aleogr:platform-plan; its row dns then reads ready."
+# The Secret Manager API enabled in this run, moments before the secret's step.
+SECRET_TRIES = 5  # tries of gcp_secret-setup after an enable of this run, the first included
+API_JUST_ENABLED = ("The Secret Manager API was enabled moments ago by this run and does not "
+                    "answer yet, so the secret %s was not created: run "
+                    "/aleogr:platform-apply confirm=yes again in a minute.")
+API_JUST_ENABLED_HOW = ("the Secret Manager API was enabled moments ago: wait a minute, then "
+                        "run /aleogr:platform-apply confirm=yes")
+API_WAITED = ("Waited for the Secret Manager API enabled in this run: gcp_secret-setup was "
+              "answered on try %d.")
 DNS_HOW = ("create the Cloudflare token and store it with the command of the section DNS, "
            "then run /aleogr:platform-plan")
 
@@ -177,6 +198,8 @@ INSTANCE_GONE_HOW = ("the database instance this run asked to create was not fou
 RESUME_FAILED_HOW = "run /aleogr:platform-plan, then /aleogr:platform-apply confirm=yes"
 INSTANCE_NOT_READ = ("The database instance %s that this run asked to create in an earlier "
                      "command was not read by the plan, so this run did not go on with it.")
+INSTANCE_NOT_CHECKED = ("The database instance %s could not be read before its creation, so "
+                        "its creation was not asked for.")
 NIGHT_STOP_UNKNOWN = ("The database instance created in this run is stopped, but this run "
                       "could not tell whether its night stop was tested: the command that tested "
                       "it was cut by the time limit.")
@@ -275,7 +298,7 @@ def new_carry():
         "switchCreated": False,
         "instanceCreated": False,
         "changed": False,  # something was changed in this run (any command of it)
-        "createAsked": False,  # gcp-cloud-sql_instance-create was invoked in this run
+        "createAsked": False,  # the create was invoked in this run for a missing instance
         "instanceDone": False,  # its outcome is known (it ended, or a plan saw it stopped)
         "nightUnknown": False,  # seen stopped after a create the time limit cut
         "login": None,  # {"status", "steps", "pending"} of gcp_login-setup in this run
@@ -716,6 +739,15 @@ class Apply(object):
             self.end("failed", list(p.pending), sentences=sentences)
         if p.status == "unchanged" and not self.needs_resume(p):
             self.end(self.final_status("unchanged"), [], nothing=True)
+        if self.only_key_not_checked(p) and not self.needs_resume(p):
+            # The one row with an action is a stored key that could not be checked:
+            # nothing to make, with or without confirm=yes.
+            self.end("pending", [item("dns", PP.DNS_KEY_NOT_CHECKED_HOW)])
+
+    def only_key_not_checked(self, plan):
+        acting = [x for x in plan.items if x[2] != NONE]
+        return (plan.reads.key_not_checked and [x[0] for x in acting] == ["dns"]
+                and not self.instance_open())
 
     def needs_resume(self, plan):
         return (self.instance_open() and plan.instance_exists is True
@@ -859,6 +891,21 @@ class Apply(object):
         # Before this step, the cost line (answer(): said whenever this run asked for the
         # creation, in this command or an earlier one).
         self.check_step(skill)
+        if not resume and p.instance_exists is not False:
+            # The plan did not read the instance (its row is `not checked`, the project
+            # or a service it needs was missing then): the instance's own check first.
+            # Only an instance known to be missing is asked for; one that exists is left
+            # to the last plan, and the create is not invoked for it.
+            found = self.call(INSTANCE_DESCRIBE, {"projectId": pid,
+                                                  "instance": self.values["instance"]})
+            exists = _out(found).get("exists") if _status(found) != "failed" else None
+            if exists is True:
+                return
+            if exists is not False:
+                cause = (first_sentence(found) if _answer(found)
+                         else INSTANCE_NOT_CHECKED % self.values["instance"])
+                self.stop(skill, found, status="failed", sentences=[cause],
+                          items=[item(ITEM_OF[skill], STEP_FAILED_HOW % PP.as_how(cause))])
         # From here until its outcome is known, the instance may exist and run.
         c["createAsked"] = True
         self.register_abort()
@@ -946,14 +993,39 @@ class Apply(object):
         if self.carry["dns"] is None and self.dns_setup_due(self.first):
             pid = self.due_project_id(skill)
             self.check_step(skill)
-            r = self.call(skill, {"projectId": pid, "secret": self.values["dnsSecret"],
-                                  "mode": "apply"})
+            a = {"projectId": pid, "secret": self.values["dnsSecret"], "mode": "apply"}
+            r = self.call(skill, a)
+            tries = 1
+            # An API enabled moments ago by this run may not answer yet: the shared wait
+            # (thirty seconds, within the run's limits for waits), then the setup again.
+            while self.api_not_answering(r) and tries < SECRET_TRIES and self.ctx.wait():
+                tries += 1
+                r = self.call(skill, a)
             st = _status(r)
             self.ran(skill, r)
+            if self.api_not_answering(r):
+                self.api_just_enabled()
             if st not in DNS_STATUSES:
                 self.stop(skill, r)  # no section: the secret may not exist
+            if tries > 1:
+                self.sentences.append(API_WAITED % tries)
             self.carry["dns"] = {"status": st}
         self.dns_reached = True
+
+    def api_not_answering(self, r):
+        """gcp_secret-setup ended failed saying the API is off (`apiOff`), in a run whose
+        services' step enabled something (in this command or an earlier one)."""
+        return ("gcp_services-enable: updated" in self.carry["made"]
+                and _status(r) == "failed" and _out(r).get("apiOff") is True)
+
+    def api_just_enabled(self):
+        """The API enabled in this run still does not answer after the tries: pending,
+        one fixed sentence, and the table of a plan made after the enable (the first
+        plan's still lists the service as missing, as if the enable had failed)."""
+        self.stopped_item = "dns"
+        self.make_plan("the plan after the services were enabled", step=False)
+        self.end("pending", [item("dns", API_JUST_ENABLED_HOW)],
+                 sentences=[API_JUST_ENABLED % self.values["dnsSecret"]])
 
     # ======================================================================
     # Step 5: the last plan
@@ -977,7 +1049,11 @@ class Apply(object):
         left = [x for x in acting if not (x[0] == "login" and login_ran)
                 and not (x[0] == "dns" and dns_stands)]
         if left:
-            self.end("pending", [item(x[0], CONFIRM_HOW) for x in left])
+            # A stored key that could not be checked is nothing this run can make: its
+            # item says to run the plan again later, never this command.
+            self.end("pending", [item(x[0], PP.DNS_KEY_NOT_CHECKED_HOW
+                                      if x[0] == "dns" and p.reads.key_not_checked
+                                      else CONFIRM_HOW) for x in left])
         if dns_stands:
             # The key is not ready: the run is pending, whatever it created, until the
             # owner stores the token (the section DNS and its item, in answer()).

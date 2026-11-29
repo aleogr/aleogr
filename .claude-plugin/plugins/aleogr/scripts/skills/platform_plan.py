@@ -94,6 +94,24 @@ NOT_PREPARED = "not prepared"
 READY = "ready"
 REFUSED = "refused"
 BUDGET_API = "billingbudgets.googleapis.com"
+SECRET_API = "secretmanager.googleapis.com"
+# The services of the shared project that the rows `database switch` and `database
+# instance` need before they can be read (steps 6 and 7), taken from what their two
+# skills call. The switch (gcp-cloud-sql_instance-switch-setup): Resource Manager (the
+# project's number and its IAM policy), IAM (the role, the account, the pool and its
+# provider), Cloud Scheduler (the two night jobs), and the two APIs of the keyless
+# login it prepares for the workflow (IAM Credentials, Security Token Service). The
+# instance (gcp-cloud-sql_instance-describe, and the create that follows it): Cloud SQL
+# Admin, and Cloud Scheduler, whose night job the create runs to stop the instance.
+# Step 7 follows step 6, so while a service of either list is to enable both rows are
+# `not checked, will be checked after the services are enabled`, as before. A service of
+# platform.shared.services that is in neither list (the Budget API, Secret Manager)
+# does not hold them: an existing switch and instance are read and shown as they are
+# while such a service is still to enable.
+SWITCH_SERVICES = ("cloudresourcemanager.googleapis.com", "iam.googleapis.com",
+                   "iamcredentials.googleapis.com", "sts.googleapis.com",
+                   "cloudscheduler.googleapis.com")
+INSTANCE_SERVICES = ("sqladmin.googleapis.com", "cloudscheduler.googleapis.com")
 RUNNING_STATES = ("running", "starting", "creating")
 
 # The weeknight and weekend jobs of the switch, by the part names of its lastRunFailed.
@@ -121,6 +139,20 @@ DNS_REFUSED_LINE = ("The DNS key stored in the secret %s is not accepted by Clou
                     "how to create a new token and store it.")
 DNS_NOT_CHECKED_LINE = ("The DNS key could not be checked; /aleogr:platform-apply confirm=yes "
                         "reads it again and creates its secret when it is missing.")
+# The secret holds a key, but Cloudflare could not be asked about it: nothing is left for
+# platform-apply to make, so the line never sends the owner to it.
+DNS_KEY_NOT_CHECKED_LINE = ("The DNS key is stored, but whether Cloudflare accepts it could "
+                            "not be checked; nothing is to be made for it: run "
+                            "/aleogr:platform-plan again later.")
+DNS_KEY_NOT_CHECKED_HOW = ("the DNS key is stored but could not be checked: run "
+                           "/aleogr:platform-plan again later")
+ONLY_KEY_NOT_CHECKED = ("Nothing is to be made now: run /aleogr:platform-plan again later, to "
+                        "check the DNS key.")
+# The secret is not there only because its API is still to enable: said plainly, so the
+# row `dns` does not read as something that went wrong.
+DNS_API_LINE = ("The DNS key waits for the Secret Manager API (%s), which is not enabled in "
+                "the shared project yet: /aleogr:platform-apply confirm=yes enables it, then "
+                "creates the empty secret.") % SECRET_API
 NOTHING_TO_DO = "nothing to do"
 
 # Fixed here (the SKILL.md leaves their wording to the answer).
@@ -337,6 +369,36 @@ class Reads(object):
     def services_unchanged(self):
         return _status(self.services) == "unchanged"
 
+    @property
+    def services_missing(self):
+        """The services the plan of gcp_services-enable would enable (would-update): a
+        list of names, or None when it gave no such list."""
+        if _status(self.services) != "would-update":
+            return None
+        names = _out(self.services).get("enabled")
+        if not isinstance(names, list) or not names or not all(
+                isinstance(n, str) and n for n in names):
+            return None
+        return list(names)
+
+    @property
+    def database_services_enabled(self):
+        """The rows `database switch` and `database instance` can be read (steps 6 and
+        7): every service is enabled, or those still to enable are known and none of
+        them is one the two rows need (SWITCH_SERVICES, INSTANCE_SERVICES)."""
+        if self.services_unchanged:
+            return True
+        missing = self.services_missing
+        if missing is None:
+            return False
+        return not any(n in SWITCH_SERVICES or n in INSTANCE_SERVICES for n in missing)
+
+    @property
+    def key_not_checked(self):
+        """The secret holds a key and the read of the zone could not tell whether
+        Cloudflare accepts it."""
+        return secret_state(self) == "stored" and dns_row(self)[1] == NOT_CHECKED
+
 
 class Caller(object):
     """How gather() invokes the skills: call(command, skill, args) runs another plugin's
@@ -499,7 +561,9 @@ def _gather(args, caller, r, wanted):
             r.failure = _call_failure(r.budget, "budget alert", r.again)
             return
 
-    if not r.services_unchanged:
+    # Steps 6 and 7 wait only for the services they need (SWITCH_SERVICES,
+    # INSTANCE_SERVICES): another service still to enable does not hide them.
+    if not r.database_services_enabled:
         return
 
     # Step 6: the database switch.
@@ -596,7 +660,7 @@ def switch_row(r):
         return ("database switch", NOT_CHECKED_PROJECT, CREATE)
     if not r.budget_checked or (r.failure is not None and r.reached < 6):
         return None
-    if not r.services_unchanged:
+    if not r.database_services_enabled:
         return ("database switch", NOT_CHECKED_SERVICES, CREATE)
     st = _status(r.switch)
     missing = ", ".join(_out(r.switch).get("missing") or [])
@@ -616,7 +680,7 @@ def instance_row(r):
         return ("database instance", NOT_CHECKED_PROJECT, CREATE)
     if not r.budget_checked or (r.failure is not None and r.reached < 6):
         return None
-    if not r.services_unchanged:
+    if not r.database_services_enabled:
         return ("database instance", NOT_CHECKED_SERVICES, CREATE)
     if r.reached < 7:
         return ("database instance", NOT_CHECKED_SWITCH, BLOCKED)
@@ -777,7 +841,7 @@ def switch_secrets(result):
 def lines_under(p):
     """The lines under the table, as they apply: the cause of a stop, the cost line, the
     last runs of the night jobs, the running instance, the login not checked, the DNS key
-    refused or not checked."""
+    refused, not checked, or waiting for its API."""
     r = p.reads
     out = []
     if p.failure is not None and p.items:
@@ -796,7 +860,9 @@ def lines_under(p):
     if p.state("dns") == REFUSED:
         out.append(DNS_REFUSED_LINE % (r.values["dnsSecret"], r.values["domain"]))
     elif p.state("dns") == NOT_CHECKED:
-        out.append(DNS_NOT_CHECKED_LINE)
+        out.append(DNS_KEY_NOT_CHECKED_LINE if r.key_not_checked else DNS_NOT_CHECKED_LINE)
+    elif p.state("dns") == NOT_PREPARED and SECRET_API in (r.services_missing or ()):
+        out.append(DNS_API_LINE)
     return out
 
 
@@ -808,10 +874,17 @@ def last_line(p):
     acting = [x for x in p.items if x[2] != NONE]
     if not acting:
         return NOTHING_TO_DO
+    dns = p.action("dns")
+    if p.reads.key_not_checked:
+        # A stored key that could not be checked is nothing platform-apply can make: it
+        # is not counted, and its own line says to run the plan again later.
+        acting = [x for x in acting if x[0] != "dns"]
+        dns = None
+        if not acting:
+            return ONLY_KEY_NOT_CHECKED
     n = len(acting)
     made = [x for x in acting if x[0] not in ("login", "dns")]
     login = any(x[0] == "login" for x in acting)
-    dns = p.action("dns")
     parts = []
     if made:
         parts.append(CREATES_THEM if len(made) > 1 else CREATES_IT)

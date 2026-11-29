@@ -8,7 +8,9 @@ create`, runs only with mode=apply, only when the secret is missing, through ctx
 after the command passed this skill's allowlist of writes (checked in both modes, so a
 plan never announces a write the apply refuses). After the create, and after a create
 that answered that the secret already exists, the state is read again: nothing read
-before the create is kept.
+before the create is kept. A create refused because the API is off (or was enabled
+moments ago and does not answer yet) ends `failed` with a sentence of its own and
+`apiOff: true` in its outputs; this module does not wait: its caller does.
 
 This module never adds, reads, disables or destroys a version, and builds no such
 command. The value is stored by the owner, in a terminal, with the command of the item
@@ -67,6 +69,14 @@ READ_FAILED = ("The secret %s could not be read in %s; nothing was changed. Chec
 CREATE_FAILED = ("The secret %s could not be created in %s; nothing was changed. Check "
                  "that the Secret Manager API is enabled there and that the active gcloud "
                  "account may create secrets in it.")
+# The create refused because the API is off, or was enabled moments ago and does not
+# answer yet (an enable takes a while to reach every part of Google Cloud). The result
+# then carries `apiOff: true` in its outputs, so a caller that enabled the API in its
+# own run can wait and try again (platform-apply does).
+CREATE_API_OFF = ("The secret %s could not be created in %s because the Secret Manager "
+                  "API is off there, or was enabled moments ago and does not answer yet; "
+                  "nothing was changed. Wait a minute when it was just enabled, or enable "
+                  "secretmanager.googleapis.com there, then run this again.")
 APPEARED = "The secret was created by another run between the check and the create."
 NOT_CONFIRMED = ("The create answered that the secret %s already exists in %s, but it "
                  "could not be read.")
@@ -108,8 +118,12 @@ def run(args, ctx):
     mode = args.get("mode") or DEFAULT_MODE
     shown_mode = mode if mode in ("plan", "apply") else DEFAULT_MODE
 
-    def result(status, secret=None, name=None, resources=(), pending=(), lines=()):
-        return ctx.result(status, D.outputs(secret, name), resources=resources,
+    def result(status, secret=None, name=None, resources=(), pending=(), lines=(),
+               api_off=False):
+        outputs = D.outputs(secret, name)
+        if api_off:
+            outputs["apiOff"] = True  # only on a create the API refused as off
+        return ctx.result(status, outputs, resources=resources,
                           pending=pending, cost=dict(COST), lines=lines, mode=shown_mode)
 
     problem = validate(args)
@@ -154,6 +168,9 @@ def run(args, ctx):
     if not c.ok:
         text = c.text
         if "ALREADY_EXISTS" not in text and "already exists" not in text:
+            if D.api_off(text):
+                return result("failed", name=name, api_off=True,
+                              lines=[CREATE_API_OFF % (name, project_id)])
             return result("failed", name=name, lines=[CREATE_FAILED % (name, project_id)])
         after = D.read_state(ctx, project_id, name)
         if after.secret in (D.EMPTY, D.STORED):

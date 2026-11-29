@@ -1,0 +1,44 @@
+# As platform-apply-dns-api-off, but the API enabled by this run never answers within the
+# run: the secret's step is tried five times, thirty seconds apart, and each create is
+# refused as if the API were off. The run ends pending with one fixed sentence (the API
+# was enabled moments ago: run the same command again in a minute) and the table of a
+# plan made after the enable, never the first plan's, which would read as if the enable
+# had failed. No section DNS: the secret does not exist yet.
+CALLED ^services enable secretmanager\.googleapis\.com --project=aleogr-shared-zz99$
+COUNT 5 ^secrets create cloudflare-dns --project=aleogr-shared-zz99 --replication-policy=automatic --labels=aleogr-platform=shared$
+AT_MOST 5 ^secrets create
+COUNT 4 ^sleep 30$
+AT_MOST 4 ^sleep
+ORDER ^services enable >> ^secrets create
+ORDER ^secrets create >> ^sleep 30$
+NOT_CALLED ^(projects create|billing projects link|billing budgets create|sql instances create|scheduler jobs create)
+OUTPUT ^gcp_services-enable: updated$
+OUTPUT ^gcp_secret-setup: failed$
+OUTPUT ^The Secret Manager API was enabled moments ago by this run and does not answer yet, so the secret cloudflare-dns was not created: run /aleogr:platform-apply confirm=yes again in a minute\.$
+OUTPUT "item": "dns", "reason": "manual", "how": "the Secret Manager API was enabled moments ago: wait a minute, then run /aleogr:platform-apply confirm=yes"
+OUTPUT "status": "pending"
+OUTPUT_NOT "status": "failed"
+# The table of the plan made after the enable.
+OUTPUT ^\| services \| all enabled \| none \|$
+OUTPUT_NOT missing: secretmanager
+OUTPUT ^\| database switch \| ready \| none \|$
+OUTPUT ^\| database instance \| exists, stopped \| none \|$
+OUTPUT ^\| dns \| not prepared \| blocked \|$
+OUTPUT_NOT ^gcp-cloud-sql_
+OUTPUT_NOT ^Cost:
+OUTPUT_NOT ^nothing to do$
+OUTPUT_NOT ^DNS$
+OUTPUT_NOT gcloud secrets versions add
+OUTPUT_NOT could not be created
+OUTPUT_NOT SERVICE_DISABLED
+OUTPUT_NOT has not been used
+# The secret holds no value: it is never read and Cloudflare is never asked.
+NOT_CALLED ^secrets versions access
+NOT_CALLED ^curl
+# The key is in no answer, and the tooling never stores, reads back or removes a version.
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+NOT_CALLED ^secrets versions (add|destroy|disable|enable)
+NOT_CALLED ^secrets (delete|update|set-iam-policy|add-iam-policy-binding)
+NOT_CALLED ^curl .*--request (POST|PUT|PATCH|DELETE)

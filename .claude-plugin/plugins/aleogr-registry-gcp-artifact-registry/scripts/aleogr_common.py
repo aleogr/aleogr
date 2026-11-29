@@ -63,6 +63,7 @@ EXIT_USAGE = 2  # bad usage: unknown option, malformed argument, unknown skill
 EXIT_NOT_CONVERTED = 64  # the skill, or this mode of it, is not converted
 EXIT_SOFTWARE = 70  # a bug of the command: a refused read or write (after its `failed`
 #                     result), an unexpected exception
+EXIT_INTERRUPTED = 130  # the owner interrupted the command (Ctrl-C), as a shell reports it
 
 PROVIDER_TOOLS = ("gcloud", "gh", "git", "go", "curl")
 
@@ -80,9 +81,11 @@ class ReadRefused(Exception):
     """
 
     def __init__(self, argv, reason):
-        self.argv = list(argv)
+        # Only the command as its `+ ` line would show it: never the arguments
+        # themselves, which may hold a Hidden value.
+        self.shown = argv if isinstance(argv, str) else show_command(argv)
         self.reason = reason
-        super().__init__("refused, not a read: %s (%s)" % (show_command(argv), reason))
+        super().__init__("refused, not a read: %s (%s)" % (self.shown, reason))
 
 
 class TimeLimit(Exception):
@@ -488,12 +491,15 @@ def _strip_global(tool, args):
 
 def _secret_access(argv):
     """True when `argv` (plain) is a gcloud command that prints the value of a secret:
-    `secrets` and `access` among its first five words (`secrets versions access`, with
-    or without `beta` or `alpha` before it)."""
+    `secrets` and `access` both among its words that are not flags (`secrets versions
+    access`, with or without `beta` or `alpha` before it, wherever its flags and their
+    values are written). Every such word is looked at, however many come first: a
+    flag's value written as a word of its own is a word like any other, so a command
+    with both words is taken as that read even when one of them is such a value."""
     if not argv or _tool_name(argv[0]) != "gcloud":
         return False
-    lead = [a for a in argv[1:] if not a.startswith("-")][:5]
-    return "secrets" in lead and "access" in lead
+    words = [a for a in argv[1:] if not a.startswith("-")]
+    return "secrets" in words and "access" in words
 
 
 def read_refusal(argv, plugin=None):
@@ -1805,6 +1811,24 @@ class Hidden(object):
 
     __repr__ = __str__
 
+    # Never in a serialised form: pickle, copyreg and anything built on them would
+    # write the value out. A copy stays a Hidden (the copy module asks these two first).
+
+    def __reduce__(self):
+        raise TypeError("a hidden value cannot be serialised")
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("a hidden value cannot be serialised")
+
+    def __getstate__(self):
+        raise TypeError("a hidden value cannot be serialised")
+
+    def __copy__(self):
+        return Hidden(self.value, self.shown)
+
+    def __deepcopy__(self, memo):
+        return Hidden(self.value, self.shown)
+
 
 def _plain(argv):
     """The arguments as they run: a Hidden one is its value."""
@@ -1815,6 +1839,29 @@ def show_command(argv):
     """The command as its `+ ` line shows it: shell-quoted, a Hidden argument as its
     `shown` text."""
     return " ".join(a.shown if isinstance(a, Hidden) else shlex.quote(str(a)) for a in argv)
+
+
+# The environment variables `curl` is never given. `--disable` stops its configuration
+# file only; these would still change what the call that carries the key trusts or
+# writes: SSLKEYLOGFILE makes it write the session's TLS keys to a file, CURL_HOME names
+# another folder for its files, CURL_CA_BUNDLE, SSL_CERT_FILE and SSL_CERT_DIR replace
+# the certificate authorities it trusts (whoever sets them can read the key in transit).
+# The proxy variables (HTTPS_PROXY, ALL_PROXY, NO_PROXY, ...) are kept: Cloud Shell and
+# a cloud session may reach the internet only through theirs. A proxy that re-signs TLS
+# with an authority of its own, given by one of the variables removed here, is refused
+# by curl: the read fails closed and the key is not sent.
+CURL_ENV_REMOVED = ("SSLKEYLOGFILE", "CURL_HOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE",
+                    "SSL_CERT_DIR")
+
+
+def curl_environment(environ=None):
+    """The environment `curl` runs with: `environ` (os.environ when None) without the
+    variables of CURL_ENV_REMOVED, whatever their letter case."""
+    env = dict(os.environ if environ is None else environ)
+    for name in list(env):
+        if name.upper() in CURL_ENV_REMOVED:
+            del env[name]
+    return env
 
 
 def _bounded(timeout):
@@ -1871,6 +1918,8 @@ def _run(given, timeout, cwd, env, stream, bearer=None, secret=False):
     stream.flush()
     timeout, deadline = _bounded(timeout)
     stdin = None if bearer is None else bearer_input(bearer)
+    if argv and _tool_name(argv[0]) == "curl":
+        env = curl_environment(env)
     timed_out = False
     try:
         code, out, err = _run_process(argv, timeout, cwd=cwd, env=env, stdin=stdin)
@@ -3447,13 +3496,17 @@ def refused_result(ctx):
 TIME_LIMIT_SENTENCE = ("This run reached its time limit while a command was still running; "
                        "that command may still take effect.")
 UNEXPECTED_SENTENCE = "This run stopped on an unexpected error of the tooling."
+INTERRUPTED_SENTENCE = ("This run was interrupted (Ctrl-C); a command that was still "
+                        "running may still take effect.")
+INTERRUPTED_LINE = "interrupted"
 READ_STATE_SENTENCE = "Read the state before running it again: the plan shows it."
 ABORTED_COST = {"fixed": False, "notes": "the run may have changed something"}
 
 
 def aborted_result(ctx, sentence):
-    """The result printed when a run was aborted (TimeLimit, or any unexpected
-    exception): `failed`, `sentence` (TIME_LIMIT_SENTENCE or UNEXPECTED_SENTENCE), what
+    """The result printed when a run was aborted (TimeLimit, an interruption by the
+    owner, or any unexpected exception): `failed`, `sentence` (TIME_LIMIT_SENTENCE,
+    INTERRUPTED_SENTENCE or UNEXPECTED_SENTENCE), what
     this run had already written, the lines the module registered (ctx.on_abort), then
     READ_STATE_SENTENCE. For a module that calls other commands, never that nothing was
     written: the lines it registered, or REFUSED_UNKNOWN (_written_lines). Nothing of
@@ -3478,7 +3531,8 @@ def version_result(ctx, sentence):
 def run_skill(module, args, ctx):
     """module.run(args, ctx), and every way it can end: (Result, exit code, the kind of
     ending or None). A refused read or write gives refused_result, the time limit and
-    any other exception aborted_result, each with EXIT_SOFTWARE; a run that returns no
+    any other exception aborted_result, each with EXIT_SOFTWARE; an interruption by the
+    owner (KeyboardInterrupt) aborted_result with EXIT_INTERRUPTED; a run that returns no
     Result is an unexpected error. The kind (`not a read`, `not an allowed write`, `time
     limit`, `unexpected error`) is for the one line on stderr."""
     try:
@@ -3495,6 +3549,10 @@ def run_skill(module, args, ctx):
         except AttributeError:
             pass
         return aborted_result(ctx, TIME_LIMIT_SENTENCE), EXIT_SOFTWARE, "time limit reached"
+    except KeyboardInterrupt:
+        # Ctrl-C: the result of an aborted run (what it had written, the lines the
+        # module registered), never a traceback.
+        return aborted_result(ctx, INTERRUPTED_SENTENCE), EXIT_INTERRUPTED, INTERRUPTED_LINE
     except Exception:  # noqa: BLE001 - never a traceback: its text may hold values
         return aborted_result(ctx, UNEXPECTED_SENTENCE), EXIT_SOFTWARE, "unexpected error"
     if not isinstance(result, Result):
@@ -3522,9 +3580,24 @@ def _converted(module, mode):
 
 
 def main(plugin, root, argv, stdout=None, stderr=None):
-    """Dispatch `<plugin> ...`. Returns the exit code."""
+    """Dispatch `<plugin> ...`. Returns the exit code. An interruption by the owner
+    (Ctrl-C) never ends in a traceback: while a skill runs it ends with the result of an
+    aborted run (run_skill); anywhere else (before the skill starts, or while its answer
+    is printed) with one fixed line on stderr. Either way the exit code is 130."""
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
+    try:
+        return _main(plugin, root, argv, stdout, stderr)
+    except KeyboardInterrupt:
+        try:
+            stderr.write("%s: %s\n" % (plugin, INTERRUPTED_LINE))
+            stderr.flush()
+        except Exception:  # noqa: BLE001 - a closed stream: the exit code still says it
+            pass
+        return EXIT_INTERRUPTED
+
+
+def _main(plugin, root, argv, stdout, stderr):
     try:
         inv = parse_command_line(argv)
     except UsageError as e:

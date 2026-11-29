@@ -8,9 +8,11 @@ No provider is reached: the runner's tests use stand-in commands in a temporary 
 The only key is the fictitious one of the fixtures.
 """
 
+import copy
 import io
 import json
 import os
+import pickle
 import shutil
 import subprocess
 import sys
@@ -771,3 +773,164 @@ class TestFakeCurl(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHiddenIsNeverSerialised(unittest.TestCase):
+    """The final review of stage 5a-1 (finding 5): a Hidden cannot be pickled, and a
+    refusal keeps the command as it is shown, never its arguments."""
+
+    def test_no_pickle_of_any_protocol(self):
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            with self.subTest(protocol=protocol):
+                with self.assertRaises(TypeError) as e:
+                    pickle.dumps(key(), protocol)
+                self.assertNotIn(KEY, texts(e.exception))
+        for holder in ([key()], {"k": key()}, (key(),), common.Completed(0, key(), "")):
+            with self.subTest(holder=type(holder).__name__):
+                with self.assertRaises(TypeError):
+                    pickle.dumps(holder)
+
+    def test_the_methods_that_serialise_raise(self):
+        k = key()
+        for call in (k.__reduce__, lambda: k.__reduce_ex__(2), lambda: k.__reduce_ex__(4),
+                     k.__getstate__):
+            with self.assertRaises(TypeError) as e:
+                call()
+            self.assertNotIn(KEY, texts(e.exception))
+        import copyreg
+        with self.assertRaises(TypeError):
+            copyreg.__reduce_ex__(k, 2)
+
+    def test_a_copy_is_still_hidden(self):
+        for made in (copy.copy(key()), copy.deepcopy(key()), copy.deepcopy([key()])[0]):
+            self.assertIsInstance(made, common.Hidden)
+            self.assertEqual((made.value, made.shown), (KEY, "<key>"))
+            self.assertNotIn(KEY, texts(made))
+
+    def test_json_still_refuses_it(self):
+        with self.assertRaises(TypeError) as e:
+            json.dumps({"key": key()})
+        self.assertNotIn(KEY, texts(e.exception))
+
+    def test_a_refusal_keeps_the_shown_command_only(self):
+        argv = CURL[:-1] + [key(), URL]
+        for e in (common.ReadRefused(argv, "why"), common.WriteRefused(
+                common.show_command(argv), "why")):
+            with self.subTest(e=type(e).__name__):
+                self.assertFalse(hasattr(e, "argv"))
+                held = [v for v in list(vars(e).values()) + list(e.args)]
+                for v in held:
+                    self.assertIsInstance(v, str)
+                self.assertNotIn(KEY, texts(e) + repr(vars(e)))
+                self.assertIn("<key>", str(e))
+                # It can be serialised, and the value is in no form of it.
+                self.assertNotIn(KEY.encode(), pickle.dumps(e))
+        self.assertEqual(common.ReadRefused(argv, "why").shown, common.show_command(argv))
+
+    def test_the_runners_raise_it_without_the_arguments(self):
+        with StandIns() as s:
+            for call in (lambda: common.run(CURL[:-1] + [key(), URL], stream=io.StringIO(),
+                                            bearer=common.Hidden("short", "<key>")),
+                         lambda: common.run_read(CURL + [key()], stream=io.StringIO(),
+                                                 plugin=DNS, bearer=key()),
+                         lambda: common.run_read_secret(SECRET + [key()],
+                                                        stream=io.StringIO(), plugin=DNS)):
+                with self.assertRaises(common.ReadRefused) as e:
+                    call()
+                self.assertFalse(hasattr(e.exception, "argv"))
+                self.assertNotIn(KEY.encode(), pickle.dumps(e.exception))
+                self.assertNotIn(KEY, texts(e.exception))
+            self.assertEqual(s.ran(), [])
+
+
+ENV_STAND_IN = """#!/bin/sh
+cat > /dev/null
+env
+"""
+
+
+class TestCurlEnvironment(unittest.TestCase):
+    """Finding 6: the call that carries the key runs without the variables that change
+    what curl trusts or writes; the proxy variables stay."""
+
+    REMOVED = ("SSLKEYLOGFILE", "CURL_HOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE",
+               "SSL_CERT_DIR")
+    KEPT = ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "NO_PROXY", "HOME")
+
+    def test_the_list(self):
+        self.assertEqual(common.CURL_ENV_REMOVED, self.REMOVED)
+
+    def test_the_child_does_not_see_them(self):
+        with StandIns() as s:
+            with open(os.path.join(s.dir, "curl"), "w") as f:
+                f.write(ENV_STAND_IN)
+            for name in self.REMOVED + self.KEPT:
+                os.environ[name] = "/set/for/%s" % name
+            os.environ["ssl_cert_file"] = "/set/in/lower/case"
+            before = dict(os.environ)
+            for call in (lambda: common.run(CURL, stream=io.StringIO(), bearer=key()),
+                         lambda: common.run_read(CURL, stream=io.StringIO(), plugin=DNS,
+                                                 bearer=key()),
+                         lambda: common.run(CURL, stream=io.StringIO(), bearer=key(),
+                                            env=dict(os.environ, EXTRA="1"))):
+                seen = dict(l.split("=", 1) for l in call().out.splitlines() if "=" in l)
+                for name in self.REMOVED + ("ssl_cert_file",):
+                    self.assertNotIn(name, seen)
+                for name in self.KEPT:
+                    self.assertEqual(seen.get(name), "/set/for/%s" % name)
+                self.assertEqual(seen.get("PATH"), os.environ["PATH"])
+            self.assertEqual(dict(os.environ), before, "this process keeps its own")
+
+    def test_any_other_command_keeps_its_environment(self):
+        with StandIns() as s:
+            with open(os.path.join(s.dir, "gcloud"), "w") as f:
+                f.write(ENV_STAND_IN)
+            for name in self.REMOVED:
+                os.environ[name] = "/set/for/%s" % name
+            out = common.run(["gcloud", "--version"], stream=io.StringIO()).out
+            seen = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+            for name in self.REMOVED:
+                self.assertEqual(seen.get(name), "/set/for/%s" % name)
+
+    def test_the_helper_copies(self):
+        given = {"SSLKEYLOGFILE": "x", "Curl_Home": "y", "HTTPS_PROXY": "p", "A": "b"}
+        self.assertEqual(common.curl_environment(given), {"HTTPS_PROXY": "p", "A": "b"})
+        self.assertEqual(len(given), 4)
+
+
+class TestSecretAccessEveryWord(unittest.TestCase):
+    """Finding 7: the second guard looks at every word that is not a flag, however many
+    words come before `access`."""
+
+    REVIEW = ["gcloud", "secrets", "--project", "a", "--format", "b", "--filter", "c",
+              "versions", "access", "latest", "--secret=cloudflare-dns"]
+
+    def test_the_example_of_the_review(self):
+        self.assertTrue(common._secret_access(self.REVIEW))
+        self.assertTrue(common._secret_access(
+            ["gcloud", "--project", "a", "--format", "b", "--filter", "c", "--account", "d",
+             "--verbosity", "e", "--configuration", "f", "beta", "secrets", "versions",
+             "access", "latest"]))
+
+    def test_it_is_refused_as_a_plain_read_everywhere(self):
+        for plugin in [None] + plugin_commands():
+            with self.subTest(plugin=plugin):
+                self.assertIsNotNone(common.read_use_refusal(self.REVIEW, plugin))
+                self.assertEqual(common._input_refusal(self.REVIEW),
+                                 "a secret's value read as plain text")
+                with self.assertRaises(common.ReadRefused):
+                    common.run_read(self.REVIEW, stream=io.StringIO(), plugin=plugin)
+        # Hidden output alone does not make it a read: it is on no allowlist.
+        with self.assertRaises(common.ReadRefused):
+            common.run_read_secret(self.REVIEW, stream=io.StringIO(), plugin=DNS)
+
+    def test_the_reads_of_secrets_that_print_no_value_are_not_taken_for_it(self):
+        for argv in (["gcloud", "secrets", "describe", "cloudflare-dns",
+                      "--project=demo-shared-1", "--format=json"],
+                     ["gcloud", "secrets", "versions", "list", "cloudflare-dns",
+                      "--project=demo-shared-1", "--filter=state:ENABLED", "--limit=1",
+                      "--format=json"],
+                     ["gcloud", "services", "list", "--enabled"],
+                     ["gh", "secrets", "access"]):
+            self.assertFalse(common._secret_access(argv), argv)
+        self.assertTrue(common._secret_access(SECRET))

@@ -1,10 +1,13 @@
 # The key is stored, but Cloudflare cannot be reached (curl fails, printing its input): the
 # row dns is not checked / prepare, never a silent none and never a failed plan; one line
-# says so, and nothing curl printed is shown.
+# says so and to run the plan again later, and nothing curl printed is shown.
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=aleogr\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
 NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
 OUTPUT ^\| dns \| not checked \| prepare \|$
-OUTPUT ^The DNS key could not be checked; /aleogr:platform-apply confirm=yes reads it again and creates its secret when it is missing\.$
+OUTPUT ^The DNS key is stored, but whether Cloudflare accepts it could not be checked; nothing is to be made for it: run /aleogr:platform-plan again later\.$
+OUTPUT ^Nothing is to be made now: run /aleogr:platform-plan again later, to check the DNS key\.$
+# The secret is stored: platform-apply has nothing to make, so no line sends the owner to it.
+OUTPUT_NOT platform-apply
 OUTPUT "status": "would-update"
 OUTPUT_NOT "status": "(failed|unchanged)"
 OUTPUT_NOT ^nothing to do$

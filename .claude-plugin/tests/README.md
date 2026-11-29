@@ -166,7 +166,15 @@ stage 5a-1 (the platform's DNS key) it prints `passed 730, failed 0, not convert
 `secret-*` scenarios of `gcp_secret-describe` and `gcp_secret-setup`, the 16 `zone-describe-*`
 of `cloudflare_zone-describe`, and 14 new ones of the platform's orchestrators (the 7
 `platform-plan-dns-*`, the 5 `platform-apply-dns-*`, `platform-apply-login-and-dns` and
-`platform-apply-continue-dns`, the last over three commands with a `step-limit` file).
+`platform-apply-continue-dns`, the last over three commands with a `step-limit` file). After
+the fixes of stage 5a-1's final review it prints `passed 733, failed 0, not converted 6`, with
+`platform-apply-dns-api-wait` (the Secret Manager API enabled by the run answers on the second
+try of the secret's step, after one `sleep 30`), `platform-apply-dns-api-not-ready` (it never
+answers: five tries, four waits, `pending` with the table of a plan made after the enable) and
+`secret-setup-create-api-off` (the setup's own answer to a create refused because the API is
+off); `platform-apply-dns-api-off` and `platform-plan-dns-api-off` now pin that the rows of the
+database are read as they are, that their skills are not invoked and that no cost line is
+printed, and `platform-plan-dns-unreadable` the line of a stored key that could not be checked.
 
 **The platform scenarios and the DNS key.** `platform-plan` and `platform-apply` read
 `defaults.json`, so their scenarios ask for the real domain of the defaults (the response of
@@ -202,7 +210,7 @@ script parses as Python 3.9; and, for the key of the DNS provider (`test_key.py`
 in no `+` line, output, result, error or exception text whatever `curl` or `gcloud` answers,
 that only the DNS plugin's command may read a secret's value or run `curl`, that no skill
 adds, reads back or removes a version, and the section `DNS` of `platform-apply` word for word
-(1236 tests at the end of stage 5a-1):
+(1236 tests at the end of stage 5a-1, 1288 after the fixes of its final review):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

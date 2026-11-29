@@ -79,7 +79,7 @@ class Cloud(object):
     def __init__(self, **state):
         self.project = True
         self.billing = True
-        self.services = True
+        self.services = True  # True, False (only the first is enabled), or the list missing
         self.budget = True
         self.switch = True
         self.instance = "stopped"  # None (missing), creating, running, stopped, "unread"
@@ -92,6 +92,7 @@ class Cloud(object):
         for k, v in state.items():
             setattr(self, k, v)
         self.calls = []  # (skill, args) of the steps (not the plan's reads)
+        self.checks = []  # the instance's own check before a create (step 4.5): its args
         self.reads = []  # the plan's invocations
         self.answers = {}  # skill -> result, or a list (one per call), overriding the cloud
 
@@ -102,7 +103,7 @@ class Cloud(object):
             if not self.project:
                 return res(exists=False, projectId=None)
             return res(exists=True, projectId=PID, billingLinked=self.billing,
-                       enabledServices=SERVICES if self.services else SERVICES[:1])
+                       enabledServices=SERVICES if self.services is True else SERVICES[:1])
         if name == "gcp_login-describe":
             return res(prepared=self.login, readable=True)
         if name == "gcp_secret-describe":
@@ -119,10 +120,11 @@ class Cloud(object):
                 return res("failed", answer=["Cloudflare could not be reached."], key=None)
             return res(key=self.key)
         if name == "gcp_services-enable":
-            if self.services:
+            if self.services is True:
                 return res(projectId=PID, enabled=[], alreadyEnabled=SERVICES)
-            return res("would-update", projectId=PID, enabled=SERVICES[1:],
-                       alreadyEnabled=SERVICES[:1])
+            missing = SERVICES[1:] if self.services is False else list(self.services)
+            return res("would-update", projectId=PID, enabled=missing,
+                       alreadyEnabled=[x for x in SERVICES if x not in missing])
         if name == "gcp_budget-alert-setup":
             return res(compared=True) if self.budget else res("would-create")
         if name == "gcp-cloud-sql_instance-switch-setup":
@@ -156,7 +158,7 @@ class Cloud(object):
             self.project = True
             return res("created", projectId=PID)
         if name == "gcp_services-enable":
-            if self.services:
+            if self.services is True:
                 return res()
             self.services = True
             return res("updated")
@@ -226,8 +228,10 @@ class Caller(object):
 class FakeCtx(object):
     """The parts of a Context that platform-apply uses, with the limits injected."""
 
-    def __init__(self, step=True, may_continue=True):
+    def __init__(self, step=True, may_continue=True, waits=True):
         self.plugin = "aleogr"
+        self.waits = waits  # bool, or how many waits the run's limits allow
+        self.waited = 0
         self.step = step  # bool, or a list of answers, one per step_allowed()
         self.steps_begun = 0
         self.may = may_continue
@@ -247,6 +251,12 @@ class FakeCtx(object):
 
     def may_continue(self):
         return self.may
+
+    def wait(self, counted=True):
+        if self.waits is not True and self.waited >= int(self.waits):
+            return False
+        self.waited += 1
+        return True
 
     def continue_run(self, line, carry, cost=None, **kw):
         self.continued = (line, copy.deepcopy(carry))
@@ -285,6 +295,13 @@ class Run(object):
     def call(self, command, name, a):
         expected = skill.DB if name.startswith("gcp-cloud-sql_") else skill.CLOUD
         assert command == expected, (command, name)
+        if name == "gcp-cloud-sql_instance-describe":
+            # The instance's own check (step 4.5): a read, answered as the plan's is; it
+            # is kept apart from the steps, with what had been invoked before it.
+            assert a == {"projectId": PID, "instance": "aleogr-shared"}, a
+            self.cloud.checks.append(names(self.cloud))
+            given = self.cloud.answers.get("check")
+            return copy.deepcopy(given) if given is not None else self.cloud.read(name, a)
         return self.cloud.step(name, a)
 
     def go(self):
@@ -879,9 +896,46 @@ class TestDns(unittest.TestCase):
         self.assertEqual(cloud.calls, [])  # the secret holds a value: nothing to create
         self.assertEqual(h.block["status"], "pending")
         self.assertNotIn("DNS", h.lines)
-        self.assertIn(PP.DNS_NOT_CHECKED_LINE, h.lines)
+        # The secret is stored: there is nothing this command can make, so neither the
+        # line nor the item sends the owner back to it (it would loop): the plan, later.
+        self.assertNotIn(PP.DNS_NOT_CHECKED_LINE, h.lines)
+        self.assertIn(PP.DNS_KEY_NOT_CHECKED_LINE, h.lines)
         self.assertEqual(h.block["pending"], [{"item": "dns", "reason": "manual",
-                                               "how": "/aleogr:platform-apply confirm=yes"}])
+                                               "how": PP.DNS_KEY_NOT_CHECKED_HOW}])
+        self.assertIn("run /aleogr:platform-plan again later", PP.DNS_KEY_NOT_CHECKED_LINE)
+        self.assertIn("run /aleogr:platform-plan again later", PP.DNS_KEY_NOT_CHECKED_HOW)
+        for text in (h.text, json.dumps(h.block)):
+            self.assertNotIn("platform-apply confirm=yes reads it again", text)
+            self.assertNotIn("creates its secret", text)
+            self.assertNotIn('"how": "/aleogr:platform-apply confirm=yes"', text)
+
+    def test_a_key_not_checked_says_the_same_without_confirm(self):
+        cloud = Cloud(key="failed")
+        h = run(cloud, args={})
+        self.assertEqual(cloud.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [{"item": "dns", "reason": "manual",
+                                               "how": PP.DNS_KEY_NOT_CHECKED_HOW}])
+        self.assertIn(PP.DNS_KEY_NOT_CHECKED_LINE, h.lines)
+
+    def test_a_key_not_checked_does_not_hide_what_is_left_to_make(self):
+        cloud = Cloud(key="failed", budget=False)
+        h = run(cloud, args={})
+        self.assertEqual(h.block["pending"], [{"item": "confirm", "reason": "manual",
+                                               "how": skill.CONFIRM_HOW}])
+        cloud = Cloud(key="failed", budget=False)
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_budget-alert-setup"])
+        self.assertEqual(h.block["pending"], [{"item": "dns", "reason": "manual",
+                                               "how": PP.DNS_KEY_NOT_CHECKED_HOW}])
+
+    def test_a_secret_not_read_keeps_the_line_of_the_setup(self):
+        # The other `not checked`: the secret itself could not be read, so the run does
+        # go on to its setup, and the plan's line still names this command.
+        cloud = Cloud(secret="unread")
+        h = run(cloud, args={})
+        self.assertIn(PP.DNS_NOT_CHECKED_LINE, h.lines)
+        self.assertNotIn(PP.DNS_KEY_NOT_CHECKED_LINE, h.lines)
 
     def test_a_key_stored_while_the_run_goes_on_leaves_no_section(self):
         cloud = Cloud(secret=None)
@@ -974,6 +1028,306 @@ class TestDns(unittest.TestCase):
                   encoding="utf-8") as f:
             text = f.read()
         self.assertIn("Never ask for the Cloudflare token", text)
+
+
+SECRET_API = "secretmanager.googleapis.com"
+API_OFF = res("failed", answer=["The secret cloudflare-dns could not be created in %s because "
+                                "the Secret Manager API is off there, or was enabled moments "
+                                "ago and does not answer yet; nothing was changed." % PID],
+              secret=None, name="cloudflare-dns", apiOff=True)
+
+
+def table(h):
+    return dict((x["item"], (x["state"], x["action"])) for x in h.block["outputs"]["items"])
+
+
+class TestOnlyTheSecretApiMissing(unittest.TestCase):
+    """The final review of stage 5a-1, finding 1: a platform made before the DNS key
+    lacks only the Secret Manager API. The switch and the instance, which do not need
+    it, are read and shown as they are; nothing of the database is invoked, announced or
+    priced."""
+
+    def cloud(self, **kw):
+        return Cloud(services=[SECRET_API], secret=None, **kw)
+
+    def test_the_first_plan_shows_the_switch_and_the_instance_as_they_are(self):
+        h = run(self.cloud(), args={})
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(table(h), {
+            "shared project": ("ready", "none"),
+            "services": ("missing: %s" % SECRET_API, "update"),
+            "budget alert": ("exists", "none"),
+            "database switch": ("ready", "none"),
+            "database instance": ("exists, stopped", "none"),
+            "login": ("prepared", "none"),
+            "dns": ("not prepared", "prepare")})
+        self.assertNotIn(skill.COST_LINE, h.lines)
+        self.assertNotIn("not checked", h.text)
+        self.assertIn(PP.DNS_API_LINE, h.lines)
+        self.assertIn(skill.DNS_SENTENCE % "cloudflare-dns", h.lines)
+        self.assertEqual(h.block["pending"], [{"item": "confirm", "reason": "manual",
+                                               "how": skill.CONFIRM_HOW}])
+
+    def test_confirmed_runs_only_the_enable_and_the_secret(self):
+        cloud = self.cloud()
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_services-enable", "gcp_secret-setup"])
+        self.assertEqual(cloud.checks, [], "the instance was read by the plan: no check")
+        self.assertEqual(len(h.plans), 2)
+        self.assertEqual(h.lines[:2], ["gcp_services-enable: updated",
+                                       "gcp_secret-setup: created"])
+        self.assertNotIn(skill.COST_LINE, h.lines)
+        self.assertNotIn("Cost:", h.text)
+        self.assertFalse(h.carry["createAsked"])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [DNS_ITEM])
+        self.assertIn("DNS", h.lines)
+        self.assertEqual(table(h)["services"], ("all enabled", "none"))
+        self.assertEqual(table(h)["database switch"], ("ready", "none"))
+        self.assertEqual(table(h)["database instance"], ("exists, stopped", "none"))
+        self.assertEqual(table(h)["dns"], ("not prepared", "prepare"))
+        self.assertNotIn(PP.DNS_API_LINE, h.lines)  # the last plan: the API is enabled
+        for line in h.lines:
+            self.assertFalse(line.startswith("gcp-cloud-sql_"), line)
+
+    def test_a_running_instance_is_shown_running_and_not_touched(self):
+        cloud = self.cloud(instance="running")
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_services-enable", "gcp_secret-setup"])
+        self.assertEqual(table(h)["database instance"], ("exists, running", "none"))
+        self.assertNotIn(skill.COST_LINE, h.lines)
+
+    def test_a_service_the_database_needs_keeps_the_rows_not_checked(self):
+        for name in sorted(set(PP.SWITCH_SERVICES + PP.INSTANCE_SERVICES)):
+            with self.subTest(service=name):
+                h = run(Cloud(services=[name, SECRET_API]), args={})
+                for row in ("database switch", "database instance"):
+                    self.assertEqual(table(h)[row], (PP.NOT_CHECKED_SERVICES, "create"))
+                self.assertIn(skill.COST_LINE, h.lines)
+
+
+class TestApiJustEnabled(unittest.TestCase):
+    """Finding 2: the API of the secrets, enabled moments ago by this run, may refuse
+    the create: the shared wait and another try, a bounded number of times; then one
+    fixed sentence, and the table of a plan made after the enable."""
+
+    def cloud(self, answers):
+        cloud = Cloud(services=[SECRET_API], secret=None)
+        cloud.answers["gcp_secret-setup"] = answers
+        return cloud
+
+    def created(self, c, a):
+        c.secret = "empty"
+        return res("created", pending=[VALUE_ITEM], secret="empty", name="cloudflare-dns")
+
+    def test_it_succeeds_on_the_second_try(self):
+        cloud = self.cloud([API_OFF, self.created])
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_services-enable", "gcp_secret-setup",
+                                        "gcp_secret-setup"])
+        self.assertEqual([c[1] for c in cloud.calls[1:]], [SECRET_ARGS, SECRET_ARGS])
+        self.assertEqual(h.ctx.waited, 1)
+        self.assertEqual(h.lines[:2], ["gcp_services-enable: updated",
+                                       "gcp_secret-setup: created"])
+        self.assertNotIn("gcp_secret-setup: failed", h.lines)
+        self.assertIn(skill.API_WAITED % 2, h.lines)
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [DNS_ITEM])
+        self.assertIn("DNS", h.lines)
+        self.assertNotIn(skill.API_JUST_ENABLED % "cloudflare-dns", h.lines)
+        self.assertEqual(h.carry["dns"], {"status": "created"})
+
+    def test_it_never_succeeds(self):
+        cloud = self.cloud(API_OFF)
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_services-enable"]
+                         + ["gcp_secret-setup"] * skill.SECRET_TRIES)
+        self.assertEqual(h.ctx.waited, skill.SECRET_TRIES - 1)
+        self.assertEqual(skill.SECRET_TRIES, 5)
+        self.assertEqual(h.block["status"], "pending")
+        sentence = skill.API_JUST_ENABLED % "cloudflare-dns"
+        self.assertEqual(sentence, "The Secret Manager API was enabled moments ago by this run "
+                         "and does not answer yet, so the secret cloudflare-dns was not "
+                         "created: run /aleogr:platform-apply confirm=yes again in a minute.")
+        self.assertEqual(h.lines.count(sentence), 1)
+        self.assertEqual(h.block["pending"], [{"item": "dns", "reason": "manual",
+                                               "how": skill.API_JUST_ENABLED_HOW}])
+        self.assertEqual(h.lines[:2], ["gcp_services-enable: updated",
+                                       "gcp_secret-setup: failed"])
+        # The table is of a plan made after the enable, never the first plan's.
+        self.assertEqual(len(h.plans), 2)
+        self.assertEqual(table(h)["services"], ("all enabled", "none"))
+        self.assertEqual(table(h)["dns"], ("not prepared", "blocked"))
+        self.assertEqual(table(h)["database switch"], ("ready", "none"))
+        self.assertNotIn("missing: %s" % SECRET_API, h.text)
+        self.assertNotIn(API_OFF["answer"][0], h.lines)  # its own sentence, not the setup's
+        self.assertNotIn("DNS", h.lines)  # no section: the secret does not exist
+        self.assertNotIn(skill.COST_LINE, h.lines)
+        self.assertIsNone(h.carry["dns"])
+
+    def test_a_wait_the_limits_refuse_ends_the_same_way(self):
+        cloud = self.cloud(API_OFF)
+        h = run(cloud, ctx=FakeCtx(waits=1))
+        self.assertEqual(names(cloud).count("gcp_secret-setup"), 2)
+        self.assertEqual(h.block["status"], "pending")
+        self.assertIn(skill.API_JUST_ENABLED % "cloudflare-dns", h.lines)
+        self.assertEqual(table(h)["services"], ("all enabled", "none"))
+
+    def test_an_enable_of_an_earlier_command_of_the_run_counts(self):
+        cloud = Cloud(secret=None)  # this command's plan: every service is enabled
+        cloud.answers["gcp_secret-setup"] = [API_OFF, self.created]
+        carry = skill.new_carry()
+        carry["made"] = ["gcp_services-enable: updated"]
+        carry["changed"] = True
+        h = run(cloud, carry=carry)
+        self.assertEqual(names(cloud), ["gcp_secret-setup", "gcp_secret-setup"])
+        self.assertEqual(h.ctx.waited, 1)
+        self.assertIn("gcp_secret-setup: created", h.lines)
+
+    def test_an_api_this_run_did_not_enable_is_not_waited_for(self):
+        for made in ([], ["gcp_services-enable: unchanged"]):
+            with self.subTest(made=made):
+                cloud = Cloud(secret=None)
+                cloud.answers["gcp_secret-setup"] = API_OFF
+                carry = skill.new_carry()
+                carry["made"] = list(made)
+                h = run(cloud, carry=carry)
+                self.assertEqual(names(cloud), ["gcp_secret-setup"])
+                self.assertEqual(h.ctx.waited, 0)
+                self.assertEqual(h.block["status"], "failed")
+                self.assertIn(API_OFF["answer"][0], h.lines)  # the setup's own sentence
+                self.assertNotIn(skill.API_JUST_ENABLED % "cloudflare-dns", h.lines)
+                self.assertEqual(len(h.plans), 1)
+
+    def test_any_other_failure_is_not_tried_again(self):
+        cloud = self.cloud(res("failed", answer=["The secret cloudflare-dns could not be "
+                                                 "created in %s; nothing was changed." % PID],
+                               secret=None, name="cloudflare-dns"))
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_services-enable", "gcp_secret-setup"])
+        self.assertEqual(h.ctx.waited, 0)
+        self.assertEqual(h.block["status"], "failed")
+
+    def test_the_wait_is_the_shared_one(self):
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("self.ctx.wait()"), 1)
+        self.assertNotIn("sleep(", text)
+        self.assertNotIn("import time", text)
+
+
+class TestCreateAsked(unittest.TestCase):
+    """Finding 3: `createAsked` is set only once the instance is known to be missing: by
+    the plan's own read, or, when the plan could not read it, by the instance's own
+    check, invoked before the create."""
+
+    # The steps before the instance's when a service the database needs was missing:
+    # the budget and the switch were not read either, so their steps run (unchanged).
+    BEFORE = ["gcp_services-enable", "gcp_budget-alert-setup",
+              "gcp-cloud-sql_instance-switch-setup"]
+    MADE = ["gcp_services-enable: updated", "gcp_budget-alert-setup: unchanged",
+            "gcp-cloud-sql_instance-switch-setup: unchanged"]
+
+    def test_an_existing_instance_the_plan_did_not_read_is_never_asked_for(self):
+        for state in ("stopped", "running"):
+            with self.subTest(state=state):
+                cloud = Cloud(services=False, instance=state)
+                first = run(cloud, args={})
+                self.assertEqual(table(first)["database instance"],
+                                 (PP.NOT_CHECKED_SERVICES, "create"))
+                cloud = Cloud(services=False, instance=state)
+                h = run(cloud)
+                self.assertEqual(names(cloud), self.BEFORE)  # no create invoked
+                self.assertEqual(cloud.checks, [self.BEFORE])
+                self.assertFalse(h.carry["createAsked"])
+                self.assertFalse(h.carry["instanceCreated"])
+                self.assertNotIn(skill.COST_LINE, h.lines)
+                self.assertNotIn("gcp-cloud-sql_instance-create: created", h.lines)
+                self.assertNotIn("gcp-cloud-sql_instance-create: unchanged", h.lines)
+                self.assertEqual(table(h)["database instance"], ("exists, %s" % state, "none"))
+
+    def test_a_time_limit_on_an_existing_instance_never_prints_created(self):
+        # The check is cut by the run's time limit; the next command finds the instance
+        # stopped. It was never asked for, so nothing says this run created it.
+        cloud = Cloud(services=False, instance="stopped")
+        cloud.answers["check"] = res("failed", answer=[common.TIME_LIMIT_SENTENCE],
+                                     data={"timeLimit": True})
+        h = run(cloud)
+        self.assertEqual(h.block["status"], "continue")
+        carry = json.loads(json.dumps(h.ctx.continued[1]))
+        self.assertFalse(carry["createAsked"])
+        self.assertEqual(h.ctx.abort, self.MADE)
+        del cloud.answers["check"]
+        last = run(cloud, carry=carry)
+        self.assertEqual(names(cloud), self.BEFORE)
+        self.assertNotIn("gcp-cloud-sql_instance-create: created", last.lines)
+        self.assertNotIn(skill.NIGHT_STOP_UNKNOWN, last.lines)
+        self.assertNotIn(skill.COST_LINE, last.lines)
+        self.assertFalse(last.carry["instanceCreated"])
+        self.assertEqual(last.block["status"], "updated")  # the services only
+
+    def test_a_missing_instance_is_asked_for_after_its_check(self):
+        cloud = Cloud(services=False, instance=None)
+        seen = []
+
+        def create(c, a):
+            seen.append((h.carry["createAsked"], list(h.ctx.abort)))
+            c.instance = "stopped"
+            return res("created", exists=True, state="stopped")
+        cloud.answers["gcp-cloud-sql_instance-create"] = create
+        h = Run(cloud)
+        h.go()
+        self.assertEqual(cloud.checks, [self.BEFORE])
+        sentence = skill.INSTANCE_MAY_RUN % ("aleogr-shared", PID, "aleogr-shared")
+        self.assertEqual(seen, [(True, self.MADE + [sentence])])
+        self.assertEqual(dict(cloud.calls)["gcp-cloud-sql_instance-create"], CREATE_ARGS)
+        self.assertIn(skill.COST_LINE, h.lines)
+        self.assertIn("gcp-cloud-sql_instance-create: created", h.lines)
+
+    def test_the_abort_lines_do_not_name_the_instance_before_its_check(self):
+        cloud = Cloud(services=False, instance=None)
+        h = Run(cloud)
+        h.go()
+        sentence = skill.INSTANCE_MAY_RUN % ("aleogr-shared", PID, "aleogr-shared")
+        first = [i for i, lines in enumerate(h.ctx.aborts) if sentence in lines][0]
+        self.assertIn("gcp_services-enable: updated", h.ctx.aborts[first])
+
+    def test_an_instance_the_plan_read_as_missing_needs_no_check(self):
+        cloud = Cloud(instance=None)
+        h = run(cloud)
+        self.assertEqual(cloud.checks, [])
+        self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-create"])
+        self.assertTrue(h.carry["createAsked"])
+
+    def test_a_check_that_cannot_read_it_stops_before_the_create(self):
+        for answer in (res("failed", answer=["The instance aleogr-shared could not be read: "
+                                             "gcloud failed."], exists=None),
+                       res(exists=None), res(exists="yes")):
+            with self.subTest(answer=answer):
+                cloud = Cloud(services=False, instance="stopped")
+                cloud.answers["check"] = answer
+                h = run(cloud)
+                self.assertEqual(names(cloud), self.BEFORE)
+                self.assertEqual(h.block["status"], "failed")
+                self.assertFalse(h.carry["createAsked"])
+                self.assertEqual(table(h)["database instance"][1], "blocked")
+                sentence = skill.INSTANCE_MAY_RUN % ("aleogr-shared", PID, "aleogr-shared")
+                self.assertNotIn(sentence, h.lines)
+                cause = (answer["answer"][0] if answer["answer"]
+                         else skill.INSTANCE_NOT_CHECKED % "aleogr-shared")
+                self.assertIn(cause, h.lines)
+                self.assertEqual(h.block["pending"], [{
+                    "item": "database instance", "reason": "manual",
+                    "how": skill.STEP_FAILED_HOW % PP.as_how(cause)}])
+
+    def test_a_resume_needs_no_check(self):
+        cloud = Cloud(instance="running")
+        carry = skill.new_carry()
+        carry["createAsked"] = True
+        h = run(cloud, carry=carry)
+        self.assertEqual(cloud.checks, [])
+        self.assertEqual(dict(cloud.calls)["gcp-cloud-sql_instance-create"],
+                         dict(CREATE_ARGS, resume="yes"))
 
 
 class TestInstance(unittest.TestCase):
