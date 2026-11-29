@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fake curl for the skill tests: logs "curl <arguments>" and prints a canned response,
+# through fake-cli, like the fake gh and git (response key "curl_" + the arguments with
+# spaces and "/" written as "_"; numbered, +after+, .exit1 and .exit127 files work).
+# It reaches no network. FAKE_STDIN=1 makes fake-cli also log what the call was given
+# on its standard input (" <<< <the input>"): the one line that carries the key.
+FAKE_STDIN=1 exec "$(dirname "${BASH_SOURCE[0]}")/fake-cli" curl "$@"

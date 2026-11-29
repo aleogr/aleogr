@@ -34,8 +34,9 @@ def read_bytes(path):
 
 
 class TestCopies(unittest.TestCase):
-    def test_six_plugins(self):
+    def test_seven_plugins(self):
         self.assertEqual(NAMES, ["aleogr", "aleogr-cloud-gcp", "aleogr-db-gcp-cloud-sql",
+                                 "aleogr-dns-cloudflare",
                                  "aleogr-registry-gcp-artifact-registry",
                                  "aleogr-repo-github", "aleogr-stack-go"])
 
@@ -211,12 +212,12 @@ def argv(cmd):
 
 
 class StandIns(object):
-    """A folder of stand-in gcloud, gh, git, go and sleep that record being run."""
+    """A folder of stand-in gcloud, gh, git, go, curl and sleep that record being run."""
 
     def __enter__(self):
         self.dir = tempfile.mkdtemp()
         self.marks = os.path.join(self.dir, "ran")
-        for tool in ("gcloud", "gcloud.cmd", "gh", "git", "go", "sleep", "rm", "sh"):
+        for tool in ("gcloud", "gcloud.cmd", "gh", "git", "go", "curl", "sleep", "rm", "sh"):
             p = os.path.join(self.dir, tool)
             with open(p, "w") as f:
                 f.write('#!/bin/sh\necho "$0 $*" >> "%s"\necho out\necho err >&2\nexit 3\n'

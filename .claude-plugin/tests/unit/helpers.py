@@ -97,8 +97,8 @@ def run_with_other_suite(plugin, skill_name, module, args, other, declaration=No
     """Run `module` (an orchestrator of `plugin`) in a real Context, in a scratch folder
     (holding `.aleogr/project.json` when `declaration` is given), with a PATH of only
     stand-ins: one per command of module.SUITE_COMMANDS, the command `other` answering
-    `--suite` with another digest, and gcloud, gh, git, go and sleep that record being
-    run. Returns (result, {command: its log lines}, the provider commands that ran)."""
+    `--suite` with another digest, and gcloud, gh, git, go, curl and sleep that record
+    being run. Returns (result, {command: its log lines}, the provider commands that ran)."""
     import json
     import shutil
     import tempfile
@@ -111,7 +111,7 @@ def run_with_other_suite(plugin, skill_name, module, args, other, declaration=No
     bins = os.path.join(folder, "bin")
     os.makedirs(bins)
     marks = os.path.join(folder, "ran")
-    for tool in ("gcloud", "gh", "git", "go", "sleep"):
+    for tool in ("gcloud", "gh", "git", "go", "curl", "sleep"):
         p = os.path.join(bins, tool)
         with open(p, "w") as f:
             f.write('#!/bin/sh\necho "$0 $*" >> "%s"\nexit 3\n' % marks)
