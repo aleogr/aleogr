@@ -1,0 +1,15 @@
+# Both hosts are mapped to their services (one ready, one waiting): unchanged,
+# nothing created, no service read, nothing pending, no wait.
+COUNT 2 ^beta run domain-mappings
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+OUTPUT "status": "unchanged"
+OUTPUT "ready": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "waiting": \[ ?"demo-api-dev\.example\.dev" ?\]
+OUTPUT "pending": \[\]
+OUTPUT This run changed nothing
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

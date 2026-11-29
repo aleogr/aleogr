@@ -1,0 +1,17 @@
+# The host has no mapping: a normal answer, missing; one read, nothing else.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 1 ^beta run domain-mappings
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "plan"
+OUTPUT "state": "missing"
+OUTPUT "missing": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "resources": \[\]
+OUTPUT has no mapping
+OUTPUT_NOT NOT_FOUND|DOMAIN_MAPPING
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

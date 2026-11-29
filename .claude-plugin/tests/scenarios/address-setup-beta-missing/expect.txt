@@ -1,0 +1,13 @@
+# gcloud has no beta commands: failed, the fixed sentence, nothing made.
+COUNT 1 ^beta run domain-mappings
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+OUTPUT "status": "failed"
+OUTPUT gcloud components install beta
+OUTPUT "betaMissing": true
+OUTPUT_NOT command group installed
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

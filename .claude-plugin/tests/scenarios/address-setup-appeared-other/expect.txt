@@ -1,0 +1,12 @@
+# The create answers already exists, and the read shows another service: other,
+# by hand.
+COUNT 1 domain-mappings create
+OUTPUT "status": "unchanged"
+OUTPUT "state": "other"
+OUTPUT "reason": "other"
+OUTPUT_NOT demo-old|already exists
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

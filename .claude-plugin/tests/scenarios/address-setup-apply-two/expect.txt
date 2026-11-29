@@ -1,0 +1,14 @@
+# Two hosts: the first already waits for its certificate (left as it is, its
+# service not even read), the second is created.
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 1 domain-mappings create
+NOT_CALLED ^run services .* demo-web
+NOT_CALLED create --service=demo-web
+OUTPUT "status": "created"
+OUTPUT "waiting": \[ ?"demo-dev\.example\.dev" ?\]
+OUTPUT "created": \[ ?"demo-api-dev\.example\.dev" ?\]
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

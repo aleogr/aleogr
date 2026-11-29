@@ -1,0 +1,13 @@
+# Only a host mapped to another service: unchanged, with the item of what to do
+# by hand.
+NOT_CALLED domain-mappings create
+NOT_CALLED ^run services
+OUTPUT "status": "unchanged"
+OUTPUT "state": "other"
+OUTPUT "reason": "other"
+OUTPUT_NOT demo-old
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

@@ -1,0 +1,13 @@
+# gcloud has no beta commands on this machine: failed, the fixed sentence that
+# names the command to install them.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "failed"
+OUTPUT gcloud components install beta
+OUTPUT "betaMissing": true
+OUTPUT_NOT command group installed
+NOT_CALLED domain-mappings create
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

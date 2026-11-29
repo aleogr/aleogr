@@ -1,0 +1,15 @@
+# The create answers that the mapping already exists in this region (another run
+# made it): read again and judged by that read; here waiting, unchanged.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 1 domain-mappings create
+COUNT 2 ^beta run domain-mappings describe
+OUTPUT "status": "unchanged"
+OUTPUT "state": "waiting"
+OUTPUT mapped by another run
+OUTPUT "pending": \[\]
+OUTPUT_NOT already exists
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:
