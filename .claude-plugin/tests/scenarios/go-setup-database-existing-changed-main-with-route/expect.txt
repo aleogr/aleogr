@@ -1,0 +1,12 @@
+# main.go is its owner's (it is not the tooling's file) and already registers the route: it
+# is left as it is, the route is present and nothing is left to the owner; db.go and
+# db_test.go are still written.
+FILE web/main.go changed by its owner
+FILE web/main.go mux\.HandleFunc\("GET /db", dbCheck\)$
+FILE web/db.go ^func dbCheck\(
+FILE web/db_test.go ^func TestDBNotConfigured\(
+OUTPUT "route": "present"
+OUTPUT "database": "written"
+OUTPUT "status": "created"
+OUTPUT_NOT "item": "route"
+OUTPUT_NOT add the line mux
