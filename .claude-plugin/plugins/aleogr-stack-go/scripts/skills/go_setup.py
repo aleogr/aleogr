@@ -210,6 +210,21 @@ def same_bytes(name, template, component):
     return have == want
 
 
+_ROUTE_LINE = re.compile(rb'^[ \t]*[A-Za-z_][A-Za-z0-9_.]*\.HandleFunc\([ \t]*"GET /db"[ \t]*,'
+                         rb'[ \t]*dbCheck[ \t]*\)[ \t]*\r?$', re.MULTILINE)
+
+
+def has_route(name):
+    """Whether the file registers the check's route: a line that is, but for spaces,
+    `<router>.HandleFunc("GET /db", dbCheck)`. A commented line, another handler or
+    another pattern does not count; a file that cannot be read has no route."""
+    try:
+        with open(name, "rb") as f:
+            return _ROUTE_LINE.search(f.read()) is not None
+    except OSError:
+        return False
+
+
 def required_modules(go_mod, modules):
     """The modules of `modules` that go.mod requires (any version)."""
     found = set()
@@ -337,6 +352,9 @@ def _survey_check(args, ctx, path, s):
     if same_bytes(main, os.path.join(files, "main.go.tmpl"), component):
         s.route = "plain"
     elif same_bytes(main, os.path.join(files, "main-database.go.tmpl"), component):
+        s.route = "present"
+    elif has_route(main):
+        # Someone's main.go that registers the route already: nothing is left to add.
         s.route = "present"
     else:
         s.route = "manual"
