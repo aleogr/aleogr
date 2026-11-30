@@ -41,4 +41,4 @@ NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-p
 OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
 RESULT_NOT aleogr-shared-ab12
 OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe|address-list|record-list)"
-OUTPUT_NOT Not declared any more|could not be read|were not read
+OUTPUT_NOT Not declared, still there|could not be read|were not read

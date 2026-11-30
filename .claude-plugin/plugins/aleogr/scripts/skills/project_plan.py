@@ -160,7 +160,7 @@ ADDRESS_BY_HAND_LINE = ("%s. The owner does this by hand: the tooling never chan
 ADDRESS_OWNER_LINE = ("%s. No record is made for it, and the tooling never changes or removes "
                       "a DNS record.")
 # What is in the cloud and no longer declared (step 13c): told, never acted on.
-NOT_DECLARED_LINE = "Not declared any more, still there: %s."
+NOT_DECLARED_LINE = "Not declared, still there: %s."
 RECORDS_NOT_READ_KEY = "The DNS records were not read: the DNS key is not ready."
 RECORDS_NOT_READ_PLUGIN = ("The DNS records were not read: the plugin %s is not installed."
                            % DNS)
@@ -2444,6 +2444,39 @@ def _address_lines(r, row):
     return out
 
 
+# What the plan may say of the two pieces of a host that a write skill is given: nothing
+# of it is to fix by hand. A host whose mapping is `other` or `refused`, or whose record
+# is `other` (another project's included), is never named to either write skill.
+WRITABLE_MAPPING = ("missing", "ready", "waiting")
+WRITABLE_RECORD = ("missing", "ready")
+
+
+def writable(planned):
+    """Whether the plan's entry of a host (outputs.addresses) lets the write skills be
+    given it: both pieces were read, and neither needs attention."""
+    return (isinstance(planned, dict) and planned.get("mapping") in WRITABLE_MAPPING
+            and planned.get("record") in WRITABLE_RECORD)
+
+
+def makes_addresses(p):
+    """Whether project-apply has something to make of the row addresses by this plan:
+    the row's action is `create`, or it is `fix by hand` and a host beside the one that
+    needs attention is plainly missing (a host's problem never holds the other hosts).
+    One rule for the plan's last line and for project-apply's sub-step 12c."""
+    row = _row(p.items, "addresses")
+    a = row[2] if row else None
+    if a == "create":
+        return True
+    return a == "fix by hand" and any(
+        isinstance(x, dict) and x.get("state") == MISSING and writable(x)
+        for x in p.outputs.get("addresses") or [])
+
+
+LAST_BOTH_ONE = ("%s: project-apply makes what is missing of it, and the rest is the owner's "
+                 "to do (%s).")
+REST_OF = "the rest of %s"
+
+
 def _last_line(p):
     items = p.items
     database = _row(items, "database")
@@ -2455,11 +2488,18 @@ def _last_line(p):
     owners = [row for row in acting if row[2] in OWNER_ACTIONS]
     made = len(acting) - len(owners)
     n = len(acting)
+    # The row addresses that needs attention for one host while another is plainly
+    # missing is both: project-apply makes what is missing, and the rest is the
+    # owner's. It counts on both sides, and is named as `the rest of addresses`.
+    both = [row[0] for row in owners if row[0] == "addresses" and makes_addresses(p)]
+    made += len(both)
     head = "%d item%s %s an action other than none" % (n, "" if n == 1 else "s",
                                                      "has" if n == 1 else "have")
     if not owners:
         return "%s: project-apply makes %s." % (head, "it" if n == 1 else "them")
-    owned = ", ".join(row[0] for row in owners)
+    if both and n == 1:
+        return LAST_BOTH_ONE % (head, both[0])
+    owned = ", ".join(REST_OF % row[0] if row[0] in both else row[0] for row in owners)
     if not made:
         return "%s: %s the owner's to do (%s), not project-apply's." % (
             head, "it is" if n == 1 else "they are", owned)

@@ -45,7 +45,7 @@ AT_MOST 1 domain-mappings
 NOT_CALLED domain-mappings (describe|create|delete|update|replace)
 ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings list
 ORDER ^beta run domain-mappings list >> ^gh secret list
-OUTPUT_NOT Not declared any more|notDeclared|could not be read|DNS records
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|DNS records
 NOT_CALLED ^curl
 NOT_CALLED ^secrets
 NOT_CALLED labels.aleogr-project=shared

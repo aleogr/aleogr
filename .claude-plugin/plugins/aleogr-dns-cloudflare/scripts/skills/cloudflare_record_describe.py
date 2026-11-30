@@ -120,7 +120,7 @@ def validate(args):
             return ("hosts is not valid: each host must be a name in lower case, such as "
                     "%s-dev.%s, and the hosts are separated by one comma." % (project, domain))
         # One label under the domain that begins with `<project>-`, or two, the first a
-        # tenant's name and the second beginning with `<project>-`.
+        # tenant's name and the second exactly the project's own address.
         wrong = common.address_problem(host, project, domain)
         if wrong == "domain":
             return ("hosts is not valid: each host must be one label under %s, such as "
@@ -129,9 +129,9 @@ def validate(args):
             return ("hosts is not valid: each host must begin with %s-, the name of the "
                     "project." % project)
         if wrong == "tenant":
-            return ("hosts is not valid: a host of two labels under %s must have a second "
-                    "label that begins with %s-, the name of the project."
-                    % (domain, project))
+            return ("hosts is not valid: a host of two labels under %s must have the "
+                    "project's own address as its second label, %s."
+                    % (domain, common.own_addresses_text(project)))
     if len(set(hosts)) != len(hosts):
         return "hosts is not valid: a host is given twice."
     return None

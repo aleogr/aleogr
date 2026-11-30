@@ -266,30 +266,27 @@ RECORD_APPLY_STATES = RECORD_MADE + ("other", "failed")
 # The end of gcp_address-setup's `how`s, which name the skill itself: here the way on
 # is this skill.
 SETUP_AGAIN_TAIL = ", then run gcp_address-setup again with the same arguments"
-# What the plan may say of the two pieces of a host that a write skill is given: nothing
-# of it is to fix by hand. A host whose mapping is `other` or `refused`, or whose record
-# is `other` (another project's included), is never named to either write skill.
-WRITABLE_MAPPING = ("missing", "ready", "waiting")
-WRITABLE_RECORD = ("missing", "ready")
+# What the plan may say of the two pieces of a host that a write skill is given, and
+# whether sub-step 12c has something to make: the plan module's rules (its last line
+# says the same), under their names here.
+WRITABLE_MAPPING = PP.WRITABLE_MAPPING
+WRITABLE_RECORD = PP.WRITABLE_RECORD
+writable = PP.writable
+makes_addresses = PP.makes_addresses
 
 
-def writable(planned):
-    """Whether the plan's entry of a host (outputs.addresses) lets the write skills be
-    given it: both pieces were read, and neither needs attention."""
-    return (isinstance(planned, dict) and planned.get("mapping") in WRITABLE_MAPPING
-            and planned.get("record") in WRITABLE_RECORD)
+# How many hosts one call of a write skill is given, at most: a call reads each host and
+# makes what is missing of it, and the step limit only stops a new step, so a call with
+# every host of twenty tenants could pass the run's deadline (docs/DESIGN.md section 18).
+ADDRESS_BATCH = 5
 
 
-def makes_addresses(plan):
-    """Whether sub-step 12c has something to make by this plan: the row's action is
-    `create`, or it is `fix by hand` and a host beside the one that needs attention is
-    plainly missing (a host's problem never holds the other hosts)."""
-    a = action(plan, "addresses")
-    if a == "create":
-        return True
-    return a == "fix by hand" and any(
-        isinstance(x, dict) and x.get("state") == PP.MISSING and writable(x)
-        for x in plan.outputs.get("addresses") or [])
+def address_batches(hosts):
+    """The hosts five at a time, in their order: the batches of sub-step 12c. A batch
+    with nothing missing invokes no skill, so after a continuation (the next command
+    plans again) only what is still missing is asked for."""
+    hosts = list(hosts)
+    return [hosts[i:i + ADDRESS_BATCH] for i in range(0, len(hosts), ADDRESS_BATCH)]
 
 
 def owner_row(plan, row):
@@ -1884,6 +1881,12 @@ class Apply(object):
         either skill, and it holds no other host: the hosts that are plainly missing are
         made beside it. So the step runs when the row's action is `create`, and also
         when it is `fix by hand` beside a host that is plainly missing (makes_addresses).
+        The hosts go five at a time (address_batches): each batch's mappings, then the
+        records of the hosts of that batch whose mapping exists, each call a step like
+        any other, so a run with many tenants continues between the batches and the
+        next command, which plans again, asks only for what is still missing. A host
+        that was not made in a batch holds no later batch; a DNS key that is not ready,
+        or records that could not be read or made, end the sub-step at once.
         The row has either action only when the row services has none (every service
         exists, its login on, nobody let in without it) and the DNS key is ready, so no
         mapping is made for a service the security pass has not closed, and none waits
@@ -1900,11 +1903,6 @@ class Apply(object):
                  if writable(planned.get(x[1]))]
         if not hosts:
             return
-        names = [h for _c, h, _s in hosts]
-        # Each skill is invoked only for what the plan says is missing: the mappings'
-        # when a host has none, the records' when a mapped host has none.
-        unmapped = [h for h in names if planned[h]["mapping"] == "missing"]
-        no_record = [h for h in names if planned[h]["record"] != "ready"]
         # The shared project, which keeps the key, by this skill's own read, before
         # anything is made (a read: the step limit does not hold it).
         r = self.call(CLOUD, "gcp_environment-describe",
@@ -1921,6 +1919,29 @@ class Apply(object):
             self.address_stop([sentence], [item("addresses", ADDRESSES_HOW)])
         sentences, items = [], []
         failed = False
+        # The hosts five at a time (address_batches): each call of a write skill is a
+        # step, so the step limit and the continuation apply between the batches.
+        for batch in address_batches(hosts):
+            failed, stop = self.address_batch(batch, planned, shared, sentences, items,
+                                              failed)
+            if stop:
+                break
+        if items:
+            self.address_stop(sentences + [ADDRESSES_NOT_ALL_MADE], items, failed=failed)
+
+    def address_batch(self, hosts, planned, shared, sentences, items, failed):
+        """One batch of sub-step 12c: the mappings of its hosts, then the DNS records of
+        those whose mapping exists. `hosts`: at most ADDRESS_BATCH of the writable hosts,
+        as declared_hosts gives them. Adds to `sentences` and `items` what was not
+        made; returns (failed, stop): `stop` when nothing of a later batch may be made
+        (the DNS key is not ready, or the records could not be read or made)."""
+        d = self.decl()
+        v = self.source.reads.values
+        names = [h for _c, h, _s in hosts]
+        # Each skill is invoked only for what the plan says is missing: the mappings'
+        # when a host has none, the records' when a mapped host has none.
+        unmapped = [h for h in names if planned[h]["mapping"] == "missing"]
+        no_record = [h for h in names if planned[h]["record"] != "ready"]
         mapped = list(names)
         # 1. the mappings
         if unmapped:
@@ -1943,8 +1964,8 @@ class Apply(object):
             if states is None:
                 # A result that is not one state per host (a first read failed, gcloud
                 # has no beta commands): its sentence, and nothing of an address goes on.
-                self.address_stop(_answer(r)[:1] + [ADDRESSES_NOT_READ],
-                                  [item("addresses", ADDRESSES_HOW)], failed=True)
+                self.address_stop(sentences + _answer(r)[:1] + [ADDRESSES_NOT_READ],
+                                  items + [item("addresses", ADDRESSES_HOW)], failed=True)
             # A result is read by each host's state, never by its status alone: a host
             # goes on to its record only when its mapping exists.
             mapped = [h for h in names if states[h]["state"] in MAPPED]
@@ -1977,28 +1998,28 @@ class Apply(object):
                 self.mark_changed(cloud=True)
             records = PP._host_states(o.get("hosts"), mapped, "record", RECORD_APPLY_STATES)
             if o.get("key") in PP.KEY_NOT_READY:
+                # No later batch: a mapping would wait for a record that cannot be made.
                 sentences.append(KEY_NOT_READY)
                 items.append(item("dns key", KEY_NOT_READY_HOW))
-            elif o.get("key") != "ready" or records is None:
-                failed = True
+                return failed, True
+            if o.get("key") != "ready" or records is None:
                 sentences.append(RECORDS_NOT_MADE)
                 items.append(item("addresses", ADDRESSES_HOW))
-            else:
-                for h in mapped:
-                    st = records[h]["record"]
-                    if st in RECORD_MADE:
-                        continue
-                    sentences += host_lines(r, h)
-                    hows = [x.get("how") for x in _pending(r)
-                            if x.get("item") == "record: %s" % h
-                            and isinstance(x.get("how"), str)]
-                    if st == "failed" or not hows:
-                        failed = failed or st == "failed"
-                        items.append(item("address: %s" % h, RECORD_FAILED_HOW % h))
-                    else:
-                        items.append(item("address: %s" % h, ADDRESS_HOW % hows[0]))
-        if items:
-            self.address_stop(sentences + [ADDRESSES_NOT_ALL_MADE], items, failed=failed)
+                return True, True
+            for h in mapped:
+                st = records[h]["record"]
+                if st in RECORD_MADE:
+                    continue
+                sentences += host_lines(r, h)
+                hows = [x.get("how") for x in _pending(r)
+                        if x.get("item") == "record: %s" % h
+                        and isinstance(x.get("how"), str)]
+                if st == "failed" or not hows:
+                    failed = failed or st == "failed"
+                    items.append(item("address: %s" % h, RECORD_FAILED_HOW % h))
+                else:
+                    items.append(item("address: %s" % h, ADDRESS_HOW % hows[0]))
+        return failed, False
 
     @staticmethod
     def only_writable(planned, hosts):

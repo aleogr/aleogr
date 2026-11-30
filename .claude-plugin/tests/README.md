@@ -72,7 +72,7 @@ only under these fakes; it only adds to the clock, so it can only shorten a run)
 seconds per wait reach the step limit of four minutes after eight waits, so such a scenario
 continues over several commands, as a real run would. A `clock` file with any other content
 is a bad scenario (exit 2). The loop and the `clock` file are tested on a copy of the
-harness with stand-in commands (`unit/test_continue.py`). Ten scenarios have a `clock`
+harness with stand-in commands (`unit/test_continue.py`). Eleven scenarios have a `clock`
 file. Three are of `platform-apply`: `platform-apply-continue-instance-create` (the instance's
 creation cut by the clock in the first command and resumed with `resume=yes` in the second,
 with the one-command answer), `platform-apply-continue-instance-resume-missing` (the same,
@@ -81,7 +81,7 @@ the run ends `failed`, saying the instance may run) and
 `platform-apply-continue-instance-commands-limit` (an instance that never leaves its
 creation: eight commands, one create and seven resumes, the eighth `pending`);
 `platform-apply-continue-instance-carry-lost` is the second command of that run with its
-carried file lost. Seven are of `project-apply`: the three of the
+carried file lost. Eight are of `project-apply`: the four of the
 `step-limit` file (below), and four, each made from a one-command scenario whose final
 answer it pins: `project-apply-continue-start-wait-limit` (the instance's wait over three commands, to
 its limit of thirty tries), `project-apply-continue-create-stopped` (the instance started in
@@ -105,7 +105,11 @@ folder's update, the configure, the last plan, in three commands) and
 answer that is the one-command run's. `project-apply-continue-addresses` has one too (as
 `project-apply-addresses-create`: the mappings, the DNS records, the last plan, in three
 commands; the second command's plan reads the mappings as made, so `gcp_address-setup` runs
-once in the run). `platform-apply-continue-dns` has one too: the login's step,
+once in the run). `project-apply-continue-tenants-batches` has one too (as
+`project-apply-tenants-batches`, seven missing tenants made five hosts at a time: the first
+batch's mappings, its records, the second batch's mappings, its records, the last plan, in
+five commands; nothing is made twice and each skill's line is printed once).
+`platform-apply-continue-dns` has one too: the login's step,
 the DNS step (`gcp_secret-setup`) and the last plan in three commands, the carried file
 holding both steps, and the final answer with the sections `Login` and `DNS`.
 
@@ -198,7 +202,21 @@ declared (the nine `project-plan-not-declared-*`: a mapping only, a record only,
 address declared, the key not stored with and without an address, each list read failing, a
 tenant taken out of the declaration) and the apply (`project-apply-tenants-create`,
 `-tenants-attention-beside-missing`, `-addresses-attention-beside-missing`,
-`-tenants-propose-warns`).
+`-tenants-propose-warns`). After the fixes of stage 5b's final review it prints `passed 934,
+failed 0, not converted 6`, with nine new ones: the five refusals of a tenant's name that is not
+before the project's own address (`address-setup-invalid-tenant-other-project`,
+`-tenant-under-component`, `-tenant-other-environment`, `record-add-invalid-tenant-other-project`
+and `-tenant-under-component`: no command runs), a mapping made by hand to a service of another
+name (`address-list-foreign-service`, listed with `service` null, and
+`project-plan-not-declared-foreign-service`, told like any other that is not declared), and
+seven missing tenants made in two batches of at most five hosts
+(`project-apply-tenants-batches`, in one command, the order of the creates and of the `POST`s
+pinned, and `project-apply-continue-tenants-batches`, the same over five commands).
+`address-list-bad-service` now pins that such a mapping is listed and not a failed read; the
+last line of `project-plan-addresses-mixed` and of
+`project-plan-tenants-attention-beside-missing` says that `project-apply` makes what is missing
+of the row and that the rest is the owner's; and every scenario that pinned
+`Not declared any more` pins `Not declared, still there`.
 
 **The project scenarios with an address.** `project-plan` and `project-apply` read the domain
 of `defaults.json`, so the hosts of their scenarios are under the real domain of the defaults
@@ -295,7 +313,11 @@ a record, both, with and without an address, the key not ready, the DNS plugin n
 each read failing) and that it changes no row, no status and not `nothing to do`, that a host
 that needs attention is never given to a write skill for any pair of states while a missing
 one beside it is made, the check right before each of the two calls, and that the sentence of
-an address that needs attention is printed once (1694 tests at the end of stage 5b):
+an address that needs attention is printed once (1694 tests at the end of stage 5b; 1708
+after the fixes of its final review: a tenant's name only before the project's own address in
+both guards and the four skills, the plan's last line for a row that is both the owner's and
+`project-apply`'s, a mapping listed with `service` null, and the batches of five hosts of
+`project-apply`, `TestAddressBatches`):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

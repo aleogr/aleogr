@@ -1,0 +1,9 @@
+# Review of stage 5b, finding 1: a tenant's address of hom (acme.demo-hom.<domain>) asked in
+# the GCP project of dev (aleogr-dev-demo-ab12): the environment is the one the project id
+# names. Refused before anything is read; no create.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT "mode": "apply"
+OUTPUT ^address 1 has a host of two labels under example\.dev whose second label is not the project's own address, demo-dev\.$
+OUTPUT "created": \[\]
+OUTPUT "createRan": \[\]

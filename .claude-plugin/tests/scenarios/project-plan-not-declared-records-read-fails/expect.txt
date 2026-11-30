@@ -4,7 +4,7 @@
 # message is not in the answer.
 OUTPUT ^\| addresses \| as declared \| none \|$
 OUTPUT ^What is no longer declared could not be read: the read of the DNS records marked aleogr:demo failed\.$
-OUTPUT ^Not declared any more, still there: demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
 OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": null \}$

@@ -59,9 +59,10 @@ A host of `cloudflare_record-describe` and `cloudflare_record-add` is lower case
 label under the domain, beginning with `<project>-` (`<project>-<environment>.<domain>` or
 `<project>-<component>-<environment>.<domain>`), or two, for a tenant's address:
 `<tenant>.<project>-<environment>.<domain>`, a tenant's name (letters and digits,
-beginning with a letter, at most 30, no `-`) and then a label that begins with
-`<project>-` (`docs/DESIGN.md` section 6.1). Three labels, or a tenant's name before
-another project's label, are refused before any read. The key, the zone's id, a record's id and Cloudflare's
+beginning with a letter, at most 30, no `-`) and then the project's own address, the
+label that is exactly `<project>-dev`, `<project>-hom` or `<project>-prd`
+(`docs/DESIGN.md` section 6.1). Three labels, or a tenant's name before any other label
+(another project's, a component's address), are refused before any read. The key, the zone's id, a record's id and Cloudflare's
 messages are in no output. A record costs nothing.
 
 ## Who uses it

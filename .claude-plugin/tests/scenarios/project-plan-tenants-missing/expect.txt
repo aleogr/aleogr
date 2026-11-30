@@ -12,7 +12,7 @@ OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "htt
 # A declared host that is missing is not "no longer declared": nothing is said of that.
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
-OUTPUT_NOT Not declared any more|notDeclared|could not be read|were not read|Not made yet
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|were not read|Not made yet
 # Every plan of the addresses: nothing is created, changed or removed, no method but GET,
 # nothing waits, and neither the key, the zone's id nor the shared project's id is in the
 # answer. The removal's command is text: no delete runs.

@@ -4,19 +4,22 @@ Cloud Run service it reaches. Read-only.
 The rules are this module's, pinned by its unit tests
 (tests/unit/test_gcp_address_list.py) and its scenarios (address-list-*). One read:
 `gcloud beta run domain-mappings list`. Its answer must be a JSON list of objects, each
-with `metadata.name` (the host) and `spec.routeName` (the service), both by the strict
-patterns of the shared module; an empty list is a project with no mapping. Anything
-else ends the result `failed`, with `mappings` null and never an empty list: an answer
-that is not JSON or not a list, an object without those two fields, a host or a service
-outside the patterns, a host twice, a read that exits with an error, the beta commands
-of gcloud not installed.
+with `metadata.name` (the host, by the strict pattern of the shared module) and
+`spec.routeName` (the service, a text that is not empty); an empty list is a project with no mapping. A
+mapping whose service is not a name this tooling gives a service (one made by hand, to
+a service of another name) is still listed, with its host and `service` null: the name
+is not kept, and one such mapping does not hide the others. Anything else ends the
+result `failed`, with `mappings` null and never an empty list: an answer that is not
+JSON or not a list, an object without those two fields, a host outside the pattern, a
+service that is not a text or is empty, a host twice, a read that exits with an error, the beta
+commands of gcloud not installed.
 
 What gcloud really answers to this read was not seen when this was written: the shape
 above is the one `describe` gives for one mapping. A different real answer is a failed
 read, never a list this tooling made up.
 
 Nothing of what gcloud answers is printed but the hosts and the services that passed
-the patterns: not its error text, not a condition, not the record Google asks for. No
+the patterns (a service outside its pattern is never printed): not its error text, not a condition, not the record Google asks for. No
 mapping is judged here (ready, waiting, refused): gcp_address-describe does that, per
 host."""
 
@@ -61,6 +64,9 @@ WHY_ANSWER = "answer"
 UNUSABLE = "the mappings cannot be read by this tooling: the read is not one it may run."
 NONE_LINE = "%s has no domain mapping in %s."
 MAPPING_LINE = "The address %s is mapped to the service %s."
+# A service whose name is outside the pattern: the name is not shown.
+FOREIGN_LINE = ("The address %s is mapped to a service whose name is not one this tooling "
+                "gives a service.")
 READ_FAILED = ("The domain mappings of %s could not be read in %s. Check that the Cloud "
                "Run API is enabled there and that the active gcloud account is signed in "
                "and may read its domain mappings.")
@@ -93,8 +99,9 @@ def validate(args):
 
 def parse_mappings(text):
     """[(host, service), ...] sorted by host, from the read's standard output; None for
-    anything that is not a JSON list of mappings, each with a host and a service by the
-    patterns of the shared module, no host twice."""
+    anything that is not a JSON list of mappings, each with a host by the pattern of the
+    shared module and a service that is a text, no host twice. The service is None when
+    its name is outside the pattern of a service's name (a mapping made by hand)."""
     try:
         data = json.loads(text)
     except ValueError:
@@ -110,16 +117,17 @@ def parse_mappings(text):
         service = spec.get("routeName") if isinstance(spec, dict) else None
         if not isinstance(host, str) or not D._HOST.fullmatch(host):
             return None
-        if not isinstance(service, str) or not D._SERVICE.fullmatch(service):
+        if not isinstance(service, str) or not service:
             return None
         if host in found:
             return None
-        found[host] = service
+        found[host] = service if D._SERVICE.fullmatch(service) else None
     return sorted(found.items())
 
 
 def read_mappings(ctx, project_id, region):
-    """(mappings, None): [(host, service), ...] sorted by host; or (None, why): WHY_BETA
+    """(mappings, None): [(host, service), ...] sorted by host, the service None when
+    its name is not one of this tooling's; or (None, why): WHY_BETA
     (gcloud has no beta commands), WHY_READ (the read failed) or WHY_ANSWER (its answer
     is not a list of mappings)."""
     c = ctx.read(list_command(project_id, region))
@@ -160,6 +168,7 @@ def run(args, ctx):
     mappings, why = read_mappings(ctx, project_id, region)
     if mappings is None:
         return ctx.failed(failure_line(why, project_id, region), failed_outputs(why))
-    lines = [MAPPING_LINE % pair for pair in mappings] or [NONE_LINE % (project_id, region)]
+    lines = [MAPPING_LINE % (host, service) if service is not None else FOREIGN_LINE % host
+             for host, service in mappings] or [NONE_LINE % (project_id, region)]
     resources = [D.resource(project_id, region, host) for host, _service in mappings]
     return ctx.result("unchanged", outputs(mappings), resources=resources, lines=lines)

@@ -18,7 +18,7 @@ ORDER ^beta run domain-mappings list >> ^projects list --filter=labels.aleogr-pr
 ORDER ^projects list --filter=labels.aleogr-project=shared >> ^secrets versions access
 ORDER ^secrets versions access >> ^curl
 ORDER dns_records\?comment\.exact >> ^gh secret list
-OUTPUT ^Not declared any more, still there: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
 OUTPUT ^To remove demo-api-dev\.aleogr\.dev: the CNAME record demo-api-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^To remove demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, and the CNAME record demo-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$

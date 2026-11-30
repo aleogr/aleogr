@@ -29,7 +29,7 @@ CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/01234
 ORDER dns_records\?name=demo-dev >> ^beta run domain-mappings list
 ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
 ORDER dns_records\?comment\.exact >> ^gh secret list
-OUTPUT_NOT Not declared any more|notDeclared|could not be read|DNS records were not read
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|DNS records were not read
 # The services first, then the mappings, then the records, then the rest of the plan.
 ORDER ^run services describe >> ^beta run domain-mappings describe
 ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings describe

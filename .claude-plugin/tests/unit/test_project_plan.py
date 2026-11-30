@@ -1650,8 +1650,11 @@ class TestTenants(Base):
         lines = skill.answer_lines(p)
         self.assertIn(skill.ADDRESSES_CREATE_LINE % ACME, lines)
         self.assertEqual([l for l in lines if l.startswith("Not made yet")], [])
-        self.assertEqual(lines[-1], "1 item has an action other than none: it is the "
-                                    "owner's to do (addresses), not project-apply's.")
+        # The last line never denies the write the line above announces.
+        self.assertEqual(lines[-1], "1 item has an action other than none: project-apply "
+                                    "makes what is missing of it, and the rest is the "
+                                    "owner's to do (addresses).")
+        self.assertTrue(skill.makes_addresses(p))
         self.assertEqual(p.status, "pending")
         self.assertEqual([x["item"] for x in p.pending], ["address: " + GLOBEX])
         self.assertEqual([a["state"] for a in p.outputs["addresses"]],
@@ -1759,8 +1762,35 @@ class TestNotDeclared(Base):
                         (API_HOST, "CNAME"), (WEB_HOST, "CNAME"), *records_)}))
                 self.assertEqual(p.outputs["notDeclared"], [entry])
                 self.assertEqual(self.under(p), [
-                    "Not declared any more, still there: %s." % self.OLD,
+                    "Not declared, still there: %s." % self.OLD,
                     "To remove %s: %s." % (self.OLD, removal), self.CLOSING])
+
+    def test_a_mapping_made_by_hand_is_told_by_its_host(self):
+        """gcp_address-list gives `service` null for a mapping whose service is not one
+        of this tooling's names: the comparison uses the hosts only, so the list is
+        read, and the mapping is told like any other that is not declared."""
+        hand = "handmade.aleogr.dev"
+        mappings_ = listed(API_HOST, WEB_HOST, self.OLD)
+        mappings_["outputs"]["mappings"].append({"host": hand, "service": None})
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": mappings_,
+            "cloudflare_record-list": marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))}))
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": self.OLD, "mapping": True, "record": None},
+            {"host": hand, "mapping": True, "record": None}])
+        self.assertEqual(self.under(p), [
+            "Not declared, still there: %s, %s." % (self.OLD, hand),
+            "To remove %s: %s." % (self.OLD, delete(self.OLD)),
+            "To remove %s: %s." % (hand, delete(hand)), self.CLOSING])
+        self.assertNotIn("could not be read", " ".join(skill.answer_lines(p)))
+        # A declared host mapped by hand to another service is still a declared host.
+        mappings_ = res(mappings=[{"host": API_HOST, "service": None},
+                                  {"host": WEB_HOST, "service": "demo-web"}])
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": mappings_,
+            "cloudflare_record-list": marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))}))
+        self.assertNotIn("notDeclared", p.outputs)
+        self.assertEqual(self.under(p), [])
 
     def test_it_changes_no_row_no_status_and_not_nothing_to_do(self):
         plain, _c = self.planned(addressed())
@@ -1783,7 +1813,7 @@ class TestNotDeclared(Base):
         own = skill.answer_lines(acting)
         got = skill.answer_lines(p)
         self.assertEqual(got[:len(own) - 2], own[:-2])  # after the other address lines
-        self.assertEqual(got[len(own) - 2], "Not declared any more, still there: %s."
+        self.assertEqual(got[len(own) - 2], "Not declared, still there: %s."
                          % self.OLD)
 
     def test_the_hosts_are_sorted_each_once_with_every_type(self):
@@ -1796,7 +1826,7 @@ class TestNotDeclared(Base):
             {"host": a, "mapping": True, "record": "CNAME"},
             {"host": z, "mapping": True, "record": "A, TXT"}])
         under = self.under(p)
-        self.assertEqual(under[0], "Not declared any more, still there: %s, %s." % (a, z))
+        self.assertEqual(under[0], "Not declared, still there: %s, %s." % (a, z))
         self.assertEqual(under[2], "To remove %s: %s, and the A, TXT records %s in the DNS "
                                    "zone of aleogr.dev." % (z, delete(z), z))
         self.assertEqual(under[-1], self.CLOSING)
@@ -1820,7 +1850,7 @@ class TestNotDeclared(Base):
         self.assertEqual(p.outputs["notDeclared"],
                          [{"host": ACME, "mapping": True, "record": "CNAME"}])
         self.assertEqual(self.under(p), [
-            "Not declared any more, still there: %s." % ACME,
+            "Not declared, still there: %s." % ACME,
             "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
             % (ACME, delete(ACME), ACME), self.CLOSING])
         self.assertEqual(self.rows(p)["addresses"], ("as declared", "none"))
@@ -1871,7 +1901,7 @@ class TestNotDeclared(Base):
             {"host": API_HOST, "mapping": False, "record": "CNAME"},
             {"host": WEB_HOST, "mapping": True, "record": "CNAME"}])
         self.assertEqual(self.under(p), [
-            "Not declared any more, still there: %s, %s." % (API_HOST, WEB_HOST),
+            "Not declared, still there: %s, %s." % (API_HOST, WEB_HOST),
             "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
             % (API_HOST, API_HOST),
             "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
@@ -1884,7 +1914,7 @@ class TestNotDeclared(Base):
         self.assertNotIn(SHARED, json.dumps(p.outputs) + " ".join(skill.answer_lines(p)))
 
     def test_no_address_a_mapping_and_the_key_not_ready_or_no_shared_project(self):
-        line = ("Not declared any more, still there: %s. The DNS records were not read: "
+        line = ("Not declared, still there: %s. The DNS records were not read: "
                 "the DNS key is not ready." % WEB_HOST)
         for key in ("not stored", "refused"):
             p, c = self.planned(self.no_address(**{
@@ -1915,7 +1945,7 @@ class TestNotDeclared(Base):
         self.assertEqual(p.status, "unchanged")
         self.assertIsNone(p.failure)
         self.assertEqual(self.under(p), [
-            "Not declared any more, still there: %s. The DNS records were not read: the "
+            "Not declared, still there: %s. The DNS records were not read: the "
             "plugin aleogr-dns-cloudflare is not installed." % WEB_HOST,
             "To remove %s: %s." % (WEB_HOST, delete(WEB_HOST)), self.CLOSING])
         self.assertNotIn(sentence, skill.answer_lines(p))
@@ -1935,7 +1965,7 @@ class TestNotDeclared(Base):
         self.assertEqual(self.under(p), [
             "What is no longer declared could not be read: the read of the DNS records "
             "marked aleogr:demo failed.",
-            "Not declared any more, still there: %s." % WEB_HOST,
+            "Not declared, still there: %s." % WEB_HOST,
             "To remove %s: %s." % (WEB_HOST, delete(WEB_HOST)), self.CLOSING])
         self.assertNotIn(SHARED, " ".join(skill.answer_lines(p)) + json.dumps(p.outputs))
 
@@ -1952,7 +1982,7 @@ class TestNotDeclared(Base):
             under = self.under(p)
             self.assertEqual(under, [
                 skill.KEY_LINE,
-                "Not declared any more, still there: %s. The DNS records were not read: "
+                "Not declared, still there: %s. The DNS records were not read: "
                 "the DNS key is not ready." % self.OLD,
                 "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
             self.assertEqual(p.outputs["notDeclared"],
@@ -2012,14 +2042,14 @@ class TestNotDeclared(Base):
             "gcp_address-list": failed,
             "cloudflare_record-list": marked((self.OLD, "CNAME"))}))
         self.assertEqual(self.under(p), [
-            mappings_line, "Not declared any more, still there: %s." % self.OLD,
+            mappings_line, "Not declared, still there: %s." % self.OLD,
             "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
             % (self.OLD, self.OLD), self.CLOSING])
         p, _c = self.planned(self.base(**{
             "gcp_address-list": listed(self.OLD),
             "cloudflare_record-list": bad_records[0]}))
         self.assertEqual(self.under(p), [
-            records_line, "Not declared any more, still there: %s." % self.OLD,
+            records_line, "Not declared, still there: %s." % self.OLD,
             "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
         # Without an address a failed list of mappings asks nothing more.
         p, c = self.planned(self.no_address(**{"gcp_address-list": failed}), [API, WEB])
@@ -2101,6 +2131,64 @@ class TestStatusAndLastLine(unittest.TestCase):
         self.assertIn("it is the owner's to do (addresses), not project-apply's", line)
         self.assertEqual(self.plan(base + [("addresses", "waiting for the certificate: h",
                                             "none")]), ("unchanged", skill.NOTHING_TO_DO))
+
+    def last(self, items, addresses):
+        r = reads()
+        items = [("repository", "exists", "none")] + list(items)
+        p = skill.Plan(r, items, skill.status(r, items), {"addresses": addresses}, [], [])
+        return skill.makes_addresses(p), skill._last_line(p)
+
+    def test_the_row_addresses_that_is_both_the_owner_s_and_project_apply_s(self):
+        """A host that needs attention beside one that is plainly missing: the last line
+        follows the rule of project-apply's sub-step 12c (makes_addresses), so it never
+        says `not project-apply's` of a row whose missing host the next command makes."""
+        def host(state, mapping, record):
+            return {"host": state, "state": state, "mapping": mapping, "record": record}
+        attention = host(skill.ATTENTION, "other", "ready")
+        missing = host(skill.MISSING, "missing", "missing")
+        record_only = host(skill.MISSING, "waiting", "missing")
+        row = ("addresses", "needs attention: h", "fix by hand")
+        head = "1 item has an action other than none: "
+        for beside in (missing, record_only):
+            self.assertEqual(self.last([row], [attention, beside]), (
+                True, head + "project-apply makes what is missing of it, and the rest is "
+                             "the owner's to do (addresses)."))
+        # Nothing plainly missing beside it: the owner's alone, as before.
+        owners = head + "it is the owner's to do (addresses), not project-apply's."
+        for others in ([attention], [attention, host(skill.AS_DECLARED, "ready", "ready")],
+                       [attention, host(skill.CERTIFICATE, "waiting", "ready")],
+                       # A host that itself needs attention and has a piece missing.
+                       [host(skill.ATTENTION, "other", "missing")],
+                       [host(skill.ATTENTION, "missing", "other")],
+                       [attention, None, "x"], []):
+            self.assertEqual(self.last([row], others), (False, owners))
+        # The row to create is project-apply's, and no row is no write.
+        self.assertEqual(self.last([("addresses", "missing: h", "create")], [missing]),
+                         (True, head + "project-apply makes it."))
+        self.assertEqual(self.last([], [missing])[0], False)
+        # Beside other rows: the wording of a mix, the row counted on both sides.
+        self.assertEqual(
+            self.last([row, ("ci secrets", "x", "send")], [attention, missing])[1],
+            "2 items have an action other than none: project-apply makes 2 of them, and 1 "
+            "is the owner's to do (the rest of addresses).")
+        self.assertEqual(
+            self.last([("declaration", "x", "merge it"), row, ("ci secrets", "x", "send")],
+                      [attention, missing])[1],
+            "3 items have an action other than none: project-apply makes 2 of them, and 2 "
+            "are the owner's to do (declaration, the rest of addresses).")
+        self.assertEqual(
+            self.last([("declaration", "x", "merge it"), row], [attention, missing])[1],
+            "2 items have an action other than none: project-apply makes 1 of them, and 2 "
+            "are the owner's to do (declaration, the rest of addresses).")
+        self.assertEqual(
+            self.last([("declaration", "x", "merge it"), row], [attention])[1],
+            "2 items have an action other than none: they are the owner's to do "
+            "(declaration, addresses), not project-apply's.")
+        # One rule, in one place: project-apply's is the plan's.
+        apply_module = load_skill(PLUGIN, "project-apply")
+        self.assertIs(apply_module.makes_addresses, apply_module.PP.makes_addresses)
+        self.assertIs(apply_module.writable, apply_module.PP.writable)
+        self.assertEqual(apply_module.PP.__file__, skill.__file__)
 
 
 class TestCommand(unittest.TestCase):

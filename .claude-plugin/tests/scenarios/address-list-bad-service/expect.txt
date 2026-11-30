@@ -1,10 +1,12 @@
-# A mapping whose service is not a service name this tooling knows: failed, never passed on.
+# A mapping whose service is not a service name this tooling knows (made by hand): it no
+# longer fails the whole list (review of stage 5b, finding 3). Its host is listed with
+# "service": null, and the name of the service is never passed on or shown.
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
-OUTPUT "status": "failed"
-OUTPUT "mappings": null
-OUTPUT ^The answer about the domain mappings of aleogr-dev-demo-ab12 in us-central1 could not be understood\. Nothing of it is shown\.$
-OUTPUT_NOT "mappings": \[
-OUTPUT_NOT "host"
+OUTPUT "status": "unchanged"
+OUTPUT ^\s*\{ "host": "demo-dev\.example\.dev", "service": null \}$
+OUTPUT ^The address demo-dev\.example\.dev is mapped to a service whose name is not one this tooling gives a service\.$
+OUTPUT_NOT "mappings": null
+OUTPUT_NOT could not be understood
 COUNT 1 ^beta run domain-mappings
 NOT_CALLED domain-mappings (describe|create|delete|update|replace)
 NOT_CALLED --force-override

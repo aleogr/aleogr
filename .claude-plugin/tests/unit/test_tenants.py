@@ -379,7 +379,11 @@ class TestDeclare(TD.Folder):
 
 ACCEPTED = ("demo-dev.example.dev", "demo-web-dev.example.dev", "acme.demo-dev.example.dev",
             "a.demo-dev.example.dev", "a1b2.demo-dev.example.dev",
-            "%s.demo-dev.example.dev" % ("t" * 30), "acme.demo-web-dev.example.dev")
+            "%s.demo-dev.example.dev" % ("t" * 30))
+# A tenant's address of another environment of the project: an address of the project
+# for a skill that does not know the environment (the record skills), and for an address
+# skill only in the GCP project of that environment.
+OTHER_ENVIRONMENT = ("acme.demo-hom.example.dev", "acme.demo-prd.example.dev")
 # (host, what is wrong): the word address_problem gives.
 REFUSED = (
     ("x.acme.demo-dev.example.dev", "domain"),          # three labels
@@ -394,6 +398,16 @@ REFUSED = (
     ("acme.demos-dev.example.dev", "tenant"),
     ("acme.demo.example.dev", "tenant"),
     ("acme.globex.example.dev", "tenant"),
+    # A tenant hangs under the project's own address only (the review's probes): not
+    # under the address of a project whose name begins with this one's, not under a
+    # component's address, not under a label that only looks like an environment's.
+    ("acme.demo-b-dev.example.dev", "tenant"),
+    ("acme.demo-api-dev.example.dev", "tenant"),
+    ("acme.demo-web-dev.example.dev", "tenant"),
+    ("acme.demo-dev-dev.example.dev", "tenant"),
+    ("acme.demo-stg.example.dev", "tenant"),
+    ("acme.demo-devx.example.dev", "tenant"),
+    ("acme.demo-.example.dev", "domain"),                # no host at all by its form
     ("other-dev.example.dev", "project"),
     ("acme.example.dev", "project"),
     ("demo.example.dev", "project"),
@@ -402,10 +416,26 @@ REFUSED = (
 
 class TestTheRuleOfNames(unittest.TestCase):
     def test_the_shared_rule(self):
-        for host in ACCEPTED:
+        for host in ACCEPTED + OTHER_ENVIRONMENT:
             self.assertIsNone(common.address_problem(host, "demo", "example.dev"), host)
         for host, wrong in REFUSED:
-            self.assertEqual(common.address_problem(host, "demo", "example.dev"), wrong, host)
+            if re.fullmatch(common.HOST_RE, host):  # the skills check the form first
+                self.assertEqual(common.address_problem(host, "demo", "example.dev"),
+                                 wrong, host)
+        # With the environment known, a tenant's address is of that one only.
+        for host in OTHER_ENVIRONMENT:
+            self.assertEqual(common.address_problem(host, "demo", "example.dev", "dev"),
+                             "tenant", host)
+        self.assertIsNone(common.address_problem("acme.demo-hom.example.dev", "demo",
+                                                 "example.dev", "hom"))
+        for host in ACCEPTED:
+            self.assertIsNone(common.address_problem(host, "demo", "example.dev", "dev"),
+                              host)
+        # The projects `demo` and `demo-b`: neither writes a tenant's address of the other.
+        self.assertIsNone(common.address_problem("acme.demo-b-dev.example.dev", "demo-b",
+                                                 "example.dev"))
+        self.assertEqual(common.address_problem("acme.demo-dev.example.dev", "demo-b",
+                                                "example.dev"), "tenant")
         # The projects `a` and `a-b`: a tenant of one is not an address of the other.
         self.assertEqual(common.address_problem("acme.a-dev.example.dev", "a-b",
                                                 "example.dev"), "tenant")
@@ -420,7 +450,11 @@ class TestTheRuleOfNames(unittest.TestCase):
         sentences = {
             "domain": address_describe.HOST_DOMAIN % (1, "example.dev", "demo", "example.dev"),
             "project": address_describe.HOST_PROJECT % (1, "demo"),
-            "tenant": address_describe.HOST_TENANT % (1, "example.dev", "demo")}
+            "tenant": address_describe.HOST_TENANT % (1, "example.dev", "demo-dev")}
+        self.assertEqual(
+            sentences["tenant"],
+            "address 1 has a host of two labels under example.dev whose second label is "
+            "not the project's own address, demo-dev.")
         for skill in (address_describe, address_setup):
             for host in ACCEPTED:
                 with self.subTest(skill=skill.ACTION, host=host):
@@ -429,7 +463,30 @@ class TestTheRuleOfNames(unittest.TestCase):
             for host, wrong in REFUSED:
                 with self.subTest(skill=skill.ACTION, host=host):
                     problems = skill.validate(self.address_args(host))[0]
-                    self.assertEqual(problems, [sentences[wrong]])
+                    if not re.fullmatch(common.HOST_RE, host):
+                        self.assertEqual(problems, [address_describe.HOST_FORM % 1])
+                    else:
+                        self.assertEqual(problems, [sentences[wrong]])
+            # P is the GCP project of dev: a tenant's address of hom or prd is not its.
+            for host in OTHER_ENVIRONMENT:
+                with self.subTest(skill=skill.ACTION, host=host):
+                    self.assertEqual(skill.validate(self.address_args(host))[0],
+                                     [sentences["tenant"]])
+            hom = dict(self.address_args("acme.demo-hom.example.dev"),
+                       projectId="aleogr-hom-demo-0a1b")
+            self.assertEqual(skill.validate(hom)[0], [])
+            self.assertEqual(
+                skill.validate(dict(hom, addresses="acme.demo-dev.example.dev=demo-web"))[0],
+                [address_describe.HOST_TENANT % (1, "example.dev", "demo-hom")])
+            # A GCP project that names no environment of the project (a read of another
+            # place, by hand): any of the three, and the create's guard refuses the write.
+            for other in ("demo-project-1", "aleogr-dev-other-ab12"):
+                args = dict(self.address_args("acme.demo-hom.example.dev"), projectId=other)
+                self.assertEqual(skill.validate(args)[0], [])
+                args["addresses"] = "acme.demo-b-dev.example.dev=demo-web"
+                self.assertEqual(skill.validate(args)[0], [
+                    address_describe.HOST_TENANT % (1, "example.dev",
+                                                    "demo-dev, demo-hom or demo-prd")])
             for host in ("Acme.demo-dev.example.dev", "acme.Demo-dev.example.dev",
                          "ACME.DEMO-DEV.EXAMPLE.DEV", "1acme.demo-dev.example.dev",
                          "a_b.demo-dev.example.dev", "*.demo-dev.example.dev"):
@@ -446,10 +503,11 @@ class TestTheRuleOfNames(unittest.TestCase):
                 "domain": "example.dev", "project": "demo"}
         words = {"domain": "each host must be one label under example.dev",
                  "project": "each host must begin with demo-",
-                 "tenant": "a host of two labels under example.dev must have a second label "
-                           "that begins with demo-"}
+                 "tenant": "a host of two labels under example.dev must have the project's "
+                           "own address as its second label, demo-dev, demo-hom or "
+                           "demo-prd."}
         for skill in (record_describe, record_add):
-            for host in ACCEPTED:
+            for host in ACCEPTED + OTHER_ENVIRONMENT:
                 with self.subTest(skill=skill.ACTION, host=host):
                     self.assertIsNone(skill.validate(dict(base, hosts=host)))
             self.assertIsNone(skill.validate(dict(base, hosts=",".join(ACCEPTED))))
@@ -457,6 +515,9 @@ class TestTheRuleOfNames(unittest.TestCase):
                 with self.subTest(skill=skill.ACTION, host=host):
                     sentence = skill.validate(dict(base, hosts=host))
                     self.assertTrue(sentence.startswith("hosts is not valid: "), sentence)
+                    if not re.fullmatch(common.HOST_RE, host):
+                        self.assertIn("name in lower case", sentence)
+                        continue
                     self.assertIn(words[wrong], sentence)
                     sentence = skill.validate(dict(
                         base, hosts="demo-dev.example.dev,%s" % host))
@@ -495,11 +556,24 @@ class TestGuards(unittest.TestCase):
                ("%s.demo-dev.example.dev" % ("t" * 30), "demo"),
                # What stage 5a accepted stays: any depth after a first label with a -.
                ("demo-dev.sub.example.dev", "demo"), ("demo-dev.example.net", "demo"),
-               # Not the guards' to know: the component `b` of `a`, or the project `a-b`.
-               ("acme.a-b-dev.example.dev", "a"))
+               # A tenant of any of the project's three environments.
+               ("acme.demo-hom.example.dev", "demo"), ("acme.demo-prd.example.dev", "demo"),
+               ("acme.a-b-dev.example.dev", "a-b"),
+               # Not the guards' to know, in a name of one label: the component `b` of
+               # `a`, or the project `a-b`.
+               ("a-b-dev.example.dev", "a"))
         no = (("acme.other-dev.example.dev", "demo"), ("acme.demos-dev.example.dev", "demo"),
               ("acme.demo.example.dev", "demo"), ("acme.example.dev", "demo"),
               ("acme.a-dev.example.dev", "a-b"), ("acme.a-bc-dev.example.dev", "a-b"),
+              # A tenant hangs under the project's own address, <project>-<environment>,
+              # and under nothing else that begins with <project>- (the review's probes):
+              # the tenant of the project `demo-b`, a tenant under a component's address.
+              ("acme.a-b-dev.example.dev", "a"), ("acme.demo-b-dev.example.dev", "demo"),
+              ("acme.demo-api-dev.example.dev", "demo"),
+              ("acme.demo-web-dev.example.dev", "demo"),
+              ("acme.demo-dev-dev.example.dev", "demo"), ("acme.demo-stg.example.dev", "demo"),
+              ("acme.demo-devx.example.dev", "demo"), ("acme.demo-.example.dev", "demo"),
+              ("acme.demo-dev", "dem"), ("acme.demo-dev.example.dev", "demo-b"),
               ("other-dev.example.dev", "demo"), ("demo.example.dev", "demo"),
               ("demodev.example.dev", "demo"), ("www.example.dev", "demo"),
               # A first label that is no tenant's name and has no -.
@@ -511,6 +585,55 @@ class TestGuards(unittest.TestCase):
             self.assertTrue(common.host_names_project(host, project), (host, project))
         for host, project in no:
             self.assertFalse(common.host_names_project(host, project), (host, project))
+        # With the environment (the mapping's guard knows it from the GCP project's id).
+        for host, environment, said in (
+                ("acme.demo-dev.example.dev", "dev", True),
+                ("acme.demo-hom.example.dev", "dev", False),
+                ("acme.demo-prd.example.dev", "dev", False),
+                ("acme.demo-hom.example.dev", "hom", True),
+                ("acme.demo-dev.example.dev", "prd", False),
+                ("acme.demo-b-dev.example.dev", "dev", False),
+                # A first label with a - is not a tenant's: as stage 5a accepted it.
+                ("demo-hom.example.dev", "dev", True), ("demo-web-dev.example.dev", "hom", True)):
+            self.assertEqual(common.host_names_project(host, "demo", environment), said,
+                             (host, environment))
+        self.assertEqual(common.own_addresses("demo"), ("demo-dev", "demo-hom", "demo-prd"))
+        self.assertEqual(common.own_addresses("demo", "hom"), ("demo-hom",))
+        self.assertEqual(common.own_addresses_text("demo"), "demo-dev, demo-hom or demo-prd")
+        self.assertEqual(common.own_addresses_text("demo", "dev"), "demo-dev")
+        self.assertEqual(common.environment_of("aleogr-dev-demo-ab12", "demo"), "dev")
+        self.assertEqual(common.environment_of("aleogr-hom-a-b-ab12", "a-b"), "hom")
+        for project_id, project in (("aleogr-dev-demo-ab12", "dem"), ("demo-project-1", "demo"),
+                                    ("aleogr-dev-demo-b-ab12", "demo"), (None, "demo"),
+                                    ("aleogr-shared-ab12", "shared"),
+                                    ("aleogr-dev-demo-ab12\n", "demo")):
+            self.assertIsNone(common.environment_of(project_id, project), project_id)
+
+    def test_no_two_projects_derive_the_same_tenant_address(self):
+        """`<project>-<environment>` gives its project in one way only (an environment is
+        three letters after the last `-`), also for a project whose own name ends in
+        `-dev`: so a tenant's address that one project's guard accepts is accepted by no
+        other project's. (In a name of one label the projects `a` and `a-dev` still meet,
+        `a-dev-dev` being the component `dev` of one and the own address of the other:
+        the collision stage 5a recorded, DESIGN 6.1.)"""
+        projects = ("a", "a-dev", "a-dev-dev", "a-b", "a-b-dev", "a-hom", "ab", "dev",
+                    "demo", "demo-b", "demo-api", "demo-prd")
+        for p in projects:
+            self.assertIsNotNone(re.fullmatch(common._PROJECT_NAME, p), p)
+        owners = {}
+        for p in projects:
+            for label in common.own_addresses(p):
+                owners.setdefault(label, []).append(p)
+        self.assertEqual([x for x in owners.values() if len(x) > 1], [])
+        for label, (owner,) in owners.items():
+            host = "acme.%s.example.dev" % label
+            self.assertEqual([p for p in projects if common.host_names_project(host, p)],
+                             [owner], host)
+            self.assertEqual([p for p in projects
+                              if common.address_problem(host, p, "example.dev") is None],
+                             [owner], host)
+        self.assertTrue(common.host_names_project("a-dev-dev.example.dev", "a"))
+        self.assertTrue(common.host_names_project("a-dev-dev.example.dev", "a-dev"))
 
     # The record
 
@@ -536,6 +659,12 @@ class TestGuards(unittest.TestCase):
                               ("acme.demos-dev.example.dev", "demo"),
                               ("acme.demo.example.dev", "demo"),
                               ("acme.example.dev", "demo"),
+                              # The review's probes: the tenant of `demo-b`, a tenant
+                              # under a component's address.
+                              ("acme.demo-b-dev.example.dev", "demo"),
+                              ("acme.demo-api-dev.example.dev", "demo"),
+                              ("acme.a-b-dev.example.dev", "a"),
+                              ("acme.demo-stg.example.dev", "demo"),
                               ("%s.demo-dev.example.dev" % ("t" * 31), "demo"),
                               ("a-b.demo-dev.example.dev", "demo")):
             with self.subTest(host=host, project=project):
@@ -594,8 +723,10 @@ class TestGuards(unittest.TestCase):
             ("aleogr-hom-demo-0a1b", "acme.demo-hom.example.dev", "demo-web"),
             ("aleogr-dev-a-b-ab12", "acme.a-b-dev.example.dev", "a-b-web"),
             ("aleogr-dev-a-ab12", "acme.a-dev.example.dev", "a-webby"),
-            # Not the guard's to know (the names of `a` and `a-b`, DESIGN 6.1).
-            ("aleogr-dev-a-ab12", "acme.a-b-dev.example.dev", "a-webby"),
+            ("aleogr-prd-demo-0a1b", "acme.demo-prd.example.dev", "demo-web"),
+            # Not the guard's to know, in a name of one label (the names of `a` and
+            # `a-b`, DESIGN 6.1).
+            ("aleogr-dev-a-ab12", "a-b-dev.example.dev", "a-webby"),
         )
         for case in allowed:
             with self.subTest(allowed=case):
@@ -608,6 +739,16 @@ class TestGuards(unittest.TestCase):
             (P, "acme.example.dev", "demo-web"),
             ("aleogr-dev-a-b-ab12", "acme.a-dev.example.dev", "a-b-web"),
             ("aleogr-dev-a-b-ab12", "acme.a-bc-dev.example.dev", "a-b-web"),
+            # The review's probes: the tenant `acme` of the project `demo-b`, a tenant
+            # under a component's address, a tenant of hom in the GCP project of dev.
+            (P, "acme.demo-b-dev.example.dev", "demo-web"),
+            (P, "acme.demo-api-dev.example.dev", "demo-web"),
+            (P, "acme.demo-web-dev.example.dev", "demo-web"),
+            (P, "acme.demo-hom.example.dev", "demo-web"),
+            (P, "acme.demo-prd.example.dev", "demo-web"),
+            ("aleogr-hom-demo-0a1b", "acme.demo-dev.example.dev", "demo-web"),
+            ("aleogr-dev-a-ab12", "acme.a-b-dev.example.dev", "a-webby"),
+            (P, "acme.demo-stg.example.dev", "demo-web"),
             # A first label that is neither the project's nor a tenant's name.
             (P, "%s.demo-dev.example.dev" % ("t" * 31), "demo-web"),
             (P, "other-x.demo-dev.example.dev", "demo-web"),

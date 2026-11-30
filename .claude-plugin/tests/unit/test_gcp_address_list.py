@@ -100,7 +100,7 @@ NOT_LISTS = (
     json.dumps([having(ONE, None, "spec", "routeName")]),
     json.dumps([having(ONE, [H1], "metadata", "name")]),
     json.dumps([having(ONE, 1, "spec", "routeName")]),
-    json.dumps([having(ONE, "", "spec", "routeName")]),
+    json.dumps([having(ONE, "", "spec", "routeName")]),  # no service at all
     json.dumps([ONE, without(mapping(H2, S2), "spec", "routeName")]),
     json.dumps([ONE, mapping(H1, S1)]), json.dumps([ONE, mapping(H1, S2)]),  # a host twice
 )
@@ -267,12 +267,34 @@ class TestFailedReads(unittest.TestCase):
                 r = self.check(ok([ONE, mapping(host, S1)]), skill.ANSWER_FAILED % (P, R))
                 self.assertNotIn(json.dumps(host)[1:-1], shown(r).replace(H1, ""))
 
-    def test_a_service_outside_the_pattern_is_never_passed_on(self):
-        for service in BAD_SERVICES:
+    def test_a_service_outside_the_pattern_is_listed_with_no_service(self):
+        """A mapping made by hand, to a service whose name is not one this tooling gives:
+        its host is listed with `service` null, the other mappings are listed as they
+        are (one such mapping never fails the whole list), and the name is never passed
+        on or shown."""
+        for service in BAD_SERVICES + ("hello", "h"):
             with self.subTest(service=service):
-                r = self.check(ok([mapping(H2, S2), mapping(H1, service)]),
-                               skill.ANSWER_FAILED % (P, R))
-                self.assertNotIn(H2, shown(r))
+                r, c = run_skill(ok([mapping(H2, S2), mapping(H1, service)]))
+                self.assertEqual(c.ran, [GOLDEN])
+                self.assertEqual(r.block["status"], "unchanged")
+                self.assertEqual(r.block["outputs"], {"mappings": [
+                    {"host": H2, "service": S2}, {"host": H1, "service": None}]})
+                self.assertEqual(r.block["pending"], [])
+                self.assertEqual(r.lines, [skill.MAPPING_LINE % (H2, S2),
+                                           skill.FOREIGN_LINE % H1])
+                self.assertEqual([x["name"] for x in r.block["resources"]], [H2, H1])
+                # Nothing shown depends on the name: the answer is the one of any other.
+                self.assertEqual(shown(r), shown(run_skill(
+                    ok([mapping(H2, S2), mapping(H1, "zz")]))[0]))
+        self.assertEqual(skill.FOREIGN_LINE % H1,
+                         "The address demo-dev.example.dev is mapped to a service whose name "
+                         "is not one this tooling gives a service.")
+        self.assertEqual(skill.parse_mappings(json.dumps([mapping(H1, "hello")])),
+                         [(H1, None)])
+        # The host of such a mapping is still held to its pattern, and a host twice fails.
+        for host in BAD_HOSTS:
+            self.check(ok([ONE, mapping(host, "hello")]), skill.ANSWER_FAILED % (P, R))
+        self.check(ok([ONE, mapping(H1, "hello")]), skill.ANSWER_FAILED % (P, R))
 
     def test_a_non_zero_exit(self):
         line = skill.READ_FAILED % (P, R)

@@ -1,0 +1,1 @@
+/aleogr-cloud-gcp:gcp_address-setup projectId=aleogr-dev-demo-ab12 region=us-central1 project=demo domain=example.dev addresses=acme.demo-api-dev.example.dev=demo-web mode=apply

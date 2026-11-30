@@ -915,41 +915,73 @@ HOST_RE = (r"(?=[a-z0-9.-]{1,253}$)[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\." + _HO
 # no knowledge of the domain (host_names_project).
 TENANT_RE = r"[a-z][a-z0-9]{0,29}"
 MAX_TENANTS = 20  # in one environment, for now
+ENVIRONMENTS = ("dev", "hom", "prd")
 
 
-def host_names_project(host, project):
+def own_addresses(project, environment=None):
+    """The labels of a project's own address, `<project>-<environment>`: the only
+    labels a tenant's name ever stands before. One per environment, or the one of
+    `environment`."""
+    return tuple("%s-%s" % (project, e) for e in ENVIRONMENTS
+                 if environment is None or e == environment)
+
+
+def host_names_project(host, project, environment=None):
     """Whether the labels of `host` say it is an address of `project`, as far as that
     can be told with no knowledge of the domain (the rule of the two writes' guards):
     - a first label with a `-` must begin with `<project>-`: a project's or a
       component's address;
     - a first label with no `-` must be a tenant's name (TENANT_RE), and the second
-      label must then begin with `<project>-`: a tenant's address, under its project's.
+      label must then be exactly the project's own address, `<project>-<environment>`
+      with the environment `dev`, `hom` or `prd` (the one of `environment`, when it is
+      given): a tenant's address hangs under its project's own address and under
+      nothing else, so never under a component's address (`<project>-api-dev`) nor
+      under the address of a project whose name begins with `<project>-`.
     What it cannot know: where the domain begins, so the depth of the name."""
     labels = host.split(".")
     first = labels[0]
     if "-" in first:
         return first.startswith(project + "-")
     return (re.fullmatch(TENANT_RE, first) is not None and len(labels) > 1
-            and labels[1].startswith(project + "-"))
+            and labels[1] in own_addresses(project, environment))
 
 
-def address_problem(host, project, domain):
+def own_addresses_text(project, environment=None):
+    """The labels of own_addresses in a sentence: `demo-dev, demo-hom or demo-prd`."""
+    labels = own_addresses(project, environment)
+    if len(labels) == 1:
+        return labels[0]
+    return "%s or %s" % (", ".join(labels[:-1]), labels[-1])
+
+
+def environment_of(project_id, project):
+    """The environment that the id of a GCP project names when it is the GCP project of
+    an environment of `project` (`aleogr-<environment>-<project>-<random>`), else None."""
+    m = re.fullmatch(_ENVIRONMENT_OF_PROJECT_ID, project_id or "")
+    if m and re.fullmatch(_ENVIRONMENT_PROJECT_ID, project_id).group(1) == project:
+        return m.group(1)
+    return None
+
+
+def address_problem(host, project, domain, environment=None):
     """The rule of names of the address and record skills, which know the domain: None
     when `host` (a name HOST_RE accepts) is an address of `project` under `domain`,
-    otherwise which part is wrong:
+    otherwise which part is wrong (`environment`: the one environment a tenant's
+    address may be of, when the skill knows it):
     - "domain": the host is not under the domain, or is neither one label under it nor
       a tenant's name and one label under it;
     - "project": one label under the domain that does not begin with `<project>-`;
-    - "tenant": a tenant's name, then a label that does not begin with `<project>-`.
-    So an address is `<project>-...<domain>` or `<tenant>.<project>-...<domain>`, and
-    nothing deeper."""
+    - "tenant": a tenant's name, then a label that is not the project's own address,
+      `<project>-<environment>` with the environment `dev`, `hom` or `prd`.
+    So an address is `<project>-...<domain>` or `<tenant>.<project>-<environment>.<domain>`,
+    and nothing deeper."""
     if not host.endswith("." + domain):
         return "domain"
     labels = host[:-len(domain) - 1].split(".")
     if len(labels) == 1:
         return None if labels[0].startswith(project + "-") else "project"
     if len(labels) == 2 and re.fullmatch(TENANT_RE, labels[0]):
-        return None if labels[1].startswith(project + "-") else "tenant"
+        return None if labels[1] in own_addresses(project, environment) else "tenant"
     return "domain"
 
 
@@ -1095,6 +1127,7 @@ def _deploy_update_check(args):
 # project's name is all that stands between the environment and the four last
 # characters, so it is read from the id in one way only.
 _ENVIRONMENT_PROJECT_ID = r"aleogr-(?:dev|hom|prd)-(" + _PROJECT_NAME + r")-[a-z0-9]{4}"
+_ENVIRONMENT_OF_PROJECT_ID = r"aleogr-(dev|hom|prd)-" + _PROJECT_NAME + r"-[a-z0-9]{4}"
 
 
 def _address_check(args):
@@ -1102,23 +1135,27 @@ def _address_check(args):
     environment (`aleogr-<environment>-<project>-<random>`), the service begins with
     `<project>-`, and the host is an address of that project by its labels
     (host_names_project): a first label with a `-` begins with `<project>-`, and a
-    first label with none is a tenant's name whose second label begins with
-    `<project>-`; the project being the one that id names. So a create in the GCP
-    project of the project `a-b` never takes a name of the project `a` (`a-dev`, nor
-    its tenant's `acme.a-dev`), and a service is never reached under a name of a
-    project that is not the one its GCP project names. What this cannot know: the
-    domain (any name HOST_RE accepts passes, of any depth), and whether a name such as
-    `a-b-dev`, asked in the GCP project of `a`, is the one the project `a-b` would also
-    derive: the skill's own validation holds the domain, and that collision is in the
-    names."""
+    first label with none is a tenant's name whose second label is exactly
+    `<project>-<environment>`; the project and the environment being the ones that id
+    names. So a create in the GCP project of the project `a-b` never takes a name of
+    the project `a` (`a-dev`, nor its tenant's `acme.a-dev`), a create in the GCP
+    project of `a` never takes a tenant's address of `a-b` (`acme.a-b-dev`), of one of
+    its own components (`acme.a-api-dev`) or of another of its environments
+    (`acme.a-hom` in the project of dev), and a service is never reached under a name
+    of a project that is not the one its GCP project names. What this cannot know: the
+    domain (any name HOST_RE accepts passes, of any depth), and whether a name of one
+    label such as `a-b-dev`, asked in the GCP project of `a`, is the one the project
+    `a-b` would also derive: the skill's own validation holds the domain, and that
+    collision is in the names."""
     project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
-    if project is None:
+    environment = _after(_ENVIRONMENT_OF_PROJECT_ID, _flag("--project"))(args)
+    if project is None or environment is None:
         return "--project is not the GCP project of a project's environment"
     service = _flag_value(args, "--service") or ""
     host = _flag_value(args, "--domain") or ""
     if not service.startswith(project + "-"):
         return "the service is not one of the project that --project names"
-    if not host_names_project(host, project):
+    if not host_names_project(host, project, environment):
         return "the host is not an address of the project that --project names"
     return None
 
@@ -1855,7 +1892,8 @@ def record_body_refusal(body):
     `aleogr:<project>` with the project's name by the rule of project names; the host
     is an address of that project by its labels (host_names_project: a first label with
     a `-` begins with `<project>-`; a first label with none is a tenant's name and the
-    second label begins with `<project>-`); and the text is the one record_body
+    second label is exactly `<project>-<environment>`, the environment `dev`, `hom` or
+    `prd`); and the text is the one record_body
     writes, so no other way of writing the same values
     (spaces, escapes, another order) is ever sent.
 

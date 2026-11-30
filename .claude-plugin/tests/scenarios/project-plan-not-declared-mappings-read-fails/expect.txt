@@ -4,7 +4,7 @@
 # compared: demo-old-dev.<domain>'s record is told. gcloud's own text is not in the answer.
 OUTPUT ^\| addresses \| as declared \| none \|$
 OUTPUT ^What is no longer declared could not be read: the read of the domain mappings of the GCP project of dev failed\.$
-OUTPUT ^Not declared any more, still there: demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
 OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \}$

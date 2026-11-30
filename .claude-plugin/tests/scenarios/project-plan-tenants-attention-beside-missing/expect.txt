@@ -1,8 +1,9 @@
 # Stage 5b: the tenant acme's address is mapped to another service (needs attention); the
 # tenant globex is plainly missing. The row keeps the most urgent state, its action stays the
-# owner's and the last line counts one item of the owner's; but a host's problem no longer
-# holds the others: the line says that project-apply makes globex's address, and nothing is
-# "not made yet". The sentence of the address to fix by hand is printed once: its line under
+# owner's; but a host's problem no longer holds the others: the line says that project-apply
+# makes globex's address, nothing is "not made yet", and the last line says both (project-apply
+# makes what is missing of the row, the rest is the owner's), never that the row is "not
+# project-apply's". The sentence of the address to fix by hand is printed once: its line under
 # the table (the item's `how` is in the block).
 OUTPUT ^\| addresses \| needs attention: acme\.demo-dev\.aleogr\.dev \| fix by hand \|$
 OUTPUT ^The address acme\.demo-dev\.aleogr\.dev is mapped to another service, not to demo-web: look at its domain mapping in the GCP project of dev and, if the address should reach demo-web, remove the mapping by hand \(gcloud beta run domain-mappings delete --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\), then run /aleogr:project-plan again\. The owner does this by hand: the tooling never changes or removes a mapping or a DNS record\.$
@@ -11,14 +12,15 @@ OUTPUT "item": "address: acme\.demo-dev\.aleogr\.dev", "reason": "manual", "how"
 OUTPUT ^project-apply makes the missing mapping and DNS record of globex\.demo-dev\.aleogr\.dev: a name becomes public once Google issues its certificate, and the service stays behind the login\.$
 OUTPUT ^As declared: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
 OUTPUT_NOT Not made yet
-OUTPUT ^1 item has an action other than none: it is the owner's to do \(addresses\), not project-apply's\.$
+OUTPUT ^1 item has an action other than none: project-apply makes what is missing of it, and the rest is the owner's to do \(addresses\)\.$
+OUTPUT_NOT not project-apply's
 OUTPUT "status": "pending"
 OUTPUT "state": "needs attention", "mapping": "other", "record": "ready", "tenant": "acme", "environment": "dev" \},$
 OUTPUT "state": "missing", "mapping": "missing", "record": "missing", "tenant": "globex", "environment": "dev" \}$
 OUTPUT_NOT "item": "address: globex
 # acme's mapping exists and acme is declared: it is not "no longer declared".
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
-OUTPUT_NOT Not declared any more|notDeclared|could not be read|were not read
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|were not read
 # Every plan of the addresses: nothing is created, changed or removed, no method but GET,
 # nothing waits, and neither the key, the zone's id nor the shared project's id is in the
 # answer. The removal's command is text: no delete runs.

@@ -1645,6 +1645,291 @@ import shlex  # noqa: E402
 import shutil  # noqa: E402
 import tempfile  # noqa: E402
 
+# ---------------------------------------------------------------------------
+# Many tenants in one run: the hosts five at a time (review of stage 5b, finding 5)
+
+
+def tenant_host(t):
+    return "%s.demo-dev.aleogr.dev" % t
+
+
+def many(tenants, pieces=None, row=None, **over):
+    """A plan of ADDRESS_DECL with `tenants`: each host's (mapping, record), by host;
+    api and web are ready and a tenant is missing unless `pieces` says otherwise."""
+    pieces = pieces or {}
+    decl = dict(ADDRESS_DECL, environments={"dev": {"tenants": list(tenants)}})
+    listed = []
+    for c, h, t in [("api", API_HOST, None), ("web", WEB_HOST, None)] + [
+            ("web", tenant_host(t), t) for t in tenants]:
+        m, rec = pieces.get(h, ("missing", "missing") if t else ("ready", "ready"))
+        a = PP.Address(c, h, "demo-" + c, m, rec, []) if m else None
+        x = {"component": c, "host": h, "url": "https://" + h,
+             "state": a.state if a else None, "mapping": m, "record": rec}
+        if t:
+            x.update(tenant=t, environment="dev")
+        listed.append(x)
+    states = [x["state"] for x in listed]
+    if row is None:
+        if PP.ATTENTION in states:
+            row = ("needs attention: x", "fix by hand")
+        elif PP.MISSING in states:
+            row = ("missing: x", "create")
+        else:
+            row = ("waiting for the certificate: x", "none")
+    o = dict(database=None, repositoryDatabaseComponents=[], addresses=listed,
+             repositoryAddresses={"api": "component", "web": "project"},
+             repositoryTenants=list(tenants),
+             urls={"api": "https://demo-api.run.app", "web": "https://demo-web.run.app"})
+    o.update(over)
+    p = FakePlan(rows=address_rows(addresses=row), decl=decl, **o)
+    p.reads.values.update(domain="aleogr.dev", dnsSecret="cloudflare-dns")
+    return p
+
+
+def writes(h):
+    """[(skill, [host, ...])] of the two write skills, in the order they were called."""
+    out = []
+    for name, a, _ro in h.calls:
+        if name == "gcp_address-setup":
+            out.append((name, [x.split("=")[0] for x in a["addresses"].split(",")]))
+        elif name == "cloudflare_record-add":
+            out.append((name, a["hosts"].split(",")))
+    return out
+
+
+SEVEN = ["t%d" % n for n in range(1, 8)]
+T = dict((t, tenant_host(t)) for t in ["t%d" % n for n in range(1, 21)])
+WAITING_PIECES = ("waiting", "ready")
+
+
+class TestAddressBatches(unittest.TestCase):
+    def test_the_batches_are_of_five_hosts_in_their_order(self):
+        self.assertEqual(skill.ADDRESS_BATCH, 5)
+        self.assertEqual(skill.address_batches([]), [])
+        self.assertEqual(skill.address_batches(range(5)), [[0, 1, 2, 3, 4]])
+        self.assertEqual(skill.address_batches(range(6)), [[0, 1, 2, 3, 4], [5]])
+        self.assertEqual([len(b) for b in skill.address_batches(range(22))], [5, 5, 5, 5, 2])
+        self.assertEqual(sum(skill.address_batches(range(22)), []), list(range(22)))
+
+    def test_seven_missing_tenants_are_made_in_two_batches(self):
+        last = many(SEVEN, dict((T[t], WAITING_PIECES) for t in SEVEN))
+        h = Echo([many(SEVEN), last], {"gcp_environment-describe": SHARED_FOUND}).run()
+        first = [API_HOST, WEB_HOST, T["t1"], T["t2"], T["t3"]]
+        second = [T["t4"], T["t5"], T["t6"], T["t7"]]
+        self.assertEqual(names(h), ["gcp_environment-describe", "gcp_address-setup",
+                                    "cloudflare_record-add", "gcp_address-setup",
+                                    "cloudflare_record-add"])
+        self.assertEqual(writes(h), [("gcp_address-setup", first),
+                                     ("cloudflare_record-add", first),
+                                     ("gcp_address-setup", second),
+                                     ("cloudflare_record-add", second)])
+        # Each call, argument for argument.
+        self.assertEqual(h.calls[1], ("gcp_address-setup", {
+            "projectId": PID, "region": "us-central1", "project": "demo",
+            "domain": "aleogr.dev", "mode": "apply",
+            "addresses": "%s=demo-api,%s=demo-web,%s=demo-web,%s=demo-web,%s=demo-web"
+                         % tuple(first)}, False))
+        self.assertEqual(h.calls[2], ("cloudflare_record-add", {
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo", "hosts": ",".join(first), "mode": "apply"}, False))
+        self.assertEqual(h.calls[3], ("gcp_address-setup", {
+            "projectId": PID, "region": "us-central1", "project": "demo",
+            "domain": "aleogr.dev", "mode": "apply",
+            "addresses": ",".join("%s=demo-web" % x for x in second)}, False))
+        self.assertEqual(h.calls[4], ("cloudflare_record-add", {
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo", "hosts": ",".join(second), "mode": "apply"}, False))
+        # The shared project is read once, and each skill's line is printed once.
+        self.assertEqual(h.lines[:2], ["gcp_address-setup: created",
+                                       "cloudflare_record-add: created"])
+        self.assertEqual([l for l in h.lines if l.endswith(": created")],
+                         ["gcp_address-setup: created", "cloudflare_record-add: created"])
+        self.assertEqual((h.block["status"], h.block["pending"]), ("updated", []))
+        self.assertEqual(len(h.plan_calls), 2)
+
+    def test_no_call_is_given_more_than_five_hosts(self):
+        tenants = sorted(T, key=lambda t: int(t[1:]))
+        self.assertEqual(len(tenants), common.MAX_TENANTS)
+        h = Echo([many(tenants), many(tenants, dict((T[t], WAITING_PIECES) for t in T))],
+                 {"gcp_environment-describe": SHARED_FOUND}).run()
+        calls = writes(h)
+        self.assertEqual([n for n, _ in calls],
+                         ["gcp_address-setup", "cloudflare_record-add"] * 5)
+        self.assertEqual([len(hosts) for _n, hosts in calls], [5, 5] * 4 + [2, 2])
+        every = [API_HOST, WEB_HOST] + [T[t] for t in tenants]
+        for skill_name in ("gcp_address-setup", "cloudflare_record-add"):
+            given = sum([hosts for n, hosts in calls if n == skill_name], [])
+            self.assertEqual(given, every)  # each host once, in the declaration's order
+        self.assertEqual(len(h.called("gcp_environment-describe")), 1)
+
+    def test_a_batch_with_nothing_missing_invokes_no_skill(self):
+        tenants = sorted(T, key=lambda t: int(t[1:]))
+        pieces = dict((T[t], WAITING_PIECES) for t in T)
+        pieces[T["t9"]] = ("missing", "missing")     # the batch t9..t13
+        pieces[T["t20"]] = ("waiting", "missing")    # the batch t19, t20: the record only
+        h = Echo([many(tenants, pieces), many(tenants, dict((T[t], WAITING_PIECES)
+                                                            for t in T))],
+                 {"gcp_environment-describe": SHARED_FOUND}).run()
+        third = [T["t%d" % n] for n in range(9, 14)]
+        self.assertEqual(writes(h), [("gcp_address-setup", third),
+                                     ("cloudflare_record-add", third),
+                                     ("cloudflare_record-add", [T["t19"], T["t20"]])])
+
+    def test_a_host_that_needs_attention_never_enters_a_batch(self):
+        # api's mapping reaches another service, t3's was refused, t6's record is
+        # another's: none of them is ever named, and the batches are made of the hosts
+        # that may be written, five at a time.
+        tenants = ["t%d" % n for n in range(1, 11)]
+        for bad in (("other", "ready"), ("refused", "missing"), ("missing", "other"),
+                    ("ready", "other")):
+            with self.subTest(bad=bad):
+                pieces = {API_HOST: bad, T["t3"]: bad, T["t6"]: bad}
+                h = Echo([many(tenants, pieces)] * 2,
+                         {"gcp_environment-describe": SHARED_FOUND}).run()
+                first = [WEB_HOST, T["t1"], T["t2"], T["t4"], T["t5"]]
+                second = [T["t7"], T["t8"], T["t9"], T["t10"]]
+                self.assertEqual(writes(h), [("gcp_address-setup", first),
+                                             ("cloudflare_record-add", first),
+                                             ("gcp_address-setup", second),
+                                             ("cloudflare_record-add", second)])
+                for _name, a, _ro in h.calls:
+                    for host in (API_HOST, T["t3"], T["t6"]):
+                        self.assertNotIn(host, " ".join(a.values()))
+
+    def test_the_run_continues_between_two_batches_and_makes_nothing_twice(self):
+        made1 = dict((T[t], WAITING_PIECES) for t in ("t1", "t2", "t3"))
+        done = dict((T[t], WAITING_PIECES) for t in SEVEN)
+        shared = {"gcp_environment-describe": SHARED_FOUND}
+        # The step limit passes during the first batch: its two calls are made (the
+        # first step of a command is never held; the second was begun in time), and the
+        # command continues before the second batch's first call.
+        h1 = Echo([many(SEVEN)], shared, ctx=FakeCtx(step=[True, True, False])).run()
+        first = [API_HOST, WEB_HOST, T["t1"], T["t2"], T["t3"]]
+        self.assertEqual(writes(h1), [("gcp_address-setup", first),
+                                      ("cloudflare_record-add", first)])
+        self.assertEqual(h1.block["status"], "continue")
+        self.assertEqual(h1.ctx.continued[0], skill.CONTINUE_LINE % "the addresses")
+        self.assertEqual(h1.ctx.continued[1]["made"], ["gcp_address-setup: created",
+                                                       "cloudflare_record-add: created"])
+        self.assertIsNotNone(skill._valid_carry(h1.ctx.continued[1]))
+        # The next command plans again: the first batch has nothing missing and is
+        # asked for nothing; the second batch is made; the lines are printed once.
+        second = [T["t4"], T["t5"], T["t6"], T["t7"]]
+        h2 = Echo([many(SEVEN, made1), many(SEVEN, done)], shared,
+                  carry=h1.ctx.continued[1]).run()
+        self.assertEqual(writes(h2), [("gcp_address-setup", second),
+                                      ("cloudflare_record-add", second)])
+        self.assertEqual(h2.block["status"], "updated")
+        self.assertEqual([l for l in h2.lines if l.endswith(": created")],
+                         ["gcp_address-setup: created", "cloudflare_record-add: created"])
+        # The same run in one command: the same answer.
+        one = Echo([many(SEVEN), many(SEVEN, done)], shared).run()
+        self.assertEqual((one.lines, one.block), (h2.lines, h2.block))
+        # Over both commands each host was given to each skill once.
+        for n in ("gcp_address-setup", "cloudflare_record-add"):
+            self.assertEqual(sum([x for k, x in writes(h1) + writes(h2) if k == n], []),
+                             first + second)
+
+    def test_one_step_per_command_between_the_mappings_and_the_records_of_a_batch(self):
+        # ALEOGR_STEP_LIMIT=1: the first batch's mappings, then (the plan reads them as
+        # made) its records, then the second batch's mappings, its records, the last plan.
+        shared = {"gcp_environment-describe": SHARED_FOUND}
+        b1 = [API_HOST, WEB_HOST, T["t1"], T["t2"], T["t3"]]
+        b2 = [T["t4"], T["t5"], T["t6"], T["t7"]]
+        mapped1 = dict((T[t], ("waiting", "missing")) for t in ("t1", "t2", "t3"))
+        made1 = dict((T[t], WAITING_PIECES) for t in ("t1", "t2", "t3"))
+        mapped2 = dict(made1, **dict((T[t], ("waiting", "missing"))
+                                     for t in ("t4", "t5", "t6", "t7")))
+        done = dict((T[t], WAITING_PIECES) for t in SEVEN)
+        carry, seen = None, []
+        for plan, want in ((many(SEVEN), ("gcp_address-setup", b1)),
+                           (many(SEVEN, mapped1), ("cloudflare_record-add", b1)),
+                           (many(SEVEN, made1), ("gcp_address-setup", b2)),
+                           (many(SEVEN, mapped2), ("cloudflare_record-add", b2))):
+            h = Echo([plan], shared, ctx=FakeCtx(step=False), carry=carry).run()
+            self.assertEqual(writes(h), [want])
+            self.assertEqual(h.block["status"], "continue")
+            carry = h.ctx.continued[1]
+            seen.append(h.ctx.continued[0])
+        self.assertEqual(seen, [skill.CONTINUE_LINE % "the DNS records",
+                                skill.CONTINUE_LINE % "the addresses",
+                                skill.CONTINUE_LINE % "the DNS records",
+                                skill.CONTINUE_LINE % "the last plan"])
+        h = Echo([many(SEVEN, done)], shared, ctx=FakeCtx(step=False), carry=carry).run()
+        self.assertEqual(writes(h), [])
+        one = Echo([many(SEVEN), many(SEVEN, done)], shared).run()
+        self.assertEqual((h.lines, h.block), (one.lines, one.block))
+
+    def answers(self, setups, records):
+        return {"gcp_environment-describe": SHARED_FOUND,
+                "gcp_address-setup": list(setups), "cloudflare_record-add": list(records)}
+
+    @staticmethod
+    def setup_of(hosts, **other):
+        return res("created", addresses=[
+            {"host": h, "service": "s", "state": other.get(h, "created")} for h in hosts],
+            pending=[{"item": h, "reason": st, "how": "do x"} for h, st in other.items()])
+
+    @staticmethod
+    def records_of(hosts, key="ready"):
+        return res("created" if key == "ready" else "pending", key=key,
+                   created=list(hosts) if key == "ready" else [],
+                   hosts=[{"host": h, "record": "created"} for h in hosts]
+                   if key == "ready" else [])
+
+    def test_a_host_not_made_in_one_batch_holds_no_later_batch(self):
+        b1 = [API_HOST, WEB_HOST, T["t1"], T["t2"], T["t3"]]
+        b2 = [T["t4"], T["t5"], T["t6"], T["t7"]]
+        ok1 = [h for h in b1 if h != T["t2"]]
+        h = Harness([many(SEVEN)] * 2, self.answers(
+            [self.setup_of(b1, **{T["t2"]: "blocked"}), self.setup_of(b2)],
+            [self.records_of(ok1), self.records_of(b2)])).run()
+        self.assertEqual(writes(h), [("gcp_address-setup", b1),
+                                     ("cloudflare_record-add", ok1),   # never t2's record
+                                     ("gcp_address-setup", b2),
+                                     ("cloudflare_record-add", b2)])
+        self.assertEqual([x["item"] for x in h.block["pending"]], ["address: " + T["t2"]])
+        self.assertEqual(h.lines.count(skill.ADDRESSES_NOT_ALL_MADE), 1)
+
+    def test_a_dns_key_that_is_not_ready_ends_the_sub_step_at_the_first_batch(self):
+        b1 = [API_HOST, WEB_HOST, T["t1"], T["t2"], T["t3"]]
+        for key in PP.KEY_NOT_READY:
+            h = Harness([many(SEVEN)] * 2, self.answers(
+                [self.setup_of(b1)], [self.records_of(b1, key=key)])).run()
+            self.assertEqual(writes(h), [("gcp_address-setup", b1),
+                                         ("cloudflare_record-add", b1)])
+            self.assertIn(skill.KEY_NOT_READY, h.lines)
+            self.assertEqual([x["item"] for x in h.block["pending"]], ["dns key"])
+        # Records that could not be read or made: the same, and the run failed.
+        h = Harness([many(SEVEN)] * 2, self.answers(
+            [self.setup_of(b1)], [res("failed", key="unreadable", hosts=[])])).run()
+        self.assertEqual(writes(h), [("gcp_address-setup", b1),
+                                     ("cloudflare_record-add", b1)])
+        self.assertIn(skill.RECORDS_NOT_MADE, h.lines)
+
+    def test_a_setup_that_gives_no_states_in_a_later_batch_keeps_the_earlier_items(self):
+        b1 = [API_HOST, WEB_HOST, T["t1"], T["t2"], T["t3"]]
+        b2 = [T["t4"], T["t5"], T["t6"], T["t7"]]
+        ok1 = [h for h in b1 if h != T["t2"]]
+        h = Harness([many(SEVEN)] * 2, self.answers(
+            [self.setup_of(b1, **{T["t2"]: "blocked"}),
+             res("failed", answer=["The mapping could not be read."], addresses=[])],
+            [self.records_of(ok1)])).run()
+        self.assertEqual(writes(h), [("gcp_address-setup", b1),
+                                     ("cloudflare_record-add", ok1),
+                                     ("gcp_address-setup", b2)])
+        self.assertEqual([x["item"] for x in h.block["pending"]],
+                         ["address: " + T["t2"], "addresses"])
+        self.assertIn(skill.ADDRESSES_NOT_READ, h.lines)
+
+    def test_each_write_skill_is_called_in_one_place_only(self):
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count('self.call(CLOUD, "gcp_address-setup",'), 1)
+        self.assertEqual(text.count('self.call(DNS, "cloudflare_record-add",'), 1)
+        self.assertEqual(text.count("in address_batches("), 1)
+
+
 PATCH = "gcloud sql instances patch aleogr-shared --project=%s --activation-policy=ALWAYS" % SHARED
 
 

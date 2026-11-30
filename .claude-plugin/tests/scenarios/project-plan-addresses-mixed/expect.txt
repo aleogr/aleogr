@@ -2,12 +2,16 @@
 # web's is missing. The row shows the most urgent state with its host; the lines under the
 # table cover the other. Stage 5b: a host's problem no longer holds the others, so web's
 # address is announced as what project-apply makes (it was "Not made yet ... once the row
-# addresses has nothing to fix by hand"); the row, its action and the last line are unchanged.
+# addresses has nothing to fix by hand"); the row and its action are unchanged. The last line
+# says both, by the rule project-apply follows: it makes what is missing of the row, and the
+# rest is the owner's (it said "it is the owner's to do (addresses), not project-apply's",
+# which denied the write the line above announces).
 OUTPUT ^\| addresses \| needs attention: demo-api-dev\.aleogr\.dev \| fix by hand \|$
 OUTPUT ^The address demo-api-dev\.aleogr\.dev is mapped to another service, not to demo-api: 
 OUTPUT ^project-apply makes the missing mapping and DNS record of demo-dev\.aleogr\.dev: a name becomes public once Google issues its certificate, and the service stays behind the login\.$
 OUTPUT_NOT Not made yet
-OUTPUT ^1 item has an action other than none: it is the owner's to do \(addresses\), not project-apply's\.$
+OUTPUT ^1 item has an action other than none: project-apply makes what is missing of it, and the rest is the owner's to do \(addresses\)\.$
+OUTPUT_NOT not project-apply's
 OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "needs attention", "mapping": "[a-z]+", "record": "[a-z]+" \}
 OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "missing", "mapping": "[a-z]+", "record": "[a-z]+" \}
 OUTPUT "status": "pending"

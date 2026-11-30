@@ -4,7 +4,7 @@
 # skill any more (it is not a declared host), and both lists still hold it: it is told, with
 # the command that removes its mapping and the place of its record. The row is as declared.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared any more, still there: acme\.demo-dev\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: acme\.demo-dev\.aleogr\.dev\.$
 OUTPUT ^To remove acme\.demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, and the CNAME record acme\.demo-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
 OUTPUT ^\s*\{ "host": "acme\.demo-dev\.aleogr\.dev", "mapping": true, "record": "CNAME" \}$

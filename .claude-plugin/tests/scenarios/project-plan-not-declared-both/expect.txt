@@ -4,7 +4,7 @@
 # once, sorted, with everything to remove. A record marked with another project (aleogr:other)
 # and one with no comment are not this project's: the skill leaves them out.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared any more, still there: demo-gone-dev\.aleogr\.dev, demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: demo-gone-dev\.aleogr\.dev, demo-old-dev\.aleogr\.dev\.$
 OUTPUT ^To remove demo-gone-dev\.aleogr\.dev: the A, TXT records demo-gone-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, and the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$

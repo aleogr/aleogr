@@ -14,4 +14,4 @@ NOT_CALLED domain-mappings
 NOT_CALLED ^curl
 NOT_CALLED ^secrets
 OUTPUT_NOT starts the shared database instance|creates a Google Cloud project
-OUTPUT_NOT Not declared any more|could not be read
+OUTPUT_NOT Not declared, still there|could not be read

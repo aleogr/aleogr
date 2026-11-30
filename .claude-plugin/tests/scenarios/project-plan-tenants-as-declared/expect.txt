@@ -32,7 +32,7 @@ AT_MOST 7 ^curl
 ORDER dns_records\?name=globex >> ^beta run domain-mappings list
 ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
 ORDER dns_records\?comment\.exact >> ^gh secret list
-OUTPUT_NOT Not declared any more|notDeclared|could not be read|were not read
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|were not read
 OUTPUT_NOT waiting for the certificate|Google is issuing|As declared:|Not made yet
 OUTPUT ^nothing to do$
 OUTPUT "status": "unchanged"

@@ -36,7 +36,7 @@ OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://d
 # (Task 3: the entry names the tenant and its environment.)
 OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "https://acme\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready", "tenant": "acme", "environment": "dev" \}
 OUTPUT "repositoryTenants": \["acme"\]
-OUTPUT_NOT Not declared any more|notDeclared|could not be read
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read
 ORDER --domain=demo-dev\.aleogr\.dev >> --domain=acme\.demo-dev\.aleogr\.dev
 ORDER dns_records\?name=demo-dev\.aleogr\.dev >> dns_records\?name=acme\.demo-dev\.aleogr\.dev
 OUTPUT "repositoryAddresses": \{ "api": "component", "web": "project" \}
