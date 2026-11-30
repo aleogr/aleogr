@@ -15,8 +15,11 @@ ends the whole result `failed`; `missing` is only gcloud's own wordings of a dom
 mapping that is not there (not_found).
 
 Every host is an address of the project given: one label under `domain`, beginning with
-`<project>-`, and its service begins with `<project>-` too (the rule of
-cloudflare_record-describe for the same hosts).
+`<project>-`, or a tenant's name before the project's own address
+(`<tenant>.<project>-<environment>.<domain>`, the environment `dev`, `hom` or `prd`, and
+the one of `projectId` when that is the GCP project of an environment of the project),
+and its service begins with `<project>-` too (the rule of cloudflare_record-describe for
+the same hosts).
 
 Nothing of what gcloud answers is printed: not its error text, not the name of another
 service, not a condition's message, not the record Google asks for. The answer and the
@@ -77,6 +80,8 @@ DOMAIN_FORM = ("domain is not valid: it must be a domain name in lower case, suc
                "example.dev.")
 HOST_DOMAIN = "address %d has a host that is not one label under %s, such as %s-dev.%s."
 HOST_PROJECT = "address %d has a host that does not begin with %s-, the name of the project."
+HOST_TENANT = ("address %d has a host of two labels under %s whose second label is not the "
+               "project's own address, %s.")
 SERVICE_PROJECT = ("address %d has a service that does not begin with %s-, the name of the "
                    "project.")
 UNUSABLE = "address %d cannot be read by this tooling: its read is not one it may run."
@@ -143,16 +148,24 @@ def delete_by_hand(project_id, region, host):
     return DELETE_BY_HAND % (host, region, project_id)
 
 
-def project_problems(pairs, project, domain):
+def project_problems(pairs, project, domain, project_id=None):
     """The sentences of the pairs that are not an address of `project` under `domain`:
-    the host is one label under the domain and begins with `<project>-`, and the
-    service begins with `<project>-`."""
+    the host is one label under the domain that begins with `<project>-`, or two, the
+    first a tenant's name and the second exactly the project's own address,
+    `<project>-<environment>` (common.address_problem; the environment is the one of
+    `project_id` when that is the GCP project of an environment of the project, as the
+    create's guard requires), and the service begins with `<project>-`."""
     problems = []
+    environment = common.environment_of(project_id, project)
     for n, (host, service) in enumerate(pairs, 1):
-        if not host.endswith("." + domain) or "." in host[:-len(domain) - 1]:
+        wrong = common.address_problem(host, project, domain, environment)
+        if wrong == "domain":
             problems.append(HOST_DOMAIN % (n, domain, project, domain))
-        elif not host.startswith(project + "-"):
+        elif wrong == "project":
             problems.append(HOST_PROJECT % (n, project))
+        elif wrong == "tenant":
+            problems.append(HOST_TENANT % (
+                n, domain, common.own_addresses_text(project, environment)))
         elif not service.startswith(project + "-"):
             problems.append(SERVICE_PROJECT % (n, project))
     return problems
@@ -187,7 +200,7 @@ def validate(args):
         pairs, found = parse_addresses(args["addresses"])
         problems.extend(found)
         if not found and names_ok:
-            problems.extend(project_problems(pairs, project, domain))
+            problems.extend(project_problems(pairs, project, domain, project_id))
     if not problems and ids_ok:
         for n, (host, _service) in enumerate(pairs, 1):
             if common.read_refusal(describe_command(project_id, region, host)):

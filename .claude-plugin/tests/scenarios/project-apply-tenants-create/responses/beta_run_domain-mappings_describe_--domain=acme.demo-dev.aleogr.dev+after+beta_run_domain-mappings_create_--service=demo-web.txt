@@ -1,0 +1,42 @@
+{
+  "apiVersion": "domains.cloudrun.com/v1",
+  "kind": "DomainMapping",
+  "metadata": {
+    "name": "acme.demo-dev.aleogr.dev",
+    "namespace": "123456789012",
+    "labels": {
+      "cloud.googleapis.com/location": "us-central1"
+    }
+  },
+  "spec": {
+    "routeName": "demo-web"
+  },
+  "status": {
+    "conditions": [
+      {
+        "status": "Unknown",
+        "type": "Ready",
+        "reason": "CertificatePending",
+        "message": "Waiting for certificate provisioning. You must configure your DNS records for certificate issuance to begin."
+      },
+      {
+        "status": "Unknown",
+        "type": "CertificateProvisioned",
+        "reason": "CertificatePending",
+        "message": "Waiting for certificate provisioning. You must configure your DNS records for certificate issuance to begin."
+      },
+      {
+        "status": "True",
+        "type": "DomainRoutable"
+      }
+    ],
+    "mappedRouteName": "demo-web",
+    "resourceRecords": [
+      {
+        "name": "acme.demo-dev",
+        "rrdata": "ghs.googlehosted.com.",
+        "type": "CNAME"
+      }
+    ]
+  }
+}

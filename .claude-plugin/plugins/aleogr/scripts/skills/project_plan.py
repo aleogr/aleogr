@@ -15,8 +15,10 @@ as a function and get the same object:
 - reading: gather(args, ctx_or_caller) runs steps 1 to 16 and returns a Reads, which holds
   every input (the declaration, the defaults, each called skill's result) and, when a
   step ended the plan, its Failure; step 13b (read_addresses, stage 5a-2) reads the two
-  pieces of each declared address, only for a declaration with an address and only once
-  the services are as declared;
+  pieces of each declared address (the components' and the tenants'), only for a
+  declaration with an address and only once the services are as declared; step 13c
+  (read_not_declared, stage 5b) lists the mappings of the GCP project and the DNS
+  records marked with the project, to tell of what is there and no longer declared;
 - deciding: the row functions (declaration_row, ..., addresses_row, secrets_row),
   rows(), status(),
   outputs() and pending() are pure functions of a Reads; decide() returns a Plan;
@@ -147,14 +149,30 @@ CERTIFICATE_LINE = ("Google is issuing the certificate of %s: it can take an hou
 ADDRESSES_CREATE_LINE = ("project-apply makes the missing mapping and DNS record of %s: a name "
                          "becomes public once Google issues its certificate, and the service "
                          "stays behind the login.")
-ADDRESSES_HELD_LINE = ("Not made yet: %s. project-apply makes what is missing once the row "
-                       "addresses has nothing to fix by hand.")
+# Only for a host that itself needs attention and has a piece missing: a host that is
+# plainly missing is made while another one needs attention (ADDRESSES_CREATE_LINE).
+ADDRESSES_HELD_LINE = ("Not made yet: %s. project-apply makes what is missing of an address "
+                       "once that address has nothing to fix by hand.")
 ADDRESSES_AS_DECLARED_LINE = "As declared: %s."
 ADDRESS_BY_HAND_LINE = ("%s. The owner does this by hand: the tooling never changes or removes "
                         "a mapping or a DNS record.")
 # A name that is another project's: nothing is removed, by hand or otherwise.
 ADDRESS_OWNER_LINE = ("%s. No record is made for it, and the tooling never changes or removes "
                       "a DNS record.")
+# What is in the cloud and no longer declared (step 13c): told, never acted on.
+NOT_DECLARED_LINE = "Not declared, still there: %s."
+RECORDS_NOT_READ_KEY = "The DNS records were not read: the DNS key is not ready."
+RECORDS_NOT_READ_PLUGIN = ("The DNS records were not read: the plugin %s is not installed."
+                           % DNS)
+NOT_DECLARED_UNREAD_LINE = "What is no longer declared could not be read: %s."
+MAPPINGS_UNREAD = "the read of the domain mappings of the GCP project of dev failed"
+RECORDS_UNREAD = "the read of the DNS records marked aleogr:%s failed"
+# The command is text for the owner: the tooling never runs it.
+REMOVE_MAPPING = "gcloud beta run domain-mappings delete --domain=%s --region=%s --project=%s"
+REMOVE_RECORD = "the %s record %s in the DNS zone of %s"
+REMOVE_RECORDS = "the %s records %s in the DNS zone of %s"
+REMOVE_LINE = "To remove %s: %s."
+NOTHING_REMOVED_LINE = "The owner removes these by hand: the tooling removes nothing yet."
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
@@ -225,6 +243,10 @@ MAPPING_STATES = ("missing", "ready", "waiting", "refused", "other")
 RECORD_STATES = ("missing", "ready", "other")
 RECORD_DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment", "owner")
 KEY_NOT_READY = ("not stored", "refused")
+# How the read of the records marked with the project ended (Reads.listed_records_state).
+RECORDS_READ, RECORDS_KEY, RECORDS_PLUGIN, RECORDS_FAILED = "read", "key", "plugin", "failed"
+_HOST = re.compile(aleogr_common.HOST_RE)
+_RECORD_TYPE = re.compile(r"[A-Z][A-Z0-9]{0,15}")
 SHARED_PLATFORM = "needs the shared platform"
 TOO_LONG = "user name too long"
 NEEDS_GO = "needs Go on this machine"
@@ -260,6 +282,7 @@ _COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address")
 # The values of a component's `address`: the project's own address, or one of its own.
 ADDRESS_VALUES = ("project", "component")
 _CLOUD_KEYS = ("provider", "region", "root")
+_ENVIRONMENT_KEYS = ("tenants",)
 
 _NAME = re.compile(r"^[a-z](?:[a-z0-9-]{0,12}[a-z0-9])?$")
 _OWNER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
@@ -268,6 +291,10 @@ _TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,49}$")
 _COMPONENT = re.compile(r"^[a-z][a-z0-9-]{0,19}$")
 _PATH_PART = re.compile(r"^[a-z0-9_][a-z0-9_.-]*$")
 _VERSION = re.compile(r"^[0-9]+\.[0-9]+$")
+# A tenant's name, and how many an environment may have (the shared module's rule: the
+# guards of the two writes use the same pattern).
+_TENANT = re.compile(aleogr_common.TENANT_RE)
+MAX_TENANTS = aleogr_common.MAX_TENANTS
 _REGION = re.compile(r"^[a-z]+-[a-z]+[0-9]+$")
 _PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 _DESCRIPTION_REFUSED = ('"', "`", "$", "\\", "“", "”", "„")
@@ -474,8 +501,8 @@ def check_declaration(data, min_version=None):
         if not isinstance(envs, dict) or not envs:
             raise Invalid("environments must be an object with at least one key")
         _unknown_keys(envs, ("dev",), "environments")
-        if envs["dev"] != {} or not isinstance(envs["dev"], dict):
-            raise Invalid("environments.dev must be an empty object")
+        for ename in envs:
+            _check_environment(ename, envs[ename], project_address)
         if "cloud" not in data:
             raise Invalid("environments needs cloud")
         if len(name) < 3:
@@ -489,6 +516,59 @@ def check_declaration(data, min_version=None):
     if "notes" in data and not _is_str(data["notes"]):
         raise Invalid("notes is not a string")
     return database_any
+
+
+def _check_environment(ename, env, project_address):
+    """One environment: an empty object, or one with `tenants`, a list of one to
+    MAX_TENANTS names, each once, each by the rule of a tenant's name; tenants need a
+    component with the address project (`project_address`: its name, or None)."""
+    where = "environments.%s" % ename
+    if not isinstance(env, dict):
+        raise Invalid("%s must be an object, empty or with tenants" % where)
+    _unknown_keys(env, _ENVIRONMENT_KEYS, where)
+    if "tenants" not in env:
+        return
+    tenants = env["tenants"]
+    if not isinstance(tenants, list) or not tenants:
+        raise Invalid("%s.tenants must be a list of at least one name (an empty list is "
+                      "not written)" % where)
+    seen = []
+    for t in tenants:
+        if not _is_str(t) or not _TENANT.fullmatch(t):
+            raise Invalid("a tenant of %s must have 1 to 30 characters of a-z and 0-9, "
+                          "starting with a letter, with no -" % where)
+        if t in seen:
+            raise Invalid("the tenant %s is twice in %s" % (t, where))
+        seen.append(t)
+    if len(tenants) > MAX_TENANTS:
+        raise Invalid("%s has more than %d tenants" % (where, MAX_TENANTS))
+    if project_address is None:
+        raise Invalid("%s has tenants, which need a component with the address project"
+                      % where)
+
+
+def tenants(declaration, environment):
+    """The tenants declared in `environment`, in the order they were added ([] when it
+    has none, or the declaration has no such environment)."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    env = (data.get("environments") or {}).get(environment)
+    found = env.get("tenants") if isinstance(env, dict) else None
+    return list(found) if isinstance(found, list) else []
+
+
+def project_address_component(declaration):
+    """The name of the component that has `"address": "project"`, or None."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    for c in data.get("components", []):
+        if c.get("address") == "project":
+            return c["name"]
+    return None
+
+
+def tenant_host(tenant, project, environment, domain):
+    """A tenant's address: <tenant>.<project>-<environment>.<domain>, one label before
+    the project's own address."""
+    return "%s.%s" % (tenant, host(project, None, "project", environment, domain))
 
 
 def host(project, component, address, environment, domain):
@@ -506,7 +586,10 @@ def host(project, component, address, environment, domain):
 def declared_hosts(declaration, environment, domain):
     """[(component, host, service)] of the components that declare an `address`, in the
     declaration's order (the order of its `components`; the canonical file has them
-    sorted by name). `declaration` is the parsed, valid file (or a Declaration);
+    sorted by name), then of the environment's tenants, in the order they were added:
+    a tenant's host is <tenant>.<project>-<environment>.<domain>, and its component and
+    service are those of the component that has `"address": "project"` (which tenant a
+    host is: tenant_hosts). `declaration` is the parsed, valid file (or a Declaration);
     `domain` is `domain` of defaults.json; the service is <project>-<component>, the
     component's Cloud Run service. A declaration with no address gives the empty list."""
     data = declaration.data if isinstance(declaration, Declaration) else declaration
@@ -516,6 +599,27 @@ def declared_hosts(declaration, environment, domain):
         if c.get("address") in ADDRESS_VALUES:
             out.append((c["name"], host(project, c["name"], c["address"], environment, domain),
                         "%s-%s" % (project, c["name"])))
+    holder = project_address_component(data)
+    if holder is not None:
+        for t in tenants(data, environment):
+            out.append((holder, tenant_host(t, project, environment, domain),
+                        "%s-%s" % (project, holder)))
+    return out
+
+
+def tenant_hosts(declaration, domain):
+    """{host: (environment, tenant)} of every tenant's address in the declaration, in
+    the order of declared_hosts for each environment: which of the hosts
+    declared_hosts gives is a tenant's, and whose. A host that is not a key is a
+    component's. `declaration` and `domain` as in declared_hosts. Empty when no
+    environment has tenants, or no component has the address project."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    out = {}
+    if project_address_component(data) is None:
+        return out
+    for environment in (data.get("environments") or {}):
+        for t in tenants(data, environment):
+            out[tenant_host(t, data["name"], environment, domain)] = (environment, t)
     return out
 
 
@@ -729,6 +833,7 @@ class Reads(object):
         self.repository_environments = None
         self.repository_database_components = None
         self.repository_addresses = None  # {component: address} of the repository's copy
+        self.repository_tenants = None  # the tenants of dev in the repository's copy
         self.pull_request = None  # step 6
         self.go_setup = []  # step 8: (component, result)
         self.environment = None  # step 9
@@ -745,6 +850,10 @@ class Reads(object):
         self.address_shared = None  # step 13b: the shared project, when 12a did not read it
         self.dns_key = None  # step 13b: "ready", "not stored" or "refused"
         self.records = None  # step 13b: cloudflare_record-describe
+        self.listed = None  # step 13c: gcp_address-list
+        self.listed_records = None  # step 13c: cloudflare_record-list, when invoked
+        self.listed_records_state = None  # RECORDS_READ, _KEY, _PLUGIN, _FAILED or None
+        self.listed_domain = None  # step 13c: the domain of the records' zone
         self.database = None  # step 13a
         self.instance = None  # step 13a, after a failed read of the instance
         self.secrets = None  # step 14
@@ -933,10 +1042,12 @@ def note_repository_copy(r):
         r.repository_environments = ["dev"] if d.environments else []
         r.repository_database_components = list(d.database_names)
         r.repository_addresses = d.addresses
+        r.repository_tenants = tenants(d, ENVIRONMENT)
         return
     if state in ("not-sent", "missing"):
         r.repository_environments, r.repository_database_components = [], []
         r.repository_addresses = {}
+        r.repository_tenants = []
         return
     data = r.checkout.get("data") if isinstance(r.checkout, dict) else None
     copy = data.get("repositoryCopy") if isinstance(data, dict) else None
@@ -956,6 +1067,10 @@ def note_repository_copy(r):
         (c["name"], c["address"]) for c in (comps if isinstance(comps, list) else [])
         if isinstance(c, dict) and isinstance(c.get("name"), str)
         and isinstance(c.get("address"), str))
+    env = envs.get(ENVIRONMENT) if isinstance(envs, dict) else None
+    listed = env.get("tenants") if isinstance(env, dict) else None
+    r.repository_tenants = [t for t in (listed if isinstance(listed, list) else [])
+                            if isinstance(t, str)]
 
 
 def gather(args, caller, again=None):
@@ -1022,6 +1137,7 @@ def _gather(args, caller, r):
     if not r.exists:
         r.repository_environments, r.repository_database_components = [], []
         r.repository_addresses = {}
+        r.repository_tenants = []
         return r
 
     # Step 5
@@ -1192,6 +1308,8 @@ def read_environment(r, caller):
     # Step 13b (the addresses' row is printed before the database's, and read before it)
     if not read_addresses(r, caller):
         return False
+    # Step 13c (after the row's reads; it ends no plan)
+    read_not_declared(r, caller)
 
     # Step 13a
     missing = _out(r.deploy).get("missing") or []
@@ -1277,6 +1395,110 @@ def _host_states(listed, names, field, allowed):
                 or x.get(field) not in allowed:
             return None
         out[x["host"]] = x
+    return out
+
+
+def read_not_declared(r, caller):
+    """Step 13c: what is in the cloud and no longer declared, two reads, both read-only.
+    Only when the row services has no action, as the addresses' own reads.
+
+    - gcp_address-list, for every declaration with an environment, with or without an
+      address (so that the last address taken out of a declaration is still seen): the
+      one `domain-mappings list` of the region. Every mapping of the GCP project of dev
+      is the project's.
+    - cloudflare_record-list, only when the declaration has an address or the list found
+      a mapping (a project that never had an address asks nothing of the DNS provider and
+      reads no secret),
+      and not when the row's own read already said that the DNS key is not ready.
+
+    It never ends the plan: a failed read is a line under the table. A command of
+    another suite still ends it (PluginVersion, as everywhere); a DNS plugin that is not
+    installed, which only a declaration without an address can reach here, is said."""
+    d = r.decl
+    if not d.components or services_row(r)[2] != NONE:
+        return
+    result = caller.call(CLOUD, "gcp_address-list",
+                         {"projectId": r.project_id, "region": d.region})
+    # Anything that is not a result is a failed read, never "not asked".
+    r.listed = result if isinstance(result, dict) else {"status": "failed"}
+    found = listed_mappings(r)
+    if not r.hosts and not found:
+        return
+    if r.hosts:
+        if r.dns_key != "ready":
+            r.listed_records_state = RECORDS_KEY
+            return
+        domain, secret = r.values["domain"], r.values["dnsSecret"]
+        shared = r.shared if r.shared is not None else r.address_shared
+    else:
+        # No address is declared and a mapping was found: only now are the defaults of
+        # an address and the shared project read.
+        defaults = Defaults(caller.defaults_path())
+        try:
+            domain = defaults.get("domain", "str")
+            secret = defaults.get("platform.dns.secret", "str")
+            shared_name = defaults.get("platform.shared.project", "str")
+        except Invalid:
+            r.listed_records_state = RECORDS_FAILED
+            return
+        shared = r.shared
+        if shared is None:
+            shared = caller.call(CLOUD, "gcp_environment-describe",
+                                 {"project": shared_name, "platform": "shared"})
+        if _failed(shared):
+            r.listed_records_state = RECORDS_FAILED
+            return
+    r.listed_domain = domain
+    shared_id = _out(shared).get("projectId")
+    if _out(shared).get("exists") is not True or not shared_id:
+        r.listed_records_state = RECORDS_KEY  # no shared project: no secret holds the key
+        return
+    r.listed_records = caller.call(DNS, "cloudflare_record-list", {
+        "projectId": shared_id, "secret": secret, "domain": domain, "project": d.name})
+    result = r.listed_records
+    if isinstance(result, dict) and result.get("callError") == "not-found":
+        r.listed_records_state = RECORDS_PLUGIN
+    elif not _failed(result) and _out(result).get("key") in KEY_NOT_READY:
+        r.listed_records_state = RECORDS_KEY
+    elif (not _failed(result) and _out(result).get("key") == "ready"
+          and _listed_records(result, domain) is not None):
+        r.listed_records_state = RECORDS_READ
+    else:
+        r.listed_records_state = RECORDS_FAILED
+
+
+def listed_mappings(r):
+    """[host] of the mappings gcp_address-list found, or None when it was not invoked
+    or its read failed (a failed read is never an empty list). A list that is not the
+    skill's (an item with no host name) counts as a failed read."""
+    if r.listed is None or _failed(r.listed):
+        return None
+    items = _out(r.listed).get("mappings")
+    if not isinstance(items, list):
+        return None
+    out = []
+    for x in items:
+        if not isinstance(x, dict) or not isinstance(x.get("host"), str) \
+                or not _HOST.fullmatch(x["host"]):
+            return None
+        out.append(x["host"])
+    return out
+
+
+def _listed_records(result, domain):
+    """[(name, type)] of cloudflare_record-list's records, or None when the list is not
+    the skill's: each a host name under the domain and a record type."""
+    items = _out(result).get("records")
+    if not isinstance(items, list):
+        return None
+    out = []
+    for x in items:
+        if (not isinstance(x, dict) or not isinstance(x.get("name"), str)
+                or not _HOST.fullmatch(x["name"]) or not x["name"].endswith("." + domain)
+                or not isinstance(x.get("type"), str)
+                or not _RECORD_TYPE.fullmatch(x["type"])):
+            return None
+        out.append((x["name"], x["type"]))
     return out
 
 
@@ -1604,6 +1826,8 @@ class Address(object):
     """One declared address as the plan read it: its two pieces and its state."""
 
     def __init__(self, component, host, service, mapping, record, differs):
+        # `component` is the holder's for a tenant's host: the component that has the
+        # project's address, whose service the tenant's address reaches.
         self.component, self.host, self.service = component, host, service
         self.mapping, self.record, self.differs = mapping, record, differs
         if mapping in ("other", "refused") or record == "other":
@@ -1842,17 +2066,82 @@ def urls(r):
 
 
 def addresses_output(r):
-    """One item per declared address, in the declaration's order: its component, its
-    host, its URL, its state, and the state of each of its two pieces as the skills gave
-    it (all three None while the two pieces were not both read)."""
+    """One item per declared address, in the declaration's order (the components', then
+    the tenants'): its component, its host, its URL, its state, and the state of each of
+    its two pieces as the skills gave it (all three None while the two pieces were not
+    both read). A tenant's address also names its tenant and its environment, and its
+    component is the holder's: the component that has the project's address."""
     read = dict((a.host, a) for a in (addresses_read(r) or []))
+    of_tenants = tenant_hosts(r.decl, r.values["domain"]) if r.hosts else {}
     out = []
     for c, h, _s in r.hosts:
         a = read.get(h)
-        out.append({"component": c, "host": h, "url": "https://%s" % h,
-                    "state": a.state if a else None,
-                    "mapping": a.mapping if a else None,
-                    "record": a.record if a else None})
+        x = {"component": c, "host": h, "url": "https://%s" % h,
+             "state": a.state if a else None,
+             "mapping": a.mapping if a else None,
+             "record": a.record if a else None}
+        if h in of_tenants:
+            x["tenant"] = of_tenants[h][1]
+            x["environment"] = of_tenants[h][0]
+        out.append(x)
+    return out
+
+
+def not_declared(r):
+    """[{host, mapping, record}], sorted by host, each host once: a mapping of the GCP
+    project of dev whose host is not a declared host (`mapping` true), and a DNS record
+    marked with the project, of any type, whose name is not a declared host (`record`
+    its type; the types, sorted and joined by `, `, when a name has several). [] when
+    there is none, or when nothing was read. A list that was not read adds nothing: only
+    what was seen is told."""
+    declared = set(h for _c, h, _s in r.hosts)
+    found = {}
+    for h in listed_mappings(r) or []:
+        if h not in declared:
+            found.setdefault(h, {"mapping": False, "types": []})["mapping"] = True
+    if r.listed_records_state == RECORDS_READ:
+        for name, kind in _listed_records(r.listed_records, r.listed_domain) or []:
+            if name not in declared:
+                types = found.setdefault(name, {"mapping": False, "types": []})["types"]
+                if kind not in types:
+                    types.append(kind)
+    return [{"host": h, "mapping": found[h]["mapping"],
+             "record": ", ".join(sorted(found[h]["types"])) or None}
+            for h in sorted(found)]
+
+
+def not_declared_lines(r):
+    """The lines of what is no longer declared, after the other address lines: a failed
+    read of either list, then the hosts, what removes each, and that nothing is removed
+    by the tooling."""
+    if r.listed is None:
+        return []
+    out = []
+    unread = []
+    if listed_mappings(r) is None:
+        unread.append(MAPPINGS_UNREAD)
+    if r.listed_records_state == RECORDS_FAILED:
+        unread.append(RECORDS_UNREAD % r.decl.name)
+    if unread:
+        out.append(NOT_DECLARED_UNREAD_LINE % ", and ".join(unread))
+    entries = not_declared(r)
+    if not entries:
+        return out
+    line = NOT_DECLARED_LINE % ", ".join(x["host"] for x in entries)
+    if r.listed_records_state == RECORDS_KEY:
+        line += " " + RECORDS_NOT_READ_KEY
+    elif r.listed_records_state == RECORDS_PLUGIN:
+        line += " " + RECORDS_NOT_READ_PLUGIN
+    out.append(line)
+    for x in entries:
+        parts = []
+        if x["mapping"]:
+            parts.append(REMOVE_MAPPING % (x["host"], r.decl.region, r.project_id))
+        if x["record"]:
+            parts.append((REMOVE_RECORDS if ", " in x["record"] else REMOVE_RECORD)
+                         % (x["record"], x["host"], r.listed_domain))
+        out.append(REMOVE_LINE % (x["host"], ", and ".join(parts)))
+    out.append(NOTHING_REMOVED_LINE)
     return out
 
 
@@ -1871,6 +2160,16 @@ def outputs(r, items):
         # Only for a declaration with an address: without one the block is what it was.
         out["addresses"] = addresses_output(r)
         out["repositoryAddresses"] = r.repository_addresses
+        if tenants(d, ENVIRONMENT):
+            # Only for a declaration with tenants: the tenants of the repository's copy
+            # (None when the copy could not be read).
+            out["repositoryTenants"] = r.repository_tenants
+    if d is not None and not failed:
+        # Only when something is there and no longer declared: without it the block is
+        # what it was.
+        entries = not_declared(r)
+        if entries:
+            out["notDeclared"] = entries
     return out
 
 
@@ -2077,6 +2376,7 @@ def _lines_under(p):
     if services is not None and services[1].startswith("waiting for the first deploy: "):
         out.append(WAITING_LINE % services[1][len("waiting for the first deploy: "):])
     out += _address_lines(r, row("addresses"))
+    out += not_declared_lines(r)
     for c, res in r.go_setup:
         if c.get("database") is True and _out(res).get("route") == "manual":
             out.append(ROUTE_LINE % c["path"])
@@ -2126,10 +2426,15 @@ def _address_lines(r, row):
         return []
     out = [line for _host, _how, line in address_hows(r)]
     attention = _hosts_in(addresses, ATTENTION)
+    # A host that needs attention is never made, whatever it lacks; a host that is
+    # plainly missing is made also while another one needs attention.
+    held = sorted(a.host for a in addresses if a.state == ATTENTION
+                  and "missing" in (a.mapping, a.record))
+    if held:
+        out.append(ADDRESSES_HELD_LINE % ", ".join(held))
     missing = _hosts_in(addresses, MISSING)
     if missing:
-        out.append((ADDRESSES_HELD_LINE if attention else ADDRESSES_CREATE_LINE)
-                   % ", ".join(missing))
+        out.append(ADDRESSES_CREATE_LINE % ", ".join(missing))
     waiting = _hosts_in(addresses, CERTIFICATE)
     if waiting:
         out.append(CERTIFICATE_LINE % ", ".join(waiting))
@@ -2137,6 +2442,39 @@ def _address_lines(r, row):
     if declared and (attention or missing or waiting):
         out.append(ADDRESSES_AS_DECLARED_LINE % ", ".join(declared))
     return out
+
+
+# What the plan may say of the two pieces of a host that a write skill is given: nothing
+# of it is to fix by hand. A host whose mapping is `other` or `refused`, or whose record
+# is `other` (another project's included), is never named to either write skill.
+WRITABLE_MAPPING = ("missing", "ready", "waiting")
+WRITABLE_RECORD = ("missing", "ready")
+
+
+def writable(planned):
+    """Whether the plan's entry of a host (outputs.addresses) lets the write skills be
+    given it: both pieces were read, and neither needs attention."""
+    return (isinstance(planned, dict) and planned.get("mapping") in WRITABLE_MAPPING
+            and planned.get("record") in WRITABLE_RECORD)
+
+
+def makes_addresses(p):
+    """Whether project-apply has something to make of the row addresses by this plan:
+    the row's action is `create`, or it is `fix by hand` and a host beside the one that
+    needs attention is plainly missing (a host's problem never holds the other hosts).
+    One rule for the plan's last line and for project-apply's sub-step 12c."""
+    row = _row(p.items, "addresses")
+    a = row[2] if row else None
+    if a == "create":
+        return True
+    return a == "fix by hand" and any(
+        isinstance(x, dict) and x.get("state") == MISSING and writable(x)
+        for x in p.outputs.get("addresses") or [])
+
+
+LAST_BOTH_ONE = ("%s: project-apply makes what is missing of it, and the rest is the owner's "
+                 "to do (%s).")
+REST_OF = "the rest of %s"
 
 
 def _last_line(p):
@@ -2150,11 +2488,18 @@ def _last_line(p):
     owners = [row for row in acting if row[2] in OWNER_ACTIONS]
     made = len(acting) - len(owners)
     n = len(acting)
+    # The row addresses that needs attention for one host while another is plainly
+    # missing is both: project-apply makes what is missing, and the rest is the
+    # owner's. It counts on both sides, and is named as `the rest of addresses`.
+    both = [row[0] for row in owners if row[0] == "addresses" and makes_addresses(p)]
+    made += len(both)
     head = "%d item%s %s an action other than none" % (n, "" if n == 1 else "s",
                                                      "has" if n == 1 else "have")
     if not owners:
         return "%s: project-apply makes %s." % (head, "it" if n == 1 else "them")
-    owned = ", ".join(row[0] for row in owners)
+    if both and n == 1:
+        return LAST_BOTH_ONE % (head, both[0])
+    owned = ", ".join(REST_OF % row[0] if row[0] in both else row[0] for row in owners)
     if not made:
         return "%s: %s the owner's to do (%s), not project-apply's." % (
             head, "it is" if n == 1 else "they are", owned)

@@ -1,0 +1,23 @@
+# Stage 5b: as project-plan-not-declared-mapping, but what is left of demo-old-dev.<domain> is
+# its DNS record (marked aleogr:demo), its mapping already removed: the line names the record
+# and its zone, and the block says which of the two is there.
+OUTPUT ^\| addresses \| as declared \| none \|$
+OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^To remove demo-old-dev\.aleogr\.dev: the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
+OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \}$
+OUTPUT_NOT domain-mappings delete|could not be read|were not read
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+# Every plan of the addresses: nothing is created, changed or removed, no method but GET,
+# nothing waits, and neither the key, the zone's id nor the shared project's id is in the
+# answer. The removal's command is text: no delete runs.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"

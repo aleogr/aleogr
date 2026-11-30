@@ -1,0 +1,8 @@
+# Review of stage 5b, finding 1, its probe: the project demo asks with mode=apply for the
+# record of acme.demo-b-dev.<domain>, the address of the tenant acme of the project demo-b.
+# Failed with one sentence, no command: no secret is read and no POST runs. (It ran the POST,
+# with the comment aleogr:demo.)
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^hosts is not valid: a host of two labels under example\.dev must have the project's own address as its second label, demo-dev, demo-hom or demo-prd\.$
+OUTPUT_NOT fixture-key|Bearer

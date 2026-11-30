@@ -1,0 +1,8 @@
+# A tenant's name never has a -: that is what tells a tenant's address from a project's or a
+# component's by its first label. Failed, nothing written.
+OUTPUT "status": "failed"
+OUTPUT ^.tenant=acme-corp. is not a valid tenant name: it must have 1 to 30 characters of a-z and 0-9, starting with a letter, with no .-.\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{\} \}$
+FILE_NOT .aleogr/project.json tenants
+OUTPUT "changes": \[\]
+NOT_CALLED .

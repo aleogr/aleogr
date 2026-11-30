@@ -61,7 +61,7 @@ SETTINGS_KEYS = PP.SETTINGS_KEYS
 # The arguments of the table, in its order.
 ARGUMENTS = ("name", "owner", "repoName", "visibility", "description", "topics") + \
     SETTINGS_KEYS + ("notes", "component", "stack", "path", "version", "database",
-                     "address", "environment", "cloudRoot")
+                     "address", "environment", "tenant", "remove", "cloudRoot")
 COMPONENT_ARGS = ("stack", "path", "version", "database", "address")
 # The values of `address=`: the two the file holds, and `no`, which removes the key.
 ADDRESS_ARGS = PP.ADDRESS_VALUES + ("no",)
@@ -104,6 +104,23 @@ ADDRESS_NEEDS_ENVIRONMENT = ("`address=%s` needs an environment: an address is t
                              "an environment; give `environment=dev` in the same call.")
 ADDRESS_TAKEN = ("`address=project` is already the address of the component `%s`: at most one "
                  "component of a project has it.")
+ADDRESS_HOLDS_TENANTS = ("`address=%s` would take the project's address from the component "
+                         "`%s` while the environment `%s` has tenants: a tenant's address "
+                         "is under the project's; take the tenants out first "
+                         "(`environment=%s tenant=<name> remove=yes`).")
+TENANT_NEEDS_ENVIRONMENT = ("`tenant` given without `environment`: a tenant is a tenant of an "
+                            "environment: give `environment=dev`.")
+TENANT_INVALID = ("`tenant=%s` is not a valid tenant name: it must have 1 to 30 characters of "
+                  "a-z and 0-9, starting with a letter, with no `-`.")
+TENANT_LIMIT = ("`tenant=%s` would be tenant number %d of the environment `%s`: an "
+                "environment has at most %d tenants, for now.")
+TENANT_NEEDS_ADDRESS = ("`tenant=%s` needs a component with `address=project`: a tenant's "
+                        "address is under the project's; give `component=<name> "
+                        "address=project` first, or in the same call.")
+REMOVE_NEEDS_TENANT = ("`remove` given without `tenant`: it takes a tenant out of an "
+                       "environment, and nothing else is removed by project-declare: give "
+                       "`tenant=<name>`.")
+REMOVE_VALUE = ("`remove=%s` must be `yes`: to keep or add a tenant, leave `remove` out.")
 ROOT_NEEDS_CLOUD = ("`cloudRoot=tst` needs the declaration's `cloud`: give `environment=dev` "
                     "in the same call.")
 ANOTHER_PROJECT = "`%s=%s` is not the declaration's %s (`%s`): that is another project."
@@ -459,6 +476,48 @@ def check_args(args, data, defaults):
             if holders:
                 problems.append(ADDRESS_TAKEN % holders[0])
 
+    # The tenant: one per call, of the environment the call names; `remove=yes` takes
+    # it out. Tenants need the component that has the project's address, which is not
+    # taken from it while an environment has tenants.
+    removing = False
+    if "remove" in args:
+        if "tenant" not in args:
+            problems.append(REMOVE_NEEDS_TENANT)
+        elif args["remove"] != "yes":
+            problems.append(REMOVE_VALUE % args["remove"])
+            bad.add("remove")
+        else:
+            removing = True
+    tenant = args.get("tenant")
+    tenant_ok = False
+    if tenant is not None:
+        if "environment" not in args:
+            problems.append(TENANT_NEEDS_ENVIRONMENT)
+        elif not PP._TENANT.fullmatch(tenant):
+            problems.append(TENANT_INVALID % tenant)
+        else:
+            tenant_ok = "environment" not in bad and "remove" not in bad
+    have = [] if new else PP.tenants(data, "dev")
+    after = list(have)
+    if tenant_ok and removing:
+        after = [t for t in have if t != tenant]
+    elif tenant_ok and tenant not in have:
+        after.append(tenant)
+        if len(after) > PP.MAX_TENANTS:
+            problems.append(TENANT_LIMIT % (tenant, len(after), "dev", PP.MAX_TENANTS))
+    holder = None if new else PP.project_address_component(data)
+    if holder is not None and holder == comp and args.get("address") in ("no", "component") \
+            and "address" not in bad:
+        if after:
+            problems.append(ADDRESS_HOLDS_TENANTS % (args["address"], holder, "dev", "dev"))
+        else:
+            holder = None
+    elif holder is None and args.get("address") == "project" and "address" not in bad \
+            and comp is not None and "component" not in bad:
+        holder = comp
+    if tenant_ok and not removing and tenant not in have and holder is None:
+        problems.append(TENANT_NEEDS_ADDRESS % tenant)
+
     if (args.get("cloudRoot") == "tst" and "environment" not in args
             and (new or "cloud" not in data)):
         problems.append(ROOT_NEEDS_CLOUD)
@@ -522,7 +581,7 @@ def build(args, data, defaults):
         if "cloud" in data:
             out["cloud"] = dict(data["cloud"])
         if "environments" in data:
-            out["environments"] = {"dev": {}}
+            out["environments"] = _environments(PP.tenants(data, "dev"))
         if "notes" in data:
             out["notes"] = data["notes"]
         for k in ("visibility", "description"):
@@ -564,7 +623,15 @@ def build(args, data, defaults):
 
     cloud_from_defaults = False
     if args.get("environment") == "dev":
-        out["environments"] = {"dev": {}}
+        # An environment already declared stays as it is, its tenants included.
+        names = PP.tenants(out, "dev")
+        tenant = args.get("tenant")
+        if tenant is not None:
+            if args.get("remove") == "yes":
+                names = [t for t in names if t != tenant]
+            elif tenant not in names:
+                names.append(tenant)
+        out["environments"] = _environments(names)
         if "cloud" not in out:
             out["cloud"] = {"provider": defaults.raw("cloud.provider"),
                             "region": defaults.raw("cloud.region")}
@@ -587,11 +654,18 @@ def build(args, data, defaults):
     return result
 
 
+def _environments(tenants):
+    """The key `environments`: the one environment, with its tenants in the order they
+    were added; an empty list is never written (the environment is then `{}`)."""
+    return {"dev": {"tenants": list(tenants)} if tenants else {}}
+
+
 def canonical(d):
     """The declaration `d` (valid) with its keys in the canonical order and the values
     the canonical form writes: $schema always, topics sorted, components sorted by name
     and only when there are some, a component's database only when true, its address
-    (after the database) only when it has one."""
+    (after the database) only when it has one, an environment's tenants only when it has
+    some, in the order they were added."""
     repo = d["repo"]
     out = {"$schema": SCHEMA, "version": 1, "name": d["name"]}
     out["repo"] = {
@@ -617,7 +691,7 @@ def canonical(d):
         cloud = d["cloud"]
         out["cloud"] = dict((k, cloud[k]) for k in ("provider", "region", "root") if k in cloud)
     if "environments" in d:
-        out["environments"] = {"dev": {}}
+        out["environments"] = _environments(PP.tenants(d, "dev"))
     if "notes" in d:
         out["notes"] = d["notes"]
     return out
@@ -718,6 +792,8 @@ def changes(old, new):
             out.append("cloud.root")
     if "environments" in new and "environments" not in old:
         out.append("environments.dev")
+    elif "environments" in new and PP.tenants(old, "dev") != PP.tenants(new, "dev"):
+        out.append("environments.dev.tenants")
     if old.get("notes") != new.get("notes"):
         out.append("notes")
     return out

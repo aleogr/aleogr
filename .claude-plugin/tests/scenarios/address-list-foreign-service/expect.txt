@@ -1,0 +1,26 @@
+# Review of stage 5b, finding 3: a mapping made by hand, to a service whose name is not
+# <project>-<component> by the pattern (routeName "hello"), beside three of the tooling's. The
+# list does not fail: the hand-made one is listed with its host and "service": null, the
+# others as they are, sorted by host, and the name "hello" is never shown.
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "unchanged"
+OUTPUT "action": "address-list"
+OUTPUT \{ "host": "acme\.demo-dev\.example\.dev", "service": "demo-web" \},$
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "service": "demo-api" \},$
+OUTPUT \{ "host": "demo-dev\.example\.dev", "service": "demo-web" \},$
+OUTPUT \{ "host": "handmade\.example\.dev", "service": null \}$
+OUTPUT ^The address demo-dev\.example\.dev is mapped to the service demo-web\.$
+OUTPUT ^The address handmade\.example\.dev is mapped to a service whose name is not one this tooling gives a service\.$
+OUTPUT "name": "handmade\.example\.dev"
+OUTPUT_NOT hello
+OUTPUT_NOT "mappings": null
+OUTPUT_NOT could not be understood
+OUTPUT_NOT "(state|ready|waiting)"
+COUNT 1 ^beta run domain-mappings
+NOT_CALLED domain-mappings (describe|create|delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^curl
+NOT_CALLED ^secrets
+NOT_CALLED ^(run deploy|run services|iap web)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|domains\.cloudrun

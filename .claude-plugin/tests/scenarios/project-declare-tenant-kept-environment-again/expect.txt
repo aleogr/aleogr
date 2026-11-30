@@ -1,0 +1,7 @@
+# environment=dev again, on a declaration whose environment has tenants: an environment
+# already declared stays as it is, its tenants included. Unchanged, the file as it was.
+OUTPUT "status": "unchanged"
+OUTPUT is unchanged: no key changed\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex", "acme"\] \} \}$
+OUTPUT "changes": \[\]
+NOT_CALLED .

@@ -31,12 +31,21 @@ OUTPUT_NOT "action": "(tools-check|environment-describe|registry-describe|ci-ide
 OUTPUT "ciDeployComponents": \["api", "web"\]
 # Stage 5a-2: the same scenario (its files, responses and expectations above, unchanged), with
 # what the addresses must not add to a declaration that has none: no row, no key of the block,
-# not one curl, not one read of a secret, not one read of a mapping and no read of the shared
-# project. The table is exactly the thirteen rows it was. (That the DNS plugin's command is not
-# even asked for its suite is a unit test: test_project_plan.TestSuites.)
+# not one curl, not one read of a secret and no read of the shared project. The table is
+# exactly the thirteen rows it was. (That the DNS plugin's command is not even asked for its
+# suite is a unit test: test_project_plan.TestSuites.)
+# Stage 5b: such a declaration now runs exactly one read of the mappings, the list of the
+# region (so that the last address taken out of a declaration is still seen), right after the
+# services' reads. It finds none here: still no curl, no secret, no shared project, no line
+# and no key about what is no longer declared.
 OUTPUT_NOT addresses
 OUTPUT_NOT repositoryAddresses
-NOT_CALLED domain-mappings
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+AT_MOST 1 domain-mappings
+NOT_CALLED domain-mappings (describe|create|delete|update|replace)
+ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings list
+ORDER ^beta run domain-mappings list >> ^gh secret list
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|DNS records
 NOT_CALLED ^curl
 NOT_CALLED ^secrets
 NOT_CALLED labels.aleogr-project=shared

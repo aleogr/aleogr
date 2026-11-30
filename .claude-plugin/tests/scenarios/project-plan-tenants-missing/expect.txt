@@ -1,0 +1,24 @@
+# Stage 5b: project-plan-tenants-as-declared, but the tenant globex has neither its mapping nor
+# its record (it was just declared and merged). The row is missing with that one host, to
+# create; the other three are as declared, and the line says what project-apply makes.
+OUTPUT ^\| addresses \| missing: globex\.demo-dev\.aleogr\.dev \| create \|$
+OUTPUT ^project-apply makes the missing mapping and DNS record of globex\.demo-dev\.aleogr\.dev: a name becomes public once Google issues its certificate, and the service stays behind the login\.$
+OUTPUT ^As declared: acme\.demo-dev\.aleogr\.dev, demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT "status": "would-update"
+OUTPUT "pending": \[\]
+OUTPUT \{ "component": "web", "host": "globex\.demo-dev\.aleogr\.dev", "url": "https://globex\.demo-dev\.aleogr\.dev", "state": "missing", "mapping": "missing", "record": "missing", "tenant": "globex", "environment": "dev" \}$
+OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "https://acme\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready", "tenant": "acme", "environment": "dev" \},$
+# A declared host that is missing is not "no longer declared": nothing is said of that.
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+OUTPUT_NOT Not declared, still there|notDeclared|could not be read|were not read|Not made yet
+# Every plan of the addresses: nothing is created, changed or removed, no method but GET,
+# nothing waits, and neither the key, the zone's id nor the shared project's id is in the
+# answer. The removal's command is text: no delete runs.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"

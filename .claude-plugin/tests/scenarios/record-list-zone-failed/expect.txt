@@ -1,0 +1,21 @@
+# The zone's read answers something that is not Cloudflare's: failed before the records are read.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED dns_records
+OUTPUT "status": "failed"
+OUTPUT "key": null
+OUTPUT "records": null
+OUTPUT ^Cloudflare's answer about the zone example\.dev could not be understood\. Nothing of it is shown\.$
+OUTPUT_NOT html
+AT_MOST 1 ^secrets 
+AT_MOST 2 ^curl 
+NOT_CALLED dns_records\?name=
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED -X
+NOT_CALLED ^beta
+OUTPUT_NOT <key>
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT ghs\.googlehosted|192\.0\.2\.|Secret message

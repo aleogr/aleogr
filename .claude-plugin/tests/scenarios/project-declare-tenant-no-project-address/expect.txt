@@ -1,0 +1,8 @@
+# A tenant's address is under the project's: with no component that has address=project
+# (web has one of its own here) the tenant is refused, nothing written.
+OUTPUT "status": "failed"
+OUTPUT ^.tenant=acme. needs a component with .address=project.: a tenant's address is under the project's; give .component=<name> address=project. first, or in the same call\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{\} \}$
+FILE_NOT .aleogr/project.json tenants
+OUTPUT "changes": \[\]
+NOT_CALLED .

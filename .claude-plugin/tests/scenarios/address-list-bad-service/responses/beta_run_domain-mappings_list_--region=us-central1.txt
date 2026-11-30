@@ -1,0 +1,41 @@
+[
+  {
+    "apiVersion": "domains.cloudrun.com/v1",
+    "kind": "DomainMapping",
+    "metadata": {
+      "name": "demo-dev.example.dev",
+      "namespace": "123456789012",
+      "labels": {
+        "cloud.googleapis.com/location": "us-central1"
+      }
+    },
+    "spec": {
+      "routeName": "demo_web --flag"
+    },
+    "status": {
+      "conditions": [
+        {
+          "status": "True",
+          "type": "Ready"
+        },
+        {
+          "status": "True",
+          "type": "CertificateProvisioned",
+          "reason": "CertificatePending"
+        },
+        {
+          "status": "True",
+          "type": "DomainRoutable"
+        }
+      ],
+      "mappedRouteName": "demo_web --flag",
+      "resourceRecords": [
+        {
+          "name": "demo-dev",
+          "rrdata": "ghs.googlehosted.com.",
+          "type": "CNAME"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,6 @@
+# Review of stage 5b, finding 1: beside a host of the project, a tenant's name before a
+# component's address (acme.demo-api-dev.<domain>): the whole call is refused, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^hosts is not valid: a host of two labels under example\.dev must have the project's own address as its second label, demo-dev, demo-hom or demo-prd\.$
+OUTPUT_NOT fixture-key|Bearer

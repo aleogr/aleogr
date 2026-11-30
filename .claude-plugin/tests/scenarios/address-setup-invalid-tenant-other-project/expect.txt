@@ -1,0 +1,10 @@
+# Review of stage 5b, finding 1, its probe: the project demo, in its own GCP project, asks with
+# mode=apply for acme.demo-b-dev.<domain>, which is the address of the tenant acme of the
+# project demo-b. A tenant's address is accepted only under the project's own address
+# (<project>-<environment>): refused before anything is read; no create. (It ran the create.)
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT "mode": "apply"
+OUTPUT ^address 1 has a host of two labels under example\.dev whose second label is not the project's own address, demo-dev\.$
+OUTPUT "created": \[\]
+OUTPUT "createRan": \[\]

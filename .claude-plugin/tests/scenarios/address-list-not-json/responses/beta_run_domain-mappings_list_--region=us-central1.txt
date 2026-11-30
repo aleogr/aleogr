@@ -1,0 +1,2 @@
+   DOMAIN                SERVICE   REGION
++  demo-dev.example.dev  demo-web  us-central1

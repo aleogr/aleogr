@@ -1,0 +1,7 @@
+# A tenant's name has at most 30 characters: 31 fail, nothing written.
+OUTPUT "status": "failed"
+OUTPUT ^.tenant=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. is not a valid tenant name: it must have 1 to 30 characters of a-z and 0-9, starting with a letter, with no .-.\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{\} \}$
+FILE_NOT .aleogr/project.json tenants
+OUTPUT "changes": \[\]
+NOT_CALLED .

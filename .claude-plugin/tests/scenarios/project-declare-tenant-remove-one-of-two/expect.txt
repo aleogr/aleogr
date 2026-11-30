@@ -1,0 +1,8 @@
+# remove=yes beside tenant takes that name out of the list; the other stays. Only the
+# declaration changes: nothing is run, so nothing is removed in the cloud.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: environments\.dev\.tenants\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex"\] \} \}$
+FILE_NOT .aleogr/project.json acme
+OUTPUT "changes": \["environments\.dev\.tenants"\]
+NOT_CALLED .

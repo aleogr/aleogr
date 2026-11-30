@@ -899,13 +899,92 @@ _SERVICE = _SA_ID  # <project>-<component>: a service's name and its account's i
 _SA = _SA_ID + "@" + _PID + r"\.iam\.gserviceaccount\.com"
 _DOMAIN = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{1,63}"
 _EMAIL = r"[A-Za-z0-9._%+-]{1,64}@" + _DOMAIN
-# An address of a project: one label under the owner's domain, `<label>.<domain>`, every
+# An address of a project: one label under the owner's domain, `<label>.<domain>`, or a
+# tenant's, one label before it (address_problem holds that, where the domain is known;
+# this pattern holds the form of a name, of any depth). Every
 # label in lower case (a-z, 0-9 and -, not starting or ending with -), the first one
 # starting with a letter, the last one letters only; 253 characters at most. Nothing
 # else: no upper case, no `_`, no `*`, no final dot, and none of `&`, `#`, `%`, `?`, `/`.
 _HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 HOST_RE = (r"(?=[a-z0-9.-]{1,253}$)[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\." + _HOST_LABEL
            + r")+\.[a-z]{2,63}")
+# A tenant's name: lower-case letters and digits, beginning with a letter, 30 characters
+# at most, and never a `-`. A project's or a component's address always has a `-` in its
+# first label (`<project>-<environment>`, `<project>-<component>-<environment>`) and a
+# tenant's first label never has one: that is what lets a guard tell the two apart with
+# no knowledge of the domain (host_names_project).
+TENANT_RE = r"[a-z][a-z0-9]{0,29}"
+MAX_TENANTS = 20  # in one environment, for now
+ENVIRONMENTS = ("dev", "hom", "prd")
+
+
+def own_addresses(project, environment=None):
+    """The labels of a project's own address, `<project>-<environment>`: the only
+    labels a tenant's name ever stands before. One per environment, or the one of
+    `environment`."""
+    return tuple("%s-%s" % (project, e) for e in ENVIRONMENTS
+                 if environment is None or e == environment)
+
+
+def host_names_project(host, project, environment=None):
+    """Whether the labels of `host` say it is an address of `project`, as far as that
+    can be told with no knowledge of the domain (the rule of the two writes' guards):
+    - a first label with a `-` must begin with `<project>-`: a project's or a
+      component's address;
+    - a first label with no `-` must be a tenant's name (TENANT_RE), and the second
+      label must then be exactly the project's own address, `<project>-<environment>`
+      with the environment `dev`, `hom` or `prd` (the one of `environment`, when it is
+      given): a tenant's address hangs under its project's own address and under
+      nothing else, so never under a component's address (`<project>-api-dev`) nor
+      under the address of a project whose name begins with `<project>-`.
+    What it cannot know: where the domain begins, so the depth of the name."""
+    labels = host.split(".")
+    first = labels[0]
+    if "-" in first:
+        return first.startswith(project + "-")
+    return (re.fullmatch(TENANT_RE, first) is not None and len(labels) > 1
+            and labels[1] in own_addresses(project, environment))
+
+
+def own_addresses_text(project, environment=None):
+    """The labels of own_addresses in a sentence: `demo-dev, demo-hom or demo-prd`."""
+    labels = own_addresses(project, environment)
+    if len(labels) == 1:
+        return labels[0]
+    return "%s or %s" % (", ".join(labels[:-1]), labels[-1])
+
+
+def environment_of(project_id, project):
+    """The environment that the id of a GCP project names when it is the GCP project of
+    an environment of `project` (`aleogr-<environment>-<project>-<random>`), else None."""
+    m = re.fullmatch(_ENVIRONMENT_OF_PROJECT_ID, project_id or "")
+    if m and re.fullmatch(_ENVIRONMENT_PROJECT_ID, project_id).group(1) == project:
+        return m.group(1)
+    return None
+
+
+def address_problem(host, project, domain, environment=None):
+    """The rule of names of the address and record skills, which know the domain: None
+    when `host` (a name HOST_RE accepts) is an address of `project` under `domain`,
+    otherwise which part is wrong (`environment`: the one environment a tenant's
+    address may be of, when the skill knows it):
+    - "domain": the host is not under the domain, or is neither one label under it nor
+      a tenant's name and one label under it;
+    - "project": one label under the domain that does not begin with `<project>-`;
+    - "tenant": a tenant's name, then a label that is not the project's own address,
+      `<project>-<environment>` with the environment `dev`, `hom` or `prd`.
+    So an address is `<project>-...<domain>` or `<tenant>.<project>-<environment>.<domain>`,
+    and nothing deeper."""
+    if not host.endswith("." + domain):
+        return "domain"
+    labels = host[:-len(domain) - 1].split(".")
+    if len(labels) == 1:
+        return None if labels[0].startswith(project + "-") else "project"
+    if len(labels) == 2 and re.fullmatch(TENANT_RE, labels[0]):
+        return None if labels[1] in own_addresses(project, environment) else "tenant"
+    return "domain"
+
+
 # One person: never a service account (its domain in any case of letters).
 _PERSON = r"(?!(?i:[^@]*@(?:.*\.)?gserviceaccount\.com$))[A-Za-z0-9._+-]{1,64}@" + _DOMAIN
 _ANY_SA = r"[a-z0-9][a-z0-9._-]{0,99}@(?:[a-z0-9-]{1,63}\.)*gserviceaccount\.com"
@@ -1048,26 +1127,35 @@ def _deploy_update_check(args):
 # project's name is all that stands between the environment and the four last
 # characters, so it is read from the id in one way only.
 _ENVIRONMENT_PROJECT_ID = r"aleogr-(?:dev|hom|prd)-(" + _PROJECT_NAME + r")-[a-z0-9]{4}"
+_ENVIRONMENT_OF_PROJECT_ID = r"aleogr-(dev|hom|prd)-" + _PROJECT_NAME + r"-[a-z0-9]{4}"
 
 
 def _address_check(args):
     """The create of gcp_address-setup: `--project` is the GCP project of a project's
-    environment (`aleogr-<environment>-<project>-<random>`), and both the service and
-    the first label of the host begin with `<project>-`, the project being the one that
-    id names. So a create in the GCP project of the project `a-b` never takes a name of
-    the project `a` (`a-dev`), and a service is never reached under a name of a project
-    that is not the one its GCP project names. What this cannot know: the domain (any
-    name HOST_RE accepts passes, of any depth), and whether a name such as `a-b-dev`,
-    asked in the GCP project of `a`, is the one the project `a-b` would also derive:
-    the skill's own validation holds the domain, and that collision is in the names."""
+    environment (`aleogr-<environment>-<project>-<random>`), the service begins with
+    `<project>-`, and the host is an address of that project by its labels
+    (host_names_project): a first label with a `-` begins with `<project>-`, and a
+    first label with none is a tenant's name whose second label is exactly
+    `<project>-<environment>`; the project and the environment being the ones that id
+    names. So a create in the GCP project of the project `a-b` never takes a name of
+    the project `a` (`a-dev`, nor its tenant's `acme.a-dev`), a create in the GCP
+    project of `a` never takes a tenant's address of `a-b` (`acme.a-b-dev`), of one of
+    its own components (`acme.a-api-dev`) or of another of its environments
+    (`acme.a-hom` in the project of dev), and a service is never reached under a name
+    of a project that is not the one its GCP project names. What this cannot know: the
+    domain (any name HOST_RE accepts passes, of any depth), and whether a name of one
+    label such as `a-b-dev`, asked in the GCP project of `a`, is the one the project
+    `a-b` would also derive: the skill's own validation holds the domain, and that
+    collision is in the names."""
     project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
-    if project is None:
+    environment = _after(_ENVIRONMENT_OF_PROJECT_ID, _flag("--project"))(args)
+    if project is None or environment is None:
         return "--project is not the GCP project of a project's environment"
     service = _flag_value(args, "--service") or ""
     host = _flag_value(args, "--domain") or ""
     if not service.startswith(project + "-"):
         return "the service is not one of the project that --project names"
-    if not host.split(".")[0].startswith(project + "-"):
+    if not host_names_project(host, project, environment):
         return "the host is not an address of the project that --project names"
     return None
 
@@ -1726,6 +1814,21 @@ CURL_GET = ("--disable", "--silent", "--show-error", "--max-time", "30", "--conf
 ZONE_ID_RE = r"[0-9a-f]{32}"
 _RECORDS_URL_RE = CLOUDFLARE_API_RE + "/zones/" + ZONE_ID_RE + "/dns_records"
 
+# The mark of a record the tooling made for a project: its comment, `aleogr:<project>`.
+RECORD_COMMENT_PREFIX = "aleogr:"
+RECORDS_PER_PAGE = 100
+# The read of the records of a zone by that comment (records_of_url): nothing before,
+# between or after its two parameters.
+RECORDS_OF_RE = (_RECORDS_URL_RE + r"\?comment\.exact=" + re.escape(RECORD_COMMENT_PREFIX)
+                 + _PROJECT_NAME + "&per_page=%d" % RECORDS_PER_PAGE)
+
+
+def records_of_url(zone_id, project):
+    """The URL of the one read of the records whose comment is `aleogr:<project>`."""
+    return ("https://api.cloudflare.com/client/v4/zones/%s/dns_records?comment.exact=%s%s"
+            "&per_page=%d" % (zone_id, RECORD_COMMENT_PREFIX, project, RECORDS_PER_PAGE))
+
+
 PLUGIN_READS = {
     DNS_COMMAND: {
         "gcloud": [
@@ -1737,6 +1840,9 @@ PLUGIN_READS = {
             # The records at one name (any type): the URL in full, the host by HOST_RE.
             CURL_GET + (_T(_RECORDS_URL_RE + r"\?name=" + HOST_RE,
                            "<the records of a host>"),),
+            # The records of the zone whose comment is a project's mark (RECORDS_OF_RE):
+            # the URL in full, the two parameters in that order, one page of 100.
+            CURL_GET + (_T(RECORDS_OF_RE, "<the records of a project>"),),
         ],
     },
 }
@@ -1746,7 +1852,6 @@ PLUGIN_READS = {
 RECORD_TYPE = "CNAME"
 RECORD_CONTENT = "ghs.googlehosted.com"
 RECORD_TTL = 1  # Cloudflare's "automatic"
-RECORD_COMMENT_PREFIX = "aleogr:"
 RECORD_KEYS = ("type", "name", "content", "proxied", "ttl", "comment")
 
 
@@ -1784,17 +1889,20 @@ def record_body_refusal(body):
     the reason. Parsed as JSON it is an object of exactly the six keys of RECORD_KEYS
     (none twice): `type` "CNAME", `name` a host by HOST_RE, `content`
     "ghs.googlehosted.com", `proxied` false, `ttl` the number 1, `comment`
-    `aleogr:<project>` with the project's name by the rule of project names; the host's
-    first label begins with `<project>-` (every address of a project does); and the
-    text is the one record_body writes, so no other way of writing the same values
+    `aleogr:<project>` with the project's name by the rule of project names; the host
+    is an address of that project by its labels (host_names_project: a first label with
+    a `-` begins with `<project>-`; a first label with none is a tenant's name and the
+    second label is exactly `<project>-<environment>`, the environment `dev`, `hom` or
+    `prd`); and the text is the one record_body
+    writes, so no other way of writing the same values
     (spaces, escapes, another order) is ever sent.
 
     What it does not hold: the domain. The command carries the zone only as an id in
     its URL, never as a name, so this guard cannot tell `demo-dev.example.dev` from
     `demo-dev.sub.example.dev` or from a name of another domain: that the host is one
-    label under the owner's domain is the rule of cloudflare_record-describe's
-    validate() alone (and Cloudflare itself refuses a name outside the zone of the
-    URL)."""
+    label under the owner's domain, or a tenant's name and one label under it, is the
+    rule of cloudflare_record-describe's validate() alone (and Cloudflare itself
+    refuses a name outside the zone of the URL)."""
     if not isinstance(body, str):
         return "the body is not text"
     try:
@@ -1826,7 +1934,7 @@ def record_body_refusal(body):
             re.escape(RECORD_COMMENT_PREFIX) + _PROJECT_NAME, comment):
         return "the record's comment is not %s<project>" % RECORD_COMMENT_PREFIX
     project = comment[len(RECORD_COMMENT_PREFIX):]
-    if not name.split(".")[0].startswith(project + "-"):
+    if not host_names_project(name, project):
         return "the record's name is not an address of the project of its comment"
     if body != record_body(name, project):
         return "the body is not written as record_body writes it"

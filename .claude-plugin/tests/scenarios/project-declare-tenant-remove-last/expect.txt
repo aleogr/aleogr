@@ -1,0 +1,10 @@
+# The last tenant taken out: an empty list is never written, the key tenants disappears and
+# the environment is the empty object again.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: environments\.dev\.tenants\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{\} \}$
+FILE_NOT .aleogr/project.json tenants|acme
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+OUTPUT "changes": \["environments\.dev\.tenants"\]
+OUTPUT "environments": \{ "dev": \{\} \}
+NOT_CALLED .

@@ -1,0 +1,5 @@
+# region is required: without it nothing is read.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^region is missing\.$
+OUTPUT "mappings": null

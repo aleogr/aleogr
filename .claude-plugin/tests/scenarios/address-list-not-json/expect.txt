@@ -1,0 +1,16 @@
+# gcloud prints a table, not JSON: failed, nothing of it shown.
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "failed"
+OUTPUT "mappings": null
+OUTPUT ^The answer about the domain mappings of aleogr-dev-demo-ab12 in us-central1 could not be understood\. Nothing of it is shown\.$
+OUTPUT_NOT "mappings": \[
+OUTPUT_NOT "host"
+COUNT 1 ^beta run domain-mappings
+NOT_CALLED domain-mappings (describe|create|delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^curl
+NOT_CALLED ^secrets
+NOT_CALLED ^(run deploy|run services|iap web)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|domains\.cloudrun
+OUTPUT_NOT DOMAIN|SERVICE

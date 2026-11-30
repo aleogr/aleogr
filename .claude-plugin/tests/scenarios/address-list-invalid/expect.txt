@@ -1,0 +1,5 @@
+# A region that is not a region's name: nothing is read.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^region is not a Google Cloud region name \(such as us-central1\)\.$
+OUTPUT "mappings": null

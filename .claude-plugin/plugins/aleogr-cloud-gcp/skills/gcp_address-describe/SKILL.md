@@ -17,9 +17,9 @@ Free text after the skill name, as `key=value` pairs. All five are required.
 |---|---|
 | `projectId=<id>` | The GCP project id that holds the services (the project's own, of the environment). |
 | `region=<region>` | The region of the services, such as `us-central1`. |
-| `project=<project name>` | The project's name: every host and every service begins with `<project name>-`. |
-| `domain=<domain>` | The owner's domain, in lower case (`example.dev`): every host is one label under it. |
-| `addresses=<host>=<service>[,<host>=<service>...]` | Each address and the Cloud Run service it must reach, such as `demo-dev.example.dev=demo-web`. A host is lowercase, one label under the domain, beginning with `<project name>-`; its service begins with `<project name>-` too; no host twice. |
+| `project=<project name>` | The project's name: every service begins with `<project name>-`, and so does every host; a tenant's address has the tenant's name before the project's own address, `<project name>-<environment>`. |
+| `domain=<domain>` | The owner's domain, in lower case (`example.dev`): every host is one label under it, or two for a tenant's address. |
+| `addresses=<host>=<service>[,<host>=<service>...]` | Each address and the Cloud Run service it must reach, such as `demo-dev.example.dev=demo-web`. A host is lowercase and is one label under the domain, beginning with `<project name>-`, or two, for a tenant's address (`acme.demo-dev.example.dev`): a tenant's name (letters and digits, beginning with a letter, at most 30, no `-`), then the project's own address and nothing else, the label `<project name>-<environment>` with the environment `dev`, `hom` or `prd` (the one of `projectId`, when that is the GCP project of an environment of the project). Its service begins with `<project name>-` too; no host twice. |
 
 The command checks the arguments itself: pass them as they were given, and never ask for one that is missing.
 

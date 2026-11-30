@@ -1,0 +1,5 @@
+Creating......done.
+Waiting for certificate provisioning. You must configure your DNS records for certificate issuance to begin.
+NAME: acme.demo-dev
+RECORD TYPE: CNAME
+CONTENTS: ghs.googlehosted.com.

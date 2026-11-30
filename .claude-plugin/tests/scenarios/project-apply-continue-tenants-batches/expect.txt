@@ -1,0 +1,71 @@
+# Review of stage 5b, finding 5: project-apply-tenants-batches run as the shell runs it with a
+# step limit of one second (the file step-limit), so every command makes exactly one step
+# after its plan, and the run continues between the batches as between any other steps: the
+# first batch's mappings in the first command, its records in the second (its plan reads those
+# mappings as made), the second batch's mappings in the third (the first batch has nothing
+# missing by its plan, so it is asked for nothing), its records in the fourth, the last plan in
+# the fifth. Nothing new is carried: each command plans again and makes only what is still
+# missing, so nothing is made twice; the two skills' lines are the carried ones, printed once;
+# and the last answer is the one-command run's.
+COMMANDS 5
+COUNT 5 ^gh --version
+AT_MOST 5 ^gh --version
+CALLED ^beta run domain-mappings create --service=demo-web --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=globex\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=initech\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=umbrella\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=hooli\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=stark\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^beta run domain-mappings create --service=demo-web --domain=wayne\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"acme\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"globex\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"initech\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"umbrella\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"hooli\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"stark\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"wayne\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+# Each mapping and each record is made once in the run, and nothing of api or web.
+COUNT 7 domain-mappings create
+AT_MOST 7 domain-mappings create
+COUNT 7 --request POST
+AT_MOST 7 --request POST
+NOT_CALLED domain-mappings create --service=demo-api
+NOT_CALLED domain-mappings create .*--domain=demo-dev
+NOT_CALLED --request POST .*"name":"demo-
+# The order of the calls: the first batch's creates (in the declaration's order), its
+# records, and only then the second batch's creates, then its records.
+ORDER domain-mappings create .*--domain=acme\. >> domain-mappings create .*--domain=globex\.
+ORDER domain-mappings create .*--domain=globex\. >> domain-mappings create .*--domain=initech\.
+ORDER domain-mappings create .*--domain=initech\. >> --request POST .*"name":"acme\.
+ORDER --request POST .*"name":"acme\. >> --request POST .*"name":"globex\.
+ORDER --request POST .*"name":"globex\. >> --request POST .*"name":"initech\.
+ORDER --request POST .*"name":"initech\. >> domain-mappings create .*--domain=umbrella\.
+ORDER domain-mappings create .*--domain=umbrella\. >> domain-mappings create .*--domain=hooli\.
+ORDER domain-mappings create .*--domain=hooli\. >> domain-mappings create .*--domain=stark\.
+ORDER domain-mappings create .*--domain=stark\. >> domain-mappings create .*--domain=wayne\.
+ORDER domain-mappings create .*--domain=wayne\. >> --request POST .*"name":"umbrella\.
+ORDER --request POST .*"name":"umbrella\. >> --request POST .*"name":"hooli\.
+ORDER --request POST .*"name":"hooli\. >> --request POST .*"name":"stark\.
+ORDER --request POST .*"name":"stark\. >> --request POST .*"name":"wayne\.
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^\| addresses \| waiting for the certificate: acme\.demo-dev\.aleogr\.dev, globex\.demo-dev\.aleogr\.dev, hooli\.demo-dev\.aleogr\.dev, initech\.demo-dev\.aleogr\.dev, stark\.demo-dev\.aleogr\.dev, umbrella\.demo-dev\.aleogr\.dev, wayne\.demo-dev\.aleogr\.dev \| none \|$
+OUTPUT ^As declared: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
+OUTPUT ^nothing to do$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT ^web \(acme\): https://acme\.demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT ^web \(wayne\): https://wayne\.demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT_NOT were not all made|could not be read|were not read|Not declared, still there
+OUTPUT_NOT ^next:
+OUTPUT_NOT "status": "continue"
+OUTPUT_NOT could not be recalled
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe|address-list|record-list)"

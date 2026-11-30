@@ -1,0 +1,8 @@
+# Every way project-declare rewrites the declaration keeps the tenants, in their order:
+# here a new component.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.api\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex", "acme"\] \} \}$
+FILE .aleogr/project.json ^    \{ "name": "api", "stack": "go", "path": "api", "version": "[0-9.]+" \},$
+OUTPUT "changes": \["components\.api"\]
+NOT_CALLED .

@@ -5,6 +5,9 @@
 # runs by hand, as text, and nothing is made. web, mapped and waiting, is said apart.
 OUTPUT ^\| addresses \| needs attention: demo-api-dev\.aleogr\.dev \| fix by hand \|$
 OUTPUT ^Google refused the mapping of the address demo-api-dev\.aleogr\.dev to demo-api: the name may be in use by another project or by another mapping\. The mapping serves nothing and is removed by hand: find where the name is mapped, then run gcloud beta run domain-mappings delete --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, then run /aleogr:project-plan again\. The owner does this by hand: the tooling never changes or removes a mapping or a DNS record\.$
+# Stage 5b: the refused name has no record either, and none is made while its mapping is to
+# fix by hand: said of that host alone.
+OUTPUT ^Not made yet: demo-api-dev\.aleogr\.dev\. project-apply makes what is missing of an address once that address has nothing to fix by hand\.$
 OUTPUT ^Google is issuing the certificate of demo-dev\.aleogr\.dev: it can take an hour or more\.
 OUTPUT "item": "address: demo-api-dev\.aleogr\.dev", "reason": "manual", "how": "Google refused the mapping of the address demo-api-dev\.aleogr\.dev to demo-api: 
 OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "needs attention", "mapping": "refused", "record": "missing" \}

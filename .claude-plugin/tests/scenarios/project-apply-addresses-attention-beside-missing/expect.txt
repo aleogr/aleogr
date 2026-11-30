@@ -1,0 +1,43 @@
+# Stage 5b, the hold rule relaxed, with the case of the first real run of an address that
+# needs attention (DESIGN section 18): the project's own address (web's) is mapped but Google
+# refused the mapping (the name is in use elsewhere) and it has no record; api's address,
+# declared beside it, is missing. Stage 5a ended such a run at its first plan, with "Not made
+# yet: <api's address>". Now api's address IS made, mapping then record. web's is named to
+# neither write skill: no create, no record for a name Google refused. The row keeps needs
+# attention; "Not made yet" is said only of web's own address, whose record is not made
+# while its mapping is to fix.
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 1 domain-mappings create
+NOT_CALLED domain-mappings create --service=demo-web
+CALLED ^curl .* --request POST .*"name":"demo-api-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\}
+AT_MOST 1 --request POST
+NOT_CALLED --request POST .*"name":"demo-dev\.aleogr\.dev"
+ORDER domain-mappings create --service=demo-api >> --request POST
+# web's two pieces are read by the two plans only.
+AT_MOST 2 domain-mappings describe --domain=demo-dev
+AT_MOST 2 dns_records\?name=demo-dev
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^\| addresses \| needs attention: demo-dev\.aleogr\.dev \| fix by hand \|$
+OUTPUT ^Google refused the mapping of the address demo-dev\.aleogr\.dev to demo-web: the name may be in use by another project or by another mapping\. The mapping serves nothing and is removed by hand: find where the name is mapped, then run gcloud beta run domain-mappings delete --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, then run /aleogr:project-plan again\. The owner does this by hand: the tooling never changes or removes a mapping or a DNS record\.$
+OUTPUT_NOT ^Google refused the mapping of the address demo-dev\.aleogr\.dev to demo-web: .*/aleogr:project-plan again$
+OUTPUT "item": "address: demo-dev\.aleogr\.dev", "reason": "manual", "how": "Google refused the mapping of the address demo-dev\.aleogr\.dev to demo-web: 
+OUTPUT ^Not made yet: demo-dev\.aleogr\.dev\. project-apply makes what is missing of an address once that address has nothing to fix by hand\.$
+OUTPUT_NOT Not made yet: .*demo-api-dev
+OUTPUT ^Google is issuing the certificate of demo-api-dev\.aleogr\.dev: it can take an hour or more\. /aleogr:project-plan shows when it is ready\.$
+OUTPUT_NOT The addresses were not all made
+OUTPUT ^1 item has an action other than none: it is the owner's to do \(addresses\), not project-apply's\.$
+OUTPUT "status": "updated"
+OUTPUT ^api: https://demo-api-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT_NOT ^web: https://demo-dev\.aleogr\.dev
+OUTPUT_NOT "item": "address: demo-api-dev
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe|address-list|record-list)"
+OUTPUT_NOT Not declared, still there|could not be read|were not read

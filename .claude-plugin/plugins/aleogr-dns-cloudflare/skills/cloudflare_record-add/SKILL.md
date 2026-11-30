@@ -16,8 +16,8 @@ Free text after the skill name, as `key=value` pairs. All five are required: eve
 | `projectId=<id>` | The shared platform project, which holds the secret. |
 | `secret=<name>` | The name of the secret that holds the key (`platform.dns.secret` of the defaults). |
 | `domain=<domain>` | The domain of the zone, in lower case (`example.dev`). |
-| `project=<name>` | The project's name: the record's comment is `aleogr:<name>`, and every host begins with `<name>-`. |
-| `hosts=<host>[,<host>...]` | The hosts, separated by commas: each one label under the domain (`demo-dev.example.dev`), none twice. |
+| `project=<name>` | The project's name: the record's comment is `aleogr:<name>`, and every host begins with `<name>-`; a tenant's address has the tenant's name before the project's own address, `<name>-<environment>`. |
+| `hosts=<host>[,<host>...]` | The hosts, separated by commas, none twice: each one label under the domain (`demo-dev.example.dev`), or two for a tenant's address (`acme.demo-dev.example.dev`: a tenant's name, of letters and digits with no `-`, then the project's own address and nothing else, the label `<name>-dev`, `<name>-hom` or `<name>-prd`). |
 | `mode=plan\|apply` | `plan` (default) reports what would change and changes nothing; `apply` executes. |
 
 The command checks the arguments itself: pass them as they were given, and never ask for one that is missing.

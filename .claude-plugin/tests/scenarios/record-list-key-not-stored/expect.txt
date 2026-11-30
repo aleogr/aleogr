@@ -1,0 +1,10 @@
+# The key is not stored: said once, as cloudflare_zone-describe says it; Cloudflare is never asked and no record is read.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+NOT_CALLED ^curl
+OUTPUT "status": "unchanged"
+OUTPUT "key": "not stored"
+OUTPUT "records": \[\]
+OUTPUT ^The DNS key is not stored: the secret cloudflare-dns of the project demo-shared-1 is missing or has no enabled version\.$
+OUTPUT_NOT NOT_FOUND
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer

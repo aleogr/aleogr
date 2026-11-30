@@ -1,0 +1,8 @@
+# Every way project-declare rewrites the declaration keeps the tenants, in their order:
+# here database= on the component that has the project's address.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.web\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex", "acme"\] \} \}$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "database": true, "address": "project" \}$
+OUTPUT "changes": \["components\.web"\]
+NOT_CALLED .

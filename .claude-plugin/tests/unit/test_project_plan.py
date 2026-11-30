@@ -106,6 +106,9 @@ def everything(components=True, database=False):
                                                        "instanceUser": True}], read=True),
         "github_variables-set": res(set=[], already=["GCP_PROJECT_ID"]),
         "github_ci-setup": res(local="as-declared", inRepository=True),
+        # Stage 5b: the mappings of the GCP project, read for every declaration with an
+        # environment whose services have no action (none here).
+        "gcp_address-list": res(mappings=[]),
     }
 
 
@@ -341,7 +344,7 @@ class TestDeclarationRules(unittest.TestCase):
         self.bad(dict(decl(environments=True), environments={}), "at least one key")
         self.bad(dict(decl(environments=True), environments={"hom": {}}), "unknown key hom")
         self.bad(dict(decl(environments=True), environments={"dev": {"x": 1}}),
-                 "empty object")
+                 "environments.dev has the unknown key x")
         self.bad(dict(decl(environments=True), name="ab"), "at least three")
         skill.check_declaration(dict(decl(), cloud={"provider": "gcp",
                                                     "region": "us-central1"}), None)
@@ -539,6 +542,7 @@ class TestSteps(Base):
             "github_pull-request-open", "go_setup", "gcp_environment-describe",
             "gcp-artifact-registry_registry-describe", "gcp_ci-identity-setup",
             "gcp_login-describe", "gcp_environment-describe", "gcp_deploy-describe",
+            "gcp_address-list",  # stage 5b: one read more, also with no address
             "gcp-cloud-sql_database-describe", "github_variables-set", "github_ci-setup"])
         deploy = dict(c.calls)["gcp_deploy-describe"]
         self.assertIn("env", deploy)
@@ -1094,6 +1098,7 @@ def addressed(mapping=None, record=None, shared=True, **over):
                                    if args.get("platform") == "shared" else dev))
     a["gcp_address-describe"] = mapping or mappings()
     a["cloudflare_record-describe"] = record or records()
+    a["cloudflare_record-list"] = res(key="ready", records=[])
     a.update(over)
     return a
 
@@ -1245,7 +1250,10 @@ class TestAddresses(Base):
         lines = skill.answer_lines(p)
         self.assertIn(skill.ADDRESS_BY_HAND_LINE % skill._capital(
             skill.RECORD_OTHER_HOW % (API_HOST, "proxied, comment", "aleogr.dev")), lines)
-        self.assertIn(skill.ADDRESSES_HELD_LINE % job, lines)
+        # Stage 5b: a host that is plainly missing is made beside one that needs
+        # attention, and the plan says so; nothing is "not made yet" here.
+        self.assertIn(skill.ADDRESSES_CREATE_LINE % job, lines)
+        self.assertEqual([l for l in lines if l.startswith("Not made yet")], [])
         self.assertIn(skill.CERTIFICATE_LINE % WEB_HOST, lines)
         self.assertEqual([x["item"] for x in p.pending], ["address: " + API_HOST])
         self.assertEqual([a["state"] for a in p.outputs["addresses"]],
@@ -1537,6 +1545,562 @@ class TestAddresses(Base):
             self.assertNotIn(word, text)
 
 
+# ---------------------------------------------------------------------------
+# Stage 5b: the tenants in the row, and what is no longer declared
+
+ACME, GLOBEX = "acme.demo-dev.aleogr.dev", "globex.demo-dev.aleogr.dev"
+FOUR = (API_HOST, WEB_HOST, ACME, GLOBEX)
+
+
+def with_tenants(*names):
+    d = decl(ADDRESSED, environments=True)
+    d["environments"] = {"dev": {"tenants": list(names)}}
+    return d
+
+
+def four(mapping=None, record=None, differs=None, **over):
+    """addressed() for the two components and the tenants acme and globex: the state of
+    each host's mapping and record by position (api, web, acme, globex)."""
+    mapping = mapping or ("ready",) * 4
+    record = record or ("ready",) * 4
+    a = addressed()
+    a["gcp_address-describe"] = res(addresses=[
+        {"host": h, "service": "s", "state": st} for h, st in zip(FOUR, mapping)])
+    a["cloudflare_record-describe"] = res(key="ready", hosts=[
+        dict({"host": h, "record": st}, **({"differs": list(differs or ["comment"])}
+                                           if st == "other" else {}))
+        for h, st in zip(FOUR, record)])
+    a.update(over)
+    return a
+
+
+def listed(*hosts):
+    """gcp_address-list's result."""
+    return res(mappings=[{"host": h, "service": "demo-web"} for h in sorted(hosts)])
+
+
+def marked(*records, **over):
+    """cloudflare_record-list's result: (name, type) pairs."""
+    o = dict(key="ready", records=[{"name": n, "type": t} for n, t in sorted(records)])
+    o.update(over)
+    return res(**o)
+
+
+def delete(host):
+    return ("gcloud beta run domain-mappings delete --domain=%s --region=us-central1 "
+            "--project=%s" % (host, PID))
+
+
+class TestTenants(Base):
+    def row(self, p):
+        return self.rows(p).get("addresses")
+
+    def test_the_tenants_hosts_are_read_after_the_components(self):
+        p, c = self.plan(with_tenants("acme", "globex"), four())
+        self.assertEqual(self.row(p), ("as declared", "none"))
+        self.assertEqual(dict(c.calls)["gcp_address-describe"]["addresses"],
+                         "%s=demo-api,%s=demo-web,%s=demo-web,%s=demo-web" % FOUR)
+        self.assertEqual(dict(c.calls)["cloudflare_record-describe"]["hosts"],
+                         ",".join(FOUR))
+        self.assertEqual(skill.answer_lines(p)[-1], skill.NOTHING_TO_DO)
+        self.assertEqual(p.status, "unchanged")
+
+    def test_the_block_names_the_tenant_of_a_host_and_keeps_the_holder(self):
+        p, _c = self.plan(with_tenants("acme", "globex"), four())
+        ready = {"state": "as declared", "mapping": "ready", "record": "ready"}
+        self.assertEqual(p.outputs["addresses"], [
+            dict(ready, component="api", host=API_HOST, url="https://" + API_HOST),
+            dict(ready, component="web", host=WEB_HOST, url="https://" + WEB_HOST),
+            dict(ready, component="web", host=ACME, url="https://" + ACME, tenant="acme",
+                 environment="dev"),
+            dict(ready, component="web", host=GLOBEX, url="https://" + GLOBEX,
+                 tenant="globex", environment="dev")])
+        # A component's entry has neither key, and the keys come last.
+        self.assertEqual(list(p.outputs["addresses"][1]),
+                         ["component", "host", "url", "state", "mapping", "record"])
+        self.assertEqual(list(p.outputs["addresses"][2])[-2:], ["tenant", "environment"])
+        self.assertEqual(p.outputs["repositoryTenants"], ["acme", "globex"])
+        # Without tenants the block has no such key.
+        p, _c = self.plan(decl(ADDRESSED, environments=True), addressed())
+        self.assertNotIn("repositoryTenants", p.outputs)
+        self.assertTrue(all("tenant" not in a for a in p.outputs["addresses"]))
+
+    def test_a_tenant_missing_is_the_rows_state_to_create(self):
+        for mapping, record in ((("ready", "ready", "missing", "ready"), None),
+                                (None, ("ready", "ready", "missing", "ready")),
+                                (("ready", "ready", "missing", "ready"),
+                                 ("ready", "ready", "missing", "ready"))):
+            p, _c = self.plan(with_tenants("acme", "globex"), four(mapping, record))
+            self.assertEqual(self.row(p), ("missing: " + ACME, "create"))
+            lines = skill.answer_lines(p)
+            self.assertIn(skill.ADDRESSES_CREATE_LINE % ACME, lines)
+            self.assertIn(skill.ADDRESSES_AS_DECLARED_LINE
+                          % ", ".join(sorted((API_HOST, WEB_HOST, GLOBEX))), lines)
+            self.assertEqual(p.status, "would-update")
+            self.assertEqual(lines[-1], "1 item has an action other than none: "
+                                        "project-apply makes it.")
+
+    def test_a_tenant_that_needs_attention_beside_a_missing_one(self):
+        # globex's mapping reaches another service; acme is plainly missing. The row
+        # keeps the most urgent state; acme is announced as made, and nothing is held.
+        p, _c = self.plan(with_tenants("acme", "globex"),
+                          four(("ready", "ready", "missing", "other"),
+                               ("ready", "ready", "missing", "ready")))
+        self.assertEqual(self.row(p), ("needs attention: " + GLOBEX, "fix by hand"))
+        lines = skill.answer_lines(p)
+        self.assertIn(skill.ADDRESSES_CREATE_LINE % ACME, lines)
+        self.assertEqual([l for l in lines if l.startswith("Not made yet")], [])
+        # The last line never denies the write the line above announces.
+        self.assertEqual(lines[-1], "1 item has an action other than none: project-apply "
+                                    "makes what is missing of it, and the rest is the "
+                                    "owner's to do (addresses).")
+        self.assertTrue(skill.makes_addresses(p))
+        self.assertEqual(p.status, "pending")
+        self.assertEqual([x["item"] for x in p.pending], ["address: " + GLOBEX])
+        self.assertEqual([a["state"] for a in p.outputs["addresses"]],
+                         ["as declared", "as declared", "missing", "needs attention"])
+
+    def test_not_made_yet_is_only_a_host_that_itself_needs_attention(self):
+        # globex: its mapping is another's and it has no record. That record is not
+        # made while the mapping is to fix; acme, plainly missing, is.
+        p, _c = self.plan(with_tenants("acme", "globex"),
+                          four(("ready", "ready", "missing", "other"),
+                               ("ready", "ready", "missing", "missing")))
+        lines = skill.answer_lines(p)
+        self.assertIn(skill.ADDRESSES_HELD_LINE % GLOBEX, lines)
+        self.assertIn(skill.ADDRESSES_CREATE_LINE % ACME, lines)
+        self.assertNotIn(ACME, skill.ADDRESSES_HELD_LINE % GLOBEX)
+        # Both pieces of the host that needs attention exist: no such line.
+        p, _c = self.plan(with_tenants("acme", "globex"),
+                          four(("ready", "ready", "ready", "refused")))
+        self.assertEqual([l for l in skill.answer_lines(p) if l.startswith("Not made yet")],
+                         [])
+
+    def test_the_sentence_of_an_address_that_needs_attention_is_said_once(self):
+        # In the plan's answer: the line under the table, and no other line with it. The
+        # item keeps its `how` in the block.
+        for mapping, record, differs in (
+                (("ready", "ready", "ready", "other"), None, None),
+                (("ready", "ready", "ready", "refused"), None, None),
+                (None, ("ready", "ready", "ready", "other"), ["content"]),
+                (None, ("ready", "ready", "ready", "other"), ["owner"])):
+            p, _c = self.plan(with_tenants("acme", "globex"),
+                              four(mapping, record, differs))
+            self.assertEqual(len(p.pending), 1)
+            how = p.pending[0]["how"]
+            lines = skill.answer_lines(p)
+            start = how[:60]
+            self.assertEqual(len([l for l in lines if start.lower() in l.lower()]), 1,
+                             lines)
+            self.assertEqual(" ".join(lines).lower().count(how.lower()), 1)
+
+
+class TestNotDeclared(Base):
+    """What is in the cloud and no longer declared: told, never acted on."""
+
+    def planned(self, answers, components=None, tenants=None):
+        d = decl(ADDRESSED if components is None else components, environments=True)
+        if tenants:
+            d["environments"] = {"dev": {"tenants": list(tenants)}}
+        return self.plan(d, answers)
+
+    def base(self, **over):
+        a = addressed()
+        a["gcp_address-list"] = listed(API_HOST, WEB_HOST)
+        a["cloudflare_record-list"] = marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))
+        a.update(over)
+        return a
+
+    def under(self, p):
+        lines = skill.answer_lines(p)
+        return lines[lines.index("") + 1:-2] if "" in lines[:-2] else []
+
+    OLD = "demo-old-dev.aleogr.dev"
+    CLOSING = "The owner removes these by hand: the tooling removes nothing yet."
+
+    def test_everything_declared_adds_nothing(self):
+        plain, _c = self.planned(addressed())
+        p, c = self.planned(self.base())
+        self.assertEqual(skill.answer_lines(p), skill.answer_lines(plain))
+        self.assertEqual(p.outputs, plain.outputs)
+        self.assertNotIn("notDeclared", p.outputs)
+        self.assertEqual(skill.answer_lines(p)[-1], skill.NOTHING_TO_DO)
+
+    def test_the_two_reads_their_arguments_and_their_place(self):
+        p, c = self.planned(self.base())
+        names = c.skills()
+        self.assertEqual(names.count("gcp_address-list"), 1)
+        self.assertEqual(names.count("cloudflare_record-list"), 1)
+        self.assertTrue(names.index("cloudflare_record-describe")
+                        < names.index("gcp_address-list")
+                        < names.index("cloudflare_record-list")
+                        < names.index("github_variables-set"))
+        self.assertEqual(dict(c.calls)["gcp_address-list"],
+                         {"projectId": PID, "region": "us-central1"})
+        self.assertEqual(dict(c.calls)["cloudflare_record-list"], {
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo"})
+        # The shared project is not read again for it.
+        self.assertEqual(len([a for n, a in c.calls if n == "gcp_environment-describe"
+                              and a.get("platform") == "shared"]), 1)
+
+    def test_a_mapping_only_a_record_only_and_both(self):
+        for mappings_, records_, entry, removal in (
+                ([self.OLD], [], {"host": self.OLD, "mapping": True, "record": None},
+                 delete(self.OLD)),
+                ([], [(self.OLD, "CNAME")],
+                 {"host": self.OLD, "mapping": False, "record": "CNAME"},
+                 "the CNAME record %s in the DNS zone of aleogr.dev" % self.OLD),
+                ([self.OLD], [(self.OLD, "CNAME")],
+                 {"host": self.OLD, "mapping": True, "record": "CNAME"},
+                 "%s, and the CNAME record %s in the DNS zone of aleogr.dev"
+                 % (delete(self.OLD), self.OLD))):
+            with self.subTest(entry=entry):
+                p, _c = self.planned(self.base(**{
+                    "gcp_address-list": listed(API_HOST, WEB_HOST, *mappings_),
+                    "cloudflare_record-list": marked(
+                        (API_HOST, "CNAME"), (WEB_HOST, "CNAME"), *records_)}))
+                self.assertEqual(p.outputs["notDeclared"], [entry])
+                self.assertEqual(self.under(p), [
+                    "Not declared, still there: %s." % self.OLD,
+                    "To remove %s: %s." % (self.OLD, removal), self.CLOSING])
+
+    def test_a_mapping_made_by_hand_is_told_by_its_host(self):
+        """gcp_address-list gives `service` null for a mapping whose service is not one
+        of this tooling's names: the comparison uses the hosts only, so the list is
+        read, and the mapping is told like any other that is not declared."""
+        hand = "handmade.aleogr.dev"
+        mappings_ = listed(API_HOST, WEB_HOST, self.OLD)
+        mappings_["outputs"]["mappings"].append({"host": hand, "service": None})
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": mappings_,
+            "cloudflare_record-list": marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))}))
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": self.OLD, "mapping": True, "record": None},
+            {"host": hand, "mapping": True, "record": None}])
+        self.assertEqual(self.under(p), [
+            "Not declared, still there: %s, %s." % (self.OLD, hand),
+            "To remove %s: %s." % (self.OLD, delete(self.OLD)),
+            "To remove %s: %s." % (hand, delete(hand)), self.CLOSING])
+        self.assertNotIn("could not be read", " ".join(skill.answer_lines(p)))
+        # A declared host mapped by hand to another service is still a declared host.
+        mappings_ = res(mappings=[{"host": API_HOST, "service": None},
+                                  {"host": WEB_HOST, "service": "demo-web"}])
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": mappings_,
+            "cloudflare_record-list": marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))}))
+        self.assertNotIn("notDeclared", p.outputs)
+        self.assertEqual(self.under(p), [])
+
+    def test_it_changes_no_row_no_status_and_not_nothing_to_do(self):
+        plain, _c = self.planned(addressed())
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": listed(API_HOST, WEB_HOST, self.OLD),
+            "cloudflare_record-list": marked((self.OLD, "CNAME"))}))
+        self.assertEqual(p.items, plain.items)
+        self.assertEqual((p.status, p.pending), ("unchanged", []))
+        self.assertEqual(skill.answer_lines(p)[-1], skill.NOTHING_TO_DO)
+        rest = dict(p.outputs)
+        del rest["notDeclared"]
+        self.assertEqual(rest, plain.outputs)
+        # Beside a row that acts: the row, its count and its lines are as without it.
+        acting, _c = self.planned(addressed(mappings(web="missing")))
+        p, _c = self.planned(self.base(**{
+            "gcp_address-describe": mappings(web="missing"),
+            "gcp_address-list": listed(API_HOST, self.OLD)}))
+        self.assertEqual((p.items, p.status), (acting.items, acting.status))
+        self.assertEqual(skill.answer_lines(p)[-1], skill.answer_lines(acting)[-1])
+        own = skill.answer_lines(acting)
+        got = skill.answer_lines(p)
+        self.assertEqual(got[:len(own) - 2], own[:-2])  # after the other address lines
+        self.assertEqual(got[len(own) - 2], "Not declared, still there: %s."
+                         % self.OLD)
+
+    def test_the_hosts_are_sorted_each_once_with_every_type(self):
+        z, a = "demo-z-dev.aleogr.dev", "aaa.demo-dev.aleogr.dev"
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": listed(z, a, API_HOST, WEB_HOST),
+            "cloudflare_record-list": marked((z, "TXT"), (z, "A"), (z, "A"),
+                                             (a, "CNAME"))}))
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": a, "mapping": True, "record": "CNAME"},
+            {"host": z, "mapping": True, "record": "A, TXT"}])
+        under = self.under(p)
+        self.assertEqual(under[0], "Not declared, still there: %s, %s." % (a, z))
+        self.assertEqual(under[2], "To remove %s: %s, and the A, TXT records %s in the DNS "
+                                   "zone of aleogr.dev." % (z, delete(z), z))
+        self.assertEqual(under[-1], self.CLOSING)
+        self.assertEqual(len(under), 4)
+
+    def test_a_declared_name_is_never_listed_whatever_its_record_is(self):
+        # A record of another type on a declared name is the row's matter, not this one.
+        p, _c = self.planned(self.base(**{
+            "cloudflare_record-list": marked((WEB_HOST, "A"), (WEB_HOST, "CNAME"))}))
+        self.assertNotIn("notDeclared", p.outputs)
+
+    def test_a_tenant_taken_out_of_the_declaration_is_listed(self):
+        with_acme = four(**{"gcp_address-list": listed(*FOUR),
+                            "cloudflare_record-list": marked(*[(h, "CNAME") for h in FOUR])})
+        p, _c = self.plan(with_tenants("acme", "globex"), with_acme)
+        self.assertNotIn("notDeclared", p.outputs)
+        a = self.base(**{"gcp_address-list": listed(API_HOST, WEB_HOST, ACME),
+                         "cloudflare_record-list": marked(
+                             (API_HOST, "CNAME"), (WEB_HOST, "CNAME"), (ACME, "CNAME"))})
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["notDeclared"],
+                         [{"host": ACME, "mapping": True, "record": "CNAME"}])
+        self.assertEqual(self.under(p), [
+            "Not declared, still there: %s." % ACME,
+            "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
+            % (ACME, delete(ACME), ACME), self.CLOSING])
+        self.assertEqual(self.rows(p)["addresses"], ("as declared", "none"))
+        self.assertEqual(skill.answer_lines(p)[-1], skill.NOTHING_TO_DO)
+
+    # -- a declaration with no address ------------------------------------------
+
+    def no_address(self, **over):
+        a = addressed()
+        for name in ("gcp_address-describe", "cloudflare_record-describe",
+                     "cloudflare_record-list"):
+            del a[name]  # a call would raise KeyError
+        a.update(over)
+        return a
+
+    def test_no_address_and_no_mapping_is_one_read_and_nothing_else(self):
+        p, c = self.planned(self.no_address(), [API, WEB])
+        self.assertEqual(c.skills().count("gcp_address-list"), 1)
+        self.assertEqual(c.skills()[c.skills().index("gcp_deploy-describe") + 1],
+                         "gcp_address-list")
+        # No read of the shared project, no defaults of an address, nothing of the DNS
+        # plugin: the block and the lines are those of before.
+        self.assertNotIn(("gcp_environment-describe", {"project": "shared",
+                                                       "platform": "shared"}), c.calls)
+        self.assertEqual(c.suites_asked, list(skill.SUITE_COMMANDS))
+        self.assertEqual(c.required_asked, [])
+        self.assertNotIn("domain", p.reads.values)
+        for key in ("addresses", "repositoryAddresses", "notDeclared", "repositoryTenants"):
+            self.assertNotIn(key, p.outputs)
+        self.assertEqual(self.under(p), [])
+        self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                         ("unchanged", skill.NOTHING_TO_DO))
+
+    def test_no_address_and_a_mapping_found_reads_the_records_too(self):
+        p, c = self.planned(self.no_address(**{
+            "gcp_address-list": listed(WEB_HOST),
+            "cloudflare_record-list": marked((WEB_HOST, "CNAME"), (API_HOST, "CNAME"))}),
+            [API, WEB])
+        names = c.skills()
+        at = names.index("gcp_address-list")
+        self.assertEqual(names[at:at + 3], ["gcp_address-list", "gcp_environment-describe",
+                                            "cloudflare_record-list"])
+        self.assertEqual(c.calls[at + 1][1], {"project": "shared", "platform": "shared"})
+        self.assertEqual(c.calls[at + 2][1], {
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo"})
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": API_HOST, "mapping": False, "record": "CNAME"},
+            {"host": WEB_HOST, "mapping": True, "record": "CNAME"}])
+        self.assertEqual(self.under(p), [
+            "Not declared, still there: %s, %s." % (API_HOST, WEB_HOST),
+            "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
+            % (API_HOST, API_HOST),
+            "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
+            % (WEB_HOST, delete(WEB_HOST), WEB_HOST), self.CLOSING])
+        # No row of addresses, the rows and the status of before; no shared id anywhere.
+        self.assertNotIn("addresses", self.rows(p))
+        self.assertNotIn("addresses", p.outputs)
+        self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                         ("unchanged", skill.NOTHING_TO_DO))
+        self.assertNotIn(SHARED, json.dumps(p.outputs) + " ".join(skill.answer_lines(p)))
+
+    def test_no_address_a_mapping_and_the_key_not_ready_or_no_shared_project(self):
+        line = ("Not declared, still there: %s. The DNS records were not read: "
+                "the DNS key is not ready." % WEB_HOST)
+        for key in ("not stored", "refused"):
+            p, c = self.planned(self.no_address(**{
+                "gcp_address-list": listed(WEB_HOST),
+                "cloudflare_record-list": res(key=key, records=[])}), [API, WEB])
+            self.assertEqual(self.under(p), [line, "To remove %s: %s." % (
+                WEB_HOST, delete(WEB_HOST)), self.CLOSING])
+            self.assertEqual(p.outputs["notDeclared"],
+                             [{"host": WEB_HOST, "mapping": True, "record": None}])
+            self.assertEqual(p.status, "unchanged")
+        # No shared project: no secret holds the key, and the record skill is not invoked.
+        a = self.no_address(**{"gcp_address-list": listed(WEB_HOST)})
+        dev = everything()["gcp_environment-describe"]
+        a["gcp_environment-describe"] = (
+            lambda args: copy.deepcopy(res(exists=False) if args.get("platform") == "shared"
+                                       else dev))
+        p, c = self.planned(a, [API, WEB])
+        self.assertNotIn("cloudflare_record-list", c.skills())
+        self.assertEqual(self.under(p)[0], line)
+
+    def test_no_address_a_mapping_and_no_dns_plugin_says_so_and_does_not_fail(self):
+        sentence = common.NOT_FOUND_SENTENCE.format(command=skill.DNS)
+        absent = {"status": "failed", "callError": "not-found", "answer": [sentence],
+                  "outputs": {}, "pending": []}
+        p, c = self.planned(self.no_address(**{
+            "gcp_address-list": listed(WEB_HOST), "cloudflare_record-list": absent}),
+            [API, WEB])
+        self.assertEqual(p.status, "unchanged")
+        self.assertIsNone(p.failure)
+        self.assertEqual(self.under(p), [
+            "Not declared, still there: %s. The DNS records were not read: the "
+            "plugin aleogr-dns-cloudflare is not installed." % WEB_HOST,
+            "To remove %s: %s." % (WEB_HOST, delete(WEB_HOST)), self.CLOSING])
+        self.assertNotIn(sentence, skill.answer_lines(p))
+        # It is still not required, and not asked for its suite, without an address.
+        self.assertEqual((c.suites_asked, c.required_asked),
+                         (list(skill.SUITE_COMMANDS), []))
+
+    def test_no_address_and_a_shared_project_that_cannot_be_read(self):
+        a = self.no_address(**{"gcp_address-list": listed(WEB_HOST)})
+        dev = everything()["gcp_environment-describe"]
+        a["gcp_environment-describe"] = (
+            lambda args: copy.deepcopy(res("failed", answer=["It failed for %s." % SHARED])
+                                       if args.get("platform") == "shared" else dev))
+        p, c = self.planned(a, [API, WEB])
+        self.assertIsNone(p.failure)
+        self.assertNotIn("cloudflare_record-list", c.skills())
+        self.assertEqual(self.under(p), [
+            "What is no longer declared could not be read: the read of the DNS records "
+            "marked aleogr:demo failed.",
+            "Not declared, still there: %s." % WEB_HOST,
+            "To remove %s: %s." % (WEB_HOST, delete(WEB_HOST)), self.CLOSING])
+        self.assertNotIn(SHARED, " ".join(skill.answer_lines(p)) + json.dumps(p.outputs))
+
+    # -- the key, and the reads that fail -----------------------------------------
+
+    def test_the_key_not_ready_compares_the_mappings_only(self):
+        for key in ("not stored", "refused"):
+            a = self.base(**{"cloudflare_record-describe": records(key=key),
+                             "gcp_address-list": listed(API_HOST, self.OLD)})
+            del a["cloudflare_record-list"]  # not invoked: the key is known not ready
+            p, c = self.planned(a)
+            self.assertEqual(self.rows(p)["addresses"],
+                             ("waits for the DNS key", "prepare the platform"))
+            under = self.under(p)
+            self.assertEqual(under, [
+                skill.KEY_LINE,
+                "Not declared, still there: %s. The DNS records were not read: "
+                "the DNS key is not ready." % self.OLD,
+                "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
+            self.assertEqual(p.outputs["notDeclared"],
+                             [{"host": self.OLD, "mapping": True, "record": None}])
+        # Nothing found: no line at all about it (the row's own line tells of the key).
+        a = self.base(**{"cloudflare_record-describe": records(key="not stored")})
+        del a["cloudflare_record-list"]
+        p, _c = self.planned(a)
+        self.assertEqual(self.under(p), [skill.KEY_LINE])
+
+    def test_a_failed_read_of_either_list_is_a_line_never_a_failed_plan(self):
+        plain, _c = self.planned(addressed())
+        failed = res("failed", answer=["The domain mappings of %s could not be read in "
+                                       "us-central1." % PID], mappings=None)
+        mappings_line = ("What is no longer declared could not be read: the read of the "
+                         "domain mappings of the GCP project of dev failed.")
+        records_line = ("What is no longer declared could not be read: the read of the DNS "
+                        "records marked aleogr:demo failed.")
+        both_line = ("What is no longer declared could not be read: the read of the domain "
+                     "mappings of the GCP project of dev failed, and the read of the DNS "
+                     "records marked aleogr:demo failed.")
+        bad_records = (
+            res("failed", answer=["Cloudflare refused the read of %s." % SHARED],
+                key="ready", records=None),
+            res("failed", key=None, records=None),
+            res(key="ready", records=None),
+            res(key="ready", records=[{"name": "x"}]),
+            res(key="ready", records=[{"name": "*.aleogr.dev", "type": "CNAME"}]),
+            res(key="ready", records=[{"name": "demo-dev.example.net", "type": "CNAME"}]),
+            res(key="ready", records=[{"name": WEB_HOST, "type": "cname"}]),
+            res(key="other", records=[]),
+            "not a result")
+        bad_mappings = (failed, res(mappings=None), res(mappings="x"),
+                        res(mappings=[{"host": "UPPER.example.dev", "service": "s"}]),
+                        res(mappings=[{"service": "s"}]), res("failed", mappings=[]), None)
+        for bad in bad_mappings:
+            p, c = self.planned(self.base(**{"gcp_address-list": bad}))
+            self.assertIsNone(p.failure)
+            self.assertEqual(self.under(p), [mappings_line])
+            self.assertEqual((p.items, p.status, p.outputs),
+                             (plain.items, plain.status, plain.outputs))
+            self.assertEqual(skill.answer_lines(p)[-1], skill.NOTHING_TO_DO)
+            # With an address the records are still read and compared.
+            self.assertIn("cloudflare_record-list", c.skills())
+        for bad in bad_records:
+            p, _c = self.planned(self.base(**{"cloudflare_record-list": bad}))
+            self.assertIsNone(p.failure)
+            self.assertEqual(self.under(p), [records_line])
+            self.assertEqual((p.items, p.status, p.outputs),
+                             (plain.items, plain.status, plain.outputs))
+            self.assertNotIn(SHARED, " ".join(skill.answer_lines(p)))
+        p, _c = self.planned(self.base(**{"gcp_address-list": failed,
+                                          "cloudflare_record-list": bad_records[0]}))
+        self.assertEqual(self.under(p), [both_line])
+        # What one list shows is still told when the other was not read.
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": failed,
+            "cloudflare_record-list": marked((self.OLD, "CNAME"))}))
+        self.assertEqual(self.under(p), [
+            mappings_line, "Not declared, still there: %s." % self.OLD,
+            "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
+            % (self.OLD, self.OLD), self.CLOSING])
+        p, _c = self.planned(self.base(**{
+            "gcp_address-list": listed(self.OLD),
+            "cloudflare_record-list": bad_records[0]}))
+        self.assertEqual(self.under(p), [
+            records_line, "Not declared, still there: %s." % self.OLD,
+            "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
+        # Without an address a failed list of mappings asks nothing more.
+        p, c = self.planned(self.no_address(**{"gcp_address-list": failed}), [API, WEB])
+        self.assertEqual(self.under(p), [mappings_line])
+        self.assertEqual(c.skills().count("gcp_environment-describe"), 1)
+
+    def test_not_read_while_the_services_have_an_action_or_the_plan_stops_before(self):
+        for deploy in (res(services=[], missing=["api", "web"], differing=[], waiting=[]),
+                       res(services=[{"component": "web", "exists": True,
+                                      "differences": ["open"], "placeholder": False}],
+                           missing=[], differing=["web"], waiting=[])):
+            a = self.base(**{"gcp_deploy-describe": deploy})
+            for name in ("gcp_address-list", "cloudflare_record-list"):
+                del a[name]
+            p, c = self.planned(a)
+            self.assertIsNone(p.failure)
+            self.assertNotIn("notDeclared", p.outputs)
+        # The login not prepared: the services are not read, nor the mappings.
+        a = self.base(**{"gcp_login-describe": res(prepared=False, readable=True)})
+        for name in ("gcp_address-list", "cloudflare_record-list"):
+            del a[name]
+        p, c = self.planned(a)
+        self.assertIsNone(p.failure)
+        # No component: no service, no list.
+        a = everything(components=False)
+        del a["gcp_address-list"]
+        p, c = self.plan(decl(environments=True), a)
+        self.assertIsNone(p.failure)
+
+    def test_read_when_the_services_only_wait_for_their_first_deploy(self):
+        deploy = res(services=[], missing=[], differing=[], waiting=["api", "web"])
+        p, c = self.planned(self.base(**{"gcp_deploy-describe": deploy,
+                                         "gcp_address-list": listed(self.OLD)}))
+        self.assertEqual(p.outputs["notDeclared"][0]["host"], self.OLD)
+
+    def test_both_reads_are_reads_and_the_removal_is_text(self):
+        p, c = self.planned(self.base(**{"gcp_address-list": listed(self.OLD)}))
+        for name, args in c.calls:
+            if name in ("gcp_address-list", "cloudflare_record-list"):
+                self.assertNotIn("mode", args)
+        self.assertNotIn("delete", " ".join(c.skills()))
+        # The module has no runner of its own: the command it prints is a sentence.
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        for word in ("ctx.read(", "ctx.write(", "ctx.run(", "subprocess", '["gcloud"'):
+            self.assertNotIn(word, text)
+        self.assertEqual(skill.REMOVE_MAPPING % ("h", "r", "p"),
+                         "gcloud beta run domain-mappings delete --domain=h --region=r "
+                         "--project=p")
+
+
 class TestStatusAndLastLine(unittest.TestCase):
     def plan(self, items):
         r = reads()
@@ -1567,6 +2131,64 @@ class TestStatusAndLastLine(unittest.TestCase):
         self.assertIn("it is the owner's to do (addresses), not project-apply's", line)
         self.assertEqual(self.plan(base + [("addresses", "waiting for the certificate: h",
                                             "none")]), ("unchanged", skill.NOTHING_TO_DO))
+
+    def last(self, items, addresses):
+        r = reads()
+        items = [("repository", "exists", "none")] + list(items)
+        p = skill.Plan(r, items, skill.status(r, items), {"addresses": addresses}, [], [])
+        return skill.makes_addresses(p), skill._last_line(p)
+
+    def test_the_row_addresses_that_is_both_the_owner_s_and_project_apply_s(self):
+        """A host that needs attention beside one that is plainly missing: the last line
+        follows the rule of project-apply's sub-step 12c (makes_addresses), so it never
+        says `not project-apply's` of a row whose missing host the next command makes."""
+        def host(state, mapping, record):
+            return {"host": state, "state": state, "mapping": mapping, "record": record}
+        attention = host(skill.ATTENTION, "other", "ready")
+        missing = host(skill.MISSING, "missing", "missing")
+        record_only = host(skill.MISSING, "waiting", "missing")
+        row = ("addresses", "needs attention: h", "fix by hand")
+        head = "1 item has an action other than none: "
+        for beside in (missing, record_only):
+            self.assertEqual(self.last([row], [attention, beside]), (
+                True, head + "project-apply makes what is missing of it, and the rest is "
+                             "the owner's to do (addresses)."))
+        # Nothing plainly missing beside it: the owner's alone, as before.
+        owners = head + "it is the owner's to do (addresses), not project-apply's."
+        for others in ([attention], [attention, host(skill.AS_DECLARED, "ready", "ready")],
+                       [attention, host(skill.CERTIFICATE, "waiting", "ready")],
+                       # A host that itself needs attention and has a piece missing.
+                       [host(skill.ATTENTION, "other", "missing")],
+                       [host(skill.ATTENTION, "missing", "other")],
+                       [attention, None, "x"], []):
+            self.assertEqual(self.last([row], others), (False, owners))
+        # The row to create is project-apply's, and no row is no write.
+        self.assertEqual(self.last([("addresses", "missing: h", "create")], [missing]),
+                         (True, head + "project-apply makes it."))
+        self.assertEqual(self.last([], [missing])[0], False)
+        # Beside other rows: the wording of a mix, the row counted on both sides.
+        self.assertEqual(
+            self.last([row, ("ci secrets", "x", "send")], [attention, missing])[1],
+            "2 items have an action other than none: project-apply makes 2 of them, and 1 "
+            "is the owner's to do (the rest of addresses).")
+        self.assertEqual(
+            self.last([("declaration", "x", "merge it"), row, ("ci secrets", "x", "send")],
+                      [attention, missing])[1],
+            "3 items have an action other than none: project-apply makes 2 of them, and 2 "
+            "are the owner's to do (declaration, the rest of addresses).")
+        self.assertEqual(
+            self.last([("declaration", "x", "merge it"), row], [attention, missing])[1],
+            "2 items have an action other than none: project-apply makes 1 of them, and 2 "
+            "are the owner's to do (declaration, the rest of addresses).")
+        self.assertEqual(
+            self.last([("declaration", "x", "merge it"), row], [attention])[1],
+            "2 items have an action other than none: they are the owner's to do "
+            "(declaration, addresses), not project-apply's.")
+        # One rule, in one place: project-apply's is the plan's.
+        apply_module = load_skill(PLUGIN, "project-apply")
+        self.assertIs(apply_module.makes_addresses, apply_module.PP.makes_addresses)
+        self.assertIs(apply_module.writable, apply_module.PP.writable)
+        self.assertEqual(apply_module.PP.__file__, skill.__file__)
 
 
 class TestCommand(unittest.TestCase):

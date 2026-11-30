@@ -1,0 +1,29 @@
+# The key, the zone, then the one read by the project's comment: each record's name and type, sorted by name then type; a record of another type with the comment is kept, with its type.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+ORDER ^secrets versions access >> ^curl 
+ORDER zones\?name=example >> dns_records\?comment
+COUNT 1 dns_records
+OUTPUT "status": "unchanged"
+OUTPUT "action": "record-list"
+OUTPUT "key": "ready"
+OUTPUT \{ "name": "acme\.demo-dev\.example\.dev", "type": "CNAME" \},$
+OUTPUT \{ "name": "demo-api-dev\.example\.dev", "type": "CNAME" \},$
+OUTPUT \{ "name": "demo-dev\.example\.dev", "type": "A" \},$
+OUTPUT \{ "name": "demo-dev\.example\.dev", "type": "CNAME" \}$
+OUTPUT ^demo-dev\.example\.dev has a DNS record of type A marked aleogr:demo\.$
+OUTPUT ^acme\.demo-dev\.example\.dev has a DNS record of type CNAME marked aleogr:demo\.$
+AT_MOST 1 ^secrets 
+AT_MOST 2 ^curl 
+NOT_CALLED dns_records\?name=
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED -X
+NOT_CALLED ^beta
+OUTPUT_NOT <key>
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT ghs\.googlehosted|192\.0\.2\.|Secret message
