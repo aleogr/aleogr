@@ -1,0 +1,3 @@
+ERROR: (gcloud.beta) You do not currently have this command group installed.  Using it requires the installation of components: [beta]
+ERROR: (gcloud.beta) The required component was not installed. Run the following to install it:
+  $ gcloud components install beta

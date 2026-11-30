@@ -1,0 +1,1 @@
+ERROR: (gcloud.beta.run.domain-mappings.list) PERMISSION_DENIED: Permission 'run.domainmappings.list' denied on resource 'namespaces/123456789012/domainmappings' (or resource may not exist).

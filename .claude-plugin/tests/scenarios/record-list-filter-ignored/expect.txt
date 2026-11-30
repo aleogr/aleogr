@@ -1,0 +1,20 @@
+# Cloudflare ignores the filter and answers every record of the zone: only those whose comment is exactly aleogr:demo are kept. Another project's, a longer comment, no comment, the apex and a wildcard are left out and shown nowhere.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+OUTPUT "status": "unchanged"
+OUTPUT "key": "ready"
+OUTPUT \{ "name": "demo-dev\.example\.dev", "type": "CNAME" \},$
+OUTPUT \{ "name": "demo-old-dev\.example\.dev", "type": "TXT" \}$
+OUTPUT_NOT other-dev|demo2-dev|plain|www|\*|"name": "example\.dev"|_acme|MX
+AT_MOST 1 ^secrets 
+AT_MOST 2 ^curl 
+NOT_CALLED dns_records\?name=
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED -X
+NOT_CALLED ^beta
+OUTPUT_NOT <key>
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT ghs\.googlehosted|192\.0\.2\.|Secret message

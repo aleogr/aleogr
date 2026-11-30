@@ -1,0 +1,80 @@
+[
+  {
+    "apiVersion": "domains.cloudrun.com/v1",
+    "kind": "DomainMapping",
+    "metadata": {
+      "name": "demo-dev.example.dev",
+      "namespace": "123456789012",
+      "labels": {
+        "cloud.googleapis.com/location": "us-central1"
+      }
+    },
+    "spec": {
+      "routeName": "demo-web"
+    },
+    "status": {
+      "conditions": [
+        {
+          "status": "True",
+          "type": "Ready"
+        },
+        {
+          "status": "True",
+          "type": "CertificateProvisioned",
+          "reason": "CertificatePending"
+        },
+        {
+          "status": "True",
+          "type": "DomainRoutable"
+        }
+      ],
+      "mappedRouteName": "demo-web",
+      "resourceRecords": [
+        {
+          "name": "demo-dev",
+          "rrdata": "ghs.googlehosted.com.",
+          "type": "CNAME"
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "domains.cloudrun.com/v1",
+    "kind": "DomainMapping",
+    "metadata": {
+      "name": "Demo-Dev.example.dev",
+      "namespace": "123456789012",
+      "labels": {
+        "cloud.googleapis.com/location": "us-central1"
+      }
+    },
+    "spec": {
+      "routeName": "demo-web"
+    },
+    "status": {
+      "conditions": [
+        {
+          "status": "True",
+          "type": "Ready"
+        },
+        {
+          "status": "True",
+          "type": "CertificateProvisioned",
+          "reason": "CertificatePending"
+        },
+        {
+          "status": "True",
+          "type": "DomainRoutable"
+        }
+      ],
+      "mappedRouteName": "demo-web",
+      "resourceRecords": [
+        {
+          "name": "Demo-Dev",
+          "rrdata": "ghs.googlehosted.com.",
+          "type": "CNAME"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,2 @@
+curl: (6) Could not resolve host: api.cloudflare.com
+header = "Authorization: Bearer fixture-key-000000000000000000000000"

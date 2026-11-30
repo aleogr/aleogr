@@ -1,0 +1,21 @@
+# Cloudflare refuses the key on the zone's read: refused, said once; the records are not read.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones\?name=example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED dns_records
+OUTPUT "status": "unchanged"
+OUTPUT "key": "refused"
+OUTPUT "records": \[\]
+OUTPUT ^Cloudflare refused the read of the zone example\.dev with the key stored in the secret cloudflare-dns: the token is not valid, or it may not read zones\.$
+OUTPUT_NOT Authentication error
+AT_MOST 1 ^secrets 
+AT_MOST 2 ^curl 
+NOT_CALLED dns_records\?name=
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED -X
+NOT_CALLED ^beta
+OUTPUT_NOT <key>
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT ghs\.googlehosted|192\.0\.2\.|Secret message
