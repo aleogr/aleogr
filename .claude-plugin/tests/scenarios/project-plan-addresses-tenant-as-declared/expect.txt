@@ -1,0 +1,73 @@
+# Stage 5b: project-plan-addresses-as-declared with one tenant declared in dev, here and in
+# the repository's copy. A tenant's address is one more host of the row addresses, after the
+# components': acme.demo-dev.<domain>, mapped to the service of the component that has the
+# project's address (web). The three mappings are ready and the three records are the
+# tooling's: the row is as declared, with three hosts read once each. Fourteen rows, nothing
+# to do, and still no write.
+OUTPUT "item": "declaration", "state": "in the repository", "action": "none" \},\s*$
+OUTPUT "item": "services", "state": "as declared", "action": "none" \},\s*$
+OUTPUT "item": "addresses", "state": "as declared", "action": "none" \},\s*$
+OUTPUT ^\| addresses \| as declared \| none \|$
+CALLED ^beta run domain-mappings describe --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^projects list --filter=labels.aleogr-project=shared AND labels.aleogr-platform=shared
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-ab12$
+CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones\?name=aleogr\.dev <<< header
+CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-api-dev\.aleogr\.dev <<< header
+CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.aleogr\.dev <<< header
+CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=acme\.demo-dev\.aleogr\.dev <<< header
+# Once each: one read per mapping, the key and the zone once, one read per name.
+AT_MOST 3 domain-mappings
+AT_MOST 1 ^secrets
+AT_MOST 4 ^curl
+# The services first, then the mappings, then the records, then the rest of the plan.
+ORDER ^run services describe >> ^beta run domain-mappings describe
+ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings describe
+ORDER ^beta run domain-mappings describe --domain=demo-dev >> ^secrets versions access
+ORDER ^secrets versions access >> ^curl
+ORDER dns_records\?name=demo-dev >> ^gh secret list
+OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "as declared", "mapping": "[a-z]+", "record": "[a-z]+" \}
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "[a-z]+", "record": "[a-z]+" \}
+# The tenant's host comes after the components', with the component and the service of the
+# project's address.
+OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "https://acme\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready" \}
+ORDER --domain=demo-dev\.aleogr\.dev >> --domain=acme\.demo-dev\.aleogr\.dev
+ORDER dns_records\?name=demo-dev\.aleogr\.dev >> dns_records\?name=acme\.demo-dev\.aleogr\.dev
+OUTPUT "repositoryAddresses": \{ "api": "component", "web": "project" \}
+OUTPUT_NOT waiting for the certificate|Google is issuing|As declared:
+# Read-only, and neither the key, the zone's id nor the shared project's id in the block.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+CALLED ^iam workload-identity-pools providers describe github
+CALLED ^iap settings get --organization=111111111111 --billing-project=aleogr-dev-demo-ab12
+CALLED ^run services describe demo-api --project=aleogr-dev-demo-ab12 --region=us-central1
+CALLED ^run services describe demo-web --project=aleogr-dev-demo-ab12 --region=us-central1
+CALLED ^gh secret list --repo example-org/demo --json name$
+# The reads that can end the plan early come first; the login decides whether services are read.
+ORDER ^iam workload-identity-pools providers describe >> ^iap settings get
+ORDER ^iap settings get >> ^run services describe
+ORDER ^run services describe >> ^gh secret list
+# github_ci-setup is invoked once, last, after the services' read (its deploy jobs depend on it).
+ORDER ^gh secret list >> ^gh api repos/example-org/demo/contents/\.github/workflows/ci\.yml
+OUTPUT "item": "components", "state": "as declared", "action": "none"
+OUTPUT "item": "ci", "state": "as declared", "action": "none"
+OUTPUT "item": "ci identity", "state": "as declared", "action": "none"
+OUTPUT "item": "services", "state": "as declared", "action": "none"
+OUTPUT "item": "ci secrets", "state": "as declared", "action": "none" \}\s*$
+OUTPUT "web": "https://demo-web-123456789012\.us-central1\.run\.app"
+OUTPUT "api": "https://demo-api-123456789012\.us-central1\.run\.app"
+OUTPUT_NOT "GCP_REGION"
+OUTPUT_NOT compared by name only
+NOT_CALLED ^gh variable
+OUTPUT "GCP_IMAGE_PATH": "us-central1-docker\.pkg\.dev/aleogr-dev-demo-ab12/demo"
+OUTPUT nothing to do
+OUTPUT "status": "unchanged"
+OUTPUT_NOT waiting for the first deploy
+NOT_CALLED --method|^gh pr create|^gh (variable|secret) set|^git (switch|add|commit|-c credential)|create|add-iam-policy-binding|set-iam-policy|update-oidc|set-cleanup-policies|services enable|^run (deploy|services (update|delete))
+# The nested skills' blocks are input only: the answer holds this skill's block alone.
+OUTPUT_NOT "action": "(tools-check|environment-describe|registry-describe|ci-identity-setup|login-describe|deploy-describe|address-describe|record-describe|variables-set|setup|ci-setup)"
+OUTPUT "ciDeployComponents": \["api", "web"\]

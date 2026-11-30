@@ -341,7 +341,7 @@ class TestDeclarationRules(unittest.TestCase):
         self.bad(dict(decl(environments=True), environments={}), "at least one key")
         self.bad(dict(decl(environments=True), environments={"hom": {}}), "unknown key hom")
         self.bad(dict(decl(environments=True), environments={"dev": {"x": 1}}),
-                 "empty object")
+                 "environments.dev has the unknown key x")
         self.bad(dict(decl(environments=True), name="ab"), "at least three")
         skill.check_declaration(dict(decl(), cloud={"provider": "gcp",
                                                     "region": "us-central1"}), None)

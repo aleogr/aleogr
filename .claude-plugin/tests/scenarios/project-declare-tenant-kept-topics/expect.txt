@@ -1,0 +1,8 @@
+# Every way project-declare rewrites the declaration keeps the tenants, in their order:
+# here the topics.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: repo\.topics\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex", "acme"\] \} \}$
+FILE .aleogr/project.json "topics": \["sample", "status"\]
+OUTPUT "changes": \["repo\.topics"\]
+NOT_CALLED .

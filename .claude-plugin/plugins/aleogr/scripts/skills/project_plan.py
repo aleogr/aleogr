@@ -260,6 +260,7 @@ _COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address")
 # The values of a component's `address`: the project's own address, or one of its own.
 ADDRESS_VALUES = ("project", "component")
 _CLOUD_KEYS = ("provider", "region", "root")
+_ENVIRONMENT_KEYS = ("tenants",)
 
 _NAME = re.compile(r"^[a-z](?:[a-z0-9-]{0,12}[a-z0-9])?$")
 _OWNER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
@@ -268,6 +269,10 @@ _TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,49}$")
 _COMPONENT = re.compile(r"^[a-z][a-z0-9-]{0,19}$")
 _PATH_PART = re.compile(r"^[a-z0-9_][a-z0-9_.-]*$")
 _VERSION = re.compile(r"^[0-9]+\.[0-9]+$")
+# A tenant's name, and how many an environment may have (the shared module's rule: the
+# guards of the two writes use the same pattern).
+_TENANT = re.compile(aleogr_common.TENANT_RE)
+MAX_TENANTS = aleogr_common.MAX_TENANTS
 _REGION = re.compile(r"^[a-z]+-[a-z]+[0-9]+$")
 _PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 _DESCRIPTION_REFUSED = ('"', "`", "$", "\\", "“", "”", "„")
@@ -474,8 +479,8 @@ def check_declaration(data, min_version=None):
         if not isinstance(envs, dict) or not envs:
             raise Invalid("environments must be an object with at least one key")
         _unknown_keys(envs, ("dev",), "environments")
-        if envs["dev"] != {} or not isinstance(envs["dev"], dict):
-            raise Invalid("environments.dev must be an empty object")
+        for ename in envs:
+            _check_environment(ename, envs[ename], project_address)
         if "cloud" not in data:
             raise Invalid("environments needs cloud")
         if len(name) < 3:
@@ -489,6 +494,59 @@ def check_declaration(data, min_version=None):
     if "notes" in data and not _is_str(data["notes"]):
         raise Invalid("notes is not a string")
     return database_any
+
+
+def _check_environment(ename, env, project_address):
+    """One environment: an empty object, or one with `tenants`, a list of one to
+    MAX_TENANTS names, each once, each by the rule of a tenant's name; tenants need a
+    component with the address project (`project_address`: its name, or None)."""
+    where = "environments.%s" % ename
+    if not isinstance(env, dict):
+        raise Invalid("%s must be an object, empty or with tenants" % where)
+    _unknown_keys(env, _ENVIRONMENT_KEYS, where)
+    if "tenants" not in env:
+        return
+    tenants = env["tenants"]
+    if not isinstance(tenants, list) or not tenants:
+        raise Invalid("%s.tenants must be a list of at least one name (an empty list is "
+                      "not written)" % where)
+    seen = []
+    for t in tenants:
+        if not _is_str(t) or not _TENANT.fullmatch(t):
+            raise Invalid("a tenant of %s must have 1 to 30 characters of a-z and 0-9, "
+                          "starting with a letter, with no -" % where)
+        if t in seen:
+            raise Invalid("the tenant %s is twice in %s" % (t, where))
+        seen.append(t)
+    if len(tenants) > MAX_TENANTS:
+        raise Invalid("%s has more than %d tenants" % (where, MAX_TENANTS))
+    if project_address is None:
+        raise Invalid("%s has tenants, which need a component with the address project"
+                      % where)
+
+
+def tenants(declaration, environment):
+    """The tenants declared in `environment`, in the order they were added ([] when it
+    has none, or the declaration has no such environment)."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    env = (data.get("environments") or {}).get(environment)
+    found = env.get("tenants") if isinstance(env, dict) else None
+    return list(found) if isinstance(found, list) else []
+
+
+def project_address_component(declaration):
+    """The name of the component that has `"address": "project"`, or None."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    for c in data.get("components", []):
+        if c.get("address") == "project":
+            return c["name"]
+    return None
+
+
+def tenant_host(tenant, project, environment, domain):
+    """A tenant's address: <tenant>.<project>-<environment>.<domain>, one label before
+    the project's own address."""
+    return "%s.%s" % (tenant, host(project, None, "project", environment, domain))
 
 
 def host(project, component, address, environment, domain):
@@ -506,7 +564,10 @@ def host(project, component, address, environment, domain):
 def declared_hosts(declaration, environment, domain):
     """[(component, host, service)] of the components that declare an `address`, in the
     declaration's order (the order of its `components`; the canonical file has them
-    sorted by name). `declaration` is the parsed, valid file (or a Declaration);
+    sorted by name), then of the environment's tenants, in the order they were added:
+    a tenant's host is <tenant>.<project>-<environment>.<domain>, and its component and
+    service are those of the component that has `"address": "project"` (which tenant a
+    host is: tenant_hosts). `declaration` is the parsed, valid file (or a Declaration);
     `domain` is `domain` of defaults.json; the service is <project>-<component>, the
     component's Cloud Run service. A declaration with no address gives the empty list."""
     data = declaration.data if isinstance(declaration, Declaration) else declaration
@@ -516,6 +577,27 @@ def declared_hosts(declaration, environment, domain):
         if c.get("address") in ADDRESS_VALUES:
             out.append((c["name"], host(project, c["name"], c["address"], environment, domain),
                         "%s-%s" % (project, c["name"])))
+    holder = project_address_component(data)
+    if holder is not None:
+        for t in tenants(data, environment):
+            out.append((holder, tenant_host(t, project, environment, domain),
+                        "%s-%s" % (project, holder)))
+    return out
+
+
+def tenant_hosts(declaration, domain):
+    """{host: (environment, tenant)} of every tenant's address in the declaration, in
+    the order of declared_hosts for each environment: which of the hosts
+    declared_hosts gives is a tenant's, and whose. A host that is not a key is a
+    component's. `declaration` and `domain` as in declared_hosts. Empty when no
+    environment has tenants, or no component has the address project."""
+    data = declaration.data if isinstance(declaration, Declaration) else declaration
+    out = {}
+    if project_address_component(data) is None:
+        return out
+    for environment in (data.get("environments") or {}):
+        for t in tenants(data, environment):
+            out[tenant_host(t, data["name"], environment, domain)] = (environment, t)
     return out
 
 

@@ -124,12 +124,25 @@
       }
     },
     "environments": {
-      "description": "The project's environments. Only dev is built yet, and its value is an empty object. A declaration with environments has cloud, and a name of at least 3 characters.",
+      "description": "The project's environments. Only dev is built yet; its value is an empty object, or one with tenants. A declaration with environments has cloud, and a name of at least 3 characters.",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "dev": { "type": "object", "additionalProperties": false }
+        "dev": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tenants": {
+              "description": "Optional: the tenants of the environment, in the order they were added. Each answers at <tenant>.<project>-<environment>.<domain>, one label before the project's own address, mapped to the service of the component that has the address project: a declaration with tenants has such a component. A name has lower-case letters and digits only, begins with a letter and has at most 30 characters; it never has a -. Each name once, at most 20. An empty list is never written: the key is absent.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9]{0,29}$" }
+            }
+          }
+        }
       }
     },
     "notes": { "type": "string" }
@@ -158,6 +171,20 @@
           "contains": { "required": ["address"], "properties": { "address": { "const": "project" } } },
           "minContains": 0,
           "maxContains": 1
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["environments"],
+        "properties": { "environments": { "required": ["dev"], "properties": { "dev": { "required": ["tenants"] } } } }
+      },
+      "then": {
+        "required": ["components"],
+        "properties": {
+          "components": {
+            "contains": { "required": ["address"], "properties": { "address": { "const": "project" } } }
+          }
         }
       }
     }

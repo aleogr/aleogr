@@ -1,0 +1,9 @@
+# The first tenant of an environment: the key tenants is written inside the environment, on
+# the same line; the component that has the project's address is there already. Nothing is run.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: environments\.dev\.tenants\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["acme"\] \} \}$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+OUTPUT "changes": \["environments\.dev\.tenants"\]
+OUTPUT "environments": \{ "dev": \{ "tenants": \["acme"\] \} \}
+NOT_CALLED .

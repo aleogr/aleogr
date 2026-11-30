@@ -1,0 +1,6 @@
+# Taking out a tenant that is not there changes nothing: unchanged, the file as it was.
+OUTPUT "status": "unchanged"
+OUTPUT is unchanged: no key changed\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["acme", "globex"\] \} \}$
+OUTPUT "changes": \[\]
+NOT_CALLED .

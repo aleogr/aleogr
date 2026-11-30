@@ -1,0 +1,7 @@
+# A second tenant comes after the first: the list is in the order the tenants were added,
+# never sorted (globex was added before acme).
+OUTPUT "status": "updated"
+OUTPUT these keys changed: environments\.dev\.tenants\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex", "acme"\] \} \}$
+OUTPUT "changes": \["environments\.dev\.tenants"\]
+NOT_CALLED .

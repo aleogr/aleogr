@@ -1,0 +1,7 @@
+# remove is accepted only beside tenant: alone it fails, and removes nothing (an
+# environment is never removed by project-declare).
+OUTPUT "status": "failed"
+OUTPUT ^.remove. given without .tenant.: it takes a tenant out of an environment, and nothing else is removed by project-declare: give .tenant=<name>.\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["acme"\] \} \}$
+OUTPUT "changes": \[\]
+NOT_CALLED .

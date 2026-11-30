@@ -1,0 +1,7 @@
+# A tenant's name is lower case only: failed, nothing written.
+OUTPUT "status": "failed"
+OUTPUT ^.tenant=Acme. is not a valid tenant name: it must have 1 to 30 characters of a-z and 0-9, starting with a letter, with no .-.\.$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["globex"\] \} \}$
+FILE_NOT .aleogr/project.json Acme
+OUTPUT "changes": \[\]
+NOT_CALLED .

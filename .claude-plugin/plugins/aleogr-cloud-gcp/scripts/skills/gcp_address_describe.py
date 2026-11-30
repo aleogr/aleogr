@@ -77,6 +77,8 @@ DOMAIN_FORM = ("domain is not valid: it must be a domain name in lower case, suc
                "example.dev.")
 HOST_DOMAIN = "address %d has a host that is not one label under %s, such as %s-dev.%s."
 HOST_PROJECT = "address %d has a host that does not begin with %s-, the name of the project."
+HOST_TENANT = ("address %d has a host of two labels under %s whose second label does not "
+               "begin with %s-, the name of the project.")
 SERVICE_PROJECT = ("address %d has a service that does not begin with %s-, the name of the "
                    "project.")
 UNUSABLE = "address %d cannot be read by this tooling: its read is not one it may run."
@@ -145,14 +147,18 @@ def delete_by_hand(project_id, region, host):
 
 def project_problems(pairs, project, domain):
     """The sentences of the pairs that are not an address of `project` under `domain`:
-    the host is one label under the domain and begins with `<project>-`, and the
-    service begins with `<project>-`."""
+    the host is one label under the domain that begins with `<project>-`, or two, the
+    first a tenant's name and the second beginning with `<project>-`
+    (common.address_problem), and the service begins with `<project>-`."""
     problems = []
     for n, (host, service) in enumerate(pairs, 1):
-        if not host.endswith("." + domain) or "." in host[:-len(domain) - 1]:
+        wrong = common.address_problem(host, project, domain)
+        if wrong == "domain":
             problems.append(HOST_DOMAIN % (n, domain, project, domain))
-        elif not host.startswith(project + "-"):
+        elif wrong == "project":
             problems.append(HOST_PROJECT % (n, project))
+        elif wrong == "tenant":
+            problems.append(HOST_TENANT % (n, domain, project))
         elif not service.startswith(project + "-"):
             problems.append(SERVICE_PROJECT % (n, project))
     return problems
