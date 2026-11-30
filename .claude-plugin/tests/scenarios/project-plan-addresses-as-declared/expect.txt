@@ -16,10 +16,20 @@ CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-
 CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones\?name=aleogr\.dev <<< header
 CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-api-dev\.aleogr\.dev <<< header
 CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.aleogr\.dev <<< header
-# Once each: one read per mapping, the key and the zone once, one read per name.
-AT_MOST 2 domain-mappings
-AT_MOST 1 ^secrets
-AT_MOST 3 ^curl
+# Once each: one read per mapping, the key and the zone once, one read per name. Stage 5b: then
+# the two reads of what is no longer declared, the list of the mappings (one gcloud read) and
+# the records marked with the project (the record skill reads the key and the zone itself: one
+# more read of the secret, two more of curl). Every mapping and record found is declared:
+# nothing is said.
+AT_MOST 3 domain-mappings
+AT_MOST 2 ^secrets
+AT_MOST 5 ^curl
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header
+ORDER dns_records\?name=demo-dev >> ^beta run domain-mappings list
+ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
+ORDER dns_records\?comment\.exact >> ^gh secret list
+OUTPUT_NOT Not declared any more|notDeclared|could not be read|DNS records were not read
 # The services first, then the mappings, then the records, then the rest of the plan.
 ORDER ^run services describe >> ^beta run domain-mappings describe
 ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings describe

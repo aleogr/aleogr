@@ -1,0 +1,41 @@
+# Stage 5b: the tenant acme was declared and merged; the two components' addresses are as
+# declared and acme's has neither piece. Under confirm=yes the run makes the tenant's address
+# as it makes a component's: gcp_address-setup creates the one missing mapping, to the service
+# of the component that has the project's address (web), then cloudflare_record-add makes the
+# one missing record, with the project's comment. Nothing of api or web is created again. It
+# ends with the row waiting for the certificate, nothing to do, and the tenant's address
+# after its holder's lines, with the tenant's name.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 1 domain-mappings create
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request POST --header Content-Type: application/json --data \{"type":"CNAME","name":"acme\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\} https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 1 --request POST
+# The mapping first, then the record; the service and its access right before the create.
+ORDER domain-mappings create --service=demo-web >> --request POST
+ORDER ^run services get-iam-policy demo-web >> domain-mappings create --service=demo-web
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^\| addresses \| waiting for the certificate: acme\.demo-dev\.aleogr\.dev \| none \|$
+OUTPUT ^Google is issuing the certificate of acme\.demo-dev\.aleogr\.dev: it can take an hour or more\. /aleogr:project-plan shows when it is ready\.$
+OUTPUT ^As declared: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
+OUTPUT ^nothing to do$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT ^api: https://demo-api-123456789012\.us-central1\.run\.app$
+OUTPUT ^api: https://demo-api-dev\.aleogr\.dev$
+OUTPUT ^web: https://demo-web-123456789012\.us-central1\.run\.app$
+OUTPUT ^web: https://demo-dev\.aleogr\.dev$
+OUTPUT ^web \(acme\): https://acme\.demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT_NOT ^web: https://acme
+OUTPUT_NOT acme\.demo-dev\.aleogr\.dev/db
+OUTPUT "cost": \{ "fixed": false, "notes": "no cost" \}
+OUTPUT_NOT RECORD TYPE|CONTENTS|Creating\.\.\.
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe|address-list|record-list)"
+OUTPUT_NOT Not declared any more|could not be read|were not read

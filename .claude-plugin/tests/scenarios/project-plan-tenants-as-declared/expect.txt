@@ -1,0 +1,48 @@
+# Stage 5b: two components with an address (api its own, web the project's) and two tenants
+# of dev, acme and globex, here and in the repository's copy. A tenant's address is one more
+# host of the row addresses, read after the components', in the order the tenants were added,
+# and mapped to the service of the component that has the project's address. Four mappings
+# ready, four records the tooling's: the row is as declared, nothing to do, nothing written.
+OUTPUT ^\| addresses \| as declared \| none \|$
+OUTPUT "item": "addresses", "state": "as declared", "action": "none" \},\s*$
+CALLED ^beta run domain-mappings describe --domain=demo-api-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=globex\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED dns_records\?name=acme\.demo-dev\.aleogr\.dev <<< header
+CALLED dns_records\?name=globex\.demo-dev\.aleogr\.dev <<< header
+ORDER --domain=demo-dev\.aleogr\.dev >> --domain=acme\.demo-dev\.aleogr\.dev
+ORDER --domain=acme\.demo-dev\.aleogr\.dev >> --domain=globex\.demo-dev\.aleogr\.dev
+ORDER dns_records\?name=acme\.demo-dev >> dns_records\?name=globex\.demo-dev
+# The block: a component's entry as before; a tenant's names its tenant and its environment,
+# and its component is the holder's.
+OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https://demo-api-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready" \},$
+OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready" \},$
+OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "https://acme\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready", "tenant": "acme", "environment": "dev" \},$
+OUTPUT \{ "component": "web", "host": "globex\.demo-dev\.aleogr\.dev", "url": "https://globex\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready", "tenant": "globex", "environment": "dev" \}$
+OUTPUT "repositoryAddresses": \{ "api": "component", "web": "project" \}
+OUTPUT "repositoryTenants": \["acme", "globex"\]
+# What is no longer declared: the list of the mappings and the records marked with the project,
+# once each, after the row's reads. All four of each are declared hosts: nothing is said.
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 5 domain-mappings
+AT_MOST 2 ^secrets
+AT_MOST 7 ^curl
+ORDER dns_records\?name=globex >> ^beta run domain-mappings list
+ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
+ORDER dns_records\?comment\.exact >> ^gh secret list
+OUTPUT_NOT Not declared any more|notDeclared|could not be read|were not read
+OUTPUT_NOT waiting for the certificate|Google is issuing|As declared:|Not made yet
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+# Every plan of the addresses: nothing is created, changed or removed, no method but GET,
+# nothing waits, and neither the key, the zone's id nor the shared project's id is in the
+# answer. The removal's command is text: no delete runs.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"

@@ -1,0 +1,44 @@
+# Stage 5b, the hold rule relaxed: the tenant acme's address is mapped to another service (it
+# needs attention, the owner's to fix), and the tenant globex was just declared: its address
+# is missing. Stage 5a held every address until nothing was to fix by hand; now the missing
+# one IS made, mapping then record, in the same run, and the host that needs attention is
+# named to neither write skill: no create and no POST for acme, and its mapping is not even
+# read by gcp_address-setup. The row still says needs attention, its action is the owner's,
+# and the sentence of acme's address is printed once (the line under the table).
+CALLED ^beta run domain-mappings create --service=demo-web --domain=globex\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+AT_MOST 1 domain-mappings create
+NOT_CALLED domain-mappings create .*--domain=acme
+CALLED ^curl .* --request POST .*"name":"globex\.demo-dev\.aleogr\.dev","content":"ghs\.googlehosted\.com","proxied":false,"ttl":1,"comment":"aleogr:demo"\}
+AT_MOST 1 --request POST
+NOT_CALLED --request POST .*acme
+ORDER domain-mappings create --service=demo-web >> --request POST
+# acme is read by the plans only (the first and the last): two reads of its mapping and two
+# of its record, none by the two write skills.
+AT_MOST 2 domain-mappings describe --domain=acme
+AT_MOST 2 dns_records\?name=acme
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^\| addresses \| needs attention: acme\.demo-dev\.aleogr\.dev \| fix by hand \|$
+OUTPUT ^The address acme\.demo-dev\.aleogr\.dev is mapped to another service, not to demo-web: look at its domain mapping in the GCP project of dev and, if the address should reach demo-web, remove the mapping by hand \(gcloud beta run domain-mappings delete --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\), then run /aleogr:project-plan again\. The owner does this by hand: the tooling never changes or removes a mapping or a DNS record\.$
+# Once: the item keeps its `how` in the block, and the text is not printed again.
+OUTPUT_NOT ^the address acme\.demo-dev\.aleogr\.dev is mapped to another service
+OUTPUT "item": "address: acme\.demo-dev\.aleogr\.dev", "reason": "manual", "how": "the address acme\.demo-dev\.aleogr\.dev is mapped to another service, not to demo-web: 
+OUTPUT ^Google is issuing the certificate of globex\.demo-dev\.aleogr\.dev: it can take an hour or more\. /aleogr:project-plan shows when it is ready\.$
+OUTPUT ^As declared: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\.$
+OUTPUT_NOT Not made yet|The addresses were not all made
+OUTPUT ^1 item has an action other than none: it is the owner's to do \(addresses\), not project-apply's\.$
+OUTPUT "status": "updated"
+OUTPUT ^web: https://demo-dev\.aleogr\.dev$
+OUTPUT ^web \(globex\): https://globex\.demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+OUTPUT_NOT ^web \(acme\)
+OUTPUT_NOT "item": "address: globex
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe|address-list|record-list)"
+OUTPUT_NOT Not declared any more|could not be read|were not read

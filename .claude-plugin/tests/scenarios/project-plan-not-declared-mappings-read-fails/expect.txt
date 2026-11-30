@@ -1,0 +1,27 @@
+# Stage 5b: the list of the mappings cannot be read (gcloud refuses it). It is a line under the
+# table, never a failed plan: the rows, the status and "nothing to do" are those of
+# project-plan-addresses-as-declared. With an address declared the records are still read and
+# compared: demo-old-dev.<domain>'s record is told. gcloud's own text is not in the answer.
+OUTPUT ^\| addresses \| as declared \| none \|$
+OUTPUT ^What is no longer declared could not be read: the read of the domain mappings of the GCP project of dev failed\.$
+OUTPUT ^Not declared any more, still there: demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^To remove demo-old-dev\.aleogr\.dev: the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
+OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \}$
+OUTPUT_NOT PERMISSION_DENIED|domainmappings|ERROR
+OUTPUT_NOT "status": "failed"
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
+# Every plan of the addresses: nothing is created, changed or removed, no method but GET,
+# nothing waits, and neither the key, the zone's id nor the shared project's id is in the
+# answer. The removal's command is text: no delete runs.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"

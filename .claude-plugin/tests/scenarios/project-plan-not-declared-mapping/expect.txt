@@ -1,0 +1,32 @@
+# Stage 5b, what is in the cloud and no longer declared: project-plan-addresses-as-declared,
+# and the list of the mappings also holds demo-old-dev.<domain>, an address that left the
+# declaration (a component renamed, or its address taken out) and whose record was already
+# removed. It is told in one line under the table, with the command that removes the mapping,
+# for the owner, and in the block. It is told, not acted on: the rows, the status and
+# "nothing to do" are as without it.
+OUTPUT ^\| addresses \| as declared \| none \|$
+OUTPUT ^Not declared any more, still there: demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
+OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": null \}$
+OUTPUT_NOT DNS zone of|could not be read|were not read
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+AT_MOST 3 domain-mappings
+# The old host is read by neither describe skill: it is not a declared host.
+NOT_CALLED domain-mappings describe --domain=demo-old
+NOT_CALLED dns_records\?name=demo-old
+ORDER dns_records\?name=demo-dev >> ^beta run domain-mappings list
+ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
+# Every plan of the addresses: nothing is created, changed or removed, no method but GET,
+# nothing waits, and neither the key, the zone's id nor the shared project's id is in the
+# answer. The removal's command is text: no delete runs.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"

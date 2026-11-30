@@ -18,9 +18,11 @@ CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/01234
 CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.aleogr\.dev <<< header
 CALLED ^curl .* --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=acme\.demo-dev\.aleogr\.dev <<< header
 # Once each: one read per mapping, the key and the zone once, one read per name.
-AT_MOST 3 domain-mappings
-AT_MOST 1 ^secrets
-AT_MOST 4 ^curl
+# (Stage 5b, task 3: one more read of the mappings, their list, and the read of the records
+# marked with the project, which reads the key and the zone itself.)
+AT_MOST 4 domain-mappings
+AT_MOST 2 ^secrets
+AT_MOST 6 ^curl
 # The services first, then the mappings, then the records, then the rest of the plan.
 ORDER ^run services describe >> ^beta run domain-mappings describe
 ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings describe
@@ -31,7 +33,10 @@ OUTPUT \{ "component": "api", "host": "demo-api-dev\.aleogr\.dev", "url": "https
 OUTPUT \{ "component": "web", "host": "demo-dev\.aleogr\.dev", "url": "https://demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "[a-z]+", "record": "[a-z]+" \}
 # The tenant's host comes after the components', with the component and the service of the
 # project's address.
-OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "https://acme\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready" \}
+# (Task 3: the entry names the tenant and its environment.)
+OUTPUT \{ "component": "web", "host": "acme\.demo-dev\.aleogr\.dev", "url": "https://acme\.demo-dev\.aleogr\.dev", "state": "as declared", "mapping": "ready", "record": "ready", "tenant": "acme", "environment": "dev" \}
+OUTPUT "repositoryTenants": \["acme"\]
+OUTPUT_NOT Not declared any more|notDeclared|could not be read
 ORDER --domain=demo-dev\.aleogr\.dev >> --domain=acme\.demo-dev\.aleogr\.dev
 ORDER dns_records\?name=demo-dev\.aleogr\.dev >> dns_records\?name=acme\.demo-dev\.aleogr\.dev
 OUTPUT "repositoryAddresses": \{ "api": "component", "web": "project" \}

@@ -1,0 +1,26 @@
+# Stage 5b: project-plan-not-declared-no-address, with the DNS key of the platform not
+# stored. Only the mappings are compared, and the line says that the records were not read.
+# No curl at all; the plan is not failed, and nothing is asked of the owner for it (no row
+# waits for the key: no address is declared).
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+AT_MOST 1 domain-mappings
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-ab12$
+NOT_CALLED ^curl
+OUTPUT ^Not declared any more, still there: demo-dev\.aleogr\.dev\. The DNS records were not read: the DNS key is not ready\.$
+OUTPUT ^To remove demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
+OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
+OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": true, "record": null \}$
+OUTPUT_NOT NOT_FOUND|111111111111/secrets|DNS zone of|dns key|platform-plan
+OUTPUT_NOT \| addresses \||"addresses"
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+# Every plan of the addresses: nothing is created, changed or removed, no method but GET,
+# nothing waits, and neither the key, the zone's id nor the shared project's id is in the
+# answer. The removal's command is text: no delete runs.
+NOT_CALLED domain-mappings (create|delete|update|replace)
+NOT_CALLED --request (POST|PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"

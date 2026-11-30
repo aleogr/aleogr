@@ -187,7 +187,18 @@ either skill, the services missing, the change not merged), `project-plan-no-add
 and the 6 of the apply (`project-apply-addresses-create`, `-unconfirmed`, `-one-blocked`,
 `-key-not-ready`, `-propose-warns` and `project-apply-continue-addresses`).
 `project-plan-addresses-as-declared` is `project-plan-address-declared-same-rows` of the
-stage's first task, renamed when the row was built.
+stage's first task, renamed when the row was built. After the fixes of stage 5a-2's final
+review it prints `passed 857, failed 0, not converted 6`. At the end of stage 5b (the tenants
+of a project) it prints `passed 925, failed 0, not converted 6`: the 19
+`project-declare-tenant-*` and `project-plan-addresses-tenant-as-declared` of its first task
+(877), the 12 `address-list-*` of `gcp_address-list` and the 20 `record-list-*` of
+`cloudflare_record-list` of its second (909), and the 16 of its third: the tenants in the row
+(`project-plan-tenants-as-declared`, `-missing`, `-attention-beside-missing`), what is no longer
+declared (the nine `project-plan-not-declared-*`: a mapping only, a record only, both, with no
+address declared, the key not stored with and without an address, each list read failing, a
+tenant taken out of the declaration) and the apply (`project-apply-tenants-create`,
+`-tenants-attention-beside-missing`, `-addresses-attention-beside-missing`,
+`-tenants-propose-warns`).
 
 **The project scenarios with an address.** `project-plan` and `project-apply` read the domain
 of `defaults.json`, so the hosts of their scenarios are under the real domain of the defaults
@@ -208,10 +219,30 @@ mapping is deleted or changed, that no method but `GET` and the one `POST` is us
 nothing waits, and that neither the key, the zone's id nor the shared project's id is in the
 answer's block. A declaration with no address must not reach any of this:
 `project-plan-no-address-no-new-reads` is `project-plan-services-as-declared` with those
-lines added, and the scenarios written before the addresses pass unchanged. That the DNS
+lines added, and the scenarios written before the addresses pass unchanged, but for the one
+read below. That the DNS
 plugin's command is not asked for its suite without an address is a unit test
 (`TestSuites` of `unit/test_project_plan.py` and `unit/test_project_apply.py`, with
 `helpers.run_with_other_suite(..., commands=...)`).
+
+**The two reads of what is no longer declared (stage 5b).** Every plan of a project with an
+environment and components whose services have no action runs `gcloud beta run domain-mappings
+list --region=<region> --project=<id> --format=json`, with or without an address declared, and,
+with an address declared and the key ready (or, without an address, when that list found a
+mapping), the read of the records marked with the project. So such a scenario holds
+`responses/beta_run_domain-mappings_list.txt` (`[]` where nothing is to be told; a JSON list of
+mappings, as `address-list-two` has, otherwise) and, when the records are read,
+`curl_..._zones_<zone id>_dns_records?comment.exact=aleogr:demo&per_page=100.txt` (a `result`
+list and its `result_info`; the name holds `?`, `:` and `&` as they are). Without the first
+file the fake prints nothing with exit 0, which the skill takes as a failed read, never as an
+empty list: the plan then prints `What is no longer declared could not be read: ...` under its
+table and nothing else changes, so a scenario that lacks the file still passes unless it pins
+that text. An apply plans two or three times and reads both each time: a list that must answer
+otherwise after a create is a state response (`beta_run_domain-mappings_list+after+beta_run_domain-mappings_create_--service=<service>.txt`),
+and the records' read is numbered (`.1.txt`, `.2.txt`: one per plan). The record skill reads the
+key and the zone itself, so a plan with an address reads the secret twice and the zone twice.
+`project-plan-no-address-no-new-reads` pins the one read and that nothing else is new for a
+declaration with no address.
 
 **The platform scenarios and the DNS key.** `platform-plan` and `platform-apply` read
 `defaults.json`, so their scenarios ask for the real domain of the defaults (the response of
@@ -253,7 +284,18 @@ the addresses (`test_address_shapes.py`, `test_gcp_address_*.py`, `test_cloudfla
 new shapes and the golden command of each of the two writes, each state of a host and of the
 row `addresses`, that a result of `gcp_address-setup` is read host by host whatever its status,
 and that a declaration with no address asks nothing of the DNS plugin (1524 tests at the end of
-stage 5a-2):
+stage 5a-2, 1555 after the fixes of its final review); and, for the tenants
+(`test_tenants.py`, `test_gcp_address_list.py`, `test_cloudflare_record_list.py`, `TestTenants`
+and `TestNotDeclared` of `test_project_plan.py`, the tests of `TestAddresses` of
+`test_project_apply.py` under "stage 5b"), the rules of `tenants`, the rule of names of one or
+two labels and each guard's refusals with the golden commands proven again for a two-label
+host, the two list skills (a failed read never an empty list, the key in no output), the
+tenants' hosts in the row and in the block, what is no longer declared in each case (a mapping,
+a record, both, with and without an address, the key not ready, the DNS plugin not installed,
+each read failing) and that it changes no row, no status and not `nothing to do`, that a host
+that needs attention is never given to a write skill for any pair of states while a missing
+one beside it is made, the check right before each of the two calls, and that the sentence of
+an address that needs attention is printed once (1694 tests at the end of stage 5b):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
