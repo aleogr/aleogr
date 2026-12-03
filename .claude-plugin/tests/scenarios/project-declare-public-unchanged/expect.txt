@@ -1,0 +1,7 @@
+# A component already public: unchanged, the file as it was, and nothing is said about opening.
+OUTPUT "status": "unchanged"
+OUTPUT is unchanged: no key changed\.$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "public": true \}$
+OUTPUT "changes": \[\]
+OUTPUT_NOT confirmPublic
+NOT_CALLED .

@@ -305,6 +305,26 @@ class TestDeclarationRules(unittest.TestCase):
         skill.check_declaration(decl([dict(WEB, database=False)]),
                                 lambda: self.fail("defaults read"))
 
+    def test_public(self):
+        for value in (True, False):
+            skill.check_declaration(decl([dict(WEB, public=value)], environments=True),
+                                    lambda: self.fail("defaults read"))
+        # With the database and an address, or with neither: it needs no address.
+        skill.check_declaration(decl([dict(WEB_DB, address="project", public=True),
+                                      dict(WEB, name="api", path="api", public=True)],
+                                     environments=True), "1.26")
+        for value in ("true", "yes", "no", "", 1, 0, None, ["web"], {"dev": True}):
+            self.bad(decl([dict(WEB, public=value)], environments=True),
+                     "the key public of the component web is not a JSON boolean")
+        self.bad(decl([dict(WEB, public=True)]),
+                 "the component web is public, which needs cloud and environments")
+        d = decl([dict(WEB, public=True)], environments=True)
+        del d["environments"]
+        self.bad(d, "the component web is public, which needs cloud and environments")
+        # false needs nothing.
+        skill.check_declaration(decl([dict(WEB, public=False)]),
+                                lambda: self.fail("defaults read"))
+
     def test_address(self):
         api = dict(WEB, name="api", path="api")
         for value in ("project", "component"):

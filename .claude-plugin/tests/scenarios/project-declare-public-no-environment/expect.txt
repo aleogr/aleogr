@@ -1,0 +1,7 @@
+# A component is open in an environment: public=yes on a declaration without environments (and
+# so without cloud) fails with its sentence, and the file is left as it was.
+OUTPUT "status": "failed"
+OUTPUT public=yes. needs an environment
+FILE_NOT .aleogr/project.json public
+FILE .aleogr/project.json "name": "web", "stack": "go", "path": "web", "version": "1\.27" \}$
+NOT_CALLED .

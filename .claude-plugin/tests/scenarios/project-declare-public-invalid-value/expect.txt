@@ -1,0 +1,6 @@
+# Only yes and no: any other value fails with its sentence (the value given).
+OUTPUT "status": "failed"
+OUTPUT ^.public=true. must be .yes. or .no.\.$
+FILE_NOT .aleogr/project.json public
+OUTPUT "changes": \[\]
+NOT_CALLED .

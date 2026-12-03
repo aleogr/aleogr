@@ -278,7 +278,7 @@ _TOP_KEYS = ("$schema", "version", "name", "repo", "components", "cloud", "envir
 _REPO_KEYS = ("provider", "owner", "name", "visibility", "description", "topics", "settings")
 SETTINGS_KEYS = ("mergeCommit", "squash", "rebase", "deleteBranchOnMerge", "issues", "wiki",
                  "projects")
-_COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address")
+_COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address", "public")
 # The values of a component's `address`: the project's own address, or one of its own.
 ADDRESS_VALUES = ("project", "component")
 _CLOUD_KEYS = ("provider", "region", "root")
@@ -483,6 +483,12 @@ def check_declaration(data, min_version=None):
                     raise Invalid("the components %s and %s both have the address project: "
                                   "at most one component has it" % (project_address, cname))
                 project_address = cname
+        if "public" in c:
+            if not _is_bool(c["public"]):
+                raise Invalid("the key public of the component %s is not a JSON boolean" % cname)
+            if c["public"] and ("cloud" not in data or "environments" not in data):
+                raise Invalid("the component %s is public, which needs cloud and "
+                              "environments" % cname)
 
     if "cloud" in data:
         cloud = data["cloud"]

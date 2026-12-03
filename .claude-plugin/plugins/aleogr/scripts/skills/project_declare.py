@@ -61,8 +61,8 @@ SETTINGS_KEYS = PP.SETTINGS_KEYS
 # The arguments of the table, in its order.
 ARGUMENTS = ("name", "owner", "repoName", "visibility", "description", "topics") + \
     SETTINGS_KEYS + ("notes", "component", "stack", "path", "version", "database",
-                     "address", "environment", "tenant", "remove", "cloudRoot")
-COMPONENT_ARGS = ("stack", "path", "version", "database", "address")
+                     "address", "public", "environment", "tenant", "remove", "cloudRoot")
+COMPONENT_ARGS = ("stack", "path", "version", "database", "address", "public")
 # The values of `address=`: the two the file holds, and `no`, which removes the key.
 ADDRESS_ARGS = PP.ADDRESS_VALUES + ("no",)
 
@@ -108,6 +108,10 @@ ADDRESS_HOLDS_TENANTS = ("`address=%s` would take the project's address from the
                          "`%s` while the environment `%s` has tenants: a tenant's address "
                          "is under the project's; take the tenants out first "
                          "(`environment=%s tenant=<name> remove=yes`).")
+PUBLIC_VALUE = "`public=%s` must be `yes` or `no`."
+PUBLIC_NEEDS_ENVIRONMENT = ("`public=yes` needs an environment: a component is open to the "
+                            "public in an environment; give `environment=dev` in the same "
+                            "call.")
 TENANT_NEEDS_ENVIRONMENT = ("`tenant` given without `environment`: a tenant is a tenant of an "
                             "environment: give `environment=dev`.")
 TENANT_INVALID = ("`tenant=%s` is not a valid tenant name: it must have 1 to 30 characters of "
@@ -165,6 +169,8 @@ RESULT_INVALID = "The declaration would not be valid: %s."
 NOT_WRITTEN = "The file .aleogr/project.json could not be written; it is as it was."
 PUBLIC_LINE = ("The declaration only states the visibility: nothing is public until "
                "project-apply runs with confirmVisibility=public.")
+COMPONENT_PUBLIC_LINE = ("The declaration only states that the component `%s` is public: "
+                         "nothing is open until project-apply runs with confirmPublic=%s.")
 
 
 class Failed(Exception):
@@ -361,6 +367,9 @@ def check_args(args, data, defaults):
     if "address" in args and "address" not in bad and args["address"] not in ADDRESS_ARGS:
         problems.append(ADDRESS_VALUE % args["address"])
         bad.add("address")
+    if "public" in args and "public" not in bad and args["public"] not in ("yes", "no"):
+        problems.append(PUBLIC_VALUE % args["public"])
+        bad.add("public")
     if comp is not None:
         p = _component_name_problem(comp)
         if p:
@@ -475,6 +484,10 @@ def check_args(args, data, defaults):
                              if c["name"] != comp and c.get("address") == "project")
             if holders:
                 problems.append(ADDRESS_TAKEN % holders[0])
+
+    # Public: it needs an environment, and no address.
+    if args.get("public") == "yes" and not has_env and "environment" not in args:
+        problems.append(PUBLIC_NEEDS_ENVIRONMENT)
 
     # The tenant: one per call, of the environment the call names; `remove=yes` takes
     # it out. Tenants need the component that has the project's address, which is not
@@ -620,6 +633,10 @@ def build(args, data, defaults):
             c["address"] = args["address"]
         elif args.get("address") == "no":
             c.pop("address", None)
+        if args.get("public") == "yes":
+            c["public"] = True
+        elif args.get("public") == "no":
+            c.pop("public", None)
 
     cloud_from_defaults = False
     if args.get("environment") == "dev":
@@ -664,8 +681,8 @@ def canonical(d):
     """The declaration `d` (valid) with its keys in the canonical order and the values
     the canonical form writes: $schema always, topics sorted, components sorted by name
     and only when there are some, a component's database only when true, its address
-    (after the database) only when it has one, an environment's tenants only when it has
-    some, in the order they were added."""
+    (after the database) only when it has one, its public (last) only when true, an
+    environment's tenants only when it has some, in the order they were added."""
     repo = d["repo"]
     out = {"$schema": SCHEMA, "version": 1, "name": d["name"]}
     out["repo"] = {
@@ -684,6 +701,8 @@ def canonical(d):
             x["database"] = True
         if "address" in c:
             x["address"] = c["address"]
+        if c.get("public") is True:
+            x["public"] = True
         comps.append(x)
     if comps:
         out["components"] = comps
@@ -783,7 +802,8 @@ def changes(old, new):
         o = before.get(c["name"])
         if (o is None or o["version"] != c["version"]
                 or o.get("database", False) != c.get("database", False)
-                or o.get("address") != c.get("address")):
+                or o.get("address") != c.get("address")
+                or o.get("public", False) != c.get("public", False)):
             out.append("components.%s" % c["name"])
     if "cloud" in new:
         if "cloud" not in old:
@@ -835,6 +855,12 @@ def run(args, ctx):
     public = result["repo"]["visibility"] == "public" and (
         old is None or old["repo"]["visibility"] != "public")
     extra = ["", PUBLIC_LINE] if public else []
+    # A component whose key `public` this run wrote: said once, for that component (one
+    # component per call).
+    before = dict((c["name"], c) for c in (old or {}).get("components", []))
+    for c in result.get("components", []):
+        if c.get("public") is True and not before.get(c["name"], {}).get("public"):
+            extra += ["", COMPONENT_PUBLIC_LINE % (c["name"], c["name"])]
     if old is None:
         status = "created"
         sentence = ("The declaration .aleogr/project.json was created, with these keys: %s."

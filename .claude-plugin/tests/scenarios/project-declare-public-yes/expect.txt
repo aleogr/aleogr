@@ -1,0 +1,7 @@
+# public=yes on an existing component of a declaration with an environment: the key is written
+# last in the component's line, and the answer says once that nothing is open yet.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "public": true \}$
+OUTPUT "changes": \["components\.web"\]
+OUTPUT ^The declaration only states that the component .web. is public: nothing is open until project-apply runs with confirmPublic=web\.$
+NOT_CALLED .

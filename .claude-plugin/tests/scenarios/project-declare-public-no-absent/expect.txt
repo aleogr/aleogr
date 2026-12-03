@@ -1,0 +1,6 @@
+# public=no on a component that is not public: unchanged, the file as it was.
+OUTPUT "status": "unchanged"
+OUTPUT is unchanged: no key changed\.$
+FILE_NOT .aleogr/project.json public
+OUTPUT "changes": \[\]
+NOT_CALLED .

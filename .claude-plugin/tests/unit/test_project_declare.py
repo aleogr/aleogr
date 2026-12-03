@@ -177,6 +177,28 @@ class TestCanonicalForm(Folder):
             ("api", "demo-api-dev.example.dev", "demo-api"),
             ("web", "demo-dev.example.dev", "demo-web")])
 
+    def test_the_public_key_is_last_in_its_line_and_only_when_true(self):
+        d = decl([dict(WEB, public=True, address="project", database=True),
+                  {"name": "api", "public": True, "stack": "go", "path": "api",
+                   "version": "1.27"},
+                  dict(WEB, name="job", path="job", public=False)], environments=True)
+        text = skill.canonical_text(skill.canonical(d))
+        self.assertIn(
+            '    { "name": "api", "stack": "go", "path": "api", "version": "1.27", '
+            '"public": true },\n'
+            '    { "name": "job", "stack": "go", "path": "job", "version": "1.27" },\n'
+            '    { "name": "web", "stack": "go", "path": "web", "version": "1.27", '
+            '"database": true, "address": "project", "public": true }\n  ],\n', text)
+
+    def test_the_example_with_public_is_canonical(self):
+        path = os.path.join(ROOT, "..", "..", "schemas", "examples", "with-public.json")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        data = json.loads(text)
+        self.assertEqual(skill.canonical_text(skill.canonical(data)), text)
+        self.assertEqual([c["name"] for c in data["components"] if c.get("public")],
+                         ["api"])
+
     def test_a_new_declaration_is_written_exactly(self):
         r, ctx = self.run_skill(name="demo", owner="example-org", description="Demo project",
                                 topics="sample")
@@ -360,6 +382,73 @@ class TestUpdates(Folder):
         self.assertEqual(list(got["components"][0]),
                          ["name", "stack", "path", "version", "address"])
 
+    def test_the_public_key_of_an_existing_component(self):
+        self.put(decl([dict(WEB, database=True, address="project"),
+                       dict(WEB, name="api", path="api")], environments=True))
+        line = skill.COMPONENT_PUBLIC_LINE % ("api", "api")
+        self.assertEqual(line, "The declaration only states that the component `api` is "
+                               "public: nothing is open until project-apply runs with "
+                               "confirmPublic=api.")
+        # no on a component that is not public changes nothing.
+        r, ctx = self.run_skill(component="api", public="no")
+        self.assertEqual((r.status, ctx.files), ("unchanged", []))
+        # yes writes the key, with no address, and says once that nothing is open.
+        r, _ = self.run_skill(component="api", public="yes")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.api"])
+        self.assertIn('"path": "api", "version": "1.27", "public": true }', self.content())
+        self.assertEqual(r.lines[-2:], ["", line])
+        self.assertEqual(r.lines.count(line), 1)
+        # yes again changes nothing, and the line is not said.
+        text = self.content()
+        r, ctx = self.run_skill(component="api", public="yes")
+        self.assertEqual((r.status, ctx.files), ("unchanged", []))
+        self.assertEqual(self.content(), text)
+        self.assertFalse([x for x in r.lines if "confirmPublic" in x])
+        # Another key of the public component: the line is not said again.
+        r, _ = self.run_skill(component="api", version="1.28")
+        self.assertEqual(r.status, "updated")
+        self.assertIn('"version": "1.28", "public": true }', self.content())
+        self.assertFalse([x for x in r.lines if "confirmPublic" in x])
+        # A second component made public: its line only; the keys of the other are kept.
+        r, _ = self.run_skill(component="web", public="yes")
+        self.assertIn('"database": true, "address": "project", "public": true }',
+                      self.content())
+        self.assertEqual([x for x in r.lines if "confirmPublic" in x],
+                         [skill.COMPONENT_PUBLIC_LINE % ("web", "web")])
+        # no takes the key away and keeps the rest; nothing is said about opening.
+        r, _ = self.run_skill(component="web", public="no")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.web"])
+        self.assertIn('"database": true, "address": "project" }', self.content())
+        self.assertIn('"version": "1.28", "public": true }', self.content())
+        self.assertFalse([x for x in r.lines if "confirmPublic" in x])
+
+    def test_public_with_a_new_component_and_a_new_declaration(self):
+        r, _ = self.run_skill(name="demo", owner="example-org", description="D",
+                              visibility="public", environment="dev", component="web",
+                              stack="go", public="yes")
+        self.assertEqual(r.status, "created")
+        self.assertEqual(r.block["outputs"]["declaration"]["components"],
+                         [dict(WEB, public=True)])
+        # The repository's line, then the component's.
+        self.assertEqual(r.lines[-4:], ["", skill.PUBLIC_LINE, "",
+                                        skill.COMPONENT_PUBLIC_LINE % ("web", "web")])
+        r, _ = self.run_skill(component="api", stack="go", public="yes")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.api"])
+        self.assertEqual(r.lines[-1], skill.COMPONENT_PUBLIC_LINE % ("api", "api"))
+        # A new component with public=no has no key.
+        r, _ = self.run_skill(component="job", stack="go", public="no")
+        self.assertEqual(r.block["outputs"]["declaration"]["components"][1],
+                         dict(WEB, name="job", path="job"))
+
+    def test_a_false_public_in_the_file_is_no_key(self):
+        text = self.put(decl([dict(WEB, public=False)]))
+        r, ctx = self.run_skill(component="web", public="no")
+        self.assertEqual((r.status, ctx.files), ("unchanged", []))
+        self.assertEqual(self.content(), text)
+        r, _ = self.run_skill(wiki="true")
+        self.assertNotIn("public", self.content().replace('"visibility"', ""))
+
     def test_the_public_line(self):
         r, _ = self.run_skill(name="demo", owner="example-org", description="D",
                               visibility="public")
@@ -425,6 +514,38 @@ class TestFailures(Folder):
                     address="project")
         self.assertEqual(self.content(), text)
         self.assertIn("`web`", skill.ADDRESS_TAKEN % "web")
+
+    def test_public(self):
+        text = self.put(decl([WEB], environments=True))
+        for value in ("true", "", "Yes", "false", "project"):
+            self.failed(skill.PUBLIC_VALUE % value, component="web", public=value)
+        self.failed(skill.DESCRIBE_COMPONENT % "`public`", public="yes")
+        self.failed(skill.DESCRIBE_COMPONENT % "`database`, `public`", public="x",
+                    database="yes")
+        self.assertEqual(self.content(), text)
+
+    def test_public_needs_an_environment(self):
+        self.put(decl([WEB]))
+        self.failed(skill.PUBLIC_NEEDS_ENVIRONMENT, component="web", public="yes")
+        self.failed(skill.PUBLIC_NEEDS_ENVIRONMENT, component="api", stack="go",
+                    public="yes")
+        # `no` asks for nothing.
+        r, _ = self.run_skill(component="web", public="no")
+        self.assertEqual(r.status, "unchanged")
+        # The environment in the same call brings the cloud; no address is needed.
+        r, _ = self.run_skill(component="web", public="yes", environment="dev")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(r.block["outputs"]["changes"],
+                         ["components.web", "cloud", "environments.dev"])
+        self.assertNotIn("address", self.content())
+
+    def test_a_file_with_a_bad_public_is_not_valid(self):
+        self.put(decl([dict(WEB, public="yes")], environments=True))
+        r = self.failed(wiki="true")
+        self.assertIn("is not a JSON boolean", r.lines[0])
+        self.put(decl([dict(WEB, public=True)]))
+        r = self.failed(wiki="true")
+        self.assertIn("is public, which needs cloud and environments", r.lines[0])
 
     def test_an_address_needs_an_environment(self):
         self.put(decl([WEB]))
