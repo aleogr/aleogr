@@ -1,6 +1,6 @@
 # Stage 5c, a component open to the public: design
 
-Status: proposed on 2026-12-03, not built. Third and last part of stage 5 ([design of 5a](2026-11-29-pilot-stage-5a-design.md), [design of 5b](2026-11-30-pilot-stage-5b-design.md), both built and run): a component declared public answers with no login, and is closed again when the declaration stops saying so.
+Status: approved by the owner on 2026-12-03, not built. Third and last part of stage 5 ([design of 5a](2026-11-29-pilot-stage-5a-design.md), [design of 5b](2026-11-30-pilot-stage-5b-design.md), both built and run): a component declared public answers with no login, and is closed again when the declaration stops saying so.
 
 ## Why
 
