@@ -130,6 +130,7 @@ A recent organization comes with a set of security policies already enforced. Se
   - In `describe --format=json` the open service has **no** `run.googleapis.com/iap-enabled` annotation (it is deleted, not set to `"false"`) and has `run.googleapis.com/invoker-iam-disabled: "true"`. Closed, it has `iap-enabled: "true"` and no `invoker-iam-disabled` annotation.
   - `--no-iap` removes the IAP service agent's `roles/run.invoker` binding from the service by itself; the other bindings (`roles/run.developer` of the CI account) stay, and no public member appears: the service is open with neither `allUsers` nor `allAuthenticatedUsers` in its policy.
   - `gcloud run services update <service> --iap` alone closes it: both addresses answer the login's redirect (`302`, `x-goog-iap-generated-response: true`) within seconds, and the agent's `roles/run.invoker` binding is back, put by `gcloud` itself. `--invoker-iam-check` afterwards is accepted, shows no agent step, and deletes the `invoker-iam-disabled` annotation.
+  - The people let in survive it: after the opening and the closing, a person granted `roles/iap.httpsResourceAccessor` before signed in and got the page, with no new grant. The access policy of the login is not touched by either flag.
 
 ## GCP — Secret Manager
 
