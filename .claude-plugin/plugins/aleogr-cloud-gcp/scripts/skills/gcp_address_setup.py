@@ -16,7 +16,11 @@ The rules are this module's, pinned by its unit tests
    gcp_deploy-setup, right before its create: the service must exist with its login on
    (IAP on, no allUsers or allAuthenticatedUsers in its access policy, the invoker
    check on). Otherwise the host is `blocked` and nothing is created for it: an address
-   never reaches a service that is not behind the login.
+   never reaches a service that is not behind the login. The one exception is a
+   service named in `public=` (its component is declared public): it may also be
+   exactly open, as gcp_deploy-setup leaves it (the login off, the invoker check off,
+   the login's agent not bound, no allUsers or allAuthenticatedUsers in its access
+   policy). Any other shape is `blocked`, for it as for every service.
 4. The one write, `gcloud beta run domain-mappings create`, runs only with mode=apply,
    through ctx.write, after the command passed this skill's allowlist of writes (checked
    in both modes). After a create the host is read again once: a create that exited 0
@@ -76,6 +80,7 @@ STATES = (D.READY, D.WAITING, CREATED, WOULD_CREATE, BLOCKED, D.OTHER, D.REFUSED
 
 # What the read of a service found.
 LOGIN_ON = "on"
+LOGIN_OPEN = "open"  # exactly open, and named in `public=`
 LOGIN_OFF = "off"
 SERVICE_MISSING = "missing"
 
@@ -97,6 +102,13 @@ BLOCKED_MISSING = ("The address %s was not mapped: its service %s does not exist
                    "an address is mapped only to a service that exists with its login on.")
 BLOCKED_LOGIN = ("The address %s was not mapped: the login of its service %s is not on, and "
                  "an address is mapped only to a service behind the login.")
+BLOCKED_PUBLIC = ("The address %s was not mapped: its service %s, declared public, is "
+                  "neither behind the login nor open as declared, and an address is mapped "
+                  "only to a service in one of those two shapes.")
+OPEN_NOTE = ("The service %s is open to the public, as declared: its address answers with "
+             "no login.")
+PUBLIC_FORM = "public must be service names separated by , with no empty name."
+PUBLIC_NAME = "public names %s, which is not a service's name."
 OTHER_NOTE = "This tooling never changes or removes a mapping; nothing was changed for it."
 SERVICE_UNREADABLE = ("The address %s was not mapped: its service %s or the service's access "
                       "could not be read in %s.")
@@ -127,7 +139,25 @@ def validate(args):
     problems, pairs = D.validate(args)
     if "mode" in args and args["mode"] not in ("plan", "apply"):
         problems.append("mode must be plan or apply.")
+    problems.extend(public_services(args)[1])
     return problems, pairs
+
+
+def public_services(args):
+    """(services, problems): the services of `public=`, those of the components declared
+    public. A name need not be the service of one of `addresses`."""
+    services, problems = [], []
+    names = args["public"].split(",") if args.get("public") else []
+    if any(name == "" for name in names):
+        problems.append(PUBLIC_FORM)
+    for name in names:
+        if name == "" or name in services:
+            continue
+        if not common.SERVICE_ARG.re.fullmatch(name):
+            problems.append(PUBLIC_NAME % name)
+            continue
+        services.append(name)
+    return services, problems
 
 
 def create_command(project_id, region, host, service):
@@ -147,9 +177,11 @@ class _Service(object):
         self.service = service
 
 
-def read_login(ctx, project_id, region, service):
+def read_login(ctx, project_id, region, service, public=False):
     """LOGIN_ON, LOGIN_OFF or SERVICE_MISSING; None when a read failed. Two reads: the
-    service, then, only when it exists, its access policy."""
+    service, then, only when it exists, its access policy. `public` (the service is
+    named in `public=`): LOGIN_OPEN when it is exactly open; without it, an open service
+    is LOGIN_OFF as it always was."""
     where = {"projectId": project_id, "region": region}
     ref = _Service(service)
     state, svc = S.describe_service(ctx, ref, where)
@@ -163,6 +195,8 @@ def read_login(ctx, project_id, region, service):
     policy = S.read_policy(ctx, ref, where)
     if policy is None:
         return None
+    if public and S.exactly_open(svc, policy, S.any_agent_bound(policy)):
+        return LOGIN_OPEN
     meta = S._dict(S._get(svc, "metadata", "annotations"))
     if meta.get("run.googleapis.com/iap-enabled") != "true":
         return LOGIN_OFF
@@ -203,6 +237,7 @@ def run(args, ctx):
     if problems:
         return result("failed", lines=problems)
     project_id, region = args["projectId"], args["region"]
+    public = public_services(args)[0]
 
     # Step 1: every host's state, before anything is made.
     states = {}
@@ -250,17 +285,20 @@ def run(args, ctx):
             return refused(host, service)
 
         # Steps 2 and 3: the host is missing; its service, read now.
-        login = read_login(ctx, project_id, region, service)
+        login = read_login(ctx, project_id, region, service, service in public)
         if login is None:
             return failed(host, SERVICE_UNREADABLE % (host, service, project_id))
         if login == SERVICE_MISSING:
             lines.append(BLOCKED_MISSING % (host, service, project_id))
             pending.append(item(host, BLOCKED, HOW_MISSING % service))
             return BLOCKED
-        if login != LOGIN_ON:
-            lines.append(BLOCKED_LOGIN % (host, service))
+        if login not in (LOGIN_ON, LOGIN_OPEN):
+            lines.append((BLOCKED_PUBLIC if service in public else BLOCKED_LOGIN)
+                         % (host, service))
             pending.append(item(host, BLOCKED, HOW_LOGIN % service))
             return BLOCKED
+        if login == LOGIN_OPEN and OPEN_NOTE % service not in lines:
+            lines.append(OPEN_NOTE % service)
         argv = create_command(project_id, region, host, service)
         if common.write_refusal(SKILL, argv, root=ctx.root):
             return failed(host, UNUSABLE % host)

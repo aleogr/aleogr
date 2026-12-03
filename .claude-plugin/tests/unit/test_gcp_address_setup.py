@@ -745,5 +745,97 @@ class TestPaths(unittest.TestCase):
         self.assertEqual(doc["pending"], [])
 
 
+# ---------------------------------------------------------------------------
+# A service of a component declared public (stage 5c)
+
+OPEN_POLICY = {"bindings": [{"role": "roles/run.developer",
+                             "members": ["serviceAccount:demo-ci@%s.iam.gserviceaccount.com"
+                                         % P]}], "etag": "BwYxxxxxxxx="}
+
+
+def open_service(name):
+    """Exactly open, as a real open service was read: no iap-enabled annotation, the
+    invoker check disabled; with OPEN_POLICY, the agent not bound and no public member."""
+    return service(name, iap=None, invoker_off="true")
+
+
+def missing_host(svc, pol, host=H1, name=S1):
+    return {describe(host): [NOT_FOUND, ok(mapping(host, name))],
+            service_read(name): [ok(svc)], policy_read(name): [ok(pol)],
+            create(host, name): [CREATED]}
+
+
+class TestPublicService(unittest.TestCase):
+    def test_exactly_open_is_accepted_for_a_service_in_the_list(self):
+        r, ctx = run(missing_host(open_service(S1), OPEN_POLICY), addresses=ONE, public=S1)
+        self.assertEqual((r.status, states(r)), ("created", ["created"]))
+        self.assertEqual(ctx.writes, [create(H1, S1).split(" ")])
+        self.assertIn(skill.OPEN_NOTE % S1, r.lines)
+        r, ctx = run(missing_host(open_service(S1), OPEN_POLICY), addresses=ONE, public=S1,
+                     mode="plan")
+        self.assertEqual((r.status, states(r), ctx.writes),
+                         ("would-create", ["would-create"], []))
+
+    def test_the_login_on_is_accepted_as_today(self):
+        r, ctx = run(creating(after=ok(mapping(H1, S1))), addresses=ONE, public=S1)
+        self.assertEqual((r.status, states(r)), ("created", ["created"]))
+        self.assertNotIn(skill.OPEN_NOTE % S1, r.lines)
+
+    def test_exactly_open_is_blocked_for_a_service_not_in_the_list(self):
+        for over in ({}, {"public": ""}, {"public": S2}):
+            r, ctx = run(missing_host(open_service(S1), OPEN_POLICY), addresses=ONE, **over)
+            self.assertEqual((r.status, states(r), ctx.writes),
+                             ("unchanged", ["blocked"], []))
+            self.assertIn(skill.BLOCKED_LOGIN % (H1, S1), r.lines)
+
+    def test_any_other_shape_is_blocked(self):
+        public_member = {"bindings": OPEN_POLICY["bindings"] + [
+            {"role": "roles/run.invoker", "members": ["allUsers"]}]}
+        other_agent = {"bindings": OPEN_POLICY["bindings"] + [
+            {"role": "roles/run.invoker",
+             "members": ["serviceAccount:service-999@gcp-sa-iap.iam.gserviceaccount.com"]}]}
+        for name, svc, pol in (
+                ("the login off alone", service(S1, iap=None), OPEN_POLICY),
+                ("the invoker check off alone", service(S1, invoker_off="true"), policy()),
+                ("open with the agent bound", open_service(S1), policy()),
+                ("open with an agent of another number bound", open_service(S1), other_agent),
+                ("open with a public member", open_service(S1), public_member),
+                ("the login on with a public member", service(S1), policy(
+                    {"role": "roles/run.invoker", "members": ["allAuthenticatedUsers"]}))):
+            for mode in ("apply", "plan"):
+                with self.subTest(shape=name, mode=mode):
+                    r, ctx = run(missing_host(svc, pol), addresses=ONE, public=S1, mode=mode)
+                    self.assertEqual((r.status, states(r), ctx.writes),
+                                     ("unchanged", ["blocked"], []))
+                    self.assertIn(skill.BLOCKED_PUBLIC % (H1, S1), r.lines)
+                    self.assertEqual(r.block["pending"], [
+                        {"item": H1, "reason": "blocked", "how": skill.HOW_LOGIN % S1}])
+
+    def test_each_service_is_judged_by_its_own_place_in_the_list(self):
+        # demo-web is public and open; demo-api is open too and is not in the list.
+        a = merged(missing_host(open_service(S1), OPEN_POLICY),
+                   missing_host(open_service(S2), OPEN_POLICY, H2, S2))
+        r, ctx = run(a, public=S1)
+        self.assertEqual((r.status, states(r)), ("created", ["created", "blocked"]))
+        self.assertEqual(ctx.writes, [create(H1, S1).split(" ")])
+
+    def test_the_reads_are_the_same_two(self):
+        r, ctx = run(missing_host(open_service(S1), OPEN_POLICY), addresses=ONE, public=S1)
+        self.assertEqual(ctx.ran, [describe(H1), service_read(S1), policy_read(S1),
+                                   create(H1, S1), describe(H1)])
+
+    def test_a_name_that_is_not_a_service_s(self):
+        for value, sentence in (("Demo_Web", skill.PUBLIC_NAME % "Demo_Web"),
+                                ("demo-web,", skill.PUBLIC_FORM)):
+            r, ctx = run({}, addresses=ONE, public=value)
+            self.assertEqual((r.status, ctx.ran), ("failed", []))
+            self.assertIn(sentence, r.lines)
+
+    def test_a_public_service_with_no_address_in_this_run_is_accepted(self):
+        r, ctx = run(creating(after=ok(mapping(H1, S1))), addresses=ONE,
+                     public="%s,%s" % (S1, S2))
+        self.assertEqual(r.status, "created")
+
+
 if __name__ == "__main__":
     unittest.main()

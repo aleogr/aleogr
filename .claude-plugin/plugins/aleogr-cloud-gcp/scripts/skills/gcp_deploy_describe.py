@@ -7,7 +7,13 @@ skills/gcp_deploy-describe/SKILL.md as that text was before the skill became a s
 over this command (the text is in the repository's history, at the commit before that
 change): the same reads, in the same order, the same words of difference, the same
 sentences and the same result block. The answer and the block hold no member of a policy
-and no setting's value."""
+and no setting's value.
+
+A component declared public (`public=`): its service is as declared when it is exactly
+open (the login off, the invoker check off, the login's agent not bound, no allUsers or
+allAuthenticatedUsers in its access policy); closed as every other service, it has the
+difference `closed`; anything in between is told with the differences of any service.
+With `public` given, each service of the result says whether it is `open`."""
 
 import json
 import re
@@ -42,6 +48,12 @@ SERVICE_UNREADABLE = ("The service %s could not be read. Check that the Cloud Ru
 ACCESS_UNREADABLE = ("The access of the service %s could not be read. Check that the IAP API "
                      "is enabled in %s and that the active gcloud account may read the access "
                      "of its services and accounts.")
+CLOSED = "closed"  # the one difference of a component declared public: its login is on
+PUBLIC_OPEN = ("It is open to the public, as declared: anyone on the internet reaches it "
+               "with no login.")
+PUBLIC_CLOSED = "It is declared public and is closed."
+NOT_PUBLIC_OPEN = ("It is open to the public and is not declared public: anyone on the "
+                   "internet reaches it with no login.")
 OPEN_SENTENCE = ("Anyone on the internet who signs in with any Google account gets through "
                  "its login.")
 
@@ -157,7 +169,24 @@ def _validate(args):
     if args.get("env") is not None:
         settings, env_problems = _parse_env(_unquote(args["env"]), components)
         problems.extend(env_problems)
+    problems.extend(_public(args, components)[1])
     return problems, components, settings
+
+
+def _public(args, components):
+    """(public, problems): the components declared public, each one of `components`."""
+    public, problems = [], []
+    names = args["public"].split(",") if args.get("public") else []
+    if any(name == "" for name in names):
+        problems.append("public must be names separated by , with no empty name.")
+    for name in names:
+        if name == "" or name in public:
+            continue
+        if name not in components:
+            problems.append("public names %s, which is not one of components." % name)
+            continue
+        public.append(name)
+    return public, problems
 
 
 # ---------------------------------------------------------------------------
@@ -233,9 +262,37 @@ def _zero_or_absent(v):
     return v is None or str(v).strip() == "0"
 
 
-def _differences(svc, policy, account_policy, login_policy, names, args, settings):
+def _is_open(svc, policy, agent):
+    """The one shape of an open service, as a real one was read: no `iap-enabled`
+    annotation set to true, `invoker-iam-disabled: "true"`, the login's agent not bound,
+    and no allUsers or allAuthenticatedUsers in its access policy."""
+    meta = _get(svc, "metadata", "annotations") or {}
+    if not isinstance(meta, dict):
+        meta = {}
+    disabled = meta.get("run.googleapis.com/invoker-iam-disabled")
+    return (meta.get("run.googleapis.com/iap-enabled") != "true"
+            and disabled is not None and str(disabled).strip().lower() == "true"
+            and not _granted(policy, "roles/run.invoker", agent)
+            and not _has_open_member(policy))
+
+
+def _is_closed(svc, policy):
+    """Closed as every service is: the login on, the invoker check on, no allUsers or
+    allAuthenticatedUsers in its access policy."""
+    meta = _get(svc, "metadata", "annotations") or {}
+    if not isinstance(meta, dict):
+        meta = {}
+    disabled = meta.get("run.googleapis.com/invoker-iam-disabled")
+    return (meta.get("run.googleapis.com/iap-enabled") == "true"
+            and not (disabled is not None and str(disabled).strip().lower() == "true")
+            and not _has_open_member(policy))
+
+
+def _differences(svc, policy, account_policy, login_policy, names, args, settings,
+                 public=False):
     """(words, env_missing, env_other): the words that differ, in the table's order, and
-    the names of the settings missing or holding another value."""
+    the names of the settings missing or holding another value. `public`: the component
+    is declared public."""
     meta = _get(svc, "metadata", "annotations") or {}
     tmeta = _get(svc, "spec", "template", "metadata", "annotations") or {}
     if not isinstance(meta, dict):
@@ -262,16 +319,22 @@ def _differences(svc, policy, account_policy, login_policy, names, args, setting
             or _memory_mi(limits.get("memory")) != _memory_mi(args["memory"])
             or not (throttling is None or str(throttling).strip().lower() == "true")):
         words.add("size")
+    # Declared public and exactly open: the login off, the invoker check off and the
+    # agent not bound are as declared.
+    as_public = public and _is_open(svc, policy, names["agent"])
     disabled = meta.get("run.googleapis.com/invoker-iam-disabled")
-    if _has_open_member(policy) or (disabled is not None
-                                    and str(disabled).strip().lower() == "true"):
+    if (_has_open_member(policy) or (disabled is not None
+                                     and str(disabled).strip().lower() == "true")) \
+            and not as_public:
         words.add("public")
     if _has_open_member(login_policy):
         words.add("open")
-    if meta.get("run.googleapis.com/iap-enabled") != "true":
+    if meta.get("run.googleapis.com/iap-enabled") != "true" and not as_public:
         words.add("login")
-    if not _granted(policy, "roles/run.invoker", names["agent"]):
+    if not _granted(policy, "roles/run.invoker", names["agent"]) and not as_public:
         words.add("agent")
+    if public and _is_closed(svc, policy):
+        words.add(CLOSED)
     if (not _granted(policy, "roles/run.developer", ci_member) or account_policy is None
             or not _granted(account_policy, "roles/iam.serviceAccountUser", ci_member)):
         words.add("ci")
@@ -295,7 +358,7 @@ def _differences(svc, policy, account_policy, login_policy, names, args, setting
             env_other.append(name)
     if env_missing or env_other:
         words.add("env")
-    return [w for w in WORDS if w in words], env_missing, env_other
+    return [w for w in WORDS + (CLOSED,) if w in words], env_missing, env_other
 
 
 def run(args, ctx):
@@ -305,6 +368,8 @@ def run(args, ctx):
     project_id = args["projectId"]
     project = args["project"]
     region = args["region"]
+    public = _public(args, components)[0]
+    tells_public = args.get("public") is not None  # without it the block is as it was
 
     # Step 1: the project number.
     c = ctx.read(["gcloud", "projects", "describe", project_id,
@@ -369,19 +434,26 @@ def run(args, ctx):
         if svc is None:
             services.append({"component": name, "exists": False, "asDeclared": False,
                              "differences": [], "placeholder": False, "url": None})
+            if tells_public:
+                services[-1]["open"] = False
             missing.append(name)
             lines.append("The service %s does not exist." % service)
             continue
         policy, account_policy, login_policy, account = policies[name]
         names = {"component": name, "account": account, "agent": agent}
         words, env_missing, env_other = _differences(svc, policy, account_policy,
-                                                     login_policy, names, args, settings)
+                                                     login_policy, names, args, settings,
+                                                     name in public)
+        is_open = _is_open(svc, policy, agent)
         image = _get(svc, "spec", "template", "spec", "containers", 0, "image")
         placeholder = isinstance(image, str) and bool(_PLACEHOLDER.match(image))
         url = _get(svc, "status", "url")
         url = url if isinstance(url, str) and url else None
         services.append({"component": name, "exists": True, "asDeclared": not words,
                          "differences": words, "placeholder": placeholder, "url": url})
+        if tells_public:
+            # Exactly open, declared public or not: it answers with no login.
+            services[-1]["open"] = is_open
         labels = _get(svc, "metadata", "labels") or {}
         held = {}
         if isinstance(labels, dict):
@@ -396,6 +468,8 @@ def run(args, ctx):
             lines.append("The service %s%s differs: %s." % (service, where, ", ".join(words)))
             if "open" in words:
                 lines.append(OPEN_SENTENCE)
+            if CLOSED in words:
+                lines.append(PUBLIC_CLOSED)
             for setting in env_missing:
                 lines.append("Its setting %s is missing." % setting)
             for setting in env_other:
@@ -404,6 +478,8 @@ def run(args, ctx):
             lines.append("The service %s%s is as declared." % (service, where))
             if placeholder:
                 waiting.append(name)
+        if tells_public and is_open:
+            lines.append(PUBLIC_OPEN if name in public else NOT_PUBLIC_OPEN)
         if placeholder:
             lines.append("It still runs the placeholder image.")
         else:

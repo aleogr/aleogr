@@ -1,0 +1,14 @@
+# The service is exactly open and is named in `public`: its address is mapped, as for a
+# service behind the login.
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12$
+COUNT 1 domain-mappings create
+ORDER ^run services get-iam-policy >> domain-mappings create
+OUTPUT "status": "created"
+OUTPUT "state": "created"
+OUTPUT The service demo-web is open to the public, as declared: its address answers with no login\.
+OUTPUT "pending": \[\]
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

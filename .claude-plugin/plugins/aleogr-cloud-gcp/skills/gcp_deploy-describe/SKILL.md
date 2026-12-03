@@ -9,7 +9,7 @@ Reads, for each component, the Cloud Run service `<project>-<component>` in one 
 
 ## Arguments
 
-Free text after the skill name, as `key=value` pairs. All are required except `environment` and `env`.
+Free text after the skill name, as `key=value` pairs. All are required except `environment`, `env` and `public`.
 
 | Argument | Meaning |
 |---|---|
@@ -23,6 +23,7 @@ Free text after the skill name, as `key=value` pairs. All are required except `e
 | `ciAccount=<e-mail>` | The CI account (`<project>-ci@<projectId>.iam.gserviceaccount.com`, from `gcp_ci-identity-setup`). |
 | `environment=<name>` | Optional: the environment, `dev`, `hom` or `prd`. Given, the service's `aleogr-environment` label must equal it. Orchestrators always give it. |
 | `env=<component>:<NAME>=<value>[;<component>:<NAME>=<value>…]` | Optional: settings (environment variables) a service must hold, each for one component, `;` between them. Given, each one is part of that service's "as declared". Without it, no setting is read or compared. It may be written in double quotes (`env="…"`); the quotes are not part of it. |
+| `public=<component>[,<component>…]` | Optional: the components declared public, each one of `components`. It may be empty. For those, a service that is exactly open (the login off, the invoker check off, the login's agent not bound, no `allUsers` or `allAuthenticatedUsers` in its access policy) is as declared, one closed as every other service has the difference `closed`, and anything in between is told as for any service. Given, the result says for each service whether it is `open`. |
 
 The command checks the arguments itself: pass them as they were given, and never ask for one that is missing.
 

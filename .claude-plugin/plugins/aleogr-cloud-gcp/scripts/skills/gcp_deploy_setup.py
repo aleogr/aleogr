@@ -11,10 +11,21 @@ commands in the same order (step 5 the security pass over every existing service
 step 6 a to g per component), the same poll of the binding on a new account, the same
 reads again (step 7), the same status (step 8) and the same result block.
 
-Nothing is ever made public: the only removes are of allUsers and allAuthenticatedUsers,
-the only deploy carries --no-allow-unauthenticated --iap, and every write goes through
-ctx.write, whose allowlist pins each command's shape. The answer and the block hold no
-setting's value; the block holds no e-mail.
+Nothing is ever made public by a member: the only removes are of allUsers and
+allAuthenticatedUsers, the only deploy carries --no-allow-unauthenticated --iap, and
+every write goes through ctx.write, whose allowlist pins each command's shape. The answer
+and the block hold no setting's value; the block holds no e-mail.
+
+A component declared public (`public=`). Its service has two accepted shapes only:
+closed as every other service (the difference `closed`), or exactly open: the login off,
+the invoker check off, the login's agent not bound, and no allUsers or
+allAuthenticatedUsers in its access policy. Anything in between is closed whole by the
+security pass, with no confirmation. The one write that opens a service (open_command)
+is built only for a component named in `public=`, runs last in that component's work,
+and only when `confirmPublic=` names the same component; without it nothing is opened
+and the result asks. On an open service the login's agent is not bound again and the
+person running is not put on the allowed list: there is no login to get through.
+`closeOnly=yes` runs the security pass and nothing else (close_only).
 """
 
 import json
@@ -30,6 +41,9 @@ WRITES = True  # mode=apply creates and repairs services, through ctx.write only
 
 REQUIRED = ("projectId", "project", "environment", "region", "components", "maxInstances",
             "cpu", "memory", "ciAccount", "placeholderImage")
+# closeOnly=yes needs only these; no other argument is required or read (but `public`
+# and `mode`).
+REQUIRED_TO_CLOSE = ("projectId", "project", "environment", "region", "components")
 COST = {"fixed": False, "notes": "minimum 0 instances and billing by request: a service "
                                  "costs only while it answers requests"}
 COST_LINE = ("There is no fixed cost: with a minimum of 0 instances and billing by request, "
@@ -52,6 +66,7 @@ _PLACEHOLDER = re.compile(r"^us-docker\.pkg\.dev/cloudrun/container/hello"
 OPEN_MEMBERS = ("allUsers", "allAuthenticatedUsers")
 WORDS = ("account", "scaling", "size", "public", "open", "login", "agent", "ci", "labels",
          "env")
+CLOSED = "closed"  # the one difference of a component declared public: its login is on
 SA_USER = "roles/iam.serviceAccountUser"
 DEVELOPER = "roles/run.developer"
 INVOKER = "roles/run.invoker"
@@ -87,6 +102,7 @@ ACCESS_ITEM = {"item": "access", "reason": "manual",
                "how": "/aleogr:project-access person=<e-mail>"}
 HOW = "Run gcp_deploy-setup again with the same arguments and mode=apply."
 REASON_READ = "The service could not be read after the change."
+HOW_CLOSE = "Run gcp_deploy-setup again with the same arguments, closeOnly=yes and mode=apply."
 
 # Sentences the SKILL.md leaves free (one fixed wording each).
 STILL_OPEN_CALL = "The service %s is still open: anyone on the internet may call it."
@@ -104,6 +120,42 @@ REASON_STOPPED = "This run stopped before this work was done."
 REASON_FAILED = "A command of this work failed, and this run stopped there."
 REASON_MISSING = "The service is still missing after the change."
 REASON_DIFFERS = "The service still differs from the declaration after the change."
+OPEN_FAILED = "The service %s could not be opened to the public."
+# A component declared public (one fixed wording each).
+QUESTION = "Open `%s` to the PUBLIC? Anyone on the internet will reach it with no login."
+NOT_OPENED = ("Nothing was opened: it waits for the confirmation. Run gcp_deploy-setup again "
+              "with the same arguments, confirmPublic=%s and mode=apply.")
+HOW_CONFIRM = ("Run gcp_deploy-setup again with the same arguments, confirmPublic=%s and "
+               "mode=apply.")
+OPENED_LINE = ("The service %s was opened to the public: anyone on the internet reaches it "
+               "with no login.")
+OPEN_LINE = ("The service %s is open to the public, as declared: anyone on the internet "
+             "reaches it with no login.")
+CLOSED_LINE = ("The service %s is declared public and is closed: it is opened only with "
+               "confirmPublic=%s.")
+WOULD_OPEN = ("The service %s would be opened to the public: anyone on the internet would "
+              "reach it with no login.")
+WOULD_CLOSE_WHOLE = ("The service %s is declared public and is neither closed nor open as "
+                     "declared: it would be closed whole first.")
+# closeOnly=yes.
+CLOSE_READ_FAILED = ("The service %s or its access could not be read; nothing was changed. "
+                     "Check that the Cloud Run and IAP APIs are enabled in %s and that the "
+                     "active gcloud account may read its services and their access.")
+CLOSE_WOULD = "The service %s would be closed: %s."
+CLOSE_NOTHING = "The service %s is behind the login: nothing to close."
+CLOSE_MISSING = "The service %s does not exist: nothing to close."
+REASON_NOT_CLOSED = "The service is still not closed after the change."
+CLOSE_STILL = "The service %s is still not closed after the change."
+CLOSE_UNREAD = ("The service %s could not be read after the change: it may still be open.")
+CLOSE_PLAN_END = "This plan changed nothing."
+CLOSE_ONLY_END = ("Only the security pass ran (closeOnly=yes): no service was created, and no "
+                  "setting, binding or person was changed.")
+_PASS_WOULD = {
+    "open": "its login would no longer let %s in",
+    "public": "its access policy would no longer list %s",
+    "login": "its login would be turned on",
+    "invoker": "its invoker check would be turned back on",
+}
 _PASS_DONE = {
     "open": "The login of the service %s no longer lets %s in.",
     "public": "The access policy of the service %s no longer lists %s.",
@@ -153,11 +205,47 @@ def _parse_env(env, components):
     return settings, problems
 
 
+def _names(value):
+    """The names of a list argument, `,` between them; none for an empty value."""
+    return value.split(",") if value else []
+
+
+def public_lists(args, components):
+    """(public, confirmed, problems): the components declared public and those whose
+    opening is confirmed, in the arguments' order. A name of `public` must be one of
+    `components`, and a name of `confirmPublic` one of `public`. With closeOnly=yes,
+    `confirmPublic` is not read."""
+    problems = []
+    public, confirmed = [], []
+    for key, into, among, word in (("public", public, components, "components"),
+                                   ("confirmPublic", confirmed, public, "public")):
+        if key == "confirmPublic" and close_only(args):
+            continue
+        names = _names(args.get(key))
+        if any(name == "" for name in names):
+            problems.append("%s must be names separated by , with no empty name." % key)
+        for name in names:
+            if name == "" or name in into:
+                continue
+            if name not in among:
+                problems.append("%s names %s, which is not one of %s." % (key, name, word))
+                continue
+            into.append(name)
+    return public, confirmed, problems
+
+
+def close_only(args):
+    return args.get("closeOnly") == "yes"
+
+
 def validate(args):
     """(problems, components, settings): one sentence per argument missing or rule broken,
     in the order of the SKILL.md's list."""
     problems = []
-    for key in REQUIRED:
+    closing = close_only(args)
+    if args.get("closeOnly") is not None and not closing:
+        problems.append("closeOnly must be yes.")
+    for key in (REQUIRED_TO_CLOSE if closing else REQUIRED):
         if not args.get(key):
             problems.append("%s is missing." % key)
     project_id = args.get("projectId") or ""
@@ -203,6 +291,22 @@ def validate(args):
                 if not 6 <= len(service) <= 30:
                     problems.append("%s has %d characters: a service's name, which is also "
                                     "its account's, must have 6 to 30." % (service, len(service)))
+    if not closing:
+        problems.extend(_other_problems(args, project_id))
+    mode = args.get("mode")
+    if mode is not None and mode not in ("plan", "apply"):
+        problems.append("mode must be plan or apply.")
+    settings = {}
+    if args.get("env") is not None and not closing:
+        settings, env_problems = _parse_env(_unquote(args["env"]), components)
+        problems.extend(env_problems)
+    problems.extend(public_lists(args, components)[2])
+    return problems, components, settings
+
+
+def _other_problems(args, project_id):
+    """The rules of the arguments that closeOnly=yes does not read."""
+    problems = []
     if args.get("maxInstances") and not _MAX_INSTANCES.match(args["maxInstances"]):
         problems.append("maxInstances must be a whole number from 1 to 10.")
     if args.get("cpu") and args["cpu"] not in ("1", "2"):
@@ -221,14 +325,7 @@ def validate(args):
         problems.append("placeholderImage must be Google's hello sample, "
                         "us-docker.pkg.dev/cloudrun/container/hello, with an optional :tag or "
                         "@sha256 digest.")
-    mode = args.get("mode")
-    if mode is not None and mode not in ("plan", "apply"):
-        problems.append("mode must be plan or apply.")
-    settings = {}
-    if args.get("env") is not None:
-        settings, env_problems = _parse_env(_unquote(args["env"]), components)
-        problems.extend(env_problems)
-    return problems, components, settings
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -322,8 +419,13 @@ def _missing_text(c):
 class Component(object):
     """One component: its names, what the last read found, and what this run did."""
 
-    def __init__(self, name, args, settings):
+    def __init__(self, name, args, settings, public=False, confirmed=False):
         self.name = name
+        self.public = public  # declared public: named in `public=`
+        self.confirmed = confirmed  # its opening is confirmed: named in `confirmPublic=`
+        self.open_now = False  # read exactly open, and so left open by the security pass
+        self.opened = False  # opened by this run
+        self.closed_by_pass = False  # a command of the security pass exited 0 on it
         self.service = "%s-%s" % (args["project"], name)
         self.account = "%s@%s.iam.gserviceaccount.com" % (self.service, args["projectId"])
         self.settings = settings.get(name, [])
@@ -349,9 +451,11 @@ class Component(object):
         self.failed_here = False  # a command of 5 or 6 failed on it
 
 
-def read_component(ctx, c, args):
+def read_component(ctx, c, args, account=True):
     """The four reads of step 3, each alone; True when they hold, False on a failure.
-    The component's state changes only when every read held."""
+    The component's state changes only when every read held. `account` False
+    (closeOnly=yes): the account's policy, which the security pass does not need, is not
+    read."""
     pid, region = args["projectId"], args["region"]
     r = ctx.read(["gcloud", "run", "services", "describe", c.service, "--project=%s" % pid,
                   "--region=%s" % region, "--format=json"])
@@ -368,16 +472,18 @@ def read_component(ctx, c, args):
         policy = read_policy(ctx, c, args)
         if policy is None:
             return False
-    r = ctx.read(["gcloud", "iam", "service-accounts", "get-iam-policy", c.account,
-                  "--project=%s" % pid, "--format=json"])
-    if r.ok:
-        account_policy = _json_object(r.out)
-        if account_policy is None:
+    account_policy = None
+    if account:
+        r = ctx.read(["gcloud", "iam", "service-accounts", "get-iam-policy", c.account,
+                      "--project=%s" % pid, "--format=json"])
+        if r.ok:
+            account_policy = _json_object(r.out)
+            if account_policy is None:
+                return False
+        elif "NOT_FOUND" in r.text or "does not exist" in r.text:
+            account_policy = None
+        else:
             return False
-    elif "NOT_FOUND" in r.text or "does not exist" in r.text:
-        account_policy = None
-    else:
-        return False
     login_policy = None
     if svc is not None:
         r = ctx.read(["gcloud", "iap", "web", "get-iam-policy", "--resource-type=cloud-run",
@@ -419,13 +525,73 @@ class Analysis(object):
     pass
 
 
+_ANY_AGENT = re.compile(r"^serviceAccount:service-[0-9]+@gcp-sa-iap\.iam\.gserviceaccount\.com$")
+
+
+def any_agent_bound(policy):
+    """A login's agent, of any project number, is a member of a binding of the invoker
+    role: for a reader that does not know the project's number (gcp_address-setup)."""
+    return any(b.get("role") == INVOKER and any(_ANY_AGENT.match(m) for m in _members(b))
+               for b in _bindings(policy))
+
+
+def exactly_open(svc, policy, agent_bound):
+    """The one shape of an open service, as a real one was read: the login off (no
+    `iap-enabled` annotation), the invoker check off (`invoker-iam-disabled: "true"`),
+    the login's agent not bound, and no allUsers or allAuthenticatedUsers in its access
+    policy."""
+    meta = _dict(_get(svc, "metadata", "annotations"))
+    return (meta.get("run.googleapis.com/iap-enabled") != "true"
+            and _true(meta.get("run.googleapis.com/invoker-iam-disabled"))
+            and not agent_bound and not _open_members(policy))
+
+
+def behind_the_login(svc, policy):
+    """Closed as every service is: the login on, the invoker check on, and no allUsers
+    or allAuthenticatedUsers in its access policy."""
+    meta = _dict(_get(svc, "metadata", "annotations"))
+    return (meta.get("run.googleapis.com/iap-enabled") == "true"
+            and not _true(meta.get("run.googleapis.com/invoker-iam-disabled"))
+            and not _open_members(policy))
+
+
+def security(c, info):
+    """What the security pass needs of a service that exists: an Analysis with those
+    fields only."""
+    a = Analysis()
+    meta = _dict(_get(c.svc, "metadata", "annotations"))
+    a.invoker_disabled = _true(meta.get("run.googleapis.com/invoker-iam-disabled"))
+    a.public_members = _open_members(c.policy)
+    a.open_members = _open_members(c.login_policy)
+    a.login_off = meta.get("run.googleapis.com/iap-enabled") != "true"
+    a.agent_missing = not _granted(c.policy, INVOKER, info["agent"])
+    a.open = exactly_open(c.svc, c.policy, not a.agent_missing)
+    a.closed = behind_the_login(c.svc, c.policy)
+    # A component declared public whose service is exactly open is as declared: the pass
+    # leaves its login and its invoker check as they are.
+    a.keep_open = c.public and a.open
+    return a
+
+
+def pass_work(a):
+    """What the security pass would do to a service, as the keys of _PASS_DONE with the
+    member each names (None for the two flags), in the pass's order."""
+    work = [("open", member) for member, _role in a.open_members]
+    work += [("public", member) for member, _role in a.public_members]
+    if a.login_off and not a.keep_open:
+        work.append(("login", None))
+    if a.invoker_disabled and not a.keep_open:
+        work.append(("invoker", None))
+    return work
+
+
 def analyze(c, args, info):
     """The words that differ, in the table's order, and the other fields of a service
     that exists (None for one that does not)."""
     if c.svc is None:
         return None
     svc = c.svc
-    a = Analysis()
+    a = security(c, info)
     meta = _dict(_get(svc, "metadata", "annotations"))
     tmeta = _dict(_get(svc, "spec", "template", "metadata", "annotations"))
     container = _dict(_get(svc, "spec", "template", "spec", "containers", 0))
@@ -449,19 +615,20 @@ def analyze(c, args, info):
     a.throttling_differs = not (throttling is None or _true(throttling))
     if a.cpu_differs or a.memory_differs or a.throttling_differs:
         words.add("size")
-    a.invoker_disabled = _true(meta.get("run.googleapis.com/invoker-iam-disabled"))
-    a.public_members = _open_members(c.policy)
-    if a.public_members or a.invoker_disabled:
+    # A component declared public: exactly open is as declared (the login off, the
+    # invoker check off and the agent not bound are not differences); closed as every
+    # other service is the difference `closed`; anything in between is told as for any
+    # service.
+    if (a.public_members or a.invoker_disabled) and not a.keep_open:
         words.add("public")
-    a.open_members = _open_members(c.login_policy)
     if a.open_members:
         words.add("open")
-    a.login_off = meta.get("run.googleapis.com/iap-enabled") != "true"
-    if a.login_off:
+    if a.login_off and not a.keep_open:
         words.add("login")
-    a.agent_missing = not _granted(c.policy, INVOKER, info["agent"])
-    if a.agent_missing:
+    if a.agent_missing and not a.keep_open:
         words.add("agent")
+    if c.public and a.closed:
+        words.add(CLOSED)
     a.ci_service_missing = not _granted(c.policy, DEVELOPER, ci_member)
     if (a.ci_service_missing or c.account_policy is None
             or not _granted(c.account_policy, SA_USER, ci_member)):
@@ -480,7 +647,7 @@ def analyze(c, args, info):
             a.env_to_set.append((name, value))
     if a.env_to_set:
         words.add("env")
-    a.words = [w for w in WORDS if w in words]
+    a.words = [w for w in WORDS + (CLOSED,) if w in words]
     image = _get(container, "image")
     a.placeholder = isinstance(image, str) and bool(_PLACEHOLDER.match(image))
     url = _get(svc, "status", "url")
@@ -496,11 +663,17 @@ def analyze(c, args, info):
     return a
 
 
+def needs_access(c, a):
+    """The active account is not on the service's allowed list, and the service has a
+    login to get through: an open service, as declared, has none."""
+    return not a.access and not a.keep_open
+
+
 def has_work(c, a):
     """A component's work, as step 3 defines it."""
     if c.account_policy is None or a is None:
         return True
-    return bool(a.words) or not a.access
+    return bool(a.words) or needs_access(c, a)
 
 
 # ---------------------------------------------------------------------------
@@ -532,6 +705,15 @@ def login_command(c, args):
 def invoker_command(c, args):
     return ["gcloud", "run", "services", "update", c.service, "--invoker-iam-check"] + \
         _tail(args)
+
+
+def open_command(c, args):
+    """The one write that opens a service. It is built only for a component declared
+    public; the caller runs it only when confirmPublic names the component."""
+    if not c.public:
+        raise ValueError("the service %s is not declared public" % c.service)
+    return ["gcloud", "run", "services", "update", c.service, "--no-iap",
+            "--no-invoker-iam-check"] + _tail(args)
 
 
 def account_command(c, args):
@@ -619,13 +801,17 @@ def env_command(c, args, settings):
 # apply would refuse.
 
 
-def unusable(ctx, comps, analyses, args, info):
+def unusable(ctx, comps, analyses, args, info, closing=False):
+    """`closing` (closeOnly=yes): only the removes are checked, the only commands of the
+    pass that carry a value read from Google Cloud."""
     skill = ctx.skill
-    if common.write_refusal(skill, agent_command(comps[0], args, info), root=ctx.root):
-        return NUMBER_UNUSABLE % args["projectId"]
-    if any(has_work(c, analyses[c.name]) for c in comps) and \
-            common.write_refusal(skill, access_command(comps[0], args, info), root=ctx.root):
-        return ME_UNUSABLE
+    if not closing:
+        if common.write_refusal(skill, agent_command(comps[0], args, info), root=ctx.root):
+            return NUMBER_UNUSABLE % args["projectId"]
+        if any(has_work(c, analyses[c.name]) for c in comps) and \
+                common.write_refusal(skill, access_command(comps[0], args, info),
+                                     root=ctx.root):
+            return ME_UNUSABLE
     for c in comps:
         a = analyses[c.name]
         if a is None:
@@ -650,23 +836,47 @@ def _empty_outputs(args):
          "created": [], "updated": []}
     if args.get("env") is not None:
         o["envSet"] = {}
+    if _tells_public(args):
+        o.update({"opened": [], "closed": [], "unconfirmed": []})
     return o
 
 
-def service_item(c, a):
+def _tells_public(args):
+    """The result says which services are open only when `public` is given (empty or
+    not): without it the block is as it always was."""
+    return args.get("public") is not None
+
+
+def service_item(c, a, args):
     if a is None:
-        return {"component": c.name, "exists": False, "asDeclared": False, "differences": [],
+        item = {"component": c.name, "exists": False, "asDeclared": False, "differences": [],
                 "placeholder": False, "url": None}
-    return {"component": c.name, "exists": True, "asDeclared": not a.words,
-            "differences": a.words, "placeholder": a.placeholder, "url": a.url}
+    else:
+        item = {"component": c.name, "exists": True, "asDeclared": not a.words,
+                "differences": a.words, "placeholder": a.placeholder, "url": a.url}
+    if _tells_public(args):
+        # Exactly open, declared public or not: it answers with no login.
+        item["open"] = a is not None and a.open
+    return item
+
+
+def unconfirmed(comps, analyses):
+    """The components declared public whose service is not open and whose opening was
+    not confirmed."""
+    return [c.name for c in comps if c.public and not c.confirmed
+            and not (analyses.get(c.name) is not None and analyses[c.name].open)]
 
 
 def build_outputs(comps, analyses, args, created=(), updated=(), env_set=None):
     o = _empty_outputs(args)
     resources = []
+    if _tells_public(args):
+        o["opened"] = [c.name for c in comps if c.opened]
+        o["closed"] = [c.name for c in comps if c.closed_by_pass]
+        o["unconfirmed"] = unconfirmed(comps, analyses)
     for c in comps:
         a = analyses[c.name]
-        o["services"].append(service_item(c, a))
+        o["services"].append(service_item(c, a, args))
         if a is None:
             o["missing"].append(c.name)
             continue
@@ -708,6 +918,9 @@ def plan(ctx, comps, analyses, args):
                          "with the placeholder image." % c.service)
             to_set = [n for n, _ in c.settings]
             access = False
+            if c.public:
+                lines.append((WOULD_OPEN % c.service) if c.confirmed
+                             else CLOSED_LINE % (c.service, c.name))
         else:
             where = " (%s)" % a.url if a.url else ""
             if a.words:
@@ -718,11 +931,21 @@ def plan(ctx, comps, analyses, args):
                                  "gets through its login.")
             else:
                 lines.append("The service %s%s is as declared." % (c.service, where))
+            if c.public:
+                if a.open:
+                    lines.append(OPEN_LINE % c.service)
+                else:
+                    if not a.closed:
+                        lines.append(WOULD_CLOSE_WHOLE % c.service)
+                    lines.append((WOULD_OPEN % c.service) if c.confirmed
+                                 else CLOSED_LINE % (c.service, c.name))
             to_set = [n for n, _ in a.env_to_set]
             access = a.access
         if to_set:
             lines.append("Its settings %s would be set." % ", ".join(to_set))
-        if access:
+        if c.public and (c.confirmed or (a is not None and a.open)):
+            pass  # open, or opened by the apply: there is no login to get through
+        elif access:
             lines.append("The active gcloud account already gets in to it through the login.")
         else:
             lines.append("The active gcloud account would be given access to it through the "
@@ -745,8 +968,13 @@ ABORT_LINE = ("Services or service accounts may have been created by this run; r
               "skill again with the same arguments goes on from them.")
 
 
+CLOSE_ABORT_LINE = ("The security pass may have changed a service before this run stopped; "
+                    "running this skill again with the same arguments goes on from there.")
+
+
 class Run(object):
-    def __init__(self, ctx, args, info):
+    def __init__(self, ctx, args, info, abort_line=ABORT_LINE):
+        self.abort_line = abort_line
         self.ctx = ctx
         self.args = args
         self.info = info
@@ -769,7 +997,7 @@ class Run(object):
         if first:
             # From the first write on, a run aborted by its time limit or an unexpected
             # error says what it may have left behind.
-            self.ctx.on_abort([ABORT_LINE])
+            self.ctx.on_abort([self.abort_line])
         if r.ok:
             c.changed = True
             self.any_change = True
@@ -786,6 +1014,7 @@ def security_pass(run, c, a, with_open):
     skip any other command of the pass."""
     args = run.args
     failed = False
+    done = len(run.pass_done)
     if with_open:
         for member, role in a.open_members:
             if run.write(c, iap_remove_command(c, args, member, role)).ok:
@@ -799,7 +1028,9 @@ def security_pass(run, c, a, with_open):
         else:
             c.still_open_call = True
             failed = True
-    if a.login_off:
+    # A component declared public whose service is exactly open keeps its login and its
+    # invoker check off; half open, or with a public member, it is closed whole.
+    if a.login_off and not a.keep_open:
         if run.write(c, login_command(c, args)).ok:
             run.pass_done.append(_PASS_DONE["login"] % c.service)
             # Turning the login on binds the login's agent itself: read the policy again.
@@ -811,12 +1042,15 @@ def security_pass(run, c, a, with_open):
         else:
             c.still_no_login = True
             failed = True
-    if a.invoker_disabled:
+    if a.invoker_disabled and not a.keep_open:
         if run.write(c, invoker_command(c, args)).ok:
             run.pass_done.append(_PASS_DONE["invoker"] % c.service)
         else:
             c.still_open_call = True
             failed = True
+    if len(run.pass_done) > done and not a.keep_open:
+        c.closed_by_pass = True
+    c.open_now = a.keep_open
     if failed:
         c.failed_here = True
     return failed
@@ -903,6 +1137,11 @@ def component_work(run, c, args, info):
                 run.stop(c, REREAD_FAILED % c.service)
                 return
 
+    # A service that is open as declared, or that this run opens (its last command,
+    # below): there is no login to get through, so the login's agent is not bound and the
+    # active account is not put on the allowed list.
+    no_login = c.public and (c.open_now or c.confirmed)
+
     # d. The rest of a service that exists and differs.
     if not new:
         a = analyze(c, args, info)
@@ -911,7 +1150,7 @@ def component_work(run, c, args, info):
             if not run.write(c, repair_command(c, args, flags)).ok:
                 run.stop(c, REPAIR_FAILED % c.service)
                 return
-        if a.agent_missing:
+        if a.agent_missing and not no_login:
             if not run.write(c, agent_command(c, args, info)).ok:
                 run.stop(c, AGENT_FAILED % c.service)
                 return
@@ -923,6 +1162,8 @@ def component_work(run, c, args, info):
     if c.created_service:
         access = False
         env_to_set = list(c.settings)
+    if no_login:
+        access = True
 
     # e. The CI binding on the service.
     if ci_missing:
@@ -947,6 +1188,15 @@ def component_work(run, c, args, info):
             run.stop(c, ENV_FAILED % (", ".join(n for n, _ in env_to_set), c.service))
             return
         c.env_set = [n for n, _ in env_to_set]
+
+    # The opening, last: the service exists and its other settings are as declared. Only
+    # for a component declared public, and only when confirmPublic names it; without the
+    # confirmation the service stays closed and the result asks.
+    if c.public and not c.open_now and c.confirmed:
+        if not run.write(c, open_command(c, args)).ok:
+            run.stop(c, OPEN_FAILED % c.service)
+            return
+        c.opened = True
     c.done = True
 
 
@@ -984,6 +1234,7 @@ def apply(ctx, comps, analyses, args, info):
                 final[c.name] = None
     pending = []
     interrupted = run.stopped or run.pass_failed
+    asked = unconfirmed(comps, final)  # declared public, not open, not confirmed
     for c in comps:
         a = final[c.name]
         if c.verify_failed:
@@ -991,9 +1242,9 @@ def apply(ctx, comps, analyses, args, info):
             continue
         if a is None:
             what = "service"
-        elif a.words:
-            what = ", ".join(a.words)
-        elif not a.access and not c.f_tried:
+        elif _told(c, a.words):
+            what = ", ".join(_told(c, a.words))
+        elif needs_access(c, a) and not c.f_tried:
             what = "access"
         else:
             continue
@@ -1006,14 +1257,22 @@ def apply(ctx, comps, analyses, args, info):
         pending.append({"item": "%s: %s" % (c.name, what), "reason": reason, "how": HOW})
     if run.access_refused:
         pending.append(dict(ACCESS_ITEM))
+    if asked:
+        how = HOW_CONFIRM % ",".join([c.name for c in comps if c.confirmed] + asked)
+        for name in asked:
+            pending.append({"item": "confirm public %s" % name, "reason": "manual",
+                            "how": how})
 
-    # Step 8: the status.
+    # Step 8: the status. A run that changed nothing and left a component declared public
+    # closed, for want of its confirmation, is `pending`.
     if run.pass_failed or (run.stopped and not run.any_change):
         status = "failed"
     elif run.any_created:
         status = "created"
     elif run.any_change:
         status = "updated"
+    elif asked and not interrupted:
+        status = "pending"
     else:
         status = "unchanged"
 
@@ -1041,23 +1300,46 @@ def apply(ctx, comps, analyses, args, info):
         lines.extend(component_lines(c, analyses[c.name], final[c.name]))
     if not run.any_command:
         lines.append("This run changed nothing.")
+    if asked and not interrupted:
+        by_name = dict((c.name, c) for c in comps)
+        lines.extend(QUESTION % by_name[name].service for name in asked)
+        lines.append(NOT_OPENED % ",".join([c.name for c in comps if c.confirmed] + asked))
     return ctx.result(status, outputs, resources=resources, pending=pending, cost=dict(COST),
                       lines=lines)
 
 
+def _told(c, words):
+    """The differences told as such: `closed` alone, on a component whose opening was
+    not confirmed, is not a fault of the run but a question the result asks."""
+    if c.public and not c.confirmed:
+        return [w for w in words if w != CLOSED]
+    return words
+
+
 def component_lines(c, start, a):
     out = []
+    # What this run repaired: never `closed`, which the opening says in its own line.
+    repaired = [w for w in start.words if w != CLOSED] \
+        if c.changed and start is not None else []
+    waits = a is not None and CLOSED in a.words and not _told(c, [CLOSED])
     if c.created_service:
         out.append("The service %s was created." % c.service)
-    elif c.changed and start is not None and start.words:
-        out.append("The service %s was repaired: %s." % (c.service, ", ".join(start.words)))
+    elif repaired:
+        out.append("The service %s was repaired: %s." % (c.service, ", ".join(repaired)))
+    if c.opened:
+        out.append(OPENED_LINE % c.service)
     if a is None:
         if not c.created_service:
             out.append("The service %s does not exist." % c.service)
-    elif a.words:
-        out.append("The service %s still differs: %s." % (c.service, ", ".join(a.words)))
-    elif not c.created_service and not (c.changed and start is not None and start.words):
+    elif _told(c, a.words):
+        out.append("The service %s still differs: %s." % (c.service,
+                                                          ", ".join(_told(c, a.words))))
+    elif not c.created_service and not repaired and not c.opened and not waits:
         out.append("The service %s is as declared." % c.service)
+    if waits:
+        out.append(CLOSED_LINE % (c.service, c.name))
+    if a is not None and c.public and a.open and not c.opened:
+        out.append(OPEN_LINE % c.service)
     if c.env_set:
         out.append("Its settings %s were set." % ", ".join(c.env_set))
     if a is not None and a.url:
@@ -1068,24 +1350,161 @@ def component_lines(c, start, a):
 
 
 # ---------------------------------------------------------------------------
+# closeOnly=yes: the security pass and nothing else
+
+
+def _closing_outputs(args):
+    return {"closeOnly": True, "services": [], "missing": [], "toClose": [], "closed": []}
+
+
+def closing_outputs(comps, analyses, args):
+    """`services`: each component's service as last read (`open`: exactly open);
+    `toClose`: those the pass has work on, as last read (one that could not be read
+    after the change has its own item); `closed`: those a command of the pass changed in
+    this run."""
+    o = _closing_outputs(args)
+    resources = []
+    for c in comps:
+        a = analyses.get(c.name)
+        o["services"].append({"component": c.name, "exists": a is not None,
+                              "open": a is not None and a.open})
+        if a is None:
+            o["missing"].append(c.name)
+            continue
+        if pass_work(a) and not c.verify_failed:
+            o["toClose"].append(c.name)
+        labels = _dict(_get(c.svc, "metadata", "labels"))
+        resources.append({"type": "run-service",
+                          "id": "%s/%s/%s" % (args["projectId"], args["region"], c.service),
+                          "name": c.service,
+                          "labels": dict((k, labels[k]) for k in (
+                              "aleogr-project", "aleogr-environment", "aleogr-component")
+                              if k in labels)})
+    o["closed"] = [c.name for c in comps if c.closed_by_pass]
+    return o, resources
+
+
+def close(ctx, args, mode, comps, info):
+    """The security pass over every existing service, then the end: three reads per
+    component (the service, its access policy, its login's), the pass's own commands,
+    and the same reads again for each service a command ran on. No service is created;
+    no setting, binding or person is changed."""
+    project_id = args["projectId"]
+    analyses = {}
+    for i, c in enumerate(comps):
+        if not read_component(ctx, c, args, account=False):
+            outputs, resources = closing_outputs(comps[:i], analyses, args)
+            return ctx.failed(CLOSE_READ_FAILED % (c.service, project_id), outputs,
+                              resources=resources, cost=dict(COST))
+        analyses[c.name] = None if c.svc is None else security(c, info)
+    refused = unusable(ctx, comps, analyses, args, info, closing=True)
+    if refused:
+        outputs, resources = closing_outputs(comps, analyses, args)
+        return ctx.failed(refused, outputs, resources=resources, cost=dict(COST))
+
+    def told(c, a):
+        if a is None:
+            return CLOSE_MISSING % c.service
+        if a.keep_open:
+            return OPEN_LINE % c.service
+        return CLOSE_NOTHING % c.service
+
+    if mode == "plan":
+        lines = []
+        for c in comps:
+            a = analyses[c.name]
+            work = pass_work(a) if a is not None else []
+            if work:
+                lines.append(CLOSE_WOULD % (c.service, ", ".join(
+                    _PASS_WOULD[key] % member if member else _PASS_WOULD[key]
+                    for key, member in work)))
+            else:
+                lines.append(told(c, a))
+        lines.append(CLOSE_PLAN_END)
+        outputs, resources = closing_outputs(comps, analyses, args)
+        return ctx.result("would-update" if outputs["toClose"] else "unchanged", outputs,
+                          resources=resources, cost=dict(COST), lines=lines)
+
+    run = Run(ctx, args, info, CLOSE_ABORT_LINE)
+    for c in comps:
+        a = analyses[c.name]
+        if a is not None and security_pass(run, c, a, with_open=True):
+            run.pass_failed = True
+
+    # The reads again, for each service a command ran on.
+    final = dict(analyses)
+    pending = []
+    left = False  # a service may still be open
+    for c in comps:
+        if not c.touched:
+            continue
+        if read_component(ctx, c, args, account=False):
+            final[c.name] = None if c.svc is None else security(c, info)
+        else:
+            c.verify_failed = True
+            left = True
+            pending.append({"item": "%s: read" % c.name, "reason": REASON_READ,
+                            "how": HOW_CLOSE})
+    outputs, resources = closing_outputs(comps, final, args)
+    for name in outputs["toClose"]:
+        left = True
+        pending.append({"item": "%s: close" % name,
+                        "reason": REASON_FAILED if run.pass_failed else REASON_NOT_CLOSED,
+                        "how": HOW_CLOSE})
+
+    lines = list(run.pass_done)
+    for c in comps:
+        if c.still_open_login:
+            lines.append(STILL_OPEN_LOGIN % c.service)
+        elif c.still_open_call:
+            lines.append(STILL_OPEN_CALL % c.service)
+    for c in comps:
+        if c.still_no_login:
+            lines.append(STILL_NO_LOGIN % c.service)
+    for c in comps:
+        if c.verify_failed:
+            lines.append(CLOSE_UNREAD % c.service)
+        elif not c.touched:
+            lines.append(told(c, final[c.name]))
+        elif c.name in outputs["toClose"] and not c.failed_here:
+            lines.append(CLOSE_STILL % c.service)
+    if left:
+        lines.append(RUN_AGAIN_NOW)
+    if not run.any_command:
+        lines.append("This run changed nothing.")
+    lines.append(CLOSE_ONLY_END)
+    status = "failed" if left or run.pass_failed else \
+        "updated" if run.any_change else "unchanged"
+    return ctx.result(status, outputs, resources=resources, pending=pending,
+                      cost=dict(COST), lines=lines)
+
+
+# ---------------------------------------------------------------------------
 # The command
 
 
 def run(args, ctx):
     problems, components, settings = validate(args)
     mode = args.get("mode") or DEFAULT_MODE
+    closing = close_only(args)
+    empty = _closing_outputs if closing else _empty_outputs
     if problems:
-        return ctx.failed(problems, _empty_outputs(args), cost=dict(COST),
+        return ctx.failed(problems, empty(args), cost=dict(COST),
                           mode=mode if mode in ("plan", "apply") else DEFAULT_MODE)
     project_id = args["projectId"]
+    public, confirmed, _ = public_lists(args, components)
 
     # Step 1: the project number.
     c = ctx.read(["gcloud", "projects", "describe", project_id,
                   "--format=value(projectNumber)"])
     number = c.out.strip() if c.ok else ""
     if not number.isdigit():
-        return ctx.failed(PROJECT_UNREADABLE % project_id, _empty_outputs(args),
-                          cost=dict(COST))
+        return ctx.failed(PROJECT_UNREADABLE % project_id, empty(args), cost=dict(COST))
+    if closing:
+        return close(ctx, args, mode, [Component(name, args, {}, name in public)
+                                       for name in components],
+                     {"agent": "serviceAccount:service-%s@gcp-sa-iap.iam.gserviceaccount.com"
+                               % number})
 
     # Step 2: the active account.
     c = ctx.read(["gcloud", "config", "get-value", "account"])
@@ -1098,7 +1517,8 @@ def run(args, ctx):
             "me": me}
 
     # Step 3: each component, in the order of components.
-    comps = [Component(name, args, settings) for name in components]
+    comps = [Component(name, args, settings, name in public, name in confirmed)
+             for name in components]
     analyses = {}
     for i, comp in enumerate(comps):
         if not read_component(ctx, comp, args):

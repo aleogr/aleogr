@@ -1,0 +1,12 @@
+# The same, the person running not on the allowed list and the agent not bound: the
+# service is opened, so neither is added (there is no login to get through).
+CALLED ^run services update demo-web --no-iap --no-invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+NOT_CALLED ^iap web add-iam-policy-binding
+NOT_CALLED ^run services add-iam-policy-binding
+COUNT 1 ^run services update
+OUTPUT "status": "updated"
+OUTPUT "open": true
+OUTPUT "pending": \[\]
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

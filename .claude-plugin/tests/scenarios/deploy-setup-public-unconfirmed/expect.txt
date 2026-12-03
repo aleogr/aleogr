@@ -1,0 +1,17 @@
+# Declared public, closed, and no confirmation: nothing is opened; the run ends pending
+# with the question and the argument to add.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+NOT_CALLED --no-iap|--no-invoker-iam-check
+OUTPUT "status": "pending"
+OUTPUT "differences": \[ ?"closed" ?\]
+OUTPUT "open": false
+OUTPUT "unconfirmed": \[ ?"web" ?\]
+OUTPUT "opened": \[ ?\]
+OUTPUT "item": "confirm public web"
+OUTPUT "reason": "manual"
+OUTPUT "how": "Run gcp_deploy-setup again with the same arguments, confirmPublic=web and mode=apply\."
+OUTPUT Open `demo-web` to the PUBLIC\? Anyone on the internet will reach it with no login\.
+OUTPUT Nothing was opened: it waits for the confirmation\. Run gcp_deploy-setup again with the same arguments, confirmPublic=web and mode=apply\.
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

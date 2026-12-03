@@ -1,0 +1,14 @@
+# Nothing exists, the component is declared public, and there is no confirmation: the
+# service is created closed and set up as any service; nothing opens it, and the run asks.
+CALLED ^run deploy demo-web (.* )?--no-allow-unauthenticated --iap
+CALLED ^iap web add-iam-policy-binding .*--service=demo-web( |$)
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated( |$)
+NOT_CALLED ^run services update
+OUTPUT "status": "created"
+OUTPUT "opened": \[ ?\]
+OUTPUT "unconfirmed": \[ ?"web" ?\]
+OUTPUT "item": "confirm public web"
+OUTPUT Open `demo-web` to the PUBLIC\?
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

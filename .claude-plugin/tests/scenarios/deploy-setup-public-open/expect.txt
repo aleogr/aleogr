@@ -1,0 +1,17 @@
+# Declared public, closed, confirmed: the one write that opens it, in its exact shape,
+# and nothing else.
+CALLED ^run services update demo-web --no-iap --no-invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 ^run services update
+NOT_CALLED ^(run deploy|run services (add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set))
+NOT_CALLED --allow-unauthenticated|--member=all(Authenticated)?Users.*add-iam|add-iam-policy-binding .*all(Authenticated)?Users|set-iam-policy|--ingress
+OUTPUT "status": "updated"
+OUTPUT "asDeclared": true
+OUTPUT "open": true
+OUTPUT "opened": \[ ?"web" ?\]
+OUTPUT "unconfirmed": \[ ?\]
+OUTPUT "pending": \[\]
+OUTPUT The service demo-web was opened to the public: anyone on the internet reaches it with no login\.
+OUTPUT_NOT PUBLIC\?
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

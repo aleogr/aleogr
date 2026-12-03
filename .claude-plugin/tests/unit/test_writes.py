@@ -473,6 +473,9 @@ GCLOUD_ALLOWED = {
         g("run services update demo-web --iap --region=us-central1 --project=%s --quiet" % P),
         g("run services update demo-web --invoker-iam-check --region=us-central1 "
           "--project=%s --quiet" % P),
+        # The one write that opens a service (a component declared public).
+        g("run services update demo-web --no-iap --no-invoker-iam-check "
+          "--region=us-central1 --project=%s --quiet" % P),
         ["gcloud", "iam", "service-accounts", "create", "demo-web", "--project=" + P,
          "--display-name=demo web", "--quiet"],
         ["gcloud", "iam", "service-accounts", "create", "my-app-web", "--project=" + P,
@@ -851,6 +854,34 @@ NOT_ON_THE_LIST.update({
         + ".iam.gserviceaccount.com --region=us-central1 --project=" + P + " --quiet",
         "gcloud run services update demo-web --iap --invoker-iam-check --region=us-central1 "
         "--project=" + P + " --quiet",
+        # The opening, in any shape but its own: a flag more, another order, without
+        # --quiet, with --allow-unauthenticated (refused always), on a deploy.
+        "gcloud run services update demo-web --no-iap --no-invoker-iam-check --ingress=all "
+        "--region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update demo-web --no-iap --no-invoker-iam-check --memory=1Gi "
+        "--region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update demo-web --no-iap --no-invoker-iam-check "
+        "--update-env-vars=^##^A=1 --region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update demo-web --no-invoker-iam-check --no-iap "
+        "--region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update demo-web --no-iap --no-invoker-iam-check "
+        "--region=us-central1 --project=" + P,
+        "gcloud run services update demo-web --no-iap --no-invoker-iam-check "
+        "--region=us-central1 --project=" + P + " --quiet --async",
+        "gcloud run services update demo-web --no-iap --no-invoker-iam-check "
+        "--allow-unauthenticated --region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update demo-web --allow-unauthenticated --region=us-central1 "
+        "--project=" + P + " --quiet",
+        "gcloud run services update demo-web --iap --no-invoker-iam-check "
+        "--region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update demo-web --no-iap --invoker-iam-check "
+        "--region=us-central1 --project=" + P + " --quiet",
+        "gcloud run services update --no-iap --no-invoker-iam-check --region=us-central1 "
+        "--project=" + P + " --quiet",
+        "gcloud run deploy demo-web --no-iap --no-invoker-iam-check --region=us-central1 "
+        "--project=" + P + " --quiet",
+        "gcloud beta run services update demo-web --no-iap --no-invoker-iam-check "
+        "--region=us-central1 --project=" + P + " --quiet",
         "gcloud run deploy demo-web --image=example.com/other:latest --no-allow-unauthenticated "
         "--iap --service-account=" + WEB_SA + " --min=0 --max=2 --cpu=1 --memory=512Mi "
         "--cpu-throttling --labels=aleogr-project=demo,aleogr-environment=dev,"

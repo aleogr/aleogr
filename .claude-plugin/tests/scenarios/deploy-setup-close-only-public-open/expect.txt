@@ -1,0 +1,12 @@
+# The service is exactly open and its component is still declared public: the pass has
+# nothing to close.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+NOT_CALLED ^(run deploy|run services (add-iam-policy-binding|delete)|iam service-accounts|iap web (add|set)|projects add-iam-policy-binding|config get-value)
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|--max|--min|--cpu|--memory|--update-labels|--update-env-vars|--service-account
+OUTPUT "status": "unchanged"
+OUTPUT "closeOnly": true
+OUTPUT "closed": \[ ?\]
+OUTPUT "open": true
+OUTPUT The service demo-web is open to the public, as declared
+OUTPUT This run changed nothing\.
+RESULT_NOT @

@@ -303,5 +303,122 @@ class TestFailures(unittest.TestCase):
         self.assertNotIn("@", common.render_block(r.block))
 
 
+# ---------------------------------------------------------------------------
+# A component declared public (stage 5c)
+
+# Exactly open, as a real open service was read: no iap-enabled annotation, the invoker
+# check disabled, the agent not bound, no public member.
+OPEN_ANNOTATIONS = {"run.googleapis.com/maxScale": "2",
+                    "run.googleapis.com/invoker-iam-disabled": "true"}
+OPEN_SERVICE = changed(ANN, OPEN_ANNOTATIONS)
+OPEN_POLICY = {"bindings": [
+    {"role": "roles/run.developer", "members": ["serviceAccount:" + CI]}]}
+PUBLIC_MEMBER = {"bindings": OPEN_POLICY["bindings"] + [
+    {"role": "roles/run.invoker", "members": ["allUsers"]}]}
+
+
+def public(value="web", **kw):
+    r, ctx = run_skill(dict(ARGS, public=value), **kw)
+    return r, r.block["outputs"]["services"][0]
+
+
+class TestPublic(unittest.TestCase):
+    def test_exactly_open_is_as_declared(self):
+        r, item = public(service=OPEN_SERVICE, policy=OPEN_POLICY)
+        self.assertEqual(r.status, "unchanged")
+        self.assertEqual((item["asDeclared"], item["differences"], item["open"]),
+                         (True, [], True))
+        self.assertEqual(r.block["outputs"]["differing"], [])
+        self.assertEqual(r.lines[:2], [
+            "The service demo-web (https://demo-web.example.run.app) is as declared.",
+            skill.PUBLIC_OPEN])
+
+    def test_closed_is_the_difference_closed(self):
+        r, item = public()
+        self.assertEqual((item["asDeclared"], item["differences"], item["open"]),
+                         (False, ["closed"], False))
+        self.assertEqual(r.block["outputs"]["differing"], ["web"])
+        self.assertEqual(r.lines[:2], [
+            "The service demo-web (https://demo-web.example.run.app) differs: closed.",
+            skill.PUBLIC_CLOSED])
+
+    def test_closed_beside_another_difference(self):
+        r, item = public(policy=OPEN_POLICY)  # the login on, the agent not bound
+        self.assertEqual(item["differences"], ["agent", "closed"])
+
+    def test_in_between_is_told_with_the_differences_of_any_service(self):
+        login_on = dict(OPEN_ANNOTATIONS, **{"run.googleapis.com/iap-enabled": "true"})
+        for name, svc, pol, words in (
+                ("the invoker check off", changed(ANN, login_on), POLICY, ["public"]),
+                ("the login off", changed(ANN, {"run.googleapis.com/maxScale": "2"}),
+                 OPEN_POLICY, ["login", "agent"]),
+                ("open with the agent bound", OPEN_SERVICE, POLICY, ["public", "login"]),
+                ("a public member", OPEN_SERVICE, PUBLIC_MEMBER,
+                 ["public", "login", "agent"]),
+                ("a public member, closed", SERVICE, {"bindings": POLICY["bindings"] + [
+                    {"role": "roles/run.invoker", "members": ["allAuthenticatedUsers"]}]},
+                 ["public"])):
+            with self.subTest(shape=name):
+                r, item = public(service=svc, policy=pol)
+                self.assertEqual((item["differences"], item["open"], item["asDeclared"]),
+                                 (words, False, False))
+                self.assertNotIn(skill.PUBLIC_OPEN, r.lines)
+                self.assertNotIn(skill.PUBLIC_CLOSED, r.lines)
+
+    def test_open_with_another_difference_is_still_open(self):
+        svc = changed(ANN, dict(OPEN_ANNOTATIONS, **{"run.googleapis.com/maxScale": "5"}))
+        r, item = public(service=svc, policy=OPEN_POLICY)
+        self.assertEqual((item["differences"], item["open"]), (["scaling"], True))
+
+    def test_a_public_member_of_the_login_is_still_a_difference(self):
+        login = {"bindings": [{"role": "roles/iap.httpsResourceAccessor",
+                               "members": ["allUsers"]}]}
+        r, item = public(service=OPEN_SERVICE, policy=OPEN_POLICY, login_policy=login)
+        self.assertEqual((item["differences"], item["open"]), (["open"], True))
+
+    def test_an_open_service_not_declared_public_differs_as_today(self):
+        # `public` given, naming another component (or none): web is judged as today,
+        # and the result says it is open.
+        for value in ("", "api"):
+            a = dict(ARGS, components="web,api", public=value)
+            answers_ = answers(service=OPEN_SERVICE, policy=OPEN_POLICY)
+            answers_["run services describe demo-api"] = common.Completed(
+                1, "", "Cannot find service")
+            ctx = FakeContext(answers_, a)
+            r = skill.run(a, ctx)
+            web, api = r.block["outputs"]["services"]
+            self.assertEqual((web["differences"], web["open"], web["asDeclared"]),
+                             (["public", "login", "agent"], True, False))
+            self.assertEqual((api["exists"], api["open"]), (False, False))
+            self.assertIn(skill.NOT_PUBLIC_OPEN, r.lines)
+
+    def test_without_public_the_output_is_as_it_was(self):
+        for kw in ({}, {"service": OPEN_SERVICE, "policy": OPEN_POLICY}):
+            r, _ = run_skill(**kw)
+            item = r.block["outputs"]["services"][0]
+            self.assertEqual(sorted(item), ["asDeclared", "component", "differences",
+                                            "exists", "placeholder", "url"])
+            self.assertFalse(any(line in r.lines for line in (
+                skill.PUBLIC_OPEN, skill.PUBLIC_CLOSED, skill.NOT_PUBLIC_OPEN)))
+        self.assertEqual(item["differences"], ["public", "login", "agent"])
+
+    def test_a_name_that_is_not_a_component_is_refused(self):
+        for value, sentence in (
+                ("api", "public names api, which is not one of components."),
+                ("web,api", "public names api, which is not one of components."),
+                ("web,", "public must be names separated by , with no empty name.")):
+            a = dict(ARGS, public=value)
+            ctx = FakeContext(answers(), a)
+            r = skill.run(a, ctx)
+            self.assertEqual((r.status, ctx.calls, r.lines), ("failed", [], [sentence]))
+
+    def test_the_reads_are_the_same(self):
+        _, plain = run_skill()
+        a = dict(ARGS, public="web")
+        ctx = FakeContext(answers(), a)
+        skill.run(a, ctx)
+        self.assertEqual(ctx.calls, plain.calls)
+
+
 if __name__ == "__main__":
     unittest.main()

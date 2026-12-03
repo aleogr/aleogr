@@ -1,0 +1,11 @@
+# A plan (no mode) of a public component that is closed and confirmed: it says what the
+# apply would open, and changes nothing.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "status": "would-update"
+OUTPUT "mode": "plan"
+OUTPUT "differences": \[ ?"closed" ?\]
+OUTPUT The service demo-web would be opened to the public
+OUTPUT This plan changed nothing\.
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

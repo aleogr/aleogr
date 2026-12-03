@@ -1,0 +1,20 @@
+# Declared public, open, with allUsers in its access policy: the member is removed and
+# the service is closed whole first (no confirmation needed for that); then, confirmed,
+# it is opened by the one write, last.
+CALLED ^run services remove-iam-policy-binding demo-web --member=allUsers --role=roles/run\.invoker
+CALLED ^run services update demo-web --iap --region
+CALLED ^run services update demo-web --invoker-iam-check --region
+CALLED ^run services update demo-web --no-iap --no-invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+ORDER ^run services remove-iam-policy-binding demo-web >> ^run services update demo-web --iap
+ORDER ^run services update demo-web --iap >> ^run services update demo-web --invoker-iam-check
+ORDER ^run services update demo-web --invoker-iam-check >> ^run services update demo-web --no-iap
+NOT_CALLED add-iam-policy-binding .*all(Authenticated)?Users
+NOT_CALLED --allow-unauthenticated
+OUTPUT "status": "updated"
+OUTPUT "closed": \[ ?"web" ?\]
+OUTPUT "opened": \[ ?"web" ?\]
+OUTPUT "open": true
+OUTPUT "pending": \[\]
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

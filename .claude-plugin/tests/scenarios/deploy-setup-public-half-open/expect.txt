@@ -1,0 +1,16 @@
+# Declared public, with only the invoker check off: closed whole by the security pass,
+# with no confirmation; nothing is opened, and the run asks.
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 ^run services update
+NOT_CALLED --no-iap|--no-invoker-iam-check
+OUTPUT "status": "updated"
+OUTPUT "differences": \[ ?"closed" ?\]
+OUTPUT "closed": \[ ?"web" ?\]
+OUTPUT "opened": \[ ?\]
+OUTPUT "unconfirmed": \[ ?"web" ?\]
+OUTPUT "item": "confirm public web"
+OUTPUT The service demo-web was repaired: public\.
+OUTPUT Open `demo-web` to the PUBLIC\?
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

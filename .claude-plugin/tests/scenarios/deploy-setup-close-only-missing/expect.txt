@@ -1,0 +1,5 @@
+# The service does not exist: closeOnly creates nothing.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "status": "unchanged"
+OUTPUT "missing": \[ ?"web" ?\]
+OUTPUT The service demo-web does not exist: nothing to close\.

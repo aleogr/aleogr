@@ -510,6 +510,539 @@ class TestPaths(unittest.TestCase):
 
 
 
+# ---------------------------------------------------------------------------
+# A component declared public (stage 5c)
+
+GOLDEN_OPEN = ("gcloud run services update demo-web --no-iap --no-invoker-iam-check "
+               "--region=us-central1 --project=%s --quiet" % PID)
+OPEN_ANNOTATIONS = {"run.googleapis.com/maxScale": "2",
+                    "run.googleapis.com/invoker-iam-disabled": "true"}
+# Exactly open, as a real open service was read: no iap-enabled annotation, the invoker
+# check disabled, the agent not bound, no public member.
+OPEN_SERVICE = service(**{"metadata/annotations": OPEN_ANNOTATIONS})
+OPEN_POLICY = policy(("roles/run.developer", ["serviceAccount:" + CI]))
+# Half open, one way and the other.
+INVOKER_OFF = service(**{"metadata/annotations": dict(
+    OPEN_ANNOTATIONS, **{"run.googleapis.com/iap-enabled": "true"})})
+LOGIN_OFF = service(**{"metadata/annotations": {"run.googleapis.com/maxScale": "2"}})
+PUBLIC_MEMBER = policy(("roles/run.developer", ["serviceAccount:" + CI]),
+                       ("roles/run.invoker", ["allUsers"]))
+NOT_PUBLIC = ("--allow-unauthenticated", "--member=allUsers",
+              "--member=allAuthenticatedUsers")
+
+
+def open_reads(**over):
+    return reads(**dict({"service": ok(OPEN_SERVICE), "policy": ok(OPEN_POLICY)}, **over))
+
+
+def out(r):
+    return r.block["outputs"]
+
+
+class TestTheOpeningCommand(unittest.TestCase):
+    def component(self, public):
+        return skill.Component("web", ARGS, {}, public)
+
+    def test_as_the_plan_writes_it_and_on_the_allowlist(self):
+        argv = skill.open_command(self.component(True), ARGS)
+        self.assertEqual(argv, GOLDEN_OPEN.split(" "))
+        self.assertIsNone(common.write_refusal(SKILL, argv, root=ROOT))
+
+    def test_it_is_not_built_for_a_component_that_is_not_public(self):
+        with self.assertRaises(ValueError):
+            skill.open_command(self.component(False), ARGS)
+
+    def test_the_allowlist_takes_that_shape_only(self):
+        base = GOLDEN_OPEN.split(" ")
+        for argv in (base[:5] + ["--no-iap"] + base[7:],
+                     base[:5] + ["--no-invoker-iam-check"] + base[7:],
+                     base[:7] + ["--ingress=all"] + base[7:],
+                     base[:7] + ["--allow-unauthenticated"] + base[7:],
+                     base[:5] + ["--allow-unauthenticated"] + base[7:],
+                     base[:5] + [base[6], base[5]] + base[7:],
+                     base[:-1], base + ["--async"]):
+            self.assertIsNotNone(common.write_refusal(SKILL, argv, root=ROOT), argv)
+        for other in ("gcp_address-setup", "gcp_access-grant", "gcp_deploy-describe"):
+            self.assertIsNotNone(common.write_refusal(other, base, root=ROOT), other)
+
+    def test_the_module_builds_it_in_one_place(self):
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count('"--no-iap"'), 1)
+        self.assertEqual(text.count('"--no-invoker-iam-check"'), 1)
+        self.assertEqual(text.count("open_command(c, args)"), 2)  # its def and its one use
+        self.assertNotIn('"--allow-unauthenticated"', text)
+        self.assertNotRegex(text, r"add-iam-policy-binding[^\n]*all(Authenticated)?Users")
+
+
+class TestPublicArguments(unittest.TestCase):
+    def refused(self, sentence, **over):
+        r, ctx = run(**over)
+        self.assertEqual((r.status, ctx.calls), ("failed", []))
+        self.assertIn(sentence, r.lines)
+
+    def test_a_public_name_that_is_not_a_component(self):
+        self.refused("public names api, which is not one of components.", public="web,api")
+
+    def test_a_confirmation_outside_public(self):
+        self.refused("confirmPublic names web, which is not one of public.",
+                     confirmPublic="web")
+        self.refused("confirmPublic names api, which is not one of public.",
+                     components="web,api", public="web", confirmPublic="web,api")
+
+    def test_an_empty_name(self):
+        self.refused("public must be names separated by , with no empty name.",
+                     public="web,")
+        self.refused("confirmPublic must be names separated by , with no empty name.",
+                     public="web", confirmPublic=",web")
+
+    def test_close_only_with_another_value(self):
+        for value in ("no", "true", ""):
+            self.refused("closeOnly must be yes.", closeOnly=value)
+
+    def test_an_empty_public_is_no_public_component(self):
+        r, ctx = run(public="")
+        self.assertEqual((r.status, ctx.writes), ("unchanged", []))
+        self.assertEqual(out(r)["services"][0]["open"], False)
+        self.assertEqual((out(r)["opened"], out(r)["closed"], out(r)["unconfirmed"]),
+                         ([], [], []))
+
+
+class TestWithoutPublic(unittest.TestCase):
+    """Without `public=` an open service is a fault to repair, and the block is as it
+    always was."""
+
+    def test_an_open_service_is_closed_and_set_up_as_any_other(self):
+        a = open_reads(service=[ok(OPEN_SERVICE), ok(service())],
+                       policy=[ok(OPEN_POLICY), ok(SERVICE_POLICY)])
+        r, ctx = run(a)
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.3"], GOLDEN["5.4"]])
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(out(r)["services"], [
+            {"component": "web", "exists": True, "asDeclared": True, "differences": [],
+             "placeholder": True, "url": "https://demo-web-123456789012.us-central1.run.app"}])
+        self.assertEqual(sorted(out(r)), ["created", "differing", "missing", "services",
+                                          "updated", "urls", "waiting"])
+
+    def test_the_plan_tells_it_with_the_differences_of_any_service(self):
+        r, ctx = run(open_reads(), mode="plan")
+        self.assertEqual(out(r)["services"][0]["differences"], ["public", "login", "agent"])
+        self.assertNotIn("open", out(r)["services"][0])
+        self.assertEqual(ctx.writes, [])
+
+    def test_a_confirmation_alone_is_refused(self):
+        r, ctx = run(open_reads(), confirmPublic="web")
+        self.assertEqual((r.status, ctx.calls), ("failed", []))
+
+
+class TestPublicComponent(unittest.TestCase):
+    def assert_never_public(self, ctx):
+        for argv in ctx.writes:
+            for word in NOT_PUBLIC:
+                if word == "--allow-unauthenticated" or "add-iam-policy-binding" in argv:
+                    self.assertNotIn(word, argv)
+
+    def test_exactly_open_is_as_declared_and_nothing_is_changed(self):
+        # The agent is not bound and the person running is not on the allowed list:
+        # neither is added, there is no login to get through.
+        for mode in ("apply", "plan"):
+            with self.subTest(mode=mode):
+                r, ctx = run(open_reads(login=ok({})), public="web", mode=mode)
+                self.assertEqual((r.status, ctx.writes, r.block["pending"]),
+                                 ("unchanged", [], []))
+                self.assertEqual(out(r)["services"][0]["asDeclared"], True)
+                self.assertEqual(out(r)["services"][0]["differences"], [])
+                self.assertEqual(out(r)["services"][0]["open"], True)
+                self.assertEqual((out(r)["opened"], out(r)["closed"], out(r)["unconfirmed"]),
+                                 ([], [], []))
+                self.assertIn(skill.OPEN_LINE % "demo-web", r.lines)
+                self.assertFalse(any("through the login" in line for line in r.lines))
+
+    def test_exactly_open_with_a_confirmation_runs_no_write(self):
+        r, ctx = run(open_reads(), public="web", confirmPublic="web")
+        self.assertEqual((r.status, ctx.writes), ("unchanged", []))
+
+    def test_closed_and_not_confirmed_ends_pending_with_the_question(self):
+        r, ctx = run(public="web")
+        self.assertEqual((r.status, ctx.writes), ("pending", []))
+        self.assertEqual(out(r)["services"][0]["differences"], ["closed"])
+        self.assertEqual(out(r)["services"][0]["asDeclared"], False)
+        self.assertEqual(out(r)["services"][0]["open"], False)
+        self.assertEqual((out(r)["unconfirmed"], out(r)["opened"]), (["web"], []))
+        self.assertEqual(r.block["pending"], [
+            {"item": "confirm public web", "reason": "manual",
+             "how": "Run gcp_deploy-setup again with the same arguments, confirmPublic=web "
+                    "and mode=apply."}])
+        self.assertEqual(r.lines, [
+            "The service demo-web is declared public and is closed: it is opened only with "
+            "confirmPublic=web.",
+            "Its address is https://demo-web-123456789012.us-central1.run.app.",
+            "It still runs the placeholder image: the first deploy of CI replaces it.",
+            "This run changed nothing.",
+            "Open `demo-web` to the PUBLIC? Anyone on the internet will reach it with no "
+            "login.",
+            "Nothing was opened: it waits for the confirmation. Run gcp_deploy-setup again "
+            "with the same arguments, confirmPublic=web and mode=apply."])
+        self.assertNotIn("@", common.render_block(r.block))
+
+    def test_closed_and_not_confirmed_is_set_up_as_any_service(self):
+        # The person running is put on the allowed list: the service has a login.
+        r, ctx = run(reads(login=[ok({}), ok(LOGIN_POLICY)]), public="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN["6f"]])
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(out(r)["unconfirmed"], ["web"])
+        self.assertEqual([p["item"] for p in r.block["pending"]], ["confirm public web"])
+        self.assertIn(skill.QUESTION % "demo-web", r.lines)
+
+    def test_closed_and_confirmed_is_opened_by_the_one_write(self):
+        a = reads(service=[ok(service()), ok(OPEN_SERVICE)],
+                  policy=[ok(SERVICE_POLICY), ok(OPEN_POLICY)])
+        r, ctx = run(a, public="web", confirmPublic="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN_OPEN])
+        self.assertEqual((r.status, r.block["pending"]), ("updated", []))
+        self.assertEqual((out(r)["opened"], out(r)["unconfirmed"], out(r)["updated"]),
+                         (["web"], [], ["web"]))
+        self.assertEqual(out(r)["services"][0]["open"], True)
+        self.assertEqual(out(r)["services"][0]["asDeclared"], True)
+        self.assertIn(skill.OPENED_LINE % "demo-web", r.lines)
+        self.assertNotIn(skill.QUESTION % "demo-web", r.lines)
+
+    def test_the_opening_does_not_let_the_person_in_or_bind_the_agent(self):
+        # Closed, the agent not bound, the person not on the list, a setting to repair:
+        # the repair runs, then the opening, last; neither 6d2 nor 6f.
+        svc = service(**{"metadata/annotations": {"run.googleapis.com/maxScale": "3",
+                                                  "run.googleapis.com/iap-enabled": "true"}})
+        a = reads(service=[ok(svc), ok(OPEN_SERVICE)], policy=ok(OPEN_POLICY), login=ok({}))
+        r, ctx = run(a, public="web", confirmPublic="web")
+        self.assertEqual(lines_of(ctx), [
+            "gcloud run services update demo-web --min=0 --max=2 --region=us-central1 "
+            "--project=%s --quiet" % PID, GOLDEN_OPEN])
+        self.assertEqual((r.status, r.block["pending"]), ("updated", []))
+
+    def test_the_settings_are_set_before_the_opening(self):
+        a = reads(service=[ok(service()), ok(OPEN_SERVICE)],
+                  policy=[ok(SERVICE_POLICY), ok(OPEN_POLICY)])
+        r, ctx = run(a, public="web", confirmPublic="web", env="web:A=1")
+        w = lines_of(ctx)
+        self.assertEqual(len(w), 2)
+        self.assertIn("--update-env-vars=^##^A=1", w[0])
+        self.assertEqual(w[1], GOLDEN_OPEN)
+
+    def test_half_open_is_closed_whole_without_a_confirmation(self):
+        for name, svc, pol, expected in (
+                ("the invoker check off", INVOKER_OFF, SERVICE_POLICY, [GOLDEN["5.4"]]),
+                ("the login off", LOGIN_OFF, OPEN_POLICY, [GOLDEN["5.3"]]),
+                ("open with the agent bound", OPEN_SERVICE, SERVICE_POLICY,
+                 [GOLDEN["5.3"], GOLDEN["5.4"]]),
+                ("a public member", OPEN_SERVICE, PUBLIC_MEMBER,
+                 [GOLDEN["5.2"], GOLDEN["5.3"], GOLDEN["5.4"]])):
+            with self.subTest(shape=name):
+                a = reads(service=[ok(svc), ok(service())],
+                          policy=[ok(pol), ok(SERVICE_POLICY)])
+                r, ctx = run(a, public="web")
+                self.assertEqual(lines_of(ctx), expected)
+                self.assertEqual(r.status, "updated")
+                self.assertEqual((out(r)["closed"], out(r)["opened"], out(r)["unconfirmed"]),
+                                 (["web"], [], ["web"]))
+                self.assertEqual(out(r)["services"][0]["differences"], ["closed"])
+                self.assertEqual(out(r)["services"][0]["open"], False)
+                self.assertEqual([p["item"] for p in r.block["pending"]],
+                                 ["confirm public web"])
+                self.assertIn(skill.QUESTION % "demo-web", r.lines)
+
+    def test_half_open_is_told_with_the_differences_of_any_service(self):
+        for svc, pol, words in ((INVOKER_OFF, SERVICE_POLICY, ["public"]),
+                                (LOGIN_OFF, OPEN_POLICY, ["login", "agent"]),
+                                (OPEN_SERVICE, SERVICE_POLICY, ["public", "login"]),
+                                (OPEN_SERVICE, PUBLIC_MEMBER, ["public", "login", "agent"])):
+            r, ctx = run(reads(service=ok(svc), policy=ok(pol)), public="web", mode="plan")
+            self.assertEqual(out(r)["services"][0]["differences"], words)
+            self.assertEqual(out(r)["services"][0]["open"], False)
+            self.assertEqual((r.status, ctx.writes), ("would-update", []))
+            self.assertIn(skill.WOULD_CLOSE_WHOLE % "demo-web", r.lines)
+
+    def test_half_open_and_confirmed_is_closed_whole_then_opened_last(self):
+        a = reads(service=[ok(INVOKER_OFF), ok(OPEN_SERVICE)],
+                  policy=[ok(SERVICE_POLICY), ok(OPEN_POLICY)])
+        r, ctx = run(a, public="web", confirmPublic="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.4"], GOLDEN_OPEN])
+        self.assertEqual((out(r)["closed"], out(r)["opened"]), (["web"], ["web"]))
+
+    def test_a_public_member_of_the_login_is_removed_and_the_service_stays_open(self):
+        login = policy(("roles/iap.httpsResourceAccessor", ["allUsers"]))
+        r, ctx = run(open_reads(login=[ok(login), ok({})]), public="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.1"]])
+        self.assertEqual((out(r)["closed"], out(r)["services"][0]["open"]), ([], True))
+
+    def test_a_missing_service_is_created_closed_and_opened_when_confirmed(self):
+        a = reads(service=[MISSING_SERVICE, ok(OPEN_SERVICE)],
+                  account=[MISSING_ACCOUNT, ok(ACCOUNT_POLICY)],
+                  policy=ok(OPEN_POLICY), login=ok({}))
+        r, ctx = run(a, public="web", confirmPublic="web")
+        self.assertEqual(ctx.writes, [split(GOLDEN[k]) for k in ("6a", "6b", "6c", "6e")]
+                         + [GOLDEN_OPEN.split(" ")])
+        self.assertIn("--no-allow-unauthenticated", ctx.writes[2])
+        self.assertIn("--iap", ctx.writes[2])
+        self.assertEqual((r.status, r.block["pending"]), ("created", []))
+        self.assertEqual((out(r)["created"], out(r)["opened"]), (["web"], ["web"]))
+
+    def test_a_missing_service_not_confirmed_is_created_closed_and_asked(self):
+        a = reads(service=[MISSING_SERVICE, ok(service())],
+                  account=[MISSING_ACCOUNT, ok(ACCOUNT_POLICY)])
+        r, ctx = run(a, public="web")
+        self.assertEqual(ctx.writes, [split(GOLDEN[k]) for k in ("6a", "6b", "6c", "6e",
+                                                                  "6f")])
+        self.assertEqual(r.status, "created")
+        self.assertEqual((out(r)["opened"], out(r)["unconfirmed"]), ([], ["web"]))
+        self.assertEqual([p["item"] for p in r.block["pending"]], ["confirm public web"])
+
+    def test_the_plan_of_a_missing_public_service(self):
+        a = reads(service=MISSING_SERVICE, account=MISSING_ACCOUNT)
+        r, ctx = run(a, public="web", mode="plan")
+        self.assertIn(skill.CLOSED_LINE % ("demo-web", "web"), r.lines)
+        self.assertEqual((r.status, ctx.writes, out(r)["unconfirmed"]),
+                         ("would-create", [], ["web"]))
+        r, ctx = run(a, public="web", confirmPublic="web", mode="plan")
+        self.assertIn(skill.WOULD_OPEN % "demo-web", r.lines)
+        self.assertEqual((ctx.writes, out(r)["unconfirmed"]), ([], []))
+
+    def test_the_plan_of_a_closed_public_service(self):
+        r, ctx = run(public="web", mode="plan")
+        self.assertEqual((r.status, ctx.writes), ("would-update", []))
+        self.assertIn("The service demo-web (https://demo-web-123456789012.us-central1.run.app)"
+                      " differs: closed.", r.lines)
+        self.assertIn(skill.CLOSED_LINE % ("demo-web", "web"), r.lines)
+        r, ctx = run(public="web", confirmPublic="web", mode="plan")
+        self.assertIn(skill.WOULD_OPEN % "demo-web", r.lines)
+        self.assertEqual(ctx.writes, [])
+
+    def test_a_failed_opening(self):
+        r, ctx = run(writes={"run services update demo-web --no-iap": DENIED},
+                     public="web", confirmPublic="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN_OPEN])
+        self.assertEqual(r.status, "failed")
+        self.assertIn(skill.OPEN_FAILED % "demo-web", r.lines)
+        self.assertEqual(out(r)["opened"], [])
+        self.assertEqual(r.block["pending"], [{"item": "web: closed",
+                                               "reason": skill.REASON_FAILED,
+                                               "how": skill.HOW}])
+        self.assertNotIn("secret-text", common.render_answer(r))
+
+    def test_a_failed_pass_opens_nothing(self):
+        r, ctx = run(reads(service=ok(INVOKER_OFF)),
+                     writes={"run services update demo-web --invoker-iam-check": DENIED},
+                     public="web", confirmPublic="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.4"]])
+        self.assertEqual((r.status, out(r)["opened"]), ("failed", []))
+
+    def test_only_the_component_named_is_open(self):
+        # Both services are exactly open; only web is declared public: api is closed by
+        # the pass, and nothing opens it, whatever the confirmation says of web.
+        a = {
+            "projects describe": ok("123456789012\n"),
+            "config get-value account": ok(ME + "\n"),
+            "run services describe demo-web": ok(OPEN_SERVICE),
+            "run services get-iam-policy demo-web": ok(OPEN_POLICY),
+            "run services describe demo-api": ok(OPEN_SERVICE),
+            "run services get-iam-policy demo-api": ok(OPEN_POLICY),
+            "iam service-accounts get-iam-policy": ok(ACCOUNT_POLICY),
+            "iap web get-iam-policy": ok(LOGIN_POLICY),
+        }
+        r, ctx = run(a, components="web,api", public="web", confirmPublic="web")
+        w = lines_of(ctx)
+        self.assertEqual(w[:2], [GOLDEN["5.3"].replace("demo-web", "demo-api"),
+                                 GOLDEN["5.4"].replace("demo-web", "demo-api")])
+        self.assertFalse(any("demo-web" in line.split(" ")[4] for line in w))
+        self.assertFalse(any("--no-iap" in line for line in w))
+        self.assertEqual(out(r)["closed"], ["api"])
+        self.assert_never_public(ctx)
+
+    def test_no_run_passes_a_public_flag_or_member(self):
+        for a, over in ((reads(), {"public": "web", "confirmPublic": "web"}),
+                        (reads(service=[MISSING_SERVICE, ok(service())],
+                               account=[MISSING_ACCOUNT, ok(ACCOUNT_POLICY)]),
+                         {"public": "web", "confirmPublic": "web"}),
+                        (reads(service=ok(OPEN_SERVICE), policy=ok(PUBLIC_MEMBER)),
+                         {"public": "web"}),
+                        (reads(service=ok(OPEN_SERVICE), policy=ok(PUBLIC_MEMBER)),
+                         {"public": "web", "closeOnly": "yes"})):
+            _r, ctx = run(a, **over)
+            self.assertTrue(ctx.writes)
+            for argv in ctx.writes:
+                self.assertNotIn("--allow-unauthenticated", argv)
+                if "--member=allUsers" in argv or "--member=allAuthenticatedUsers" in argv:
+                    self.assertIn("remove-iam-policy-binding", argv)
+
+
+# ---------------------------------------------------------------------------
+# closeOnly=yes
+
+CLOSE_ARGS = {"projectId": PID, "project": "demo", "environment": "dev",
+              "region": "us-central1", "components": "web", "closeOnly": "yes",
+              "mode": "apply"}
+PASS_WRITES = ("--iap", "--invoker-iam-check", "remove-iam-policy-binding")
+
+
+def close(reads_=None, writes=None, **over):
+    args = dict(CLOSE_ARGS, **over)
+    args = {k: v for k, v in args.items() if v is not None}
+    common.reset_wait_budget()
+    ctx = FakeContext(args, reads_ if reads_ is not None else reads(), writes)
+    return skill.run(dict(args), ctx), ctx
+
+
+class TestCloseOnly(unittest.TestCase):
+    def assert_only_the_pass(self, ctx):
+        for argv in ctx.writes:
+            self.assertTrue(any(word in argv for word in PASS_WRITES), argv)
+            self.assertNotIn("deploy", argv)
+            self.assertNotIn("add-iam-policy-binding", argv)
+            self.assertNotIn("--no-iap", argv)
+        self.assertFalse(any(c.startswith(("config get-value", "iam service-accounts"))
+                             for c in ctx.calls))
+
+    def test_it_needs_only_its_six_arguments(self):
+        r, ctx = close()
+        self.assertEqual((r.status, ctx.writes, r.block["pending"]), ("unchanged", [], []))
+        self.assertEqual(ctx.calls, [
+            "projects describe %s --format=value(projectNumber)" % PID,
+            "run services describe demo-web --project=%s --region=us-central1 --format=json"
+            % PID,
+            "run services get-iam-policy demo-web --project=%s --region=us-central1 "
+            "--format=json" % PID,
+            "iap web get-iam-policy --resource-type=cloud-run --service=demo-web "
+            "--region=us-central1 --project=%s --format=json" % PID])
+        self.assertEqual(out(r), {"closeOnly": True, "missing": [], "toClose": [],
+                                  "closed": [],
+                                  "services": [{"component": "web", "exists": True,
+                                                "open": False}]})
+        self.assertEqual(r.lines, [skill.CLOSE_NOTHING % "demo-web",
+                                   "This run changed nothing.", skill.CLOSE_ONLY_END])
+
+    def test_each_of_the_five_is_required(self):
+        for key in skill.REQUIRED_TO_CLOSE:
+            r, ctx = close(**{key: None})
+            self.assertEqual((r.status, ctx.calls), ("failed", []))
+            self.assertEqual(r.lines, ["%s is missing." % key])
+            self.assertEqual(out(r), {"closeOnly": True, "services": [], "missing": [],
+                                      "toClose": [], "closed": []})
+
+    def test_the_other_arguments_are_not_read(self):
+        # Values the full run refuses, and a confirmation: none is read.
+        r, ctx = close(open_reads(), public="web", maxInstances="99", cpu="7", memory="1",
+                       ciAccount="x", placeholderImage="example.com/x", env="bad",
+                       confirmPublic="api")
+        self.assertEqual((r.status, ctx.writes), ("unchanged", []))
+        self.assertEqual(out(r)["services"], [{"component": "web", "exists": True,
+                                               "open": True}])
+        self.assertIn(skill.OPEN_LINE % "demo-web", r.lines)
+
+    def test_a_public_name_outside_components_is_still_refused(self):
+        r, ctx = close(public="api")
+        self.assertEqual((r.status, ctx.calls), ("failed", []))
+
+    def test_an_open_service_no_longer_declared_public_is_closed(self):
+        for public in (None, ""):
+            a = open_reads(service=[ok(OPEN_SERVICE), ok(service())],
+                           policy=[ok(OPEN_POLICY), ok(SERVICE_POLICY)])
+            r, ctx = close(a, public=public)
+            self.assertEqual(lines_of(ctx), [GOLDEN["5.3"], GOLDEN["5.4"]])
+            self.assertEqual((r.status, r.block["pending"]), ("updated", []))
+            self.assertEqual((out(r)["closed"], out(r)["toClose"]), (["web"], []))
+            self.assertEqual(out(r)["services"][0]["open"], False)
+            self.assertEqual(r.lines, [skill._PASS_DONE["login"] % "demo-web",
+                                       skill._PASS_DONE["invoker"] % "demo-web",
+                                       skill.CLOSE_ONLY_END])
+            self.assert_only_the_pass(ctx)
+
+    def test_a_declared_public_service_half_open_is_closed_whole(self):
+        a = reads(service=[ok(OPEN_SERVICE), ok(service())],
+                  policy=[ok(PUBLIC_MEMBER), ok(SERVICE_POLICY)])
+        r, ctx = close(a, public="web")
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.2"], GOLDEN["5.3"], GOLDEN["5.4"]])
+        self.assertEqual((r.status, out(r)["closed"]), ("updated", ["web"]))
+        self.assert_only_the_pass(ctx)
+
+    def test_nothing_else_is_repaired(self):
+        # Behind the login, with a setting that differs, the agent not bound, the CI
+        # account without its role and the person not on the list: closeOnly leaves all.
+        svc = service(**{"metadata/annotations": {"run.googleapis.com/maxScale": "9",
+                                                  "run.googleapis.com/iap-enabled": "true"}})
+        r, ctx = close(reads(service=ok(svc), policy=ok({}), login=ok({})))
+        self.assertEqual((r.status, ctx.writes), ("unchanged", []))
+
+    def test_a_missing_service_is_not_created(self):
+        r, ctx = close(reads(service=MISSING_SERVICE), public="web")
+        self.assertEqual((r.status, ctx.writes), ("unchanged", []))
+        self.assertEqual((out(r)["missing"], out(r)["services"]),
+                         (["web"], [{"component": "web", "exists": False, "open": False}]))
+        self.assertEqual(len(ctx.calls), 2)
+        self.assertIn(skill.CLOSE_MISSING % "demo-web", r.lines)
+
+    def test_the_plan_says_what_would_be_closed_and_writes_nothing(self):
+        r, ctx = close(open_reads(), mode="plan")
+        self.assertEqual((r.status, ctx.writes), ("would-update", []))
+        self.assertEqual((out(r)["toClose"], out(r)["closed"]), (["web"], []))
+        self.assertEqual(r.lines, [
+            "The service demo-web would be closed: its login would be turned on, its "
+            "invoker check would be turned back on.", "This plan changed nothing."])
+        r, ctx = close(open_reads(), mode=None, public="web")
+        self.assertEqual((r.status, ctx.writes, r.block["mode"]), ("unchanged", [], "plan"))
+
+    def test_read_only_refuses_the_pass(self):
+        args = dict(CLOSE_ARGS)
+        ctx = FakeContext(args, open_reads(), None, True)
+        with self.assertRaises(common.WriteRefused):
+            skill.run(dict(args), ctx)
+        self.assertEqual(ctx.writes, [])
+
+    def test_a_failed_command_of_the_pass_is_failed(self):
+        r, ctx = close(open_reads(),
+                       writes={"run services update demo-web --iap": DENIED})
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.3"], GOLDEN["5.4"]])
+        self.assertEqual(r.status, "failed")
+        self.assertEqual(out(r)["toClose"], ["web"])
+        self.assertEqual(r.block["pending"], [{"item": "web: close",
+                                               "reason": skill.REASON_FAILED,
+                                               "how": skill.HOW_CLOSE}])
+        self.assertIn(skill.STILL_NO_LOGIN % "demo-web", r.lines)
+        self.assertIn(skill.RUN_AGAIN_NOW, r.lines)
+        self.assertNotIn("secret-text", common.render_answer(r))
+
+    def test_a_service_read_open_after_the_pass_is_failed(self):
+        r, ctx = close(open_reads())  # the reads after the change still show it open
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.3"], GOLDEN["5.4"]])
+        self.assertEqual((r.status, out(r)["toClose"]), ("failed", ["web"]))
+        self.assertIn(skill.CLOSE_STILL % "demo-web", r.lines)
+        self.assertEqual(r.block["pending"], [{"item": "web: close",
+                                               "reason": skill.REASON_NOT_CLOSED,
+                                               "how": skill.HOW_CLOSE}])
+
+    def test_a_failed_read_after_the_pass_is_failed(self):
+        r, ctx = close(open_reads(service=[ok(OPEN_SERVICE), DENIED]))
+        self.assertEqual(r.status, "failed")
+        self.assertEqual(r.block["pending"], [{"item": "web: read",
+                                               "reason": skill.REASON_READ,
+                                               "how": skill.HOW_CLOSE}])
+        self.assertIn(skill.CLOSE_UNREAD % "demo-web", r.lines)
+
+    def test_a_failed_read_changes_nothing(self):
+        r, ctx = close(reads(policy=DENIED))
+        self.assertEqual((r.status, ctx.writes), ("failed", []))
+        self.assertEqual(r.lines, [skill.CLOSE_READ_FAILED % ("demo-web", PID)])
+
+    def test_a_second_run_finds_nothing_to_close(self):
+        r, ctx = close(public="")
+        self.assertEqual((r.status, ctx.writes, out(r)["closed"]), ("unchanged", [], []))
+
+    def test_the_block_holds_no_e_mail(self):
+        login = policy(("roles/iap.httpsResourceAccessor", ["user:" + ME, "allUsers"]))
+        r, ctx = close(reads(login=[ok(login), ok(LOGIN_POLICY)]))
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.1"]])
+        self.assertEqual(r.status, "updated")
+        self.assertNotIn("@", common.render_block(r.block))
+
+
 class TimeLimitContext(FakeContext):
     """The run's time limit is reached while its `at`-th write is still running."""
 

@@ -1,0 +1,13 @@
+# The component is declared public and its service is exactly open (the login off, the
+# invoker check off, the agent not bound, no public member): as declared, and open.
+CALLED ^run services describe demo-web
+CALLED ^run services get-iam-policy demo-web
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "status": "unchanged"
+OUTPUT "asDeclared": true
+OUTPUT "differences": \[ ?\]
+OUTPUT "differing": \[ ?\]
+OUTPUT "open": true
+OUTPUT The service demo-web \(https://demo-web-123456789012\.us-central1\.run\.app\) is as declared\.
+OUTPUT It is open to the public, as declared: anyone on the internet reaches it with no login\.
+RESULT_NOT @

@@ -1,0 +1,19 @@
+# Nothing exists and the component is declared public and confirmed: the service is
+# created closed, by the same one command as any service, and opened last in the same
+# run. The person running is not put on the allowed list of a service this run opens.
+CALLED ^run deploy demo-web (.* )?--no-allow-unauthenticated --iap --service-account=demo-web@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com( |$)
+CALLED ^run services update demo-web --no-iap --no-invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+ORDER ^run deploy demo-web >> ^run services add-iam-policy-binding demo-web
+ORDER ^run services add-iam-policy-binding demo-web >> ^run services update demo-web --no-iap
+COUNT 1 ^run services update
+NOT_CALLED ^run deploy .*(--no-iap|--no-invoker-iam-check|--allow-unauthenticated( |$))
+NOT_CALLED ^iap web add-iam-policy-binding
+NOT_CALLED all(Authenticated)?Users
+OUTPUT "status": "created"
+OUTPUT "created": \[ ?"web" ?\]
+OUTPUT "opened": \[ ?"web" ?\]
+OUTPUT "open": true
+OUTPUT "pending": \[\]
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

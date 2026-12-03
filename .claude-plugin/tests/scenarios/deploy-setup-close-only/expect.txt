@@ -1,0 +1,18 @@
+# The service is open and no component is declared public any more: only the security
+# pass runs, with only its six arguments, and closes it. Nothing else is read or changed.
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+ORDER ^run services update demo-web --iap >> ^run services update demo-web --invoker-iam-check
+COUNT 2 ^run services update
+NOT_CALLED ^(run deploy|run services (add-iam-policy-binding|delete)|iam service-accounts|iap web (add|set)|projects add-iam-policy-binding|config get-value)
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|--max|--min|--cpu|--memory|--update-labels|--update-env-vars|--service-account
+OUTPUT "status": "updated"
+OUTPUT "closeOnly": true
+OUTPUT "closed": \[ ?"web" ?\]
+OUTPUT "toClose": \[ ?\]
+OUTPUT "open": false
+OUTPUT "pending": \[\]
+OUTPUT The login of the service demo-web was turned on\.
+OUTPUT The invoker check of the service demo-web was turned back on\.
+OUTPUT Only the security pass ran \(closeOnly=yes\): no service was created, and no setting, binding or person was changed\.
+RESULT_NOT @

@@ -1,0 +1,7 @@
+# The same service with no `public` argument: the answer is as it was before a
+# component could be public (no `open` in the block, no line about the public).
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "asDeclared": false
+OUTPUT "differences": \[ ?"public", ?"login", ?"agent" ?\]
+OUTPUT_NOT "open"
+OUTPUT_NOT open to the public
