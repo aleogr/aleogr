@@ -1434,8 +1434,9 @@ WRITE_SHAPES.update({
             "^##^NAME=value"),
          REGION_FLAG, PROJECT_FLAG, "--quiet"),
     ],
-    # The mapping of an address to a service: created, never changed or removed, and
-    # only for a service and a host of the project of `--project` (_address_check).
+    # The mapping of an address to a service: created, never changed, and only for a
+    # service and a host of the project of `--project` (_address_check). Its removal is
+    # gcp_address-remove's (REMOVALS).
     "gcp_address-setup": [
         _Shape("beta", "run", "domain-mappings", "create",
                _F("--service", _SERVICE, "service"), DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG,
@@ -1524,12 +1525,20 @@ def _gh_api_method(rest):
     return None
 
 
-def always_refused(argv):
+def always_refused(argv, skill=None):
     """The reason when `argv` is a command no skill may ever run, whatever an entry of
-    WRITE_SHAPES says; None otherwise."""
+    WRITE_SHAPES says; None otherwise.
+
+    `skill`: the skill that asks to write (write_refusal passes its own; a read never
+    passes one). The only exceptions to the rules below are the three removals of
+    REMOVALS, each for its one skill and in its one exact shape (_is_removal): for
+    every other skill, with no skill, and in any other shape (a flag more, a flag less,
+    another value), the same command is refused here as it always was."""
     argv = _plain(argv)
     if not argv:
         return "empty command"
+    if _is_removal(skill, argv):
+        return None
     tool = _tool_name(argv[0])
     rest = argv[1:]
     if tool == "gh":
@@ -1576,7 +1585,8 @@ def always_refused(argv):
 
 
 # The methods no `curl` of any skill ever asks: the tooling creates a record and never
-# changes or removes one.
+# changes one. It removes one only by the one `DELETE` of cloudflare_record-remove
+# (REMOVALS), which always_refused lets through for that skill alone.
 CURL_REFUSED_METHODS = ("PUT", "PATCH", "DELETE")
 
 
@@ -1643,7 +1653,9 @@ def _gcloud_refused(rest):
       first five words;
     - `remove-iam-policy-binding`, except with exactly one `--member`, `allUsers` or
       `allAuthenticatedUsers` (the security pass of gcp_deploy-setup, which only closes
-      a service that is open to everyone);
+      a service that is open to everyone); the one removal of a person, of
+      gcp_access-remove, is an exception of always_refused (REMOVALS), not of this
+      function;
     - `allUsers` or `allAuthenticatedUsers` as a member of anything else;
     - a primitive role (`roles/owner`, `roles/editor`, `roles/viewer`) in an
       `add-iam-policy-binding`;
@@ -1656,7 +1668,9 @@ def _gcloud_refused(rest):
       get-value`, `gcloud iam service-accounts keys` (anything);
     - `--force-override` (it moves a domain mapping from another service);
     - `domain-mappings` with any verb but `describe`, `list` and `create` (`update`,
-      `delete`): a mapping is created and never changed or removed.
+      `delete`): a mapping is created and never changed; it is removed only by the one
+      `delete` of gcp_address-remove, an exception of always_refused (REMOVALS), not of
+      this function.
 
     A release track written first (`gcloud beta ...`, `gcloud alpha ...`) is not a word
     of the command: every rule above looks at the command after it, so nothing refused
@@ -1852,7 +1866,8 @@ PLUGIN_READS = {
     },
 }
 
-# The one record the tooling makes for an address, and never changes or removes: an
+# The one record the tooling makes for an address, and never changes (it is removed
+# only by cloudflare_record-remove, and only in this exact shape): an
 # unproxied CNAME to Google's front end, TTL automatic, marked with its project.
 RECORD_TYPE = "CNAME"
 RECORD_CONTENT = "ghs.googlehosted.com"
@@ -1959,13 +1974,96 @@ class _RecordBody(object):
 CURL_POST = ("--disable", "--silent", "--show-error", "--max-time", "30", "--config", "-",
              "--request", "POST", "--header", "Content-Type: application/json", "--data")
 
-# The one write of the DNS provider: of cloudflare_record-add only, and, `curl` being a
+# The one create of the DNS provider: of cloudflare_record-add only, and, `curl` being a
 # tool of PLUGIN_TOOLS, in the command aleogr-dns-cloudflare only; with the key on its
 # standard input, as every `curl`.
 WRITE_SHAPES["cloudflare_record-add"] = [
     CURL_POST + (_RecordBody(), _T(_RECORDS_URL_RE, "<the records of a zone>")),
 ]
 WRITE_TOOLS["cloudflare_record-add"] = "curl"
+
+
+# ---------------------------------------------------------------------------
+# The three removals (stage 6.1a)
+#
+# Three commands that the rules of always_refused refuse for every skill (a `DELETE` of
+# `curl`, a `delete` of gcloud, a `remove-iam-policy-binding` of a member that is not
+# public) are each the one write of one skill, in one exact shape:
+#
+# - cloudflare_record-remove: `curl` as CURL_GET is written, with `--request DELETE`,
+#   and the URL of one record by its id, `.../zones/<zone>/dns_records/<id>` (two ids of
+#   32 hexadecimal digits, nothing after); `curl` being a tool of PLUGIN_TOOLS, in the
+#   command aleogr-dns-cloudflare only, with the key on its standard input;
+# - gcp_address-remove: `gcloud beta run domain-mappings delete --domain=<host>
+#   --region=... --project=... --quiet`, the host an address of the project that
+#   `--project` names (_address_remove_check);
+# - gcp_access-remove: `gcloud iap web remove-iam-policy-binding
+#   --resource-type=cloud-run --service=<service> --region=... --project=...
+#   --member=user:<person> --role=roles/iap.httpsResourceAccessor --quiet`: one person
+#   (never a service account, a group, a domain or everyone), that one role, on a
+#   service's login. `--all` is not in the shape: only the unconditional binding that
+#   gcp_access-grant makes is removed.
+#
+# REMOVALS is the whole exception: always_refused(argv, skill) lets a command through
+# only when `skill` is a key of it and the command matches that skill's shape in full.
+# The same shape is the skill's only entry of WRITE_SHAPES. What the allowlist cannot
+# know is whether the record or the mapping is the tooling's: that check is the skill's
+# own code, run in the same command right before the write.
+#
+# To change this table: change the golden commands and the refusals of
+# tests/unit/test_writes.py and test_refusals.py, and copy this file over the other
+# copies.
+
+# A record's id, as Cloudflare gives it: 32 hexadecimal digits.
+RECORD_ID_RE = r"[0-9a-f]{32}"
+# The arguments of the one Cloudflare removal, before its URL.
+CURL_DELETE = CURL_GET[:-1] + ("DELETE",)
+
+
+def _address_remove_check(args):
+    """The delete of gcp_address-remove: `--project` is the GCP project of a project's
+    environment (`aleogr-<environment>-<project>-<random>`) and the host is an address
+    of that project by its labels (host_names_project), the project and the
+    environment being the ones that id names: the rule of _address_check for the host.
+    So a delete in the GCP project of `a` never names an address of the project `a-b`'s
+    tenant or of another environment. What this cannot know: the domain, and which
+    service the mapping reaches (the skill reads it right before)."""
+    project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
+    environment = _after(_ENVIRONMENT_OF_PROJECT_ID, _flag("--project"))(args)
+    if project is None or environment is None:
+        return "--project is not the GCP project of a project's environment"
+    if not host_names_project(_flag_value(args, "--domain") or "", project, environment):
+        return "the host is not an address of the project that --project names"
+    return None
+
+
+REMOVALS = {
+    "cloudflare_record-remove": ("curl", CURL_DELETE + (
+        _T(_RECORDS_URL_RE + "/" + RECORD_ID_RE, "<a record of a zone>"),)),
+    "gcp_address-remove": ("gcloud", _Shape(
+        "beta", "run", "domain-mappings", "delete", DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG,
+        "--quiet", check=_address_remove_check)),
+    "gcp_access-remove": ("gcloud", (
+        "iap", "web", "remove-iam-policy-binding", "--resource-type=cloud-run",
+        _F("--service", _SERVICE, "service"), REGION_FLAG, PROJECT_FLAG,
+        _F("--member", "user:" + _PERSON, "person"), "--role=roles/iap.httpsResourceAccessor",
+        "--quiet")),
+}
+for _skill, (_tool, _shape) in REMOVALS.items():
+    WRITE_SHAPES[_skill] = [_shape]
+    WRITE_TOOLS[_skill] = _tool
+del _skill, _tool, _shape
+
+
+def _is_removal(skill, argv):
+    """Whether the plain command `argv` is the one removal of `skill` (REMOVALS): the
+    skill's tool, and its shape matched in full."""
+    entry = REMOVALS.get(skill) if isinstance(skill, str) else None
+    if entry is None or not argv:
+        return False
+    tool, shape = entry
+    return _tool_name(argv[0]) == tool and _match_shape(shape, list(argv[1:]), {}) is None
+
 
 # The key of the DNS provider: what the owner stored, less the newline of the paste.
 KEY_RE = re.compile(r"[A-Za-z0-9_-]{20,200}")
@@ -2036,7 +2134,7 @@ def write_refusal(skill, argv, root=None, temp=None, plugin=None, bearer=None):
     `bearer` the hidden key the command is given on its standard input (a `curl` shape
     is refused without it, any other tool with it)."""
     argv = _plain(argv)
-    why = always_refused(argv)
+    why = always_refused(argv, skill)
     if why:
         return why
     tool = _tool_name(argv[0])

@@ -38,6 +38,10 @@ TESTS_BIN = os.path.normpath(os.path.join(HERE, "..", "bin"))
 
 RECORD_ADD = "cloudflare_record-add"
 ADDRESS_SETUP = "gcp_address-setup"
+# The two skills that remove (stage 6.1a): each has one exception to what no skill may
+# run, pinned in test_writes.py; here they are left out only for their own one command.
+RECORD_REMOVE = "cloudflare_record-remove"
+ADDRESS_REMOVE = "gcp_address-remove"
 # Every skill that has a write shape, and some that have none.
 SKILLS = sorted(common.WRITE_SHAPES) + [
     "github_ci-setup", "project-declare", "cloudflare_zone-describe",
@@ -341,7 +345,7 @@ class TestRecordWrite(unittest.TestCase):
                 with self.subTest(skill=skill, plugin=plugin):
                     self.assertIsNotNone(record_refusal(POST, plugin=plugin, skill=skill))
         writers = [s for s in common.WRITE_SHAPES if common.WRITE_TOOLS.get(s) == "curl"]
-        self.assertEqual(writers, [RECORD_ADD])
+        self.assertEqual(writers, [RECORD_ADD, RECORD_REMOVE])
         self.assertEqual(len(common.WRITE_SHAPES[RECORD_ADD]), 1)
         self.assertEqual(common.PLUGIN_TOOLS["curl"], (DNS,))
 
@@ -359,11 +363,18 @@ class TestRecordWrite(unittest.TestCase):
                      POST[:9] + [method, RECORDS + "/" + ZONE],
                      GET[:9] + [method, RECORDS + "/" + ZONE],
                      POST + ["--request", method]]
+            # The one `DELETE` of a record by its id is cloudflare_record-remove's, in
+            # the DNS command (here the zone's id stands for the record's).
+            removal = GET[:9] + ["DELETE", RECORDS + "/" + ZONE]
             for cmd in forms:
                 with self.subTest(cmd=cmd):
                     self.assertEqual(common.always_refused(cmd), "curl " + method.upper())
                     for skill in SKILLS:
                         for plugin in EVERY_COMMAND:
+                            if (cmd, skill, plugin) == (removal, RECORD_REMOVE, DNS):
+                                self.assertIsNone(record_refusal(cmd, plugin=plugin,
+                                                                 skill=skill))
+                                continue
                             self.assertIsNotNone(
                                 record_refusal(cmd, plugin=plugin, skill=skill), skill)
                     for plugin in EVERY_COMMAND:
@@ -721,6 +732,10 @@ class TestMappingsNeverChangedOrRemoved(unittest.TestCase):
                 for plugin in EVERY_COMMAND:
                     self.assertIsNotNone(common.read_refusal(cmd, plugin))
                 for skill in SKILLS:
+                    if (cmd, skill) == (MAPPINGS_NEVER[1], ADDRESS_REMOVE):
+                        # The one delete, of gcp_address-remove only (test_writes.py).
+                        self.assertIsNone(common.write_refusal(skill, cmd))
+                        continue
                     self.assertIsNotNone(common.write_refusal(skill, cmd), skill)
                     self.assertIsNotNone(common.write_refusal(skill, cmd, plugin=CLOUD), skill)
 
@@ -856,13 +871,15 @@ class TestBetaOpensNothing(unittest.TestCase):
                           ("beta", "run", "domain-mappings", "list")])
 
     def test_no_write_shape_but_the_create_starts_with_a_track(self):
+        # And, since stage 6.1a, the one delete of gcp_address-remove.
         found = []
         for skill, shapes in common.WRITE_SHAPES.items():
             for shape in shapes:
                 items = shape.items if isinstance(shape, common._Shape) else shape
                 if items and items[0] in TRACKS:
                     found.append((skill, tuple(items[:4])))
-        self.assertEqual(found, [(ADDRESS_SETUP, ("beta", "run", "domain-mappings", "create"))])
+        self.assertEqual(found, [(ADDRESS_SETUP, ("beta", "run", "domain-mappings", "create")),
+                                 (ADDRESS_REMOVE, ("beta", "run", "domain-mappings", "delete"))])
 
     def test_what_was_allowed_stays_allowed(self):
         for text in ("projects describe " + P + " --format=json",
