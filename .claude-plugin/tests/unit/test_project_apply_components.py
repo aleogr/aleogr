@@ -310,7 +310,9 @@ class TestRemovalOfComponents(unittest.TestCase):
             deploy=deploy_removed(("old", "removed", "kept-database"))),
             args={"confirmRemove": "old"})
         self.assertIn("The component old was removed: the service demo-old.", h.lines)
-        self.assertEqual(h.lines.count(PP.KEPT_DATABASE_LINE % "old"), 1)
+        # Stage 6.1c-1: the account waits for its database user (6.1b's sentence of
+        # what stayed for part 6.1c is gone).
+        self.assertEqual(h.lines.count(PP.ACCOUNT_WAITS_LINE % "old"), 1)
         self.assertEqual(h.block["status"], "updated")
 
     def test_a_blocked_or_failed_component_says_why_and_holds_no_other(self):

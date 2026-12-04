@@ -3167,9 +3167,11 @@ class TestRemoveArgument(unittest.TestCase):
         self.assertIsNone(skill.validate_args({"confirmRemove": OLD, "confirm": "yes",
                                                "confirmVisibility": "public",
                                                "confirmPublic": "web"}))
-        self.assertIn("confirmRemove=<components and addresses>", skill.ARGUMENT_UNKNOWN)
-        self.assertIn("confirmRemove=<component or address>[,<component or address>]",
-                      skill.ARGUMENTS_HOW)
+        # Stage 6.1c-1: a database too.
+        self.assertIn("confirmRemove=<components, databases and addresses>",
+                      skill.ARGUMENT_UNKNOWN)
+        self.assertIn("confirmRemove=<component, database or address>[,<component, "
+                      "database or address>]", skill.ARGUMENTS_HOW)
 
     def test_components_and_hosts_in_one_list_components_first(self):
         # Stage 6.1b: a name without a dot is a component's, one with a dot a host's;
