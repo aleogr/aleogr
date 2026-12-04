@@ -48,7 +48,6 @@ OWNERS = "This command is the owner's to run, in a terminal."
 TYPED = ("The owner types the confirmation as an argument of the command: %s. "
          "A confirmation is never added to a command the owner did not type it for.")
 
-TOOLS = ("gcloud", "gh", "curl", "dropdb")
 SHELLS = ("sh", "bash", "zsh", "dash")
 MAX_DEPTH = 3  # a string given to a shell inside a string given to a shell, ...
 
