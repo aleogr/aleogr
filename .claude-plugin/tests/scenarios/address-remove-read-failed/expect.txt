@@ -1,0 +1,13 @@
+# The read of the second host fails: the run fails before anything is removed, the first host's mapping included.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED domain-mappings delete
+OUTPUT "status": "failed"
+OUTPUT "addresses": \[\]
+OUTPUT ^The mapping of the address demo-api-dev\.example\.dev could not be read in aleogr-dev-demo-ab12; nothing was changed\.
+OUTPUT_NOT PERMISSION_DENIED
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

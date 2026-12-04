@@ -1,0 +1,5 @@
+# An argument that is not valid: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^hosts has more than 5 hosts: at most 5 in one call\.$
+OUTPUT "addresses": \[\]

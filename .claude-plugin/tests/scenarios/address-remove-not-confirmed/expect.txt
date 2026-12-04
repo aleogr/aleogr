@@ -1,0 +1,12 @@
+# The delete ran, and the read after it fails: failed, the mapping's state unknown.
+CALLED ^beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 2 domain-mappings describe
+OUTPUT "status": "failed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "failed" \}
+OUTPUT ^The delete of the mapping of the address demo-dev\.example\.dev ran, but the address could not be read again\. A plan shows whether the mapping is gone\.$
+OUTPUT_NOT PERMISSION_DENIED
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

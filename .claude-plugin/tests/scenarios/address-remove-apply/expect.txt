@@ -1,0 +1,20 @@
+# The mapping reaches a service of the project: deleted, asking nothing, then the host is read again and has none (the hand proof of 2026-12-04).
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 domain-mappings delete
+COUNT 2 domain-mappings describe
+ORDER domain-mappings describe >> domain-mappings delete
+OUTPUT "mode": "apply"
+OUTPUT "status": "removed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "removed" \}
+OUTPUT "removed": \["demo-dev\.example\.dev"\]
+OUTPUT "deleteRan": \["demo-dev\.example\.dev"\]
+OUTPUT "pending": \[\]
+OUTPUT "resources": \[\]
+OUTPUT ^Removed the mapping of the address demo-dev\.example\.dev to the service demo-web\.$
+OUTPUT_NOT changed nothing
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

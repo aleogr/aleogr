@@ -1,0 +1,13 @@
+# Google refused the mapping (Ready False): blocked, never deleted by the tooling; the command for the owner is text.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED domain-mappings delete
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "blocked", "reason": "refused" \}
+OUTPUT ^Google refused the mapping of the address demo-dev\.example\.dev to the service demo-web: the name may be in use by another project or by another mapping\. The mapping stays there, serves nothing, and is removed by hand\.$
+OUTPUT ^This tooling does not remove a mapping Google refused; nothing was changed for it\.$
+OUTPUT "item": "demo-dev\.example\.dev", "reason": "blocked"
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

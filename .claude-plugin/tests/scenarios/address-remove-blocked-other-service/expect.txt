@@ -1,0 +1,15 @@
+# The mapping reaches a service that is not named as the tooling names the project's: blocked, never deleted, the service's name never printed.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED domain-mappings delete
+COUNT 1 domain-mappings describe
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "blocked", "reason": "other-service" \}
+OUTPUT "removed": \[\]
+OUTPUT "how": "look at the mapping of demo-dev\.example\.dev in the Cloud Run page of aleogr-dev-demo-ab12; if it is not wanted, remove it by hand \(gcloud beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\)"
+OUTPUT ^This run changed nothing\.$
+OUTPUT_NOT legacy-site
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[
