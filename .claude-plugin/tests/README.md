@@ -279,7 +279,7 @@ command, not the guard nor the shell, and the two whose prompt is in plain words
 only a model runs them, with the guard live. Proven by unit tests only, with no scenario: a removal that continues in a `next:`
 command, and one of more than five hosts.
 
-**The guard is not run by the direct mode.** The plugin `aleogr` has two hooks
+**The guard is not run by the direct mode.** The plugin `aleogr` has three hooks
 (`hooks/hooks.json`, over `scripts/guard.py`; `docs/DESIGN.md` section 13.1), which Claude
 Code runs, not a plugin's command: the direct mode runs no hook, and the guard's rules are
 the unit tests of `test_guard.py`. With the model the seven plugins are given by folder
@@ -414,7 +414,11 @@ among them `TestRemovalAcrossCommands`, `TestRemove` of `test_project_access.py`
 birth's commit with the settings file in `test_github_checkout_setup.py`), the three classes of
 a host that is no longer declared, the gate of `confirmRemove` (absent, another name, with no
 removing skill called), the record before the mapping, each host by itself, and that a host
-that is not to remove never reaches a removing skill (2105 tests at the end of stage 6.1a):
+that is not to remove never reaches a removing skill (2105 tests at the end of the build of
+stage 6.1a; 2120 after the fixes of the guard that followed its review: a removing skill in
+`mode=apply` only when the owner asked for it, a plugin's command read only as the first word
+of its command, the folder of the kept prompts refused to Bash and to the tools that write a
+file):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
