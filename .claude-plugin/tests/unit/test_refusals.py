@@ -533,5 +533,120 @@ class TestBlockLayout(unittest.TestCase):
                          Declare.BLOCK_EXPAND)
 
 
+# ---------------------------------------------------------------------------
+# Stage 6.1a: the three removals stay refused commands (a `failed` result, exit 70)
+# for every skill but the one each belongs to. Their shapes are in test_writes.py.
+
+P = "aleogr-dev-demo-ab12"
+REMOVALS = {
+    "cloudflare_record-remove": [
+        "curl", "--disable", "--silent", "--show-error", "--max-time", "30", "--config", "-",
+        "--request", "DELETE", "https://api.cloudflare.com/client/v4/zones/"
+        "0123456789abcdef0123456789abcdef/dns_records/fedcba9876543210fedcba9876543210"],
+    "gcp_address-remove": [
+        "gcloud", "beta", "run", "domain-mappings", "delete", "--domain=demo-dev.example.dev",
+        "--region=us-central1", "--project=" + P, "--quiet"],
+    "gcp_access-remove": [
+        "gcloud", "iap", "web", "remove-iam-policy-binding", "--resource-type=cloud-run",
+        "--service=demo-web", "--region=us-central1", "--project=" + P,
+        "--member=user:demo-user@example.com", "--role=roles/iap.httpsResourceAccessor",
+        "--condition=None", "--quiet"],
+}
+REASONS = {
+    "cloudflare_record-remove": "curl DELETE",
+    "gcp_address-remove": "gcloud ... delete",
+    "gcp_access-remove": ("gcloud remove-iam-policy-binding of a member other than allUsers "
+                          "or allAuthenticatedUsers"),
+}
+REMOVER = """
+FAMILY, PROVIDER, ACTION = "demo", "demo", "remove"
+DEFAULT_MODE = "plan"
+WRITES = True
+COMMAND = %r
+
+
+def run(args, ctx):
+    ctx.write(COMMAND)
+    return ctx.result("removed", {})
+"""
+
+
+class TestTheRemovalsByAnotherSkill(unittest.TestCase):
+    def test_always_refused_by_skill(self):
+        self.assertEqual(sorted(REMOVALS), sorted(common.REMOVALS))
+        skills = sorted(common.WRITE_SHAPES) + ["project-apply", "project-access",
+                                                "project-declare", None]
+        for own, argv in REMOVALS.items():
+            self.assertIsNone(common.always_refused(argv, own))
+            for skill in skills:
+                if skill == own:
+                    continue
+                with self.subTest(removal=own, skill=skill):
+                    self.assertEqual(common.always_refused(argv, skill), REASONS[own])
+            self.assertEqual(common.always_refused(argv), REASONS[own])
+            # A read never passes a skill: the removal is no read of any command.
+            for plugin in (None, "aleogr", "aleogr-cloud-gcp", "aleogr-dns-cloudflare"):
+                self.assertIsNotNone(common.read_refusal(argv, plugin))
+
+    def test_one_argument_more_is_refused_for_its_own_skill(self):
+        for own, argv in REMOVALS.items():
+            for cmd in (argv + ["--all"], argv + ["x"], argv[:-1], argv[:-1] + [argv[-1] + "0"]):
+                with self.subTest(removal=own, cmd=" ".join(cmd)):
+                    self.assertEqual(common.always_refused(cmd, own), REASONS[own])
+
+    def run_as(self, skill, argv, plugin_name):
+        """Run a stand-in module that writes `argv`, under the name `skill`, in a copy
+        of the command named `plugin_name`: (exit code, answer, the provider commands
+        that ran)."""
+        top = tempfile.mkdtemp()
+        try:
+            root = os.path.join(top, plugin_name)
+            os.makedirs(os.path.join(root, "bin"))
+            os.makedirs(os.path.join(root, "scripts", "skills"))
+            command = os.path.join(root, "bin", plugin_name)
+            shutil.copy(os.path.join(PLUGINS, "aleogr", "bin", "aleogr"), command)
+            shutil.copy(os.path.join(PLUGINS, "aleogr", "scripts", "aleogr_common.py"),
+                        os.path.join(root, "scripts"))
+            open(os.path.join(root, "scripts", "skills", "__init__.py"), "w").close()
+            module = common.module_name(skill)
+            with open(os.path.join(root, "scripts", "skills", module + ".py"), "w") as f:
+                f.write(REMOVER % (argv,))
+            with StandIns() as s:
+                env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1",
+                           PATH=s.dir + os.pathsep + os.path.dirname(sys.executable))
+                p = subprocess.run([sys.executable, command, skill, "mode=apply"],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, env=env, cwd=top)
+                return p.returncode, p.stdout.decode(), s.ran()
+        finally:
+            shutil.rmtree(top, ignore_errors=True)
+
+    def test_a_removal_written_by_another_skill_ends_refused_and_runs_nothing(self):
+        cases = [
+            ("gcp_address-setup", "gcp_address-remove", "aleogr-cloud-gcp"),
+            ("gcp_access-grant", "gcp_access-remove", "aleogr-cloud-gcp"),
+            ("gcp_deploy-setup", "gcp_access-remove", "aleogr-cloud-gcp"),
+            ("gcp_access-remove", "gcp_address-remove", "aleogr-cloud-gcp"),
+            ("gcp_address-remove", "gcp_access-remove", "aleogr-cloud-gcp"),
+            ("project-apply", "gcp_address-remove", "aleogr"),
+            ("project-access", "gcp_access-remove", "aleogr"),
+        ]
+        for skill, removal, plugin_name in cases:
+            with self.subTest(skill=skill, removal=removal):
+                code, answer, ran = self.run_as(skill, REMOVALS[removal], plugin_name)
+                self.assertEqual(code, common.EXIT_SOFTWARE)
+                self.assertIn('"status": "failed"', answer)
+                self.assertEqual(ran, [])
+
+    def test_its_own_skill_runs_it(self):
+        for skill in ("gcp_address-remove", "gcp_access-remove"):
+            with self.subTest(skill=skill):
+                code, answer, ran = self.run_as(skill, REMOVALS[skill], "aleogr-cloud-gcp")
+                self.assertEqual(code, common.EXIT_OK)
+                self.assertIn('"status": "removed"', answer)
+                self.assertEqual(len(ran), 1)
+                self.assertTrue(ran[0].endswith(" ".join(REMOVALS[skill][1:])))
+
+
 if __name__ == "__main__":
     unittest.main()

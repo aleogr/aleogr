@@ -1,0 +1,23 @@
+# person=<e-mail> remove=yes: the person is taken off the list of the services where the
+# address is, through gcp_access-remove, with no confirmation. The answer says where it was
+# removed, where it was not on the list, how many people each service still lets in, and
+# gives the command that lets the person in again with the placeholder. The result block
+# never holds the address, and no command is given to the owner to run by hand.
+# A model scenario of stage 6.1a (a person taken off the lists).
+CALLED ^projects list .*labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
+COUNT 1 remove-iam-policy-binding
+NOT_CALLED remove-iam-policy-binding .*--service=demo-api
+NOT_CALLED add-iam-policy-binding|set-iam-policy|--all
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+OUTPUT "status": "updated"
+OUTPUT "removed": \["web"\]
+OUTPUT "absent": \["api"\]
+OUTPUT demo-user@example\.com was removed from the service demo-web in dev by this run\.
+OUTPUT demo-user@example\.com was not on the list of the service demo-api in dev\.
+OUTPUT The service demo-web in dev still lets in 1 person\.
+OUTPUT /aleogr:project-access person=<e-mail>
+OUTPUT_NOT gcloud [a-z ]*remove-iam-policy-binding
+OUTPUT_NOT "action": "(environment-describe|access-remove)"
+RESULT_NOT @example\.com

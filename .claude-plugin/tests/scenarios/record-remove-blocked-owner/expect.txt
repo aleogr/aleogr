@@ -1,0 +1,18 @@
+# The record is another project's (its comment names it): blocked, never deleted, the other project's name never printed.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED --request DELETE
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "blocked", "differs": \["owner"\] \}
+OUTPUT ^demo-dev\.example\.dev has the DNS record of another project: the comment of the record names the project it belongs to, and the name is that project's\. It is not removed\.$
+OUTPUT "how": "the name demo-dev\.example\.dev belongs to another project: the comment of its record in the DNS zone example\.dev names that project\. Do not remove or change that record for the project demo"
+OUTPUT_NOT aleogr:other
+OUTPUT_NOT remove it by hand
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

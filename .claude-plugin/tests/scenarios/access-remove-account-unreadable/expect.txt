@@ -1,0 +1,13 @@
+# The account that runs the command cannot be read: it cannot be told from the person, so
+# nothing else is read and nothing is removed.
+COUNT 1 .
+NOT_CALLED ^(run|iap)
+OUTPUT "status": "failed"
+OUTPUT ^The active gcloud account could not be read, so it cannot be told from the person to remove; nothing was changed\. Run gcloud auth login, then run this again\.$
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

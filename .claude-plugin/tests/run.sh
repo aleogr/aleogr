@@ -45,6 +45,15 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/cwd"
 # Files the scenario starts with (dotfiles included) go into the working folder.
 if [ -d "$scenario/files" ]; then cp -a "$scenario/files/." "$work/cwd/"; fi
+# A project's folder (one that holds .aleogr/project.json) starts with the settings file
+# of Claude Code that the tooling gives a project (stage 6.1a), as a project already set
+# up has it, unless the scenario brings its own or has a file `no-settings`: the
+# scenarios of a folder without it.
+if [ -f "$work/cwd/.aleogr/project.json" ] && [ ! -e "$work/cwd/.claude" ] \
+    && [ ! -e "$scenario/no-settings" ]; then
+  mkdir "$work/cwd/.claude"
+  printf '{"promptSuggestionEnabled": false}\n' > "$work/cwd/.claude/settings.json"
+fi
 log="$work/calls.log"
 out="$work/claude.out"
 : > "$log"

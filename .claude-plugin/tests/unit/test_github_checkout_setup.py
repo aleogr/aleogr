@@ -681,5 +681,111 @@ class TestValuesNoWriteTakes(Base):
 G = skill.G
 
 
+class TestWith(Base):
+    """with=.claude/settings.json (stage 6.1a): the one other file a birth may send, in
+    the commit of the declaration."""
+
+    WITH = ".claude/settings.json"
+
+    def setUp(self):
+        Base.setUp(self)
+        os.makedirs(".claude")
+        with open(self.WITH, "w") as f:
+            f.write('{"promptSuggestionEnabled": false}\n')
+
+    def test_rule(self):
+        for extra in ({"with": "README.md"}, {"with": ""}, {"with": ".claude/settings.local.json"},
+                      {"with": self.WITH, "path": self.WITH}):
+            with self.subTest(extra=extra):
+                r, ctx = self.run_skill({}, **extra)
+                self.assertEqual((r.status, ctx.calls), ("failed", []))
+                self.assertEqual(r.lines[0], "with is not valid: it must be "
+                                 ".claude/settings.json.")
+
+    def test_birth_sends_both_in_one_commit(self):
+        r, ctx = self.run_skill(birth_answers(), mode="apply", **{"with": self.WITH})
+        self.assertEqual(r.status, "created")
+        self.assertEqual([plain(w) for w in ctx.writes][5:], [
+            ["git", "add", "--", ".aleogr/project.json"],
+            ["git", "add", "--", self.WITH],
+            ["git", "commit", "-m", "Add the project declaration", "--",
+             ".aleogr/project.json", self.WITH],
+            ["git"] + CRED + ["push", "-u", "origin", "main"]])
+        for w in ctx.writes:
+            self.assertIsNone(common.write_refusal("github_checkout-setup", plain(w)))
+        self.assertEqual(r.lines[1], "The file .claude/settings.json was sent with it.")
+
+    def test_plan_shows_the_commands(self):
+        r, ctx = self.run_skill(birth_answers(), **{"with": self.WITH})
+        self.assertEqual((r.status, ctx.writes), ("would-create", []))
+        text = text_of(r)
+        self.assertIn("git add -- .claude/settings.json", text)
+        self.assertIn('git commit -m "Add the project declaration" -- .aleogr/project.json '
+                      '.claude/settings.json', text)
+
+    def test_without_it_the_birth_is_as_before(self):
+        r, ctx = self.run_skill(birth_answers(), mode="apply")
+        self.assertEqual([plain(w) for w in ctx.writes][5:7], [
+            ["git", "add", "--", ".aleogr/project.json"],
+            ["git", "commit", "-m", "Add the project declaration", "--",
+             ".aleogr/project.json"]])
+        self.assertNotIn(skill.WITH_SENT, r.lines)
+
+    def test_a_file_that_is_not_there_writes_nothing(self):
+        os.remove(self.WITH)
+        r, ctx = self.run_skill(birth_answers(), mode="apply", **{"with": self.WITH})
+        self.assertEqual((r.status, ctx.writes), ("failed", []))
+        self.assertEqual(r.lines[0], skill.WITH_MISSING)
+        os.symlink(".aleogr/project.json", self.WITH)
+        r, ctx = self.run_skill(birth_answers(), mode="apply", **{"with": self.WITH})
+        self.assertEqual((r.status, ctx.writes), ("failed", []))
+
+    def test_resume_takes_only_the_commit_of_exactly_both_files(self):
+        base = {"git rev-parse --is-inside-work-tree": ok("true\n"),
+                "git remote get-url origin": ok("https://github.com/example-org/example-repo.git\n"),
+                "git rev-list --count origin/main..HEAD": ok("1\n"),
+                "git log -1 --format=%ae HEAD": ok(NOREPLY + "\n")}
+        both = dict(base, **{"git diff --name-only origin/main HEAD":
+                             ok(".aleogr/project.json\n.claude/settings.json\n")})
+        r, ctx = self.run_skill(birth_answers(**both), mode="apply", **{"with": self.WITH})
+        self.assertEqual(r.status, "created")
+        self.assertFalse([w for w in ctx.writes if plain(w)[1] in ("add", "commit")])
+        one = dict(base, **{"git diff --name-only origin/main HEAD":
+                            ok(".aleogr/project.json\n")})
+        r, ctx = self.run_skill(birth_answers(**one), mode="apply", **{"with": self.WITH})
+        self.assertEqual(r.status, "failed")
+        self.assertFalse([w for w in ctx.writes if "push" in plain(w)])
+        # And a commit of both files is not the birth's when `with` was not given.
+        r, ctx = self.run_skill(birth_answers(**both), mode="apply")
+        self.assertEqual(r.status, "failed")
+        self.assertFalse([w for w in ctx.writes if "push" in plain(w)])
+
+
+class TestBirthPathsShape(unittest.TestCase):
+    def refusal(self, *paths):
+        return common.write_refusal("github_checkout-setup",
+                                    ["git", "commit", "-m", "Add the project declaration",
+                                     "--"] + list(paths))
+
+    def test_one_path_or_that_and_the_settings_file(self):
+        self.assertIsNone(self.refusal(".aleogr/project.json"))
+        self.assertIsNone(self.refusal(".aleogr/project.json", ".claude/settings.json"))
+        for paths in ((), (".claude/settings.json", ".aleogr/project.json"),
+                      (".aleogr/project.json", "web/go.mod"),
+                      (".aleogr/project.json", ".claude/settings.local.json"),
+                      (".claude/settings.json", ".claude/settings.json"),
+                      (".aleogr/project.json", ".claude/settings.json", "x"),
+                      ("../x", ".claude/settings.json"), ("-x", ".claude/settings.json")):
+            with self.subTest(paths=paths):
+                self.assertIsNotNone(self.refusal(*paths))
+
+    def test_add_stays_one_path(self):
+        self.assertIsNotNone(common.write_refusal(
+            "github_checkout-setup",
+            ["git", "add", "--", ".aleogr/project.json", ".claude/settings.json"]))
+        self.assertIsNone(common.write_refusal(
+            "github_checkout-setup", ["git", "add", "--", ".claude/settings.json"]))
+
+
 if __name__ == "__main__":
     unittest.main()

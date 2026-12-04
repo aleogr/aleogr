@@ -1,0 +1,5 @@
+# An argument that is not valid: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^hosts is not valid: a host of two labels under example\.dev must have the project's own address as its second label
+OUTPUT "key": null

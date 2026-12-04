@@ -1,0 +1,28 @@
+# Stage 6.1a: project-apply-birth-private in a folder with no .claude/settings.json (the
+# file `no-settings`): the run writes it and the birth sends it with the declaration, in
+# the one commit of the first content, so the last plan still says nothing to do.
+CALLED ^git add -- \.claude/settings\.json$
+CALLED ^git commit -m "?Add the project declaration"? -- \.aleogr/project\.json \.claude/settings\.json$
+COUNT 1 ^git commit
+OUTPUT ^This run wrote \.claude/settings\.json in this folder: it turns off the prompt suggestions of Claude Code in this project\.$
+OUTPUT_NOT "settingsFile"
+# Declared private, the repository does not exist: created, configured, the declaration
+# sent as its first content; the protection is refused by the plan (403 Upgrade), which is
+# the expected end on a private repository. The last plan says nothing to do.
+# Repository reads are numbered files (404, 404, created with GitHub's defaults and the
+# topics, the same, configured): a +after+ state file on the repository read would also
+# answer the contents, commits and rulesets reads, whose names it is a prefix of.
+ORDER ^gh repo create example-org/demo .*--private >> ^gh repo edit example-org/demo
+ORDER ^gh repo edit example-org/demo .*--enable-rebase-merge=false >> ^git .*push -u origin main
+CALLED ^gh repo edit .*--add-topic aleogr-demo
+CALLED ^gh repo create .*--description "?Demo project"?
+CALLED ^gh api repos/example-org/demo/rulesets$
+NOT_CALLED --method POST
+NOT_CALLED --visibility
+NOT_CALLED ^git config --global
+OUTPUT nothing to do
+OUTPUT "action": "project-apply"
+OUTPUT "status": "created"
+RESULT_NOT example-user
+COUNT 2 ^gh api repos/example-org/demo/rulesets$
+FILE .claude/settings.json ^\{"promptSuggestionEnabled": false\}$

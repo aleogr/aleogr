@@ -1,0 +1,5 @@
+# An argument that is not valid: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^host 1 does not begin with demo-, the name of the project\.$
+OUTPUT "addresses": \[\]

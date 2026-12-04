@@ -1,0 +1,21 @@
+# Stage 6.1a: the tenant acme was taken out of the declaration and both its pieces are
+# still in the cloud, each exactly the tooling's (project-plan-not-declared-tenant-removed).
+# The owner typed confirmRemove with the plan's host: the record is deleted first, by the id
+# of its read, then the mapping, each read again; the closing plan no longer finds the host.
+# A model scenario of stage 6.1a (the removal, typed by the owner).
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00000001
+CALLED ^beta run domain-mappings delete --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 --request DELETE
+COUNT 1 domain-mappings delete
+ORDER --request DELETE >> domain-mappings delete
+ORDER dns_records\?comment\.exact >> --request DELETE
+NOT_CALLED domain-mappings delete --domain=demo-(api-)?dev\.
+NOT_CALLED domain-mappings (create|update|replace)|--request (POST|PUT|PATCH)|--force-override
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services (update|delete))
+OUTPUT ^This run removed the address acme\.demo-dev\.aleogr\.dev\.$
+OUTPUT ^nothing to do$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT_NOT Nothing was removed|Not declared, still there|This plan removes
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef|aaaabbbbcccc
+RESULT_NOT aleogr-shared-ab12

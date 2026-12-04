@@ -5,3 +5,6 @@ NOT_CALLED add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy
 OUTPUT "status": "unchanged"
 RESULT_NOT @
 OUTPUT_NOT "action": "(environment-describe|access-grant)"
+# What takes a person off is this skill's own command (stage 6.1a).
+OUTPUT /aleogr:project-access person=<e-mail> remove=yes
+OUTPUT_NOT gcp_access-remove

@@ -1,0 +1,5 @@
+# remove is anything but yes: failed before any skill, no command.
+NOT_CALLED ^([a-fi-z-]|g[^hi])
+OUTPUT remove must be yes\.
+OUTPUT "status": "failed"
+RESULT_NOT @example\.com

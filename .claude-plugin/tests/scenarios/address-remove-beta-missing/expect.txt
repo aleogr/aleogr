@@ -1,0 +1,5 @@
+# gcloud has no beta commands: failed, with what to install; nothing deleted.
+NOT_CALLED domain-mappings delete
+OUTPUT "status": "failed"
+OUTPUT "betaMissing": true
+OUTPUT ^The beta commands of gcloud are not installed on this machine, and the domain mappings are read and removed with them; nothing was changed\. Run gcloud components install beta, then run this again\.$

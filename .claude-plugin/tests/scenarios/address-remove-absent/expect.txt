@@ -1,0 +1,14 @@
+# No mapping at either host: nothing to do, nothing deleted.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED domain-mappings delete
+OUTPUT "status": "unchanged"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "absent" \}
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "state": "absent" \}
+OUTPUT "deleteRan": \[\]
+OUTPUT ^This run changed nothing\.$
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

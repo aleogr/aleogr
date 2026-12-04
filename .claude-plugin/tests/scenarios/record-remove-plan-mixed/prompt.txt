@@ -1,0 +1,1 @@
+/aleogr-dns-cloudflare:cloudflare_record-remove projectId=demo-shared-1 secret=cloudflare-dns domain=example.dev project=demo hosts=demo-api-dev.example.dev,demo-dev.example.dev,demo-web-dev.example.dev,acme.demo-dev.example.dev mode=plan

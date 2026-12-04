@@ -1,0 +1,5 @@
+# An argument that is not valid: failed with one sentence, no command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^host 1 has two labels under example\.dev and its second label is not the project's own address, demo-dev\.$
+OUTPUT "addresses": \[\]

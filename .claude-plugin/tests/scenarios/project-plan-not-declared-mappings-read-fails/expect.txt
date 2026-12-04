@@ -4,10 +4,11 @@
 # compared: demo-old-dev.<domain>'s record is told. gcloud's own text is not in the answer.
 OUTPUT ^\| addresses \| as declared \| none \|$
 OUTPUT ^What is no longer declared could not be read: the read of the domain mappings of the GCP project of dev failed\.$
-OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT ^To remove demo-old-dev\.aleogr\.dev: the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \}$
+# Stage 6.1a: one piece of the host could not be read, so nothing of it is removed and
+# no command is given: it is told, and the plan is as without it.
+OUTPUT ^Not declared, still there, and not read whole: demo-old-dev\.aleogr\.dev\. Nothing of them is removed\. The read of their pieces failed\.$
+OUTPUT_NOT This plan removes|\| removals \||"removes"|^To remove |removes these by hand|domain-mappings delete
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME", "removal": "unread" \}$
 OUTPUT_NOT PERMISSION_DENIED|domainmappings|ERROR
 OUTPUT_NOT "status": "failed"
 OUTPUT ^nothing to do$

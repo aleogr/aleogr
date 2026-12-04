@@ -1,19 +1,26 @@
 # Stage 5b: both pieces of demo-old-dev.<domain> are still there (its mapping still waiting
 # for its certificate: a mapping is listed whatever its conditions), and another name,
 # demo-gone-dev.<domain>, has two records of other types marked with the project. Each host
-# once, sorted, with everything to remove. A record marked with another project (aleogr:other)
+# once, sorted. Since stage 6.1a the first is removed by the plan and the second stays with the owner. A record marked with another project (aleogr:other)
 # and one with no comment are not this project's: the skill leaves them out.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared, still there: demo-gone-dev\.aleogr\.dev, demo-old-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
+# Stage 6.1a: every piece found at it is exactly the tooling's (the second read, by
+# name, of the two removing skills in mode=plan): the plan removes it, under confirmRemove.
+OUTPUT ^\| removals \| 1 address no longer declared \| remove \|$
+OUTPUT ^This plan removes the address demo-old-dev\.aleogr\.dev: project-apply runs it only with confirmRemove=demo-old-dev\.aleogr\.dev\.$
+OUTPUT "removes": \["demo-old-dev\.aleogr\.dev"\]
+# demo-gone-dev has two records of other types: its record is not the tooling's, so it
+# stays with the owner, with today's line, and it is never removed.
+OUTPUT ^Not declared, still there: demo-gone-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-gone-dev\.aleogr\.dev: the A, TXT records demo-gone-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, and the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "demo-gone-dev\.aleogr\.dev", "mapping": false, "record": "A, TXT" \},$
-OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": "CNAME" \}$
+OUTPUT ^The owner removes these by hand: the tooling does not remove what it did not make\.$
+OUTPUT ^\s*\{ "host": "demo-gone-dev\.aleogr\.dev", "mapping": false, "record": "A, TXT", "removal": "blocked" \},$
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": "CNAME", "removal": "removable" \}$
 OUTPUT_NOT other-dev\.aleogr\.dev|www\.aleogr\.dev|aleogr:other
 OUTPUT_NOT could not be read|were not read
-OUTPUT ^nothing to do$
-OUTPUT "status": "unchanged"
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT_NOT ^nothing to do$
+OUTPUT "status": "would-update"
 OUTPUT "pending": \[\]
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
@@ -26,3 +33,5 @@ NOT_CALLED --force-override|^sleep
 OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
 RESULT_NOT aleogr-shared-ab12
 OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"
+
+OUTPUT_NOT ^To remove demo-old-dev

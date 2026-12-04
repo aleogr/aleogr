@@ -1,0 +1,17 @@
+# The removal did not end well and the person is gone all the same: not this run's
+# removal, and nothing is left to do.
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
+OUTPUT "status": "unchanged"
+OUTPUT "removed": \[\]
+OUTPUT "absent": \["api", "web"\]
+OUTPUT "failed": \[\]
+OUTPUT "pending": \[\]
+OUTPUT ^demo-user@example\.com is not on the list of the service demo-web any more, though the removal of this run did not end well\.$
+OUTPUT_NOT This run changed nothing|was removed from
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

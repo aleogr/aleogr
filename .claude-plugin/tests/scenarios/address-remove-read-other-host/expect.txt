@@ -1,0 +1,9 @@
+# The read answers with a mapping of another name: not an answer about this host, nothing is deleted.
+NOT_CALLED domain-mappings delete
+OUTPUT "status": "failed"
+OUTPUT could not be read
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

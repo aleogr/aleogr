@@ -1,0 +1,16 @@
+# The project's own address and a tenant's: both read first, then each deleted and read again.
+CALLED ^beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^beta run domain-mappings delete --domain=acme\.demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 2 domain-mappings delete
+COUNT 4 domain-mappings describe
+ORDER describe --domain=acme\.demo-dev >> domain-mappings delete
+ORDER delete --domain=demo-dev >> delete --domain=acme\.demo-dev
+OUTPUT "status": "removed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "removed" \}
+OUTPUT \{ "host": "acme\.demo-dev\.example\.dev", "state": "removed" \}
+OUTPUT "removed": \["demo-dev\.example\.dev", "acme\.demo-dev\.example\.dev"\]
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

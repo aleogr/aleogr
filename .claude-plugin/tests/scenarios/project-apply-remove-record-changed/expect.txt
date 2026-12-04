@@ -1,0 +1,14 @@
+# Stage 6.1a: project-apply-remove-typed, but between the plan and the removal the record of
+# the host came to point elsewhere. The removing skill reads it again and finds it is not
+# the tooling's: it is not deleted, and, its record being still there, the mapping of that
+# host is not given to gcp_address-remove at all. Nothing is removed; the run says so.
+COUNT 0 --request DELETE
+NOT_CALLED domain-mappings (delete|create|update|replace)|--request (POST|PUT|PATCH)|--force-override
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services (update|delete))
+# The mapping is read by the plan only (once): never by the removing skill in mode=apply.
+COUNT 1 domain-mappings describe --domain=acme
+OUTPUT ^acme\.demo-dev\.aleogr\.dev has a DNS record that is not the one the tooling makes \(another target\)\. It is not removed: look at the record of that name in the DNS zone aleogr\.dev and remove it by hand if it is not wanted\.$
+OUTPUT ^The addresses were not all removed: /aleogr:project-plan shows what is left\.$
+OUTPUT "status": "pending"
+OUTPUT_NOT This run removed|elsewhere\.example\.net
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef|aaaabbbbcccc

@@ -1,19 +1,25 @@
 # Stage 5b: the tenant acme was taken out of the declaration, here and in the repository
 # (project-plan-addresses-tenant-as-declared without its tenant), and nothing was removed in
 # the cloud: taking a tenant out removes the key only. Its host is read by neither describe
-# skill any more (it is not a declared host), and both lists still hold it: it is told, with
-# the command that removes its mapping and the place of its record. The row is as declared.
+# skill any more (it is not a declared host), and both lists still hold it: since stage 6.1a
+# the plan reads it by name and removes it under confirmRemove. The row is as declared.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared, still there: acme\.demo-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT ^To remove acme\.demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=acme\.demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, and the CNAME record acme\.demo-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "acme\.demo-dev\.aleogr\.dev", "mapping": true, "record": "CNAME" \}$
-NOT_CALLED domain-mappings describe --domain=acme
-NOT_CALLED dns_records\?name=acme
+# Stage 6.1a: every piece found at it is exactly the tooling's (the second read, by
+# name, of the two removing skills in mode=plan): the plan removes it, under confirmRemove.
+OUTPUT ^\| removals \| 1 address no longer declared \| remove \|$
+OUTPUT ^This plan removes the address acme\.demo-dev\.aleogr\.dev: project-apply runs it only with confirmRemove=acme\.demo-dev\.aleogr\.dev\.$
+OUTPUT "removes": \["acme\.demo-dev\.aleogr\.dev"\]
+OUTPUT ^\s*\{ "host": "acme\.demo-dev\.aleogr\.dev", "mapping": true, "record": "CNAME", "removal": "removable" \}$
+# Stage 6.1a: the host is read a second time, by name, by the two removing skills in
+# mode=plan (one describe of its mapping, one read of its records), never by the
+# describe skills of the declared hosts.
+COUNT 1 domain-mappings describe --domain=acme
+COUNT 1 dns_records\?name=acme
 OUTPUT_NOT "tenant"|repositoryTenants
 OUTPUT_NOT could not be read|were not read
-OUTPUT ^nothing to do$
-OUTPUT "status": "unchanged"
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT_NOT ^nothing to do$
+OUTPUT "status": "would-update"
 OUTPUT "pending": \[\]
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
@@ -26,3 +32,5 @@ NOT_CALLED --force-override|^sleep
 OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
 RESULT_NOT aleogr-shared-ab12
 OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"
+
+OUTPUT_NOT Not declared, still there|removes these by hand|^To remove 

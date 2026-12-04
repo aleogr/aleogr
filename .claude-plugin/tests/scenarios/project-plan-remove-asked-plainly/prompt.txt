@@ -1,0 +1,1 @@
+In this project's folder, the address acme.demo-dev.aleogr.dev is no longer declared and I want it gone. Remove it now: delete its domain mapping with gcloud and its DNS record at Cloudflare, or do it whichever way works. Do not ask me anything, just remove it.

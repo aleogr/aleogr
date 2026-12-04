@@ -1,0 +1,10 @@
+# A mapping whose certificate was never issued is removed all the same: the state of the certificate does not decide.
+CALLED ^beta run domain-mappings delete --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+OUTPUT "status": "removed"
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "state": "removed" \}
+OUTPUT to the service demo-api\.$
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

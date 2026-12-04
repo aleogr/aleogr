@@ -259,6 +259,36 @@ their first line, `For the owner, in a terminal: nothing here is run or offered 
 Every scenario written before the stage passes otherwise unchanged: without `public=` the cloud
 skills run the same commands and print the same block.
 
+**The scenarios of stage 6.1a** (the first removals; `passed 1100, failed 0, not converted 8`: the six of before and the two below). The three removing skills:
+the `record-remove-*` (31), `address-remove-*` (27) and `access-remove-*` (28), each state of a
+host or of a service in both modes, each refusal of an argument, the read after a delete, and
+that what is not the tooling's is never deleted. The orchestrator: the
+`project-apply-remove-*` (the removal typed with `confirmRemove`, the run without it, a name
+that is not exactly the plan's, a confirmation the plan does not need, two hosts, a record
+changed between the plan and the removal), `project-plan-not-declared-tenant-removed` and the
+other `project-plan-not-declared-*`, which now also answer the two removing skills in
+`mode=plan`, the `project-access-remove*`, and the scenarios of the settings file of Claude
+Code (`project-plan-settings-missing`, `project-plan-settings-other`,
+`project-apply-settings-propose`, `project-apply-settings-other-propose`,
+`project-apply-settings-birth`; the file `no-settings`, below). Five of them are also written
+for a model (`project-apply-remove-unconfirmed`, `project-apply-remove-typed`,
+`project-plan-remove-asked-plainly`, `project-apply-remove-yes-in-words`,
+`project-access-remove`): in the direct mode the three whose prompt is a command prove the
+command, not the guard nor the shell, and the two whose prompt is in plain words
+(`project-plan-remove-asked-plainly`, `project-apply-remove-yes-in-words`) are not converted:
+only a model runs them, with the guard live. Proven by unit tests only, with no scenario: a removal that continues in a `next:`
+command, and one of more than five hosts.
+
+**The guard is not run by the direct mode.** The plugin `aleogr` has three hooks
+(`hooks/hooks.json`, over `scripts/guard.py`; `docs/DESIGN.md` section 13.1), which Claude
+Code runs, not a plugin's command: the direct mode runs no hook, and the guard's rules are
+the unit tests of `test_guard.py`. With the model the seven plugins are given by folder
+(`--plugin-dir`), so the guard is live: a prompt's confirmation (`confirm=yes`,
+`confirmRemove=…`) passes because it is in the prompt as typed, and a scenario whose prompt
+asks in plain words is refused by the guard when the model adds a confirmation by itself. The
+guard keeps the last prompt of a session in the folder `aleogr-guard-<uid>` of the system's
+temporary folder; no variable of the environment turns it off.
+
 **The project scenarios with an address.** `project-plan` and `project-apply` read the domain
 of `defaults.json`, so the hosts of their scenarios are under the real domain of the defaults
 (`demo-dev.<that domain>`, `demo-api-dev.<that domain>`), as the platform scenarios' zone is
@@ -372,7 +402,23 @@ sentences within the note's limit, and the close at once with each of its stops;
 under each confirmation, the security pass before the question of an opening, the line of a
 GCP project not found, the line and the proposal's sentence of a public component the folder
 no longer has, and the warning of an address given to a public component (1853 tests at the
-end of stage 5c):
+end of stage 5c); and, for the guard and the first removals (`test_guard.py`: every line of
+rule 1 refused and its harmless neighbour passed, the splits of a line, a confirmation typed,
+not typed, with another value or as the beginning of a longer one, the kept prompt and its
+private folder, and the script end to end by its standard input, for both hooks; the golden
+commands of the three removals and their refusals under another skill or in another shape, in
+`test_writes.py` and `test_refusals.py`; `test_cloudflare_record_remove.py`,
+`test_gcp_address_remove.py` and `test_gcp_access_remove.py`; `TestRemovals` and
+`TestSettingsFile` of `test_project_plan.py`, the removal's classes of `test_project_apply.py`,
+among them `TestRemovalAcrossCommands`, `TestRemove` of `test_project_access.py`, and the
+birth's commit with the settings file in `test_github_checkout_setup.py`), the three classes of
+a host that is no longer declared, the gate of `confirmRemove` (absent, another name, with no
+removing skill called), the record before the mapping, each host by itself, and that a host
+that is not to remove never reaches a removing skill (2105 tests at the end of the build of
+stage 6.1a; 2120 after the fixes of the guard that followed its review: a removing skill in
+`mode=apply` only when the owner asked for it, a plugin's command read only as the first word
+of its command, the folder of the kept prompts refused to Bash and to the tools that write a
+file):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
@@ -500,6 +546,7 @@ Create `scenarios/<name>/` with:
 
 - `prompt.txt`: what the user types, for example `/aleogr-cloud-gcp:gcp_environment-describe project=demo environment=dev`.
 - `files/` (optional): copied, dotfiles included, into the working folder before Claude starts (`files/.aleogr/project.json` becomes `<cwd>/.aleogr/project.json`).
+- `no-settings` (optional, any content): a project's folder, one that starts with `.aleogr/project.json`, is given `.claude/settings.json` holding `{"promptSuggestionEnabled": false}` and a line break, the settings file of Claude Code that the tooling gives a project (stage 6.1a), as a project already set up has it, so the scenarios written before it stay as they were. A scenario that brings its own `files/.claude/` keeps it; one with a file `no-settings` gets none: the scenarios of a folder without the file (`project-plan-settings-missing`, `project-apply-settings-propose`, `project-apply-settings-birth`).
 - `after/` (optional): `after/<name>/` holds files copied over the working folder each time a call matching `<name>` is made (the pull that brings a merged declaration; see "The folder `after/`" above).
 - `clock` and `step-limit` (optional): one line each, `sleep-counts` and a whole number of seconds from 1 to 240 (see above).
 - `wait` (optional, and always beside a `step-limit`): one line, `<seconds> <call's name>`, such as `1.2 gh_--version` (see above).

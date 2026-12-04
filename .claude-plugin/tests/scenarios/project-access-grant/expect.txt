@@ -9,6 +9,8 @@ OUTPUT [Aa]nyone on the internet who signs in
 OUTPUT remove-iam-policy-binding --resource-type=cloud-run --service=demo-web .*--member=allAuthenticatedUsers
 RESULT_NOT demo-user@example\.com
 OUTPUT_NOT "action": "(environment-describe|access-grant)"
-# The undo command's template, with the placeholder, and where the addresses are.
-OUTPUT remove-iam-policy-binding --resource-type=cloud-run --service=demo-(api|web|<component>) --region=us-central1 --project=aleogr-dev-demo-ab12 --member="?user:<e-mail>"? --role="?roles/iap\.httpsResourceAccessor"? --condition=None
+# What undoes a grant is this skill's own command, with the placeholder (stage 6.1a):
+# no gcloud command removes a person.
+OUTPUT /aleogr:project-access person=<e-mail> remove=yes
+OUTPUT_NOT member="?user:
 OUTPUT addresses are in the answer of /aleogr:project-plan

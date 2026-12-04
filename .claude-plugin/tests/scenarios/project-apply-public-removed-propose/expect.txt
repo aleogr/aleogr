@@ -3,10 +3,15 @@
 # run closes nothing and reads no cloud, proposes the change, and says in the answer and
 # in the pull request that the service stays open until the owner closes it.
 COUNT 1 ^gh pr create
-CALLED ^gh pr create .*--body "?Proposed by aleogr\. The repository declares web public and this change no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\."?$
+CALLED ^gh pr create .*--body "?Proposed by aleogr\. Applying this removes addresses, under confirmRemove\. The repository declares web public and this change no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\."?$
 OUTPUT ^The repository declares web public and this change no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\.$
 OUTPUT ^The repository declares web public and the declaration of this folder no longer has it: .* For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT "item": "pull request #7 is open"
 OUTPUT "status": "updated"
 NOT_CALLED ^run services|^projects list|domain-mappings|^curl|^secrets
 OUTPUT_NOT Closed at once|gcp_deploy-setup|may still be open
+# Stage 6.1a: the component taken out had an address (and a tenant under it) in the
+# repository's copy: applying the change, once merged, removes them under confirmRemove.
+# The answer names them; the pull request, whose note is short, says it in its short form
+# and keeps the sentence of the service that stays open whole.
+OUTPUT ^Applying this after the merge removes the addresses acme\.demo-dev\.aleogr\.dev, demo-dev\.aleogr\.dev, under confirmRemove\.$

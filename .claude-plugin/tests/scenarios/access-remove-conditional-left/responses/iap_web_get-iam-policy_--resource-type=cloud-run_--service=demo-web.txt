@@ -1,0 +1,22 @@
+{
+  "bindings": [
+    {
+      "members": [
+        "user:demo-user@example.com",
+        "user:owner@example.com"
+      ],
+      "role": "roles/iap.httpsResourceAccessor"
+    },
+    {
+      "members": [
+        "user:demo-user@example.com"
+      ],
+      "role": "roles/iap.httpsResourceAccessor",
+      "condition": {
+        "title": "until-june",
+        "expression": "request.time < timestamp('2027-06-01T00:00:00Z')"
+      }
+    }
+  ],
+  "etag": "BwYxxxxxxxx="
+}

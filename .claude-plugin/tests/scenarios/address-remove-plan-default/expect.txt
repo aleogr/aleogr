@@ -1,0 +1,18 @@
+# No mode: a plan. The mapping reaches a service of the project: removable, and nothing is deleted.
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED domain-mappings delete
+COUNT 1 domain-mappings describe
+OUTPUT "mode": "plan"
+OUTPUT "status": "would-remove"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "removable" \}
+OUTPUT "removable": \["demo-dev\.example\.dev"\]
+OUTPUT "removed": \[\]
+OUTPUT "deleteRan": \[\]
+OUTPUT "pending": \[\]
+OUTPUT ^A run with mode=apply would remove the mapping of the address demo-dev\.example\.dev to the service demo-web\.$
+OUTPUT_NOT change nothing|changed nothing
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

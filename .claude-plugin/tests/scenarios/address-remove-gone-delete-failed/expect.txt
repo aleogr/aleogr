@@ -1,0 +1,13 @@
+# The delete fails, and the host read again has no mapping: absent, never said to be removed by this run.
+CALLED ^beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+OUTPUT "status": "unchanged"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "absent" \}
+OUTPUT "removed": \[\]
+OUTPUT "deleteRan": \[\]
+OUTPUT ^The address demo-dev\.example\.dev has no mapping any more, though the delete of this run did not end well
+OUTPUT_NOT changed nothing
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

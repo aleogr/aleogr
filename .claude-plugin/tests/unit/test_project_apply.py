@@ -1639,6 +1639,7 @@ class TestAddresses(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # The review of part 3a: a run that takes more than one command
 
+import contextlib  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import shlex  # noqa: E402
@@ -3134,6 +3135,464 @@ class TestCloseAtOnce(unittest.TestCase):
             "closeOnly": "yes", "mode": "apply"})
 
 
+# ---------------------------------------------------------------------------
+# Stage 6.1a: confirmRemove and the removal, the run's last step
+
+OLD = "demo-old-dev.aleogr.dev"
+GONE = "demo-gone-dev.aleogr.dev"
+REMOVAL_VALUES = {"domain": "aleogr.dev", "dnsSecret": "cloudflare-dns",
+                  "sharedProject": "shared"}
+
+
+def removal_row(n=1):
+    return ("removals", "%d address%s no longer declared" % (n, "" if n == 1 else "es"),
+            "remove")
+
+
+def rplan(hosts=(OLD,), rows_=None, classes=None, **outputs):
+    """A plan that removes `hosts`: the row, `removes` and each host's entry."""
+    classes = classes or {}
+    removing = sorted(h for h in hosts if classes.get(h, "removable") == "removable")
+    p = FakePlan(rows=list(rows_ or ROWS) + ([removal_row(len(removing))] if removing
+                                               else []),
+                 notDeclared=[{"host": h, "mapping": True, "record": "CNAME",
+                               "removal": classes.get(h, "removable")}
+                              for h in sorted(hosts)], **outputs)
+    if removing:
+        p.outputs["removes"] = removing
+    p.reads.values.update(REMOVAL_VALUES)
+    return p
+
+
+def records_removed(states, key="ready", answer=()):
+    """cloudflare_record-remove mode=apply: {host: state}."""
+    removed = [h for h, st in states.items() if st == "removed"]
+    status = ("failed" if "failed" in states.values() else "blocked" if "blocked"
+              in states.values() else "removed" if removed else "unchanged")
+    return res(status, answer=answer, key=key,
+               hosts=[{"host": h, "record": st, "differs": []} for h, st in states.items()],
+               removed=removed, deleted=removed)
+
+
+def mappings_removed(states, answer=()):
+    """gcp_address-remove mode=apply: {host: state}."""
+    removed = [h for h, st in states.items() if st == "removed"]
+    status = ("failed" if "failed" in states.values() else "blocked" if "blocked"
+              in states.values() else "removed" if removed else "unchanged")
+    return res(status, answer=answer,
+               addresses=[{"host": h, "state": st, "reason": None}
+                          for h, st in states.items()],
+               removed=removed, deleteRan=removed)
+
+
+def removal_answers(record=None, mapping=None):
+    return {"gcp_environment-describe": SHARED_OK,
+            "cloudflare_record-remove": record or records_removed({OLD: "removed"}),
+            "gcp_address-remove": mapping or mappings_removed({OLD: "removed"})}
+
+
+REMOVERS = ("cloudflare_record-remove", "gcp_address-remove")
+
+
+class TestRemoveArgument(unittest.TestCase):
+    def test_hosts_each_once_separated_by_commas(self):
+        self.assertEqual(skill.remove_argument("%s,%s" % (OLD, GONE)), [GONE, OLD])
+        self.assertEqual(skill.remove_argument("acme.demo-dev.aleogr.dev"),
+                         ["acme.demo-dev.aleogr.dev"])
+        for bad in ("", ",", OLD + ",", "%s,%s" % (OLD, OLD), "yes", "Demo.example.dev",
+                    "demo-dev.example.dev ", "*.example.dev", "a b.example.dev",
+                    "demo-dev.example.dev;x", "https://demo-dev.example.dev", "-x.dev"):
+            self.assertIsNone(skill.remove_argument(bad), bad)
+            self.assertEqual(skill.validate_args({"confirmRemove": bad}),
+                             skill.REMOVE_INVALID)
+        self.assertIsNone(skill.validate_args({"confirmRemove": OLD}))
+        self.assertIsNone(skill.validate_args({"confirmRemove": OLD, "confirm": "yes",
+                                               "confirmVisibility": "public",
+                                               "confirmPublic": "web"}))
+        self.assertIn("confirmRemove=<addresses>", skill.ARGUMENT_UNKNOWN)
+        self.assertIn("confirmRemove=<address>[,<address>]", skill.ARGUMENTS_HOW)
+
+
+class TestRemoval(unittest.TestCase):
+    def run_(self, plans, answers=None, args=None, **kw):
+        return Harness(plans, removal_answers() if answers is None else answers,
+                       args={"confirmRemove": OLD} if args is None else args, **kw).run()
+
+    def test_typed_the_record_then_the_mapping_then_the_plan(self):
+        h = self.run_([rplan(), FakePlan()])
+        self.assertEqual(names(h), ["gcp_environment-describe", "cloudflare_record-remove",
+                                    "gcp_address-remove"])
+        self.assertEqual(h.calls[0], ("gcp_environment-describe",
+                                      {"project": "shared", "platform": "shared"}, True))
+        self.assertEqual(h.calls[1][1:], ({
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo", "hosts": OLD, "mode": "apply"}, False))
+        self.assertEqual(h.calls[2][1:], ({
+            "projectId": PID, "region": "us-central1", "project": "demo",
+            "domain": "aleogr.dev", "hosts": OLD, "mode": "apply"}, False))
+        self.assertEqual(len(h.plan_calls), 2)
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.block["pending"], [])
+        self.assertEqual(h.lines[:2], ["cloudflare_record-remove: removed",
+                                       "gcp_address-remove: removed"])
+        self.assertIn("This run removed the address %s." % OLD, h.lines)
+        self.assertNotIn(SHARED, " ".join(h.lines) + str(h.block))
+
+    def test_confirm_yes_alone_makes_the_rest_and_removes_nothing(self):
+        first = rplan(rows_=rows(ci_secrets=("missing: GCP_IMAGE_PATH", "set")))
+        h = self.run_([first, rplan()], {"github_variables-set": res("updated")},
+                      args={"confirm": "yes"})
+        self.assertEqual(names(h), ["github_variables-set"])
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.block["pending"], [skill.item(
+            "confirm remove %s" % OLD, "/aleogr:project-apply confirmRemove=%s" % OLD)])
+        self.assertIn("Nothing was removed: removing the address %s waits for its "
+                      "confirmation." % OLD, h.lines)
+        # Nothing else to make: the run ends pending, with the same item.
+        h = self.run_([rplan()], {}, args={"confirm": "yes"})
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [skill.item(
+            "confirm remove %s" % OLD, "/aleogr:project-apply confirmRemove=%s" % OLD)])
+
+    def test_no_confirmation_at_all_changes_nothing(self):
+        h = self.run_([rplan()], {}, args={})
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [skill.item(
+            "confirm remove %s" % OLD, "/aleogr:project-apply confirmRemove=%s" % OLD)])
+        first = rplan(rows_=rows(ci_secrets=("missing: GCP_IMAGE_PATH", "set")))
+        h = self.run_([first], {}, args={})
+        self.assertEqual(h.calls, [])
+        self.assertEqual([x["item"] for x in h.block["pending"]],
+                         ["confirm", "confirm remove %s" % OLD])
+        self.assertEqual(h.block["pending"][0]["how"], skill.CONFIRM_HOW)
+
+    def test_not_exactly_what_the_plan_removes_fails_before_anything(self):
+        both = rplan((OLD, GONE))
+        for plan, given, sentence in (
+                (rplan(), GONE, skill.CONFIRM_REMOVE_NOT_EXACT % (GONE, OLD)),
+                (both, OLD, skill.CONFIRM_REMOVE_NOT_EXACT % (OLD, "%s, %s" % (GONE, OLD))),
+                (rplan(), "%s,%s" % (OLD, GONE),
+                 skill.CONFIRM_REMOVE_NOT_EXACT % ("%s,%s" % (GONE, OLD), OLD)),
+                (FakePlan(), OLD, skill.CONFIRM_REMOVE_NOT_NEEDED % OLD),
+                # A host the plan lists as blocked or not read is not one it removes.
+                (rplan(classes={OLD: "blocked"}), OLD, skill.CONFIRM_REMOVE_NOT_NEEDED % OLD),
+                (rplan(classes={OLD: "unread"}), OLD, skill.CONFIRM_REMOVE_NOT_NEEDED % OLD),
+                # Something else to make does not make it pass.
+                (FakePlan(rows=rows(ci_secrets=("missing: GCP_IMAGE_PATH", "set"))), OLD,
+                 skill.CONFIRM_REMOVE_NOT_NEEDED % OLD)):
+            for extra in ({}, {"confirm": "yes"}):
+                h = self.run_([plan], {"github_variables-set": res("updated")},
+                              args=dict({"confirmRemove": given}, **extra))
+                self.assertEqual(h.calls, [], (given, extra))
+                self.assertEqual(len(h.plan_calls), 1)
+                self.assertEqual(h.block["status"], "failed")
+                self.assertIn(sentence, h.lines)
+                self.assertEqual(h.block["pending"][0]["item"], "confirm remove")
+        # The exact command: what the plan does remove, or confirm=yes when nothing.
+        h = self.run_([both], {}, args={"confirmRemove": OLD})
+        self.assertEqual(h.block["pending"][0]["how"],
+                         "/aleogr:project-apply confirmRemove=%s,%s" % (GONE, OLD))
+
+    def test_judged_against_the_first_plan_not_one_made_after_an_update(self):
+        behind = FakePlan(rows=rows(declaration=("behind", "update")))
+        h = self.run_([behind, rplan()], {"github_checkout-setup": res("updated")})
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "failed")
+        # confirm=yes: the folder is updated, the plan after it lists the removal, and
+        # this run removes nothing: the removal is the next run's.
+        h = self.run_([behind, rplan(), rplan()], {"github_checkout-setup": res("updated")},
+                      args={"confirm": "yes"})
+        self.assertEqual(names(h), ["github_checkout-setup"])
+        self.assertEqual(h.block["pending"], [skill.item(
+            "confirm remove %s" % OLD, "/aleogr:project-apply confirmRemove=%s" % OLD)])
+
+    def test_it_is_the_last_step_after_everything_that_is_made(self):
+        first = rplan(rows_=rows(ci_secrets=("missing: GCP_IMAGE_PATH", "set")))
+        answers = removal_answers()
+        answers["github_variables-set"] = res("updated")
+        h = self.run_([first, FakePlan()], answers)
+        self.assertEqual(names(h), ["github_variables-set", "gcp_environment-describe",
+                                    "cloudflare_record-remove", "gcp_address-remove"])
+        self.assertEqual(h.block["status"], "updated")
+        # A stop of what is made, after a change: nothing is removed in that run.
+        answers["github_variables-set"] = res("failed", answer=["It failed."])
+        first = rplan(rows_=rows(settings=("differs", "update"),
+                                 ci_secrets=("missing: GCP_IMAGE_PATH", "set")))
+        answers["github_repo-configure"] = res("updated")
+        h = self.run_([first, rplan()], answers)
+        for name in REMOVERS:
+            self.assertEqual(h.called(name), [])
+
+    def test_a_record_that_is_not_gone_keeps_its_mapping(self):
+        for state in ("blocked", "failed"):
+            answers = removal_answers(records_removed(
+                {OLD: state}, answer=["The record of %s is not the tooling's." % OLD]))
+            h = self.run_([rplan()], answers)
+            self.assertEqual(h.called("gcp_address-remove"), [], state)
+            self.assertEqual(h.block["status"], "failed" if state == "failed" else "pending")
+            self.assertEqual(h.block["pending"],
+                             [skill.item("removal: %s" % OLD, skill.REMOVAL_HOW % OLD)])
+            self.assertIn("The record of %s is not the tooling's." % OLD, h.lines)
+            self.assertIn(skill.REMOVALS_NOT_ALL, h.lines)
+            self.assertNotIn("This run removed", " ".join(h.lines))
+
+    def test_a_record_already_gone_lets_the_mapping_go(self):
+        h = self.run_([rplan(), FakePlan()],
+                      removal_answers(records_removed({OLD: "absent"})))
+        self.assertEqual([c[1]["hosts"] for c in h.called("gcp_address-remove")], [OLD])
+        self.assertEqual(h.lines[0], "gcp_address-remove: removed")
+        self.assertIn("This run removed the address %s." % OLD, h.lines)
+
+    def test_one_host_blocked_or_failed_does_not_hold_the_others(self):
+        answers = removal_answers(
+            records_removed({GONE: "blocked", OLD: "removed"}),
+            mappings_removed({OLD: "removed"}))
+        h = self.run_([rplan((OLD, GONE)), rplan((GONE,), classes={GONE: "blocked"})],
+                      answers, args={"confirmRemove": "%s,%s" % (GONE, OLD)})
+        self.assertEqual([c[1]["hosts"] for c in h.called("cloudflare_record-remove")],
+                         ["%s,%s" % (GONE, OLD)])
+        self.assertEqual([c[1]["hosts"] for c in h.called("gcp_address-remove")], [OLD])
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.block["pending"],
+                         [skill.item("removal: %s" % GONE, skill.REMOVAL_HOW % GONE)])
+        self.assertIn("This run removed the address %s." % OLD, h.lines)
+        # The mapping of one fails: the other's is still removed in the same call.
+        answers = removal_answers(
+            records_removed({GONE: "removed", OLD: "removed"}),
+            mappings_removed({GONE: "failed", OLD: "removed"}))
+        h = self.run_([rplan((OLD, GONE)), rplan((GONE,))], answers,
+                      args={"confirmRemove": "%s,%s" % (GONE, OLD)})
+        self.assertEqual(h.block["pending"],
+                         [skill.item("removal: %s" % GONE, skill.REMOVAL_HOW % GONE)])
+        self.assertEqual(len(h.plan_calls), 2)  # the closing plan still runs
+
+    def test_the_key_not_ready_removes_nothing(self):
+        for key in ("not stored", "refused"):
+            answers = removal_answers(res(key=key, hosts=[], removed=[], deleted=[]))
+            h = self.run_([rplan()], answers)
+            self.assertEqual(h.called("gcp_address-remove"), [])
+            self.assertIn(skill.REMOVE_KEY_NOT_READY, h.lines)
+            self.assertEqual(h.block["status"], "pending")
+
+    def test_an_answer_that_is_not_one_state_per_host_stops_the_removal(self):
+        for bad in (res("failed", answer=["It failed."], key="ready", hosts=None),
+                    res(key="ready", hosts=[]), res(key=None, hosts=None),
+                    res(key="ready", hosts=[{"host": GONE, "record": "removed"}]),
+                    res(key="ready", hosts=[{"host": OLD, "record": "removable"}])):
+            h = self.run_([rplan()], removal_answers(bad))
+            self.assertEqual(h.called("gcp_address-remove"), [])
+            self.assertIn(skill.REMOVALS_NOT_READ, h.lines)
+            self.assertEqual(h.block["status"], "failed")
+        for bad in (res("failed", addresses=None), res(addresses=[]),
+                    res(addresses=[{"host": OLD, "state": "removable"}])):
+            h = self.run_([rplan(), rplan()], removal_answers(mapping=bad))
+            self.assertIn(skill.REMOVALS_NOT_READ, h.lines)
+            # The record was removed: the closing plan runs, and the status says so.
+            self.assertEqual(h.block["status"], "updated")
+            self.assertEqual(h.block["pending"],
+                             [skill.item("removals", skill.REMOVALS_HOW)])
+
+    def test_no_shared_project_removes_nothing(self):
+        answers = removal_answers()
+        answers["gcp_environment-describe"] = res(exists=False)
+        h = self.run_([rplan()], answers)
+        for name in REMOVERS:
+            self.assertEqual(h.called(name), [])
+        self.assertIn(skill.REMOVE_SHARED_NOT_READY, h.lines)
+
+    def test_only_a_host_the_plan_says_removable_is_ever_passed(self):
+        # The plan's entry of a host it names in `removes` does not say removable (a
+        # plan that contradicts itself): the host is passed to no skill.
+        p = rplan()
+        p.outputs["notDeclared"][0]["removal"] = "blocked"
+        h = self.run_([p, p])
+        self.assertEqual(h.calls, [])
+        a = TestApply({"confirmRemove": OLD}, FakeCtx(), skill.new_carry(),
+                      plan_fn=lambda a: rplan(), call_fn=lambda *a: res())
+        for hosts in ([], [GONE], [OLD, GONE], [OLD] * 6):
+            with self.assertRaises(AssertionError):
+                a.only_removable([OLD, GONE], hosts)
+        a.only_removable([OLD], [OLD])
+
+    def test_five_hosts_a_call_each_batch_its_records_then_its_mappings(self):
+        hosts = ["demo-h%d-dev.aleogr.dev" % i for i in range(7)]
+        answers = {"gcp_environment-describe": SHARED_OK,
+                   "cloudflare_record-remove": [
+                       records_removed(dict((x, "removed") for x in hosts[:5])),
+                       records_removed(dict((x, "removed") for x in hosts[5:]))],
+                   "gcp_address-remove": [
+                       mappings_removed(dict((x, "removed") for x in hosts[:5])),
+                       mappings_removed(dict((x, "removed") for x in hosts[5:]))]}
+        h = self.run_([rplan(hosts), FakePlan()], answers,
+                      args={"confirmRemove": ",".join(reversed(hosts))})
+        self.assertEqual([(c[0], c[1]["hosts"]) for c in h.calls[1:]], [
+            ("cloudflare_record-remove", ",".join(hosts[:5])),
+            ("gcp_address-remove", ",".join(hosts[:5])),
+            ("cloudflare_record-remove", ",".join(hosts[5:])),
+            ("gcp_address-remove", ",".join(hosts[5:]))])
+        self.assertIn("This run removed the addresses %s." % ", ".join(hosts), h.lines)
+        self.assertEqual(h.block["status"], "updated")
+
+    def test_needed_confirmation_names_every_confirmation_the_plan_needs(self):
+        p = rplan(exposes=True, opens=["web"], visibility="public")
+        a = TestApply({}, FakeCtx(), skill.new_carry(), plan_fn=lambda a: p,
+                      call_fn=lambda *a: res())
+        self.assertEqual(a.needed_confirmation(p),
+                         "/aleogr:project-apply confirmVisibility=public confirmPublic=web "
+                         "confirmRemove=%s" % OLD)
+        self.assertEqual(a.needed_confirmation(rplan((OLD, GONE))),
+                         "/aleogr:project-apply confirmRemove=%s,%s" % (GONE, OLD))
+
+    def test_a_start_still_needs_confirm_yes_and_the_command_repeats_the_removal(self):
+        p = rplan(**START_PLAN) if False else rplan(
+            rows_=START_PLAN["rows"], database=START_PLAN["database"])
+        h = self.run_([p], {})
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["pending"], [skill.item(
+            "confirm", "/aleogr:project-apply confirmRemove=%s confirm=yes" % OLD)])
+
+
+class TestRemovalAcrossCommands(unittest.TestCase):
+    """A run in more than one command: the next command has the same arguments, and its
+    first plan no longer lists a host that is already gone."""
+
+    ARGS = {"confirmRemove": "%s,%s" % (GONE, OLD)}
+    HOSTS = ["demo-h%d-dev.aleogr.dev" % i for i in range(6)]
+
+    def test_the_carry_remembers_what_the_first_plan_removed(self):
+        hosts = self.HOSTS
+        args = {"confirmRemove": ",".join(hosts)}
+        answers = {"gcp_environment-describe": SHARED_OK,
+                   "cloudflare_record-remove": records_removed(
+                       dict((x, "removed") for x in hosts[:5])),
+                   "gcp_address-remove": mappings_removed(
+                       dict((x, "removed") for x in hosts[:5]))}
+        # The step limit has passed: one step (the first batch's records), then continue.
+        h1 = Harness([rplan(hosts)], answers, args=args, ctx=FakeCtx(step=False)).run()
+        self.assertEqual(names(h1), ["gcp_environment-describe", "cloudflare_record-remove"])
+        self.assertEqual(h1.block["status"], "continue")
+        carry = h1.ctx.continued[1]
+        self.assertEqual(carry["removeConfirmed"], hosts)
+        self.assertEqual(carry["removed"], hosts[:5])
+        self.assertEqual(carry["made"], ["cloudflare_record-remove: removed"])
+        self.assertEqual(skill._valid_carry(carry), carry)
+        # The next command: its plan still lists the six (five mappings are left); the
+        # records are asked again and are absent, the mappings go.
+        answers["cloudflare_record-remove"] = records_removed(
+            dict((x, "absent") for x in hosts[:5]))
+        h2 = Harness([rplan(hosts)], answers, args=args,
+                     ctx=FakeCtx(step=[True, True, False]), carry=carry).run()
+        self.assertEqual(names(h2), ["gcp_environment-describe", "cloudflare_record-remove",
+                                     "gcp_address-remove"])
+        self.assertEqual(h2.block["status"], "continue")
+        carry = h2.ctx.continued[1]
+        # The third: the plan lists only the last host, which is not exactly what
+        # confirmRemove names any more; the run does not end failed for it.
+        answers["cloudflare_record-remove"] = records_removed({hosts[5]: "removed"})
+        answers["gcp_address-remove"] = mappings_removed({hosts[5]: "removed"})
+        h3 = Harness([rplan(hosts[5:]), FakePlan()], answers, args=args,
+                     carry=carry).run()
+        self.assertEqual([c[1]["hosts"] for c in h3.calls[1:]], [hosts[5], hosts[5]])
+        self.assertEqual(h3.block["status"], "updated")
+        self.assertEqual(h3.block["pending"], [])
+        self.assertIn("This run removed the addresses %s." % ", ".join(hosts), h3.lines)
+        self.assertEqual(h3.lines[:2], ["cloudflare_record-remove: removed",
+                                        "gcp_address-remove: removed"])
+
+    def test_a_later_plan_with_nothing_left_ends_well(self):
+        carry = skill.new_carry()
+        carry.update(removeConfirmed=[GONE, OLD], removed=[GONE, OLD], changed=True,
+                     cloudChanged=True, made=["cloudflare_record-remove: removed",
+                                              "gcp_address-remove: removed"])
+        h = Harness([FakePlan()], {}, args=self.ARGS, carry=carry).run()
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "updated")
+        self.assertIn("This run removed the addresses %s, %s." % (GONE, OLD), h.lines)
+
+    def test_another_run_s_carry_or_other_arguments_do_not_pass(self):
+        # The same plan with nothing to remove, and no carry: failed.
+        h = Harness([FakePlan()], {}, args=self.ARGS).run()
+        self.assertEqual(h.block["status"], "failed")
+        # A carry confirmed for other hosts does not cover these arguments.
+        carry = skill.new_carry()
+        carry.update(removeConfirmed=[OLD])
+        h = Harness([FakePlan()], {}, args=self.ARGS, carry=carry).run()
+        self.assertEqual(h.block["status"], "failed")
+
+    def test_a_later_command_removes_only_what_its_own_plan_still_lists(self):
+        # Carried as confirmed, but this command's plan says GONE is now blocked (its
+        # record was changed by hand between the commands): only OLD is passed.
+        carry = skill.new_carry()
+        carry.update(removeConfirmed=[GONE, OLD])
+        later = rplan((OLD, GONE), classes={GONE: "blocked"})
+        h = Harness([later, later], removal_answers(), args=self.ARGS, carry=carry).run()
+        for name in REMOVERS:
+            self.assertEqual([c[1]["hosts"] for c in h.called(name)], [OLD])
+        # A host the later plan newly lists, which was never confirmed, is not passed.
+        new = "demo-new-dev.aleogr.dev"
+        later = rplan((OLD, new))
+        h = Harness([later, later], removal_answers(), args=self.ARGS, carry=carry).run()
+        for name in REMOVERS:
+            self.assertEqual([c[1]["hosts"] for c in h.called(name)], [OLD])
+
+    def test_what_a_carry_may_hold(self):
+        c = skill.new_carry()
+        self.assertEqual((c["removeConfirmed"], c["removed"]), (None, []))
+        c.update(removeConfirmed=[GONE, OLD], removed=[OLD],
+                 made=["cloudflare_record-remove: removed", "gcp_address-remove: removed"])
+        self.assertEqual(skill._valid_carry(c), c)
+        for key, values in (
+                ("removeConfirmed", [[], [OLD, GONE], [OLD, OLD], ["Not a host"], OLD,
+                                     [1], ["yes; rm"]]),
+                ("removed", [None, [OLD, OLD], ["UPPER.dev"], OLD, [None]]),
+                ("made", [["gcp_address-remove: deleted"], ["gcp_access-remove: removed"]])):
+            for v in values:
+                bad = dict(c)
+                bad[key] = v
+                self.assertIsNone(skill._valid_carry(bad), (key, v))
+
+
+class TestRemovalProposal(unittest.TestCase):
+    PR = res("created", pullRequest={"number": 7, "url": "https://x/pull/7"})
+
+    def proposed(self, hosts, **outputs):
+        plan = FakePlan(rows=rows(declaration=("changed here", "propose"),
+                                  services=("not checked until the change is merged",
+                                            "none")),
+                        changed=[".aleogr/project.json"], folderRemoves=hosts, **outputs)
+        return Harness([plan], {"github_pull-request-open": self.PR}).run()
+
+    def test_the_answer_and_the_pull_request_say_what_the_merge_removes(self):
+        line = "Applying this after the merge removes the address %s, under confirmRemove."
+        h = self.proposed([OLD])
+        self.assertIn(line % OLD, h.lines)
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["note"], line % OLD)
+        self.assertEqual(names(h), ["github_pull-request-open"])  # nothing is removed
+        h = self.proposed([])
+        self.assertNotIn("note", h.called("github_pull-request-open")[0][1])
+
+    def test_a_long_list_is_short_in_the_note_and_whole_in_the_answer(self):
+        hosts = sorted("tenant%d.demo-dev.aleogr.dev" % i for i in range(12))
+        h = self.proposed(hosts)
+        note = h.called("github_pull-request-open")[0][1]["note"]
+        self.assertEqual(note, skill.FOLDER_REMOVES_SHORT)
+        self.assertLessEqual(len(note), skill.NOTE_LIMIT)
+        self.assertIn("Applying this after the merge removes the addresses %s, under "
+                      "confirmRemove." % ", ".join(hosts), h.lines)
+
+    def test_the_note_stays_within_its_limit_beside_the_other_sentences(self):
+        removal = (PP.FOLDER_REMOVES_LINE % PP.addresses_text([OLD]),) * 2
+        notes = [skill.PROPOSAL_WARNING, skill.DATABASE_WARNING, skill.ADDRESS_WARNING]
+        note = skill.pull_request_note(notes, [], (), removal)
+        self.assertLessEqual(len(note), skill.NOTE_LIMIT)
+        self.assertIn(skill.FOLDER_REMOVES_SHORT, note)
+        note = skill.pull_request_note(notes[1:], [], (), removal)
+        self.assertLessEqual(len(note), skill.NOTE_LIMIT)
+        self.assertIn(removal[0], note)
+
+
 class TestSuites(unittest.TestCase):
     """The versions are checked before the first read: every plugin command this
     orchestrator can call is asked `--suite` right after its arguments are validated."""
@@ -3195,6 +3654,129 @@ class TestSuites(unittest.TestCase):
         # Each command asked once for its suite, and nothing invoked or run.
         self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
         self.assertEqual(ran, [])
+
+
+class TestSettingsFile(unittest.TestCase):
+    """.claude/settings.json (stage 6.1a): the one file this module writes, only when the
+    folder has none, right before the declaration is sent or proposed."""
+
+    def setUp(self):
+        self.old = os.getcwd()
+        self.dir = tempfile.mkdtemp()
+        os.chdir(self.dir)
+
+    def tearDown(self):
+        os.chdir(self.old)
+        shutil.rmtree(self.dir)
+
+    def run_apply(self, plan, answers=None):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            h = Harness([plan, FakePlan(rows=REPO_ROWS, decl=PRIV_DECL)], answers or {}).run()
+        return h, err.getvalue()
+
+    def proposal(self, **outputs):
+        return FakePlan(rows=repo_rows(declaration=("changed here", "propose")),
+                        decl=PRIV_DECL, **outputs)
+
+    def read(self):
+        with open(".claude/settings.json", "rb") as f:
+            return f.read()
+
+    def test_missing_is_written_and_proposed(self):
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, err = self.run_apply(self.proposal(settingsFile="missing"),
+                                {"github_pull-request-open": pr})
+        self.assertEqual(self.read(), b'{"promptSuggestionEnabled": false}\n')
+        self.assertEqual(err, "+ write .claude/settings.json\n")
+        a = h.called("github_pull-request-open")[0][1]
+        self.assertEqual(a["paths"], ".aleogr/project.json,.claude/settings.json")
+        self.assertEqual(a["title"], "Add the settings of Claude Code")
+        self.assertIn(skill.SETTINGS_WRITTEN, h.lines)
+        self.assertEqual(h.block["status"], "updated")
+
+    def test_a_changed_declaration_keeps_its_title(self):
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, _ = self.run_apply(self.proposal(settingsFile="missing",
+                                            changed=[".aleogr/project.json"]),
+                              {"github_pull-request-open": pr})
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["title"],
+                         "Change the project declaration")
+
+    def test_as_declared_is_proposed_and_not_written(self):
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, err = self.run_apply(self.proposal(changed=[".aleogr/project.json"]),
+                                {"github_pull-request-open": pr})
+        self.assertFalse(os.path.exists(".claude"))
+        self.assertEqual(err, "")
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["paths"],
+                         ".aleogr/project.json,.claude/settings.json")
+        self.assertNotIn(skill.SETTINGS_WRITTEN, h.lines)
+
+    def test_other_is_never_written_and_never_proposed(self):
+        os.makedirs(".claude")
+        with open(".claude/settings.json", "w") as f:
+            f.write('{"model": "x"}')
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, err = self.run_apply(self.proposal(settingsFile="other",
+                                              changed=[".aleogr/project.json"]),
+                                {"github_pull-request-open": pr})
+        self.assertEqual(self.read(), b'{"model": "x"}')
+        self.assertEqual(err, "")
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["paths"],
+                         ".aleogr/project.json")
+
+    def test_a_file_that_came_since_the_plan_is_never_overwritten(self):
+        for text, sent in (('{"model": "x"}', False),
+                           ('{"promptSuggestionEnabled": false, "model": "x"}', True)):
+            with self.subTest(text=text):
+                os.makedirs(".claude", exist_ok=True)
+                with open(".claude/settings.json", "w") as f:
+                    f.write(text)
+                pr = res("created", pullRequest={"number": 7, "url": "u"})
+                h, err = self.run_apply(self.proposal(settingsFile="missing"),
+                                        {"github_pull-request-open": pr})
+                self.assertEqual(self.read(), text.encode())
+                self.assertEqual(err, "")
+                self.assertEqual(
+                    ".claude/settings.json" in
+                    h.called("github_pull-request-open")[0][1]["paths"], sent)
+
+    def test_the_birth_sends_it_with_the_declaration(self):
+        birth = FakePlan(rows=repo_rows(declaration=("not sent yet", "send")),
+                         decl=PRIV_DECL, settingsFile="missing")
+        h, err = self.run_apply(birth, {"github_checkout-setup": res("created")})
+        self.assertEqual(self.read(), b'{"promptSuggestionEnabled": false}\n')
+        self.assertEqual(h.called("github_checkout-setup")[0][1],
+                         {"owner": "example-org", "name": "demo",
+                          "with": ".claude/settings.json", "mode": "apply"})
+        self.assertIn(skill.SETTINGS_WRITTEN, h.lines)
+
+    def test_the_birth_of_a_folder_that_has_it(self):
+        birth = FakePlan(rows=repo_rows(declaration=("not sent yet", "send")),
+                         decl=PRIV_DECL)
+        h, err = self.run_apply(birth, {"github_checkout-setup": res("created")})
+        self.assertEqual(h.called("github_checkout-setup")[0][1]["with"],
+                         ".claude/settings.json")
+        self.assertFalse(os.path.exists(".claude"))
+
+    def test_the_birth_never_sends_one_that_is_not_the_toolings(self):
+        birth = FakePlan(rows=repo_rows(declaration=("not sent yet", "send")),
+                         decl=PRIV_DECL, settingsFile="other")
+        h, err = self.run_apply(birth, {"github_checkout-setup": res("created")})
+        self.assertNotIn("with", h.called("github_checkout-setup")[0][1])
+        self.assertFalse(os.path.exists(".claude"))
+
+    def test_the_module_writes_this_file_and_no_other(self):
+        self.assertEqual(common.FILE_WRITES["project-apply"], [r"\.claude/settings\.json"])
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("write_file("), 1)
+        self.assertIn('common.write_file("project-apply", PP.SETTINGS_FILE, '
+                      'PP.SETTINGS_CONTENT)', text)
+        for path in (".aleogr/project.json", ".claude/settings.local.json", "x/settings.json",
+                     ".claude/settings.json.bak"):
+            with self.assertRaises(common.WriteRefused):
+                common.write_file("project-apply", path, "{}")
 
 
 if __name__ == "__main__":

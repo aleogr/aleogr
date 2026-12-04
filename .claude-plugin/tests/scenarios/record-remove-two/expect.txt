@@ -1,0 +1,19 @@
+# The project's own address and a tenant's: both read first, then each deleted by its own id and read again.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00001111 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00004444 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+COUNT 2 --request DELETE
+ORDER dns_records\?name=acme\.demo-dev >> --request DELETE
+ORDER dns_records/aaaabbbbccccddddeeeeffff00001111 >> dns_records/aaaabbbbccccddddeeeeffff00004444
+OUTPUT "status": "removed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "removed" \}
+OUTPUT \{ "host": "acme\.demo-dev\.example\.dev", "record": "removed" \}
+OUTPUT "removed": \["demo-dev\.example\.dev", "acme\.demo-dev\.example\.dev"\]
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

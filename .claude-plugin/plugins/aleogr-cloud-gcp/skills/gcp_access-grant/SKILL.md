@@ -7,7 +7,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/aleogr-cloud-gcp" --read-only gcp
 
 Lets one person in to each component's Cloud Run service `<project>-<component>` through the login (IAP): it grants `user:<person>` the role `roles/iap.httpsResourceAccessor` on the login policy of each service, never on the GCP project, and reads each policy before and after. A service that already lets the person in is left alone. With `list=yes` instead of `person`, it only reads, and says who each service lets in.
 
-The member is always `user:<person>`: never a group, a domain, a service account, `allUsers` or `allAuthenticatedUsers`. Nothing is ever removed here: the answer of `list=yes` gives the one command that removes a person. It never creates a service: create it first with `gcp_deploy-setup`. There is no cost: letting a person through the login costs nothing.
+The member is always `user:<person>`: never a group, a domain, a service account, `allUsers` or `allAuthenticatedUsers`. Nothing is ever removed here: the answer of `list=yes` gives the command of `gcp_access-remove`, this plugin's skill that takes a person off, with the placeholder `<e-mail>`, and never a `gcloud` command that removes a person. It never creates a service: create it first with `gcp_deploy-setup`. There is no cost: letting a person through the login costs nothing.
 
 ## Arguments
 

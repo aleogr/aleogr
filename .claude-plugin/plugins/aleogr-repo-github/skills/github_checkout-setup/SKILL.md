@@ -19,6 +19,7 @@ Free text after the skill name, as `key=value` pairs. A value with spaces is wri
 | `name=<name>` | The repository name. Required. |
 | `path=<path>` | The file to send, relative to the current folder. Default `.aleogr/project.json`. |
 | `message=<text>` | The commit message. Default `Add the project declaration`. |
+| `with=.claude/settings.json` | Optional, and only this value: the settings file of Claude Code of the project, sent with the file in the same commit of a birth (one more `git add -- .claude/settings.json`, and the commit names both). The file must be in the folder, or nothing is changed. Without it the birth sends the one file. |
 | `head=check` | Also when the file is equal, compare the folder's last commit with the head of the repository's default branch. Absent: an equal file is `equal`, and no command is run for it. |
 | `mode=<plan\|apply>` | `plan` (default) only reads; `apply` sends the file when the repository is at its birth, or fast-forwards a folder that is behind the repository. |
 

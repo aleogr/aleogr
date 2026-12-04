@@ -1,0 +1,13 @@
+# person is not an e-mail address: refused before any command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT "people": null
+OUTPUT person
+OUTPUT e-mail address of one person
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

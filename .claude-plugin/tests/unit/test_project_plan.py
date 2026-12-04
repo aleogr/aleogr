@@ -162,6 +162,11 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.dir, ".aleogr"))
+        # The settings file of Claude Code, as the tooling writes it: a folder without
+        # it is TestSettingsFile's.
+        os.makedirs(os.path.join(self.dir, ".claude"))
+        with open(os.path.join(self.dir, skill.SETTINGS_FILE), "w") as f:
+            f.write(skill.SETTINGS_CONTENT)
 
     def tearDown(self):
         shutil.rmtree(self.dir)
@@ -547,7 +552,7 @@ class TestSteps(Base):
                                       "github_checkout-setup", "github_pull-request-open"])
         self.assertNotIn("checks", c.calls[1][1])
         self.assertNotIn("head", c.calls[2][1])
-        self.assertEqual(c.calls[3][1]["paths"], ".aleogr/project.json")
+        self.assertEqual(c.calls[3][1]["paths"], ".aleogr/project.json,.claude/settings.json")
         self.assertEqual([i for i, _, _ in p.items],
                          ["repository", "settings", "visibility", "declaration", "protection"])
         self.assertEqual(p.status, "unchanged")
@@ -1613,6 +1618,42 @@ def delete(host):
             "--project=%s" % (host, PID))
 
 
+def judged(a, mapping="blocked", record="blocked", over=None):
+    """Adds to the answers `a` the two removing skills in mode=plan (stage 6.1a): of
+    each host asked, the mapping is `mapping` when gcp_address-list names the host and
+    the record is `record` when cloudflare_record-list does, `absent` otherwise.
+    `over`: {host: (its mapping, its record)}."""
+    over = over or {}
+
+    def names(skill_name, key, field):
+        try:
+            return [x[field] for x in a[skill_name]["outputs"][key]]
+        except (KeyError, TypeError):
+            return []
+
+    def of_mappings(args):
+        assert args["mode"] == "plan", args
+        hosts = args["hosts"].split(",")
+        found = names("gcp_address-list", "mappings", "host")
+        return res(addresses=[
+            {"host": h, "reason": None,
+             "state": over[h][0] if h in over else (mapping if h in found else "absent")}
+            for h in hosts])
+
+    def of_records(args):
+        assert args["mode"] == "plan", args
+        hosts = args["hosts"].split(",")
+        found = names("cloudflare_record-list", "records", "name")
+        return res(key="ready", hosts=[
+            {"host": h, "differs": [],
+             "record": over[h][1] if h in over else (record if h in found else "absent")}
+            for h in hosts])
+
+    a["gcp_address-remove"] = of_mappings
+    a["cloudflare_record-remove"] = of_records
+    return a
+
+
 class TestTenants(Base):
     def row(self, p):
         return self.rows(p).get("addresses")
@@ -1718,7 +1759,9 @@ class TestTenants(Base):
 
 
 class TestNotDeclared(Base):
-    """What is in the cloud and no longer declared: told, never acted on."""
+    """What is in the cloud and no longer declared, with a piece that is not the
+    tooling's (the two removing skills answer `blocked` here): told, for the owner,
+    in the words of stage 5b. TestRemovals has what the plan removes."""
 
     def planned(self, answers, components=None, tenants=None):
         d = decl(ADDRESSED if components is None else components, environments=True)
@@ -1731,14 +1774,14 @@ class TestNotDeclared(Base):
         a["gcp_address-list"] = listed(API_HOST, WEB_HOST)
         a["cloudflare_record-list"] = marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))
         a.update(over)
-        return a
+        return judged(a)
 
     def under(self, p):
         lines = skill.answer_lines(p)
         return lines[lines.index("") + 1:-2] if "" in lines[:-2] else []
 
     OLD = "demo-old-dev.aleogr.dev"
-    CLOSING = "The owner removes these by hand: the tooling removes nothing yet."
+    CLOSING = "The owner removes these by hand: the tooling does not remove what it did not make."
 
     def test_everything_declared_adds_nothing(self):
         plain, _c = self.planned(addressed())
@@ -1768,13 +1811,13 @@ class TestNotDeclared(Base):
 
     def test_a_mapping_only_a_record_only_and_both(self):
         for mappings_, records_, entry, removal in (
-                ([self.OLD], [], {"host": self.OLD, "mapping": True, "record": None},
+                ([self.OLD], [], {"host": self.OLD, "mapping": True, "record": None, "removal": "blocked"},
                  delete(self.OLD)),
                 ([], [(self.OLD, "CNAME")],
-                 {"host": self.OLD, "mapping": False, "record": "CNAME"},
+                 {"host": self.OLD, "mapping": False, "record": "CNAME", "removal": "blocked"},
                  "the CNAME record %s in the DNS zone of aleogr.dev" % self.OLD),
                 ([self.OLD], [(self.OLD, "CNAME")],
-                 {"host": self.OLD, "mapping": True, "record": "CNAME"},
+                 {"host": self.OLD, "mapping": True, "record": "CNAME", "removal": "blocked"},
                  "%s, and the CNAME record %s in the DNS zone of aleogr.dev"
                  % (delete(self.OLD), self.OLD))):
             with self.subTest(entry=entry):
@@ -1798,8 +1841,8 @@ class TestNotDeclared(Base):
             "gcp_address-list": mappings_,
             "cloudflare_record-list": marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))}))
         self.assertEqual(p.outputs["notDeclared"], [
-            {"host": self.OLD, "mapping": True, "record": None},
-            {"host": hand, "mapping": True, "record": None}])
+            {"host": self.OLD, "mapping": True, "record": None, "removal": "blocked"},
+            {"host": hand, "mapping": True, "record": None, "removal": "blocked"}])
         self.assertEqual(self.under(p), [
             "Not declared, still there: %s, %s.%s" % (self.OLD, hand, OWNER_ONLY),
             "To remove %s: %s." % (self.OLD, delete(self.OLD)),
@@ -1845,8 +1888,8 @@ class TestNotDeclared(Base):
             "cloudflare_record-list": marked((z, "TXT"), (z, "A"), (z, "A"),
                                              (a, "CNAME"))}))
         self.assertEqual(p.outputs["notDeclared"], [
-            {"host": a, "mapping": True, "record": "CNAME"},
-            {"host": z, "mapping": True, "record": "A, TXT"}])
+            {"host": a, "mapping": True, "record": "CNAME", "removal": "blocked"},
+            {"host": z, "mapping": True, "record": "A, TXT", "removal": "blocked"}])
         under = self.under(p)
         self.assertEqual(under[0], "Not declared, still there: %s, %s.%s"
                          % (a, z, OWNER_ONLY))
@@ -1871,7 +1914,7 @@ class TestNotDeclared(Base):
                              (API_HOST, "CNAME"), (WEB_HOST, "CNAME"), (ACME, "CNAME"))})
         p, _c = self.planned(a)
         self.assertEqual(p.outputs["notDeclared"],
-                         [{"host": ACME, "mapping": True, "record": "CNAME"}])
+                         [{"host": ACME, "mapping": True, "record": "CNAME", "removal": "blocked"}])
         self.assertEqual(self.under(p), [
             "Not declared, still there: %s.%s" % (ACME, OWNER_ONLY),
             "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
@@ -1887,7 +1930,7 @@ class TestNotDeclared(Base):
                      "cloudflare_record-list"):
             del a[name]  # a call would raise KeyError
         a.update(over)
-        return a
+        return judged(a)
 
     def test_no_address_and_no_mapping_is_one_read_and_nothing_else(self):
         p, c = self.planned(self.no_address(), [API, WEB])
@@ -1921,8 +1964,8 @@ class TestNotDeclared(Base):
             "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
             "project": "demo"})
         self.assertEqual(p.outputs["notDeclared"], [
-            {"host": API_HOST, "mapping": False, "record": "CNAME"},
-            {"host": WEB_HOST, "mapping": True, "record": "CNAME"}])
+            {"host": API_HOST, "mapping": False, "record": "CNAME", "removal": "blocked"},
+            {"host": WEB_HOST, "mapping": True, "record": "CNAME", "removal": "blocked"}])
         self.assertEqual(self.under(p), [
             "Not declared, still there: %s, %s.%s" % (API_HOST, WEB_HOST, OWNER_ONLY),
             "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
@@ -1946,7 +1989,7 @@ class TestNotDeclared(Base):
             self.assertEqual(self.under(p), [line, "To remove %s: %s." % (
                 WEB_HOST, delete(WEB_HOST)), self.CLOSING])
             self.assertEqual(p.outputs["notDeclared"],
-                             [{"host": WEB_HOST, "mapping": True, "record": None}])
+                             [{"host": WEB_HOST, "mapping": True, "record": None, "removal": "blocked"}])
             self.assertEqual(p.status, "unchanged")
         # No shared project: no secret holds the key, and the record skill is not invoked.
         a = self.no_address(**{"gcp_address-list": listed(WEB_HOST)})
@@ -2009,7 +2052,7 @@ class TestNotDeclared(Base):
                 "the DNS key is not ready.%s" % (self.OLD, OWNER_ONLY),
                 "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
             self.assertEqual(p.outputs["notDeclared"],
-                             [{"host": self.OLD, "mapping": True, "record": None}])
+                             [{"host": self.OLD, "mapping": True, "record": None, "removal": "blocked"}])
         # Nothing found: no line at all about it (the row's own line tells of the key).
         a = self.base(**{"cloudflare_record-describe": records(key="not stored")})
         del a["cloudflare_record-list"]
@@ -2124,6 +2167,282 @@ class TestNotDeclared(Base):
                          "--project=p")
 
 
+class TestRemovals(Base):
+    """Stage 6.1a: a host that is no longer declared and is the tooling's is an action
+    of the plan, under confirmRemove; one with a piece that is not the tooling's stays
+    the owner's; one whose pieces were not all read is told, and nothing of it is
+    removed."""
+
+    OLD = "demo-old-dev.aleogr.dev"
+    GONE = "demo-gone-dev.aleogr.dev"
+
+    def answers(self, hosts=None, record_hosts=None, **kw):
+        hosts = [self.OLD] if hosts is None else hosts
+        record_hosts = hosts if record_hosts is None else record_hosts
+        a = addressed()
+        a["gcp_address-list"] = listed(API_HOST, WEB_HOST, *hosts)
+        a["cloudflare_record-list"] = marked(
+            (API_HOST, "CNAME"), (WEB_HOST, "CNAME"), *[(h, "CNAME") for h in record_hosts])
+        return judged(a, kw.pop("mapping", "removable"), kw.pop("record", "removable"), **kw)
+
+    def planned(self, answers):
+        return self.plan(decl(ADDRESSED, environments=True), answers)
+
+    def under(self, p):
+        lines = skill.answer_lines(p)
+        return lines[lines.index("") + 1:-2] if "" in lines[:-2] else []
+
+    def test_a_plan_with_no_such_host_makes_no_new_call(self):
+        a = addressed()  # no answer for either removing skill: a call would raise
+        a["gcp_address-list"] = listed(API_HOST, WEB_HOST)
+        a["cloudflare_record-list"] = marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"))
+        p, c = self.planned(a)
+        self.assertNotIn("gcp_address-remove", c.skills())
+        self.assertNotIn("cloudflare_record-remove", c.skills())
+        for key in ("notDeclared", "removes", "folderRemoves"):
+            self.assertNotIn(key, p.outputs)
+        self.assertNotIn("removals", self.rows(p))
+        self.assertEqual(skill.answer_lines(p)[-1], skill.NOTHING_TO_DO)
+
+    def test_a_removable_host_is_an_action_under_its_confirmation(self):
+        p, c = self.planned(self.answers())
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": self.OLD, "mapping": True, "record": "CNAME", "removal": "removable"}])
+        self.assertEqual(p.outputs["removes"], [self.OLD])
+        self.assertEqual(p.items[-1],
+                         ("removals", "1 address no longer declared", "remove"))
+        self.assertEqual(p.status, "would-update")
+        self.assertEqual(self.under(p), [
+            "This plan removes the address %s: project-apply runs it only with "
+            "confirmRemove=%s." % (self.OLD, self.OLD)])
+        self.assertEqual(skill.answer_lines(p)[-1],
+                         "1 item has an action other than none: project-apply makes it.")
+        self.assertNotIn("gcloud", " ".join(skill.answer_lines(p)))
+        self.assertEqual(p.pending, [])
+
+    def test_the_two_calls_their_arguments_and_their_place(self):
+        p, c = self.planned(self.answers())
+        names = c.skills()
+        self.assertEqual(names[names.index("cloudflare_record-list") + 1:][:2],
+                         ["gcp_address-remove", "cloudflare_record-remove"])
+        self.assertEqual((names.count("gcp_address-remove"),
+                          names.count("cloudflare_record-remove")), (1, 1))
+        calls = dict(c.calls)
+        self.assertEqual(calls["gcp_address-remove"], {
+            "projectId": PID, "region": "us-central1", "project": "demo",
+            "domain": "aleogr.dev", "hosts": self.OLD, "mode": "plan"})
+        self.assertEqual(calls["cloudflare_record-remove"], {
+            "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+            "project": "demo", "hosts": self.OLD, "mode": "plan"})
+        self.assertNotIn(SHARED, json.dumps(p.outputs) + " ".join(skill.answer_lines(p)))
+
+    def test_one_piece_gone_and_the_other_the_tooling_s_is_removable(self):
+        for over in ((("removable", "absent")), ("absent", "removable")):
+            p, _c = self.planned(self.answers(over={self.OLD: over}))
+            self.assertEqual(p.outputs["removes"], [self.OLD], over)
+
+    def test_two_hosts_are_sorted_and_joined_by_a_comma_in_the_argument(self):
+        p, _c = self.planned(self.answers([self.OLD, self.GONE]))
+        self.assertEqual(p.outputs["removes"], [self.GONE, self.OLD])
+        self.assertEqual(self.under(p), [
+            "This plan removes the addresses %s, %s: project-apply runs it only with "
+            "confirmRemove=%s,%s." % (self.GONE, self.OLD, self.GONE, self.OLD)])
+        self.assertEqual(p.items[-1],
+                         ("removals", "2 addresses no longer declared", "remove"))
+
+    def test_a_blocked_piece_keeps_the_host_for_the_owner(self):
+        for over in (("blocked", "removable"), ("removable", "blocked"),
+                     ("blocked", "absent"), ("absent", "blocked")):
+            p, _c = self.planned(self.answers(over={self.OLD: over}))
+            self.assertNotIn("removes", p.outputs)
+            self.assertNotIn("removals", self.rows(p))
+            self.assertEqual(p.outputs["notDeclared"][0]["removal"], "blocked")
+            self.assertEqual(self.under(p)[0],
+                             "Not declared, still there: %s.%s" % (self.OLD, OWNER_ONLY))
+            self.assertEqual(self.under(p)[-1], skill.NOTHING_REMOVED_LINE)
+            self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                             ("unchanged", skill.NOTHING_TO_DO))
+
+    def test_a_host_outside_the_rule_of_names_is_never_passed(self):
+        hand, other = "handmade.aleogr.dev", "other-dev.aleogr.dev"
+        deep = "a.b.demo-dev.aleogr.dev"
+        a = self.answers([self.OLD, hand, other, deep], record_hosts=[self.OLD])
+        p, c = self.planned(a)
+        for name, args in c.calls:
+            if name in ("gcp_address-remove", "cloudflare_record-remove"):
+                self.assertEqual(args["hosts"], self.OLD)
+        classes = dict((x["host"], x["removal"]) for x in p.outputs["notDeclared"])
+        self.assertEqual(classes, {self.OLD: "removable", hand: "blocked",
+                                   other: "blocked", deep: "blocked"})
+        self.assertEqual(p.outputs["removes"], [self.OLD])
+        under = self.under(p)
+        self.assertTrue(under[0].startswith("This plan removes the address %s:" % self.OLD))
+        self.assertEqual(under[1], "Not declared, still there: %s, %s, %s.%s"
+                         % (deep, hand, other, OWNER_ONLY))
+        self.assertEqual(len(under), 6)
+        self.assertNotIn("To remove %s" % self.OLD, " ".join(under))
+
+    def test_the_key_not_ready_leaves_every_host_not_read(self):
+        a = self.answers()
+        a["cloudflare_record-describe"] = records(key="not stored")
+        del a["cloudflare_record-list"]
+        del a["cloudflare_record-remove"]  # not invoked: the list was not read
+        p, c = self.planned(a)
+        self.assertIn("gcp_address-remove", c.skills())
+        self.assertNotIn("removes", p.outputs)
+        self.assertNotIn("removals", self.rows(p))
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": self.OLD, "mapping": True, "record": None, "removal": "unread"}])
+        self.assertEqual(self.under(p), [
+            skill.KEY_LINE,
+            "Not declared, still there, and not read whole: %s. Nothing of them is "
+            "removed. The DNS records were not read: the DNS key is not ready." % self.OLD])
+        self.assertNotIn("gcloud", " ".join(self.under(p)))
+
+    def test_a_failed_list_of_records_leaves_every_host_not_read(self):
+        a = self.answers()
+        a["cloudflare_record-list"] = res("failed", key="ready", records=None)
+        del a["cloudflare_record-remove"]
+        p, c = self.planned(a)
+        self.assertNotIn("removes", p.outputs)
+        self.assertEqual(self.under(p), [
+            "What is no longer declared could not be read: the read of the DNS records "
+            "marked aleogr:demo failed.",
+            "Not declared, still there, and not read whole: %s. Nothing of them is "
+            "removed." % self.OLD])
+
+    def test_a_call_in_plan_mode_that_fails_or_lacks_the_host_is_not_read(self):
+        ok_m = res(addresses=[{"host": self.OLD, "state": "removable", "reason": None}])
+        ok_r = res(key="ready", hosts=[{"host": self.OLD, "record": "removable",
+                                        "differs": []}])
+        bad = (res("failed", answer=["It failed."], addresses=None),
+               res(addresses=[]), res(addresses=None), None, "x",
+               res(addresses=[{"host": self.GONE, "state": "removable"}]),
+               res(addresses=[{"host": self.OLD, "state": "removed"}]),
+               res(addresses=[{"host": self.OLD, "state": "removable"}] * 2))
+        line = ("Not declared, still there, and not read whole: %s. Nothing of them is "
+                "removed. The read of their pieces failed." % self.OLD)
+        for b in bad:
+            a = self.answers()
+            a["gcp_address-remove"] = b
+            a["cloudflare_record-remove"] = ok_r
+            p, _c = self.planned(a)
+            self.assertIsNone(p.failure)
+            self.assertNotIn("removes", p.outputs)
+            self.assertEqual(self.under(p), [line])
+            self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                             ("unchanged", skill.NOTHING_TO_DO))
+        for b in (res("failed", key="ready", hosts=None), res(key="not stored", hosts=[]),
+                  res(key="refused", hosts=[]), res(key="ready", hosts=[]), None,
+                  res(key=None, hosts=[{"host": self.OLD, "record": "removable"}]),
+                  res(key="ready", hosts=[{"host": self.OLD, "record": "ready"}])):
+            a = self.answers()
+            a["gcp_address-remove"] = ok_m
+            a["cloudflare_record-remove"] = b
+            p, _c = self.planned(a)
+            self.assertNotIn("removes", p.outputs)
+            self.assertEqual(self.under(p), [line])
+
+    def test_nothing_found_by_the_second_read_is_not_read(self):
+        p, _c = self.planned(self.answers(over={self.OLD: ("absent", "absent")}))
+        self.assertNotIn("removes", p.outputs)
+        self.assertEqual(p.outputs["notDeclared"][0]["removal"], "unread")
+
+    def test_five_hosts_a_call(self):
+        hosts = ["demo-h%d-dev.aleogr.dev" % i for i in range(7)]
+        p, c = self.planned(self.answers(hosts))
+        for name in ("gcp_address-remove", "cloudflare_record-remove"):
+            asked = [a["hosts"].split(",") for n, a in c.calls if n == name]
+            self.assertEqual([len(x) for x in asked], [5, 2])
+            self.assertEqual(asked[0] + asked[1], hosts)
+        self.assertEqual(p.outputs["removes"], hosts)
+        self.assertEqual(p.items[-1][1], "7 addresses no longer declared")
+
+    def test_the_three_classes_together(self):
+        blocked, unread = "demo-b-dev.aleogr.dev", "demo-u-dev.aleogr.dev"
+        a = self.answers([self.OLD, blocked, unread], over={
+            blocked: ("blocked", "removable"), unread: ("absent", "absent")})
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removes"], [self.OLD])
+        self.assertEqual(self.under(p), [
+            "This plan removes the address %s: project-apply runs it only with "
+            "confirmRemove=%s." % (self.OLD, self.OLD),
+            "Not declared, still there: %s.%s" % (blocked, OWNER_ONLY),
+            "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
+            % (blocked, delete(blocked), blocked),
+            skill.NOTHING_REMOVED_LINE,
+            "Not declared, still there, and not read whole: %s. Nothing of them is "
+            "removed. The read of their pieces failed." % unread])
+        self.assertEqual(skill.answer_lines(p)[-1],
+                         "1 item has an action other than none: project-apply makes it.")
+
+    def test_a_declared_host_is_never_passed_whatever_is_at_it(self):
+        p, c = self.planned(self.answers())
+        for name, args in c.calls:
+            if name in ("gcp_address-remove", "cloudflare_record-remove"):
+                for h in (API_HOST, WEB_HOST):
+                    self.assertNotIn(h, args["hosts"].split(","))
+
+    def test_a_declaration_with_no_address_removes_the_last_one(self):
+        a = addressed()
+        for name in ("gcp_address-describe", "cloudflare_record-describe"):
+            del a[name]
+        a["gcp_address-list"] = listed(WEB_HOST)
+        a["cloudflare_record-list"] = marked((WEB_HOST, "CNAME"))
+        judged(a, "removable", "removable")
+        p, c = self.plan(decl([API, WEB], environments=True), a)
+        self.assertEqual(p.outputs["removes"], [WEB_HOST])
+        self.assertEqual(dict(c.calls)["cloudflare_record-remove"]["domain"], "aleogr.dev")
+        self.assertNotIn(SHARED, json.dumps(p.outputs) + " ".join(skill.answer_lines(p)))
+
+    # -- the folder's declaration, not merged -----------------------------------
+
+    def folder(self, copy_value, data):
+        a = addressed()
+        a["github_checkout-setup"] = res(
+            "pending", state="differs", reason=None,
+            data={"repositoryCopy": {"json": True, "value": copy_value}})
+        a["github_pull-request-open"] = res(folder="ready", changed=[".aleogr/project.json"],
+                                            openPullRequest=None)
+        return self.plan(data, a)
+
+    def test_a_folder_that_takes_an_address_away_says_what_the_merge_removes(self):
+        copy_value = with_tenants("acme", "globex")
+        line = "Applying this after the merge removes the address %s, under confirmRemove."
+        p, c = self.folder(copy_value, with_tenants("globex"))
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertIn(line % ACME, skill.answer_lines(p))
+        self.assertEqual(p.outputs["folderRemoves"], [ACME])
+        self.assertNotIn("removes", p.outputs)
+        self.assertNotIn("gcp_address-remove", c.skills())  # no cloud is read
+        # A component's address taken away, and with the project's every tenant's.
+        only_api = decl([dict(API, address="component"), WEB], environments=True)
+        p, _c = self.folder(copy_value, only_api)
+        self.assertIn("Applying this after the merge removes the addresses %s, %s, %s, "
+                      "under confirmRemove." % (ACME, WEB_HOST, GLOBEX),
+                      skill.answer_lines(p))
+        # The last address taken away: the domain is read from the defaults.
+        p, _c = self.folder(decl(ADDRESSED, environments=True),
+                            decl([API, WEB], environments=True))
+        self.assertEqual(p.outputs["folderRemoves"], sorted([API_HOST, WEB_HOST]))
+        # A change that takes nothing away, and one that adds: no line.
+        for data in (with_tenants("acme", "globex", "initech"),
+                     decl(ADDRESSED, environments=True, version=1)):
+            p, _c = self.folder(with_tenants("acme"), with_tenants("acme", "initech"))
+            self.assertNotIn("folderRemoves", p.outputs)
+            self.assertNotIn("under confirmRemove", " ".join(skill.answer_lines(p)))
+
+    def test_a_copy_that_cannot_be_read_says_nothing(self):
+        a = addressed()
+        a["github_checkout-setup"] = res("pending", state="differs", reason=None,
+                                         data={"repositoryCopy": {"json": False}})
+        a["github_pull-request-open"] = res(folder="ready", changed=[".aleogr/project.json"],
+                                            openPullRequest=None)
+        p, _c = self.plan(with_tenants("acme"), a)
+        self.assertIsNone(p.reads.folder_removes)
+        self.assertNotIn("folderRemoves", p.outputs)
+
+
 # ---------------------------------------------------------------------------
 # A component declared public (stage 5c)
 
@@ -2221,7 +2540,7 @@ class TestPublic(Base):
         self.assertEqual(p.outputs["opens"], ["api", "web"])
 
     def test_every_address_that_answers_with_no_login_is_named(self):
-        d = with_tenants("acme", "globex")
+        d = copy.deepcopy(with_tenants("acme", "globex"))  # ADDRESSED is shared
         d["components"][1]["public"] = True
         self.write(d)
         a = four()
@@ -2536,6 +2855,108 @@ class TestSuites(unittest.TestCase):
         # Each command asked once for its suite, and nothing invoked or run.
         self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
         self.assertEqual(ran, [])
+
+
+class TestSettingsFile(Base):
+    """.claude/settings.json (stage 6.1a): judged in the folder, written only by
+    project-apply and only when the folder has none."""
+
+    def put(self, text):
+        with open(os.path.join(self.dir, skill.SETTINGS_FILE), "w") as f:
+            f.write(text)
+
+    def remove(self):
+        shutil.rmtree(os.path.join(self.dir, ".claude"))
+
+    def test_content_is_exactly_the_one_key_and_a_line_break(self):
+        self.assertEqual(skill.SETTINGS_CONTENT, '{"promptSuggestionEnabled": false}\n')
+        self.assertEqual(skill.SETTINGS_FILE, ".claude/settings.json")
+        self.assertEqual(common.CLAUDE_SETTINGS_PATH, skill.SETTINGS_FILE)
+
+    def test_states(self):
+        state = lambda: skill.settings_file_state(self.dir)
+        self.assertEqual(state(), "as-declared")
+        self.put('{"model": "x", "promptSuggestionEnabled": false}')
+        self.assertEqual(state(), "as-declared")
+        for text in ("", "not json", "[]", "null", "{}", '{"promptSuggestionEnabled": true}',
+                     '{"promptSuggestionEnabled": 0}', '{"promptSuggestionEnabled": null}',
+                     '{"promptSuggestionEnabled": "false"}', '{"model": "x"}'):
+            with self.subTest(text=text):
+                self.put(text)
+                self.assertEqual(state(), "other")
+        self.remove()
+        self.assertEqual(state(), "missing")
+        os.makedirs(os.path.join(self.dir, ".claude"))
+        self.assertEqual(state(), "missing")
+        os.makedirs(os.path.join(self.dir, skill.SETTINGS_FILE))
+        self.assertEqual(state(), "other")
+
+    def test_a_link_is_never_the_toolings(self):
+        target = os.path.join(self.dir, "elsewhere.json")
+        with open(target, "w") as f:
+            f.write(skill.SETTINGS_CONTENT)
+        os.remove(os.path.join(self.dir, skill.SETTINGS_FILE))
+        os.symlink(target, os.path.join(self.dir, skill.SETTINGS_FILE))
+        self.assertEqual(skill.settings_file_state(self.dir), "other")
+        os.remove(target)  # a link that leads nowhere is not a missing file
+        self.assertEqual(skill.settings_file_state(self.dir), "other")
+
+    def test_proposed_paths(self):
+        self.assertEqual(skill.proposed_paths(["a"], "as-declared"), ["a", ".claude/settings.json"])
+        self.assertEqual(skill.proposed_paths(["a"], "missing"), ["a", ".claude/settings.json"])
+        self.assertEqual(skill.proposed_paths(["a"], "other"), ["a"])
+
+    def test_as_declared_changes_nothing(self):
+        p, c = self.plan(decl(), everything())
+        self.assertEqual(dict((i, (s, a)) for i, s, a in p.items)["declaration"],
+                         ("in the repository", "none"))
+        self.assertNotIn("settingsFile", p.outputs)
+        self.assertFalse([l for l in skill.answer_lines(p) if "settings.json" in l])
+
+    def test_missing_is_a_difference_of_the_folder(self):
+        self.remove()
+        p, c = self.plan(decl(), everything())
+        self.assertEqual(dict((i, (s, a)) for i, s, a in p.items)["declaration"],
+                         ("changed here", "propose"))
+        self.assertEqual(p.outputs["settingsFile"], "missing")
+        self.assertIn(skill.SETTINGS_MISSING_LINE, skill.answer_lines(p))
+        self.assertEqual(dict(c.calls)["github_pull-request-open"]["paths"],
+                         ".aleogr/project.json,.claude/settings.json")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, ".claude")))  # a plan writes nothing
+
+    def test_missing_at_a_birth_is_sent_with_the_declaration(self):
+        r = reads(checkout=res(state="not-sent"),
+                  pull_request=res(folder="ready", changed=[], openPullRequest=None),
+                  describe=describe(protection={"state": "unprotected", "matches": True}))
+        r.settings_file = "missing"
+        row = skill.declaration_row(r)
+        self.assertEqual(row[1:], ("not sent yet", "send"))
+        self.assertEqual(skill.settings_file_lines(r, row), [skill.SETTINGS_MISSING_LINE])
+
+    def test_missing_does_not_hide_an_open_proposal_or_a_folder_to_fix(self):
+        r = reads(checkout=res(state="equal"),
+                  pull_request=res(folder="ready", changed=[],
+                                   openPullRequest={"number": 7, "url": "u"}))
+        r.settings_file = "missing"
+        self.assertEqual(skill.declaration_row(r)[2], "merge it")
+        self.assertEqual(skill.settings_file_lines(r, skill.declaration_row(r)), [])
+        r = reads(checkout=res(state="behind"), pull_request=res(folder="ready", changed=[]))
+        r.settings_file = "missing"
+        self.assertEqual(skill.declaration_row(r)[2], "update")
+
+    def test_other_is_told_never_proposed_and_holds_nothing(self):
+        self.put('{"model": "x"}')
+        p, c = self.plan(decl(), everything())
+        self.assertEqual(dict((i, (s, a)) for i, s, a in p.items)["declaration"],
+                         ("in the repository", "none"))
+        self.assertEqual(p.outputs["settingsFile"], "other")
+        self.assertIn(skill.SETTINGS_OTHER_LINE, skill.answer_lines(p))
+        self.assertIn('add "promptSuggestionEnabled": false', skill.SETTINGS_OTHER_LINE)
+        self.assertEqual(dict(c.calls)["github_pull-request-open"]["paths"],
+                         ".aleogr/project.json")
+        self.assertEqual(p.status, "unchanged")
+        with open(os.path.join(self.dir, skill.SETTINGS_FILE)) as f:
+            self.assertEqual(f.read(), '{"model": "x"}')
 
 
 if __name__ == "__main__":

@@ -1,0 +1,16 @@
+# The delete is answered as done, but the name is read back with its record: failed, never removed.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00001111 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+COUNT 2 dns_records\?name=demo-dev\.
+OUTPUT "status": "failed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "failed" \}
+OUTPUT "removed": \[\]
+OUTPUT ^The delete of the record of demo-dev\.example\.dev was answered as done, but the name is read back with a record\. A plan shows what is there\.$
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

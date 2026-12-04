@@ -1,0 +1,21 @@
+# The delete of the first host fails: it is read again, still has its mapping and is failed; the second host is still removed.
+CALLED ^beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^beta run domain-mappings delete --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 2 domain-mappings delete
+COUNT 2 describe --domain=demo-dev
+COUNT 2 describe --domain=demo-api-dev
+OUTPUT "status": "failed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "failed" \}
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "state": "removed" \}
+OUTPUT "removed": \["demo-api-dev\.example\.dev"\]
+OUTPUT "failed": \["demo-dev\.example\.dev"\]
+OUTPUT "deleteRan": \["demo-api-dev\.example\.dev"\]
+OUTPUT ^The mapping of the address demo-dev\.example\.dev could not be removed, and it is still there\. Check that the active gcloud account may delete domain mappings in aleogr-dev-demo-ab12\.$
+OUTPUT "item": "demo-dev\.example\.dev", "reason": "failed"
+OUTPUT_NOT PERMISSION_DENIED
+OUTPUT_NOT changed nothing
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

@@ -1,6 +1,6 @@
 # Stage 6, item 1, part a: the guard and the first removals: design
 
-Status: approved by the owner on 2026-12-04, not built. First of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
+Status: approved by the owner on 2026-12-04; built on 2026-12-04; real run open. First of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
 
 | Part | What it removes | If it goes wrong |
 |---|---|---|
@@ -126,6 +126,8 @@ One plugin hook, in the plugin `aleogr` (`hooks/hooks.json`, with one Python scr
 A line that cannot be read as shell and names one of these tools is refused. The refusal says the reason and that the command is the owner's to run, in a terminal. The list reuses the reasons of the shared module's `always_refused` where they are the same rule; the builder decides how much code is shared. What the tooling itself runs is not seen by the hook (a command's sub-processes are not tool calls) and is held by the allowlists, as today.
 
 **Rule 2: a confirmation passes only when the owner typed it.** A second hook (`UserPromptSubmit`) keeps the text of the session's last prompt in a private file of the temporary folder, by session. On a Bash command that runs one of the seven plugins' commands (`…/bin/<plugin>`), each argument whose key is `confirm` or begins with `confirm` (`confirm=yes`, `confirmVisibility=…`, `confirmPublic=…`, `confirmRemove=…`), in any skill, must be in that last prompt, character for character; otherwise the command is refused, with the sentence that the owner types the confirmation. With no prompt kept (the file is missing or unreadable), it is refused. A `next:` command of the same run carries the same arguments and passes by the same prompt; if the builder finds it does not carry them, the `next:` command is recognised by its run id instead.
+
+**Added by the build's review, on 2026-12-04.** The two skills that remove an address are skills like any other: Claude Code could run one by itself in `mode=apply`, and such a skill does not know what is declared. So a `*-remove` skill of any of the seven plugins passes in `mode=apply` only when the owner's last prompt holds that skill's name and `mode=apply`; what `project-apply` runs is a sub-process and is not seen. The guard as built, with what else the review hardened, is in [DESIGN.md](../DESIGN.md) section 13.1.
 
 The paid scenarios load the seven plugins, so the guard is live in them, and many of their prompts carry a confirmation. If the proof above shows that the print mode does not give the hook the typed line, rule 2 is turned off there by a variable of the environment Claude Code is started with, which the test harness sets: a command of the session cannot set it, since the hook is not a child of that command. Rule 1 has no switch.
 

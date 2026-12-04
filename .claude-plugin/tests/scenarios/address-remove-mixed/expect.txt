@@ -1,0 +1,23 @@
+# Three hosts: the first blocked (another service), the second removed, the third absent. The blocked host does not hold the others and is never deleted.
+CALLED ^beta run domain-mappings describe --domain=demo-web-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings describe --domain=demo-api-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^beta run domain-mappings delete --domain=demo-dev\.example\.dev --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 domain-mappings delete
+NOT_CALLED delete --domain=demo-web-dev
+COUNT 1 describe --domain=demo-web-dev
+COUNT 1 describe --domain=demo-api-dev
+COUNT 2 describe --domain=demo-dev
+ORDER describe --domain=demo-api-dev >> domain-mappings delete
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-web-dev\.example\.dev", "state": "blocked", "reason": "other-service" \}
+OUTPUT \{ "host": "demo-dev\.example\.dev", "state": "removed" \}
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "state": "absent" \}
+OUTPUT "removed": \["demo-dev\.example\.dev"\]
+OUTPUT "deleteRan": \["demo-dev\.example\.dev"\]
+OUTPUT_NOT legacy-site
+NOT_CALLED domain-mappings (create|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services|iap web|projects|curl)
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:|MappingAlreadyExists|Deleting \[

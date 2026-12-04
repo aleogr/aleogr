@@ -1,0 +1,19 @@
+# The service of web does not exist: it is left out and named, never a failure, and api is
+# still closed.
+NOT_CALLED --service=demo-web
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-api --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
+OUTPUT "status": "updated"
+OUTPUT "removed": \["api"\]
+OUTPUT "missing": \["web"\]
+OUTPUT "failed": \[\]
+OUTPUT "people": \{ ?"api": 1 ?\}
+OUTPUT "pending": \[\]
+OUTPUT ^The service of the component web \(demo-web\) does not exist in us-central1: there is nothing to remove there\.$
+OUTPUT_NOT Cannot find
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

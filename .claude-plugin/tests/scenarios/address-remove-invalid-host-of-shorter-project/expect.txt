@@ -1,0 +1,4 @@
+# In the GCP project of the project demo-b, the address demo-dev is not that project's: refused before any command (the host does not begin with demo-b-).
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^host 1 does not begin with demo-b-, the name of the project\.$

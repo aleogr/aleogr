@@ -1,0 +1,15 @@
+# No service exists: nothing to remove anywhere, and that is not a failure.
+NOT_CALLED ^iap web
+OUTPUT "status": "unchanged"
+OUTPUT "missing": \["web", "api"\]
+OUTPUT "removed": \[\]
+OUTPUT "people": \{ ?\}
+OUTPUT ^This run changed nothing\.$
+OUTPUT_NOT Cannot find
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

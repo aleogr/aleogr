@@ -152,6 +152,19 @@ class TestGates(unittest.TestCase):
             self.assert_no_write(r, ctx, "unchanged")
             self.assertEqual(r.block["outputs"]["people"], {"web": 1, "api": 1})
 
+    def test_list_gives_the_removing_skill_and_never_a_gcloud_removal_of_a_person(self):
+        r, ctx = run(person=None, list="yes", mode="apply")
+        self.assertIn("To remove a person from the services of web, api: "
+                      "/aleogr-cloud-gcp:gcp_access-remove projectId=%s project=demo "
+                      "region=us-central1 components=web,api person=<e-mail> mode=apply"
+                      % PID, r.lines)
+        self.assertFalse([l for l in r.lines if "remove-iam-policy-binding" in l])
+        self.assertEqual(skill.person_remove_command(["web"], ARGS),
+                         "/aleogr-cloud-gcp:gcp_access-remove projectId=%s project=demo "
+                         "region=us-central1 components=web person=<e-mail> mode=apply" % PID)
+        with open(skill.__file__, encoding="utf-8") as f:
+            self.assertNotIn('--member="user:', f.read())
+
     def test_read_only_refuses_the_grant(self):
         ctx = FakeContext(dict(ARGS), reads(), read_only=True)
         with self.assertRaises(common.WriteRefused):

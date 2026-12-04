@@ -17,3 +17,8 @@ OUTPUT "action": "project-apply"
 OUTPUT "status": "created"
 RESULT_NOT example-user
 COUNT 2 ^gh api repos/example-org/demo/rulesets$
+# Stage 6.1a: the folder has the settings file of Claude Code (the harness gives a project's
+# folder one): the birth sends it with the declaration, in the same commit.
+CALLED ^git add -- \.claude/settings\.json$
+CALLED ^git commit -m .* -- \.aleogr/project\.json \.claude/settings\.json$
+OUTPUT_NOT This run wrote

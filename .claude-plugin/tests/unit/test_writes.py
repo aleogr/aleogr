@@ -543,6 +543,16 @@ GCLOUD_ALLOWED = {
           "--role=roles/iam.workloadIdentityUser --quiet" % (CI_SA, P, PRINCIPAL)),
     ],
 }
+# Stage 6.1a: the two removals of gcloud, each in its one shape.
+ADDRESS_REMOVE = g("beta run domain-mappings delete --domain=demo-dev.example.dev "
+                   "--region=us-central1 --project=%s --quiet" % P)
+ACCESS_REMOVE = g("iap web remove-iam-policy-binding --resource-type=cloud-run "
+                  "--service=demo-web --region=us-central1 --project=%s "
+                  "--member=user:demo-user@example.com "
+                  "--role=roles/iap.httpsResourceAccessor --condition=None --quiet" % P)
+GCLOUD_ALLOWED["gcp_address-remove"] = [ADDRESS_REMOVE]
+GCLOUD_ALLOWED["gcp_access-remove"] = [ACCESS_REMOVE]
+
 GCLOUD_SKILLS = sorted(GCLOUD_ALLOWED)
 ALLOWED.update(GCLOUD_ALLOWED)
 
@@ -1101,8 +1111,9 @@ del _s
 
 
 class TestGoogleCloudWrites(unittest.TestCase):
-    def test_sixteen_skills_have_gcloud_shapes(self):
-        self.assertEqual(len(GCLOUD_SKILLS), 16)
+    def test_eighteen_skills_have_gcloud_shapes(self):
+        # The sixteen of part 2b and the two removals of stage 6.1a.
+        self.assertEqual(len(GCLOUD_SKILLS), 18)
         for s in GCLOUD_SKILLS:
             self.assertEqual(common.WRITE_TOOLS[s], "gcloud", s)
             self.assertTrue(common.WRITE_SHAPES[s], s)
@@ -2122,6 +2133,385 @@ class TestTheClockOfARun(unittest.TestCase):
             with self.assertRaises(common.TimeLimit):
                 ctx.write(IAP_ENABLE)
         self.assertEqual(ctx.writes_run, [" ".join(IAP_ENABLE)])
+
+
+# ---------------------------------------------------------------------------
+# Stage 6.1a: the three removals. Each is one exact shape of one skill; for every other
+# skill, and in every other shape, the rules of always_refused hold as before.
+
+DNS_COMMAND = "aleogr-dns-cloudflare"
+RECORD_REMOVE_SKILL = "cloudflare_record-remove"
+ZONE_ID = "0123456789abcdef0123456789abcdef"
+RECORD_ID = "fedcba9876543210fedcba9876543210"
+RECORD_URL = "https://api.cloudflare.com/client/v4/zones/%s/dns_records/%s" % (ZONE_ID,
+                                                                              RECORD_ID)
+RECORD_REMOVE = ["curl", "--disable", "--silent", "--show-error", "--max-time", "30",
+                 "--config", "-", "--request", "DELETE", RECORD_URL]
+FIXTURE_KEY = "fixture-key-000000000000000000000000"
+EVERY_SKILL = sorted(common.WRITE_SHAPES) + [
+    "github_ci-setup", "project-declare", "project-apply", "project-access",
+    "cloudflare_record-describe", "gcp_address-describe", None]
+
+
+def record_remove_refusal(argv, skill=RECORD_REMOVE_SKILL, plugin=DNS_COMMAND, bearer=True):
+    return common.write_refusal(
+        skill, argv, plugin=plugin,
+        bearer=common.Hidden(FIXTURE_KEY, "<key>") if bearer is True else bearer)
+
+
+class TestRecordRemoval(unittest.TestCase):
+    def test_the_golden_command(self):
+        self.assertEqual(" ".join(RECORD_REMOVE),
+                         "curl --disable --silent --show-error --max-time 30 --config - "
+                         "--request DELETE https://api.cloudflare.com/client/v4/zones/"
+                         "0123456789abcdef0123456789abcdef/dns_records/"
+                         "fedcba9876543210fedcba9876543210")
+        self.assertEqual(RECORD_REMOVE[:9], ["curl"] + list(common.CURL_GET[:8]))
+        self.assertEqual(RECORD_REMOVE[:10], ["curl"] + list(common.CURL_DELETE))
+        self.assertIsNone(record_remove_refusal(RECORD_REMOVE))
+        self.assertEqual(common.WRITE_TOOLS[RECORD_REMOVE_SKILL], "curl")
+        self.assertEqual(len(common.WRITE_SHAPES[RECORD_REMOVE_SKILL]), 1)
+
+    def test_only_with_the_key_and_only_in_the_dns_command(self):
+        self.assertEqual(record_remove_refusal(RECORD_REMOVE, bearer=None),
+                         "curl without the key on its standard input")
+        for plugin in (None, "aleogr", "aleogr-cloud-gcp", "aleogr-repo-github"):
+            self.assertEqual(record_remove_refusal(RECORD_REMOVE, plugin=plugin),
+                             "curl is not a provider command")
+
+    def test_the_right_shape_under_another_skill(self):
+        for skill in EVERY_SKILL:
+            if skill == RECORD_REMOVE_SKILL:
+                continue
+            with self.subTest(skill=skill):
+                self.assertEqual(record_remove_refusal(RECORD_REMOVE, skill=skill),
+                                 "curl DELETE")
+        self.assertEqual(common.always_refused(RECORD_REMOVE), "curl DELETE")
+
+    def test_it_is_never_a_read(self):
+        for plugin in (None, DNS_COMMAND, "aleogr"):
+            self.assertIsNotNone(common.read_refusal(RECORD_REMOVE, plugin))
+            self.assertIsNotNone(common.read_use_refusal(
+                RECORD_REMOVE, plugin, common.Hidden(FIXTURE_KEY, "<key>")))
+
+    def test_another_method(self):
+        for method in ("PUT", "PATCH", "delete", "Delete", "POST", "GET", "HEAD", "OPTIONS"):
+            cmd = RECORD_REMOVE[:9] + [method, RECORD_URL]
+            with self.subTest(method=method):
+                self.assertIsNotNone(record_remove_refusal(cmd))
+        for cmd in (RECORD_REMOVE[:8] + ["--request=DELETE", RECORD_URL],
+                    RECORD_REMOVE[:8] + ["-X", "DELETE", RECORD_URL],
+                    RECORD_REMOVE[:8] + ["-XDELETE", RECORD_URL],
+                    RECORD_REMOVE + ["--request", "PUT"],
+                    RECORD_REMOVE + ["-X", "PATCH"]):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(record_remove_refusal(cmd)[:5], "curl ")
+
+    def test_another_url(self):
+        records = RECORD_URL[:-33]
+        for url in (records, records + "/", records + "?name=demo-dev.example.dev",
+                    RECORD_URL + "/", RECORD_URL + "?x=1", RECORD_URL + "#x",
+                    RECORD_URL + "\n", RECORD_URL + " x", RECORD_URL[:-1],
+                    RECORD_URL + "0", records + "/" + RECORD_ID.upper(),
+                    records + "/" + "z" * 32, records + "/batch", records + "/*",
+                    RECORD_URL.replace("https", "http"),
+                    RECORD_URL.replace("api.cloudflare.com", "example.dev"),
+                    RECORD_URL.replace("api.cloudflare.com", "api.cloudflare.com.example.dev"),
+                    RECORD_URL.replace("/dns_records/", "/purge_cache/"),
+                    RECORD_URL.replace("/zones/", "/accounts/"),
+                    RECORD_URL.replace(ZONE_ID, ZONE_ID[:-1]),
+                    "https://api.cloudflare.com/client/v4/zones/" + ZONE_ID,
+                    "https://api.cloudflare.com/client/v4/user/tokens/" + RECORD_ID, ""):
+            with self.subTest(url=url):
+                self.assertEqual(record_remove_refusal(RECORD_REMOVE[:-1] + [url]),
+                                 "curl DELETE")
+
+    def test_a_flag_more_and_a_flag_less(self):
+        refused = [
+            RECORD_REMOVE[1:], RECORD_REMOVE[:-1], RECORD_REMOVE + ["x"],
+            RECORD_REMOVE + [RECORD_URL], RECORD_REMOVE + ["--next", RECORD_URL],
+            ["curl"] + RECORD_REMOVE[2:],                              # no --disable
+            ["curl", "--verbose"] + RECORD_REMOVE[1:],
+            RECORD_REMOVE[:6] + ["/tmp/x"] + RECORD_REMOVE[7:],        # --config <file>
+            RECORD_REMOVE[:-1] + ["--header", "X: y", RECORD_URL],
+            RECORD_REMOVE[:-1] + ["--data", "{}", RECORD_URL],
+            RECORD_REMOVE[:-1] + ["--output", "x", RECORD_URL],
+            RECORD_REMOVE[:8] + [RECORD_URL, "--request", "DELETE"],
+        ]
+        for cmd in refused:
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(record_remove_refusal(cmd))
+
+    def test_the_skill_has_no_other_write(self):
+        post = ["curl"] + list(common.CURL_POST) + [
+            common.record_body("demo-dev.example.dev", "demo"), RECORD_URL[:-33]]
+        self.assertIsNone(record_remove_refusal(post, skill="cloudflare_record-add"))
+        self.assertIsNotNone(record_remove_refusal(post))
+        self.assertEqual(record_remove_refusal(RECORD_REMOVE, skill="cloudflare_record-add"),
+                         "curl DELETE")
+
+
+class TestAddressRemoval(unittest.TestCase):
+    SKILL = "gcp_address-remove"
+
+    @staticmethod
+    def delete(host="demo-dev.example.dev", project_id=P):
+        return ["gcloud", "beta", "run", "domain-mappings", "delete", "--domain=" + host,
+                "--region=us-central1", "--project=" + project_id, "--quiet"]
+
+    def test_the_golden_command(self):
+        self.assertEqual(self.delete(), ADDRESS_REMOVE)
+        self.assertIsNone(refusal(self.SKILL, ADDRESS_REMOVE))
+        self.assertIsNone(common.always_refused(ADDRESS_REMOVE, self.SKILL))
+        self.assertEqual(len(common.WRITE_SHAPES[self.SKILL]), 1)
+
+    def test_the_right_shape_under_another_skill(self):
+        for skill in EVERY_SKILL:
+            if skill == self.SKILL:
+                continue
+            with self.subTest(skill=skill):
+                self.assertEqual(common.write_refusal(skill, ADDRESS_REMOVE),
+                                 "gcloud ... delete")
+                self.assertEqual(common.always_refused(ADDRESS_REMOVE, skill),
+                                 "gcloud ... delete")
+        self.assertEqual(common.always_refused(ADDRESS_REMOVE), "gcloud ... delete")
+
+    def test_it_is_never_a_read_and_takes_no_input(self):
+        for plugin in (None, "aleogr-cloud-gcp", "aleogr"):
+            self.assertEqual(common.read_refusal(ADDRESS_REMOVE, plugin), "gcloud ... delete")
+        self.assertEqual(common.write_refusal(self.SKILL, ADDRESS_REMOVE,
+                                              bearer=common.Hidden(FIXTURE_KEY)),
+                         "a standard input for gcloud")
+
+    def test_a_flag_more_a_flag_less_another_verb(self):
+        d = ADDRESS_REMOVE
+        refused = [
+            d[:-1],                                   # no --quiet
+            d + ["--async"], d + ["--force-override"], d + ["--format=json"],
+            d + ["--platform=gke"], d + ["--account=owner@example.com"],
+            d + ["--impersonate-service-account=x@y.iam.gserviceaccount.com"],
+            d[:5] + d[6:], d[:6] + d[7:], d[:7] + d[8:],            # a flag less
+            d[:5] + [d[6], d[5]] + d[7:],                           # another order
+            d[:5] + ["--domain", "demo-dev.example.dev"] + d[6:],
+            d[:5] + ["demo-dev.example.dev"] + d[6:],
+            d[:5] + [d[5], d[5].replace("demo-dev", "demo-api-dev")] + d[6:],  # two hosts
+            d[:1] + d[2:],                                          # without beta
+            ["gcloud", "alpha"] + d[2:],
+            d[:4] + ["update"] + d[5:], d[:4] + ["replace"] + d[5:],
+            d[:2] + ["app"] + d[3:],
+            ["gcloud", "beta", "run", "services", "delete", "demo-web"] + d[6:],
+            ["gcloud", "beta", "run", "domain-mappings", "delete", "--all"] + d[6:],
+            d[:5] + ["--domain=*.example.dev"] + d[6:],
+            d[:5] + ["--domain=Demo-dev.example.dev"] + d[6:],
+            d[:5] + ["--domain=example.dev"] + d[6:],
+        ]
+        for cmd in refused:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNotNone(refusal(self.SKILL, cmd))
+                self.assertIsNotNone(common.always_refused(cmd, self.SKILL))
+
+    def test_the_host_names_the_project_of_the_gcp_project(self):
+        accepted = [
+            ("demo-dev.example.dev", P), ("demo-api-dev.example.dev", P),
+            ("acme.demo-dev.example.dev", P), ("demo-web-prd.example.dev", "aleogr-prd-demo-ab12"),
+            ("acme.demo-hom.example.dev", "aleogr-hom-demo-zz99"),
+            ("my-app-dev.example.dev", "aleogr-dev-my-app-ab12"),
+        ]
+        for host, project_id in accepted:
+            with self.subTest(host=host, project_id=project_id):
+                self.assertIsNone(refusal(self.SKILL, self.delete(host, project_id)))
+        refused = [
+            ("other-dev.example.dev", P),              # another project's name
+            ("demo.example.dev", P),                   # no `-` after the project
+            ("demodev.example.dev", P),
+            ("acme.other-dev.example.dev", P),         # a tenant of another project
+            ("acme.demo-hom.example.dev", P),          # a tenant of another environment
+            ("acme.demo-api-dev.example.dev", P),      # a tenant under a component
+            ("my-dev.example.dev", "aleogr-dev-my-app-ab12"),
+            ("demo-dev.example.dev", "aleogr-shared-zz99"),   # not a project's environment
+            ("demo-dev.example.dev", "demo-project-1"),
+            ("demo-dev.example.dev", "aleogr-dev-demo-ab1"),
+        ]
+        for host, project_id in refused:
+            with self.subTest(host=host, project_id=project_id):
+                self.assertIsNotNone(refusal(self.SKILL, self.delete(host, project_id)))
+                self.assertEqual(
+                    common.always_refused(self.delete(host, project_id), self.SKILL),
+                    "gcloud ... delete")
+
+    def test_the_skill_has_no_other_write(self):
+        create = g("beta run domain-mappings create --service=demo-web "
+                   "--domain=demo-dev.example.dev --region=us-central1 --project=" + P)
+        self.assertIsNone(refusal("gcp_address-setup", create))
+        self.assertIsNotNone(refusal(self.SKILL, create))
+        for cmd in ("gcloud run services delete demo-web --region=us-central1 --project=%s "
+                    "--quiet" % P, "gcloud projects delete " + P,
+                    "gcloud beta run domain-mappings delete demo-dev.example.dev"):
+            self.assertEqual(refusal(self.SKILL, cmd), "gcloud ... delete")
+
+
+class TestAccessRemoval(unittest.TestCase):
+    SKILL = "gcp_access-remove"
+    REASON = ("gcloud remove-iam-policy-binding of a member other than allUsers or "
+              "allAuthenticatedUsers")
+
+    def test_the_golden_command(self):
+        self.assertEqual(" ".join(ACCESS_REMOVE),
+                         "gcloud iap web remove-iam-policy-binding --resource-type=cloud-run "
+                         "--service=demo-web --region=us-central1 "
+                         "--project=aleogr-dev-demo-ab12 --member=user:demo-user@example.com "
+                         "--role=roles/iap.httpsResourceAccessor --condition=None --quiet")
+        self.assertIsNone(refusal(self.SKILL, ACCESS_REMOVE))
+        self.assertIsNone(common.always_refused(ACCESS_REMOVE, self.SKILL))
+        self.assertEqual(len(common.WRITE_SHAPES[self.SKILL]), 1)
+
+    def test_the_right_shape_under_another_skill(self):
+        for skill in EVERY_SKILL:
+            if skill == self.SKILL:
+                continue
+            with self.subTest(skill=skill):
+                self.assertEqual(common.write_refusal(skill, ACCESS_REMOVE), self.REASON)
+                self.assertEqual(common.always_refused(ACCESS_REMOVE, skill), self.REASON)
+        self.assertEqual(common.always_refused(ACCESS_REMOVE), self.REASON)
+
+    def test_it_is_never_a_read(self):
+        for plugin in (None, "aleogr-cloud-gcp", "aleogr"):
+            self.assertEqual(common.read_refusal(ACCESS_REMOVE, plugin), self.REASON)
+
+    def swap(self, i, *new):
+        return ACCESS_REMOVE[:i] + list(new) + ACCESS_REMOVE[i + 1:]
+
+    def test_another_member(self):
+        for member in ("user:demo-user@example.com,user:other@example.com",
+                       "group:team@example.com", "domain:example.com",
+                       "serviceAccount:demo-web@%s.iam.gserviceaccount.com" % P,
+                       "user:demo-web@%s.iam.gserviceaccount.com" % P,
+                       "user:x@DEMO.IAM.GSERVICEACCOUNT.COM",
+                       "demo-user@example.com", "user:", "user:demo-user", "user:*",
+                       "principalSet://iam.googleapis.com/x", "allUsers",
+                       "allAuthenticatedUsers", "user:allUsers",
+                       "deleted:user:demo-user@example.com?uid=1"):
+            with self.subTest(member=member):
+                self.assertIsNotNone(refusal(self.SKILL, self.swap(8, "--member=" + member)))
+        # A second member, however written.
+        for cmd in (ACCESS_REMOVE + ["--member=user:other@example.com"],
+                    ACCESS_REMOVE[:9] + ["--member=user:other@example.com"] + ACCESS_REMOVE[9:],
+                    self.swap(8, "--member", "user:demo-user@example.com")):
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNotNone(refusal(self.SKILL, cmd))
+
+    def test_another_role(self):
+        for role in ("roles/run.invoker", "roles/owner", "roles/editor", "roles/viewer",
+                     "roles/iap.admin", "roles/iap.httpsResourceAccessor2",
+                     "roles/iap.httpsresourceaccessor", "projects/%s/roles/custom" % P, ""):
+            with self.subTest(role=role):
+                self.assertIsNotNone(refusal(self.SKILL, self.swap(9, "--role=" + role)))
+        self.assertIsNotNone(refusal(self.SKILL, self.swap(
+            9, "--role", "roles/iap.httpsResourceAccessor")))
+
+    def test_all_is_never_passed_and_no_condition(self):
+        for more in ("--all", "--condition=None", "--condition-from-file=x",
+                     "--condition=expression=true,title=x", "--format=json",
+                     "--account=owner@example.com", "--version=1"):
+            for cmd in (ACCESS_REMOVE + [more], ACCESS_REMOVE[:-1] + [more, "--quiet"],
+                        ACCESS_REMOVE[:-1] + [more]):
+                with self.subTest(cmd=" ".join(cmd)):
+                    self.assertIsNotNone(refusal(self.SKILL, cmd))
+                    self.assertIsNotNone(common.always_refused(cmd, self.SKILL))
+
+    def test_a_flag_less_another_resource_another_order(self):
+        a = ACCESS_REMOVE
+        refused = [
+            a[:-1],                                                  # no --quiet
+            a[:4] + a[5:], a[:5] + a[6:], a[:6] + a[7:], a[:7] + a[8:], a[:8] + a[9:],
+            a[:9] + a[10:],
+            self.swap(4, "--resource-type=backend-services"),
+            self.swap(4, "--resource-type=app-engine"),
+            self.swap(5, "--service=Demo"), self.swap(5, "--service=a"),
+            self.swap(5, "--service=demo-web,demo-api"),
+            a[:8] + [a[9], a[8]] + a[10:],                           # the role first
+            a[:6] + [a[7], a[6]] + a[8:],                            # the project first
+            ["gcloud", "beta"] + a[1:],
+            ["gcloud", "run", "services", "remove-iam-policy-binding", "demo-web", a[8],
+             "--role=roles/run.invoker", a[6], a[7], "--quiet"],
+            ["gcloud", "projects", "remove-iam-policy-binding", P, a[8], a[9], "--quiet"],
+            a[:3] + ["set-iam-policy"] + a[4:],
+            a[:3] + ["add-iam-policy-binding"] + a[4:],
+        ]
+        for cmd in refused:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNotNone(refusal(self.SKILL, cmd))
+
+    def test_the_two_skills_of_access_keep_their_own_write(self):
+        grant = g("iap web add-iam-policy-binding --resource-type=cloud-run --service=demo-web "
+                  "--region=us-central1 --project=%s --member=user:demo-user@example.com "
+                  "--role=roles/iap.httpsResourceAccessor --condition=None --quiet" % P)
+        self.assertIsNone(refusal("gcp_access-grant", grant))
+        self.assertIsNotNone(refusal(self.SKILL, grant))
+        self.assertEqual(refusal("gcp_access-grant", ACCESS_REMOVE), self.REASON)
+        # The security pass of gcp_deploy-setup is not this skill's either.
+        close = GCLOUD_ALLOWED["gcp_deploy-setup"][0]
+        self.assertIsNone(refusal("gcp_deploy-setup", close))
+        self.assertIsNotNone(refusal(self.SKILL, close))
+        self.assertEqual(refusal("gcp_deploy-setup", ACCESS_REMOVE), self.REASON)
+
+
+class TestTheExceptionsAreTheseThree(unittest.TestCase):
+    def test_the_table(self):
+        self.assertEqual(sorted(common.REMOVALS), ["cloudflare_record-remove",
+                                                   "gcp_access-remove", "gcp_address-remove"])
+        for skill, (tool, shape) in common.REMOVALS.items():
+            self.assertEqual(common.WRITE_SHAPES[skill], [shape])
+            self.assertEqual(common.WRITE_TOOLS[skill], tool)
+
+    def test_a_shape_in_the_table_of_writes_alone_opens_nothing(self):
+        # A removal written as a write shape of another skill stays refused: the
+        # exception is the table REMOVALS, by skill, never an entry of WRITE_SHAPES.
+        for skill, argv in (("demo_remove-a", RECORD_REMOVE), ("gcp_demo-b", ADDRESS_REMOVE),
+                            ("gcp_demo-c", ACCESS_REMOVE)):
+            common.WRITE_SHAPES[skill] = [tuple(argv[1:])]
+            common.WRITE_TOOLS[skill] = argv[0]
+            try:
+                self.assertIsNotNone(common.write_refusal(
+                    skill, argv, plugin=DNS_COMMAND, bearer=common.Hidden(FIXTURE_KEY)))
+            finally:
+                del common.WRITE_SHAPES[skill]
+                del common.WRITE_TOOLS[skill]
+
+    def test_a_skill_that_is_not_a_name(self):
+        for skill in (None, "", 0, ("gcp_address-remove",), ["gcp_address-remove"]):
+            self.assertIsNotNone(common.always_refused(ADDRESS_REMOVE, skill))
+
+    def test_the_context_runs_a_removal_only_as_its_skill_s_write(self):
+        class Remover(object):
+            DEFAULT_MODE = "plan"
+            WRITES = True
+
+        def ctx(skill, mode="apply"):
+            return common.Context("aleogr-cloud-gcp", CLOUD, skill, Remover, mode, {})
+
+        with StandIns() as s, contextlib.redirect_stderr(io.StringIO()):
+            for removal in (ADDRESS_REMOVE, ACCESS_REMOVE):
+                own = [k for k in ("gcp_address-remove", "gcp_access-remove")
+                       if common.write_refusal(k, removal) is None]
+                self.assertEqual(len(own), 1)
+                with self.assertRaises(common.ReadRefused):
+                    ctx(own[0]).read(removal)
+                with self.assertRaises(common.WriteRefused):
+                    ctx(own[0], mode="plan").write(removal)
+                with self.assertRaises(common.WriteRefused):
+                    ctx("gcp_address-setup").write(removal)
+                with self.assertRaises(common.WriteRefused):
+                    ctx("gcp_access-grant").write(removal)
+            self.assertEqual(s.ran(), [])
+            self.assertEqual(ctx("gcp_address-remove").write(ADDRESS_REMOVE).code, 3)
+            self.assertEqual(ctx("gcp_access-remove").write(ACCESS_REMOVE).code, 3)
+            self.assertEqual(len(s.ran()), 2)
+            # curl only in the DNS plugin's command, whatever the skill's name.
+            with self.assertRaises(common.WriteRefused):
+                ctx(RECORD_REMOVE_SKILL).write(RECORD_REMOVE,
+                                               bearer=common.Hidden(FIXTURE_KEY, "<key>"))
+            self.assertEqual(len(s.ran()), 2)
 
 
 if __name__ == "__main__":
