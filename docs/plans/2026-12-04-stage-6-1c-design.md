@@ -56,6 +56,17 @@ Cost: the proof starts the shared instance once, about twelve minutes, then abou
 8. The enabled APIs and the buckets of the `pilot` GCP project (a read, free): which APIs Google enabled by itself beside the tooling's list, and whether any bucket exists that the tooling did not make. This fixes the lists of the check before a GCP project is deleted (6.1c-2).
 9. Deleting a throwaway GCP project (`gcloud projects delete <id> --quiet`): its state afterwards (`DELETE_REQUESTED`), whether `gcloud projects list` with the labels' filter still finds it, and whether `gcloud projects undelete` brings it back with its services and accounts.
 
+**Proved by hand on 2026-12-04** (all nine; facts in [`PROVIDER-FACTS.md`](../PROVIDER-FACTS.md); everything made for the proof removed the same day, the instance stopped again after about fifteen minutes). What they change for the plan:
+
+- **The copy needs `roles/storage.objectCreator` only; bringing it back needs `roles/storage.objectViewer` too** (the import failed with HTTP 412 without it). The plan settles whether the bucket carries both roles, or the restore line given to the owner grants the read first.
+- **A new bucket's policy holds four `legacy…` bindings of the project's basic roles**, so "exactly the instance's account, nothing else" becomes "the instance's account, plus those four as Google's". The bucket also gets a **7-day soft delete** nobody asked for: a copy is recoverable up to 37 days unless the plan turns it off.
+- **`gcloud sql databases delete` answers success for a database that does not exist**, so the removal's reading comes from `databases list`, never from that answer. A user that does not exist is an error (`role "<name>" does not exist`), and the removal of a role absent from the policy too (`Policy binding … not found!`): each removal reads first and removes only what it found.
+- **A user owning objects in a database that stays was not set up** (the tooling's users can create nothing); any refusal of a user's deletion is `needs attention` with Google's text, as step 5 below already says.
+- **With the instance stopped, both `databases list` and `users list` are refused** (HTTP 400, "instance is not running"), as expected.
+- **The start took 4.5 minutes this time** (9 and 11.5 before): the cost line keeps "about twelve minutes" as the upper bound.
+- **For 6.1c-2: `gcloud projects list` leaves out a project being deleted**; it is found with `lifecycleState:DELETE_REQUESTED` in the filter, and `undelete` brings it back whole. **Google enables about 25 services in a new project by itself** (35 in `pilot`), and `pilot` has no bucket: the check before deleting a project cannot treat an unknown enabled service as someone else's work.
+- Deleting a package (`Deleted package [<c>].`; `NOT_FOUND` when absent) and an Actions secret (HTTP 204; 404 with `{}` when absent) answered as expected.
+
 ## 6.1c-1: what a database component leaves, its images, and the database
 
 ### Reading what is left
