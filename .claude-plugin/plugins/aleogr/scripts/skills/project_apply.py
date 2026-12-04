@@ -110,6 +110,8 @@ DATABASE_WARNING = ("Applying this after the merge starts the shared database in
 PUBLIC_WARNING = ("Applying this after the merge opens %s to the public, once project-apply "
                   "runs with confirmPublic=%s: with no login it then answers at %s.")
 PUBLIC_DATABASE_WARNING = "Its /db check is then served to anyone."
+# One more address of a component that is already public: a tenant added to the one
+# that holds the project's address, or an address given to it.
 TENANT_PUBLIC_WARNING = ("The component %s is public: applying this after the merge makes %s "
                          "answer with no login too.")
 # The pull request's note has a limit (NOTE_LIMIT): when the sentences above do not fit
@@ -117,14 +119,29 @@ TENANT_PUBLIC_WARNING = ("The component %s is public: applying this after the me
 PUBLIC_WARNING_SHORT = "Applying this after the merge opens %s to the public."
 PUBLIC_WARNING_GENERIC = "Applying this after the merge opens components to the public."
 TENANT_PUBLIC_SHORT = "Applying this after the merge makes more addresses answer with no login."
+# A component the repository declares public and the change no longer has (the plan's
+# `leftOpen`): nothing closes its service, and the proposal says so.
+LEFT_OPEN_WARNING = ("The repository declares %s public and this change no longer has %s: "
+                     "this tooling does not close %s, and a service that is open stays "
+                     "open to the public until the owner closes it.")
+LEFT_OPEN_SHORT = ("A public component this change takes out stays open: the owner closes "
+                   "its service.")
 NOTE_LIMIT = 300  # the `note` of github_pull-request-open
-NOT_OPENED = ("Nothing was opened and nothing was changed in the cloud: opening %s to the "
-              "public waits for its confirmation.")
+NOT_OPENED = "Nothing was opened: opening %s to the public waits for its confirmation."
+# The security pass of a confirmed run whose opening waits for its confirmation: what it
+# closed, and the stop of a pass that did not end well.
+PASS_CLOSED = ("The security pass closed %s: it can only close, and what it closed no "
+               "longer answers without the login.")
+PASS_NOT_DONE = ("A service of the GCP project of %s may still be open: the security pass "
+                 "did not end well. Nothing was opened. Run /aleogr:project-apply "
+                 "confirm=yes again: it runs the pass again before anything else.")
 OPENS_NEXT_RUN = ("%s would be open to the public, with no login: the next run opens it, only "
                   "with confirmPublic=%s.")
 OPENED_SENTENCE = ("This run opened %s to the public: anyone on the internet reaches it with "
                    "no login.")
 CLOSED_AT_ONCE = ("Closed at once, before the merge: %s no longer answers without the login.")
+CLOSE_NO_PROJECT = ("The GCP project of %s was not found with the active account: nothing "
+                    "was closed there. If the service of %s exists, it may still be open.")
 CLOSE_NOT_DONE = ("The service of %s may still be open: it could not be closed at once. "
                   "Nothing was proposed. Run /aleogr:project-apply confirm=yes again: it tries "
                   "to close it again before anything else.")
@@ -446,6 +463,7 @@ def new_carry():
         "publicOpened": [],  # the components this run opened to the public
         "closeDone": False,  # the close at once ran to its end in this run
         "closedAtOnce": [],  # the components whose service that pass closed
+        "closeNoProject": [],  # the environments whose GCP project that pass did not find
     }
 
 
@@ -544,6 +562,8 @@ def _valid_carry(c):
     if c["lost"] is not None and c["lost"] not in LOST_SENTENCES:
         return None
     if not _component_names(c["publicOpened"]) or not _component_names(c["closedAtOnce"]):
+        return None
+    if not _component_names(c["closeNoProject"]):  # environments' names, each once
         return None
     confirmed = c["publicConfirmed"]
     if confirmed is not None and not (_component_names(confirmed) and confirmed
@@ -725,6 +745,14 @@ class Apply(object):
         if names:
             self.say(CLOSED_AT_ONCE, CLOSED_AT_ONCE % _join(
                 "the service of %s" % n for n in names))
+
+    def say_no_project(self, names):
+        """The close at once found no GCP project in these environments: one line each,
+        with the components it was to close (the plan's `closes`)."""
+        for environment in self.carry["closeNoProject"]:
+            sentence = CLOSE_NO_PROJECT % (environment, _join(names))
+            if sentence not in self.sentences:
+                self.sentences.append(sentence)
 
     def say_opened(self):
         names = self.carry["publicOpened"]
@@ -1032,54 +1060,100 @@ class Apply(object):
 
     # -- closing at once (stage 5c) ---------------------------------------------
 
+    def confirmed(self):
+        """Any confirmation that lets a run go past its first stop: confirm=yes, or a
+        confirmVisibility or a confirmPublic, which confirm the whole plan in its place."""
+        return self.confirm or bool(self.visibility_arg) or self.public_arg is not None
+
     def close_at_once(self, p):
         """The folder's declaration, a change that is not merged, no longer declares
         public a component that the repository's copy declares public (the plan's
-        `closes`, which needs no read of the cloud): with confirm=yes its service is
-        closed now, before every other stop of the run. For each declared environment:
-        the GCP project, read by its labels; then gcp_deploy-setup closeOnly=yes, the
-        security pass alone, with the folder's components and its `public`. It is the
-        only write to the cloud a run makes from a declaration that is not merged, and
-        it can only close. A project that cannot be read, or a pass that does not end
-        well, ends the run there: nothing is proposed, and the next run tries again. A
-        run with the pass already done finds nothing to close and changes nothing."""
+        `closes`, which needs no read of the cloud): under any confirmation (confirm=yes,
+        confirmVisibility, confirmPublic) its service is closed now, before every other
+        stop of the run. For each declared environment: the GCP project, read by its
+        labels; then gcp_deploy-setup closeOnly=yes, the security pass alone, with the
+        folder's components and its `public`. It is the only write to the cloud a run
+        makes from a declaration that is not merged, and it can only close. A project
+        that cannot be read, or a pass that does not end well, ends the run there:
+        nothing is proposed, and the next run tries again. A project that is not found
+        (it may not exist yet, or the active account may not see it) does not stop the
+        run: the answer says that nothing was closed there. A run with the pass already
+        done finds nothing to close and changes nothing."""
         names = sorted(n for n in (p.outputs.get("closes") or []) if isinstance(n, str))
-        if not names or not self.confirm or self.carry["closeDone"]:
+        if not names or not self.confirmed():
+            return
+        if self.carry["closeDone"]:
+            # An earlier command of this run did it: what it did not find is said again.
+            self.say_no_project(names)
             return
         d = self.decl()
         what = "the close of %s" % _join(names)
+        stop = (lambda said: self.close_stop(names, said))
         for environment in sorted(d.data.get("environments") or {}):
             r = self.call(CLOUD, "gcp_environment-describe",
                           {"project": d.name, "environment": environment}, read_only=True,
                           what=what, step=False)
             o = _out(r)
             if _status(r) != "unchanged":
-                self.close_stop(names, [first_sentence(r)])
+                stop([first_sentence(r)])
             if o.get("exists") is not True:
-                continue  # no GCP project of this environment: no service to close
+                # No GCP project of this environment was found: it may not exist yet, so
+                # the proposal goes on; the active account may also not see it, so the
+                # answer says that nothing was closed there.
+                if environment not in self.carry["closeNoProject"]:
+                    self.carry["closeNoProject"].append(environment)
+                self.say_no_project(names)
+                continue
             project_id = o.get("projectId")
             if not isinstance(project_id, str) or not PROJECT_ID_RE.fullmatch(project_id):
-                self.close_stop(names, [])
-            r = self.call(CLOUD, "gcp_deploy-setup", close_args(d, environment, project_id),
-                          what=what, step=False, line=CLOSE_LINE)
-            st = _status(r)
-            closed = [n for n in (_out(r).get("closed") or [])
-                      if isinstance(n, str) and COMPONENT_RE.fullmatch(n)]
-            if st in ("created", "updated") or closed or wrote_before_abort(r):
-                self.mark_changed(cloud=True)
-                self.add_line("%s: %s" % (CLOSE_LINE, st if st in LINE_STATUSES
-                                          else "failed"))
-            if st not in ("updated", "unchanged") or _pending(r) \
-                    or _out(r).get("toClose"):
-                said = [l.strip() for l in _answer(r)
-                        if " still " in l or "could not be " in l]
-                self.close_stop(names, said[:4] or [first_sentence(r)])
+                stop([])
             # Said closed only once the pass ended well: read again, nothing left open.
-            for n in closed:
+            for n in self.security_pass(d, environment, project_id, what, stop):
                 if n not in self.carry["closedAtOnce"]:
                     self.carry["closedAtOnce"].append(n)
             self.say_closed()
         self.carry["closeDone"] = True
+
+    def security_pass(self, d, environment, project_id, what, stop):
+        """gcp_deploy-setup closeOnly=yes for one environment: the security pass alone,
+        with the declaration's components and its `public`. It returns the components
+        whose service it closed, once it ended well; a pass that does not end well ends
+        the run through `stop`, with what the pass said was still open."""
+        r = self.call(CLOUD, "gcp_deploy-setup", close_args(d, environment, project_id),
+                      what=what, step=False, line=CLOSE_LINE)
+        st = _status(r)
+        closed = [n for n in (_out(r).get("closed") or [])
+                  if isinstance(n, str) and COMPONENT_RE.fullmatch(n)]
+        if st in ("created", "updated") or closed or wrote_before_abort(r):
+            self.mark_changed(cloud=True)
+            self.add_line("%s: %s" % (CLOSE_LINE, st if st in LINE_STATUSES else "failed"))
+        if st not in ("updated", "unchanged") or _pending(r) or _out(r).get("toClose"):
+            said = [l.strip() for l in _answer(r)
+                    if " still " in l or "could not be " in l]
+            stop(said[:4] or [first_sentence(r)])
+        return closed
+
+    def pass_before_the_question(self, p):
+        """An opening waits for its confirmPublic in a confirmed run: nothing is opened,
+        and the security pass still runs (it can only close), so that a service opened
+        by mistake, or a public component half open or with a public member, does not
+        stay open until the confirmation comes. Only when the plan read the services
+        (the GCP project of its environment exists), with the declaration's components
+        and its `public`. It returns the sentences of what the pass closed; a pass that
+        does not end well ends the run."""
+        environment = p.outputs.get("environment")
+        environment = environment if isinstance(environment, dict) else {}
+        name, project_id = environment.get("name"), environment.get("projectId")
+        if not isinstance(name, str) or not isinstance(project_id, str) \
+                or not PROJECT_ID_RE.fullmatch(project_id):
+            return []
+        stop = (lambda said: self.end(
+            "failed", [item("close", CONFIRM_HOW)],
+            sentences=list(said) + [PASS_NOT_DONE % name]))
+        closed = self.security_pass(self.decl(), name, project_id, "the security pass", stop)
+        if not closed:
+            return []
+        return [PASS_CLOSED % _join("the service of %s" % n for n in closed)]
 
     def close_stop(self, names, said):
         """The close at once did not end well: the run stops here and proposes nothing."""
@@ -1140,9 +1214,17 @@ class Apply(object):
             return CONFIRM_ALONE
         return CONFIRM_HOW
 
+    def nothing_changed(self, sentence):
+        """The sentence of a confirmation that is refused, which ends `nothing was
+        changed`: after a close at once that closed something, `nothing else`."""
+        if self.carry["closedAtOnce"]:
+            return sentence.replace(": nothing was changed.", ": nothing else was changed.")
+        return sentence
+
     def visibility_not_needed(self, plan):
         self.end("failed", [item("confirm visibility", self.needed_confirmation(plan))],
-                 sentences=[CONFIRM_VISIBILITY_NOT_NEEDED % self.visibility_arg])
+                 sentences=[self.nothing_changed(
+                     CONFIRM_VISIBILITY_NOT_NEEDED % self.visibility_arg)])
 
     def public_not_needed(self, plan):
         """confirmPublic does not name exactly what the plan opens: nothing is run."""
@@ -1151,7 +1233,7 @@ class Apply(object):
         sentence = (CONFIRM_PUBLIC_NOT_EXACT % (given, ", ".join(opening)) if opening
                     else CONFIRM_PUBLIC_NOT_NEEDED % given)
         self.end("failed", [item("confirm public", self.needed_confirmation(plan))],
-                 sentences=[sentence])
+                 sentences=[self.nothing_changed(sentence)])
 
     def public_item(self, plan):
         """The item of an opening that waits for its confirmation: the exact command."""
@@ -1189,6 +1271,9 @@ class Apply(object):
         asks = bool(opening) and cp != opening
         public_items = [self.public_item(p)] if asks else []
         not_opened = [NOT_OPENED % _join(opening)] if asks else []
+        if asks and self.confirmed():
+            # Nothing is opened without its confirmation; the security pass still runs.
+            not_opened += self.pass_before_the_question(p)
         if self.exposes(p) and cv != "public":
             how = self.needed_confirmation(p) if asks else CONFIRM_PUBLIC_HOW
             self.end("pending", [item("confirm visibility public", how)] + public_items,
@@ -1198,7 +1283,7 @@ class Apply(object):
             self.end("pending", [item("confirm visibility private", how)] + public_items,
                      sentences=[WOULD_BE_PRIVATE] + not_opened + self.creation_notice(p))
         if asks:
-            # Without it the run changes nothing in the cloud, whatever else was given.
+            # Without it the run opens nothing and makes nothing, whatever else was given.
             said = [] if (cv or self.confirm) else self.unconfirmed_sentences(p)
             self.end("pending", public_items, sentences=not_opened + said)
         reaches = self.declaration_action(p) == NONE
@@ -1572,14 +1657,30 @@ class Apply(object):
         if self.adds_address():
             notes.append(ADDRESS_WARNING)
         public = self.public_notes()
+        left = self.left_open_notes()
         title = self.title(plan, ci_written)
         a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(self.tooling_paths()),
              "title": title}
-        if notes or public:
-            a["note"] = pull_request_note(notes, public)
+        if notes or public or left:
+            a["note"] = pull_request_note(notes, public, left)
         a["mode"] = "apply"
         r = self.call(GH, "github_pull-request-open", a)
-        self.proposal_ending(plan, r, notes + [full for full, _short in public], after_cloud)
+        self.proposal_ending(plan, r, notes + [full for full, _short in left + public],
+                             after_cloud)
+
+    def left_open_notes(self):
+        """[(sentence, its short form)] of the components the repository's copy declares
+        public and the folder's declaration no longer has (the plan's `leftOpen`):
+        nothing closes their services, and the owner is told so where the change is
+        proposed."""
+        names = sorted(n for n in (self.first.outputs.get("leftOpen") or [])
+                       if isinstance(n, str) and COMPONENT_RE.fullmatch(n))
+        if not names:
+            return []
+        one = len(names) == 1
+        return [(LEFT_OPEN_WARNING % (_join(names), "it" if one else "them",
+                                      "its service" if one else "their services"),
+                 LEFT_OPEN_SHORT)]
 
     def public_notes(self):
         """[(sentence, its short form)] of what applying this proposal opens: for each
@@ -1587,8 +1688,9 @@ class Apply(object):
         does not (or the copy could not be read), that the run after the merge opens
         it, under its confirmation, every address that then answers with no login, and
         that its /db check is served to anyone when it uses the database; and, for a
-        component both declare public, the tenants this change adds: one more address
-        each that answers with no login."""
+        component both declare public, the addresses this change adds: the ones of an
+        address it gives the component (its own and, when it is the project's, each
+        tenant's), or of the tenants it adds. Each answers with no login."""
         d = self.decl()
         declared = d.public_names
         if not declared:
@@ -1605,14 +1707,20 @@ class Apply(object):
                 full += " " + PUBLIC_DATABASE_WARNING
             out.append((full, PUBLIC_WARNING_SHORT % n))
         holder = PP.project_address_component(d)
-        if holder in declared and holder not in added:
-            listed = outputs.get("repositoryTenants")
-            new = [t for t in PP.tenants(d, PP.ENVIRONMENT)
-                   if not isinstance(listed, list) or t not in listed]
-            hosts = [h for h in addresses.get(holder) or [] if h.split(".")[0] in new]
+        copy_addresses = outputs.get("repositoryAddresses")
+        listed = outputs.get("repositoryTenants")
+        for n in declared:
+            if n in added:
+                continue
+            hosts = [h for h in addresses.get(n) or [] if h != PP.OWN_ADDRESS]
+            kind = d.addresses.get(n)
+            if kind and isinstance(copy_addresses, dict) and copy_addresses.get(n) == kind:
+                # The address is the repository's already: only the tenants added.
+                new = [t for t in PP.tenants(d, PP.ENVIRONMENT)
+                       if not isinstance(listed, list) or t not in listed]
+                hosts = [h for h in hosts if n == holder and h.split(".")[0] in new]
             if hosts:
-                out.append((TENANT_PUBLIC_WARNING % (holder, _join(hosts)),
-                            TENANT_PUBLIC_SHORT))
+                out.append((TENANT_PUBLIC_WARNING % (n, _join(hosts)), TENANT_PUBLIC_SHORT))
         return out
 
     def generation_stop(self, plan, what, r):
@@ -2788,17 +2896,29 @@ START_FAILURES = (
     "The instance does not exist, so it was not started.",
 )
 
-def pull_request_note(notes, public):
-    """The `note` of the pull request, within its limit: the sentences of the proposal
-    and the whole ones of what it opens; when they do not fit, the short ones of what it
-    opens; then without the sentence of the addresses' names, which an opening says
-    more of; then one sentence for every opening. `public`: [(sentence, short form)]."""
+def pull_request_note(notes, public, left=()):
+    """The `note` of the pull request, within its limit: the sentences of the proposal,
+    of what it leaves open and the whole ones of what it opens; when they do not fit,
+    the short ones of what it opens; then the short one of what it leaves open; then
+    without the sentence of the addresses' names, which an opening says more of; then
+    one sentence for every opening; and, when even that does not fit (a change that
+    also creates a project and starts the database), without the sentence of what it
+    leaves open, which the answer and the plan's line always carry. `public`
+    and `left`: [(sentence, short form)]. A short form is said once."""
     full = [f for f, _s in public]
-    short = [s for _f, s in public]
+    short = []
+    for _f, x in public:
+        if x not in short:
+            short.append(x)
+    left_full = [f for f, _s in left]
+    left_short = [x for _f, x in left]
     fewer = [n for n in notes if n != ADDRESS_WARNING]
-    tries = [notes + full, notes + short, fewer + short]
+    tries = [notes + left_full + full, notes + left_full + short,
+             notes + left_short + short, fewer + left_short + short]
     if public:
-        tries.append(fewer + [PUBLIC_WARNING_GENERIC])
+        tries.append(fewer + left_short + [PUBLIC_WARNING_GENERIC])
+    if left:
+        tries.append(fewer + ([PUBLIC_WARNING_GENERIC] if public else []))
     for sentences in tries:
         text = " ".join(sentences)
         if len(text) <= NOTE_LIMIT:

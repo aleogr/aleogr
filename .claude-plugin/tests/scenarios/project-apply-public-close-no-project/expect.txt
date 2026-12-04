@@ -1,0 +1,11 @@
+# Stage 5c, closing at once when the GCP project of dev is not found (it may not exist
+# yet, or the active account may not see it): nothing is closed, the proposal is not
+# held, and the answer says in one line that the service may still be open.
+CALLED ^projects list .*labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+NOT_CALLED ^run services
+COUNT 1 ^gh pr create
+OUTPUT ^github_pull-request-open: created$
+OUTPUT ^The GCP project of dev was not found with the active account: nothing was closed there\. If the service of web exists, it may still be open\.$
+OUTPUT "item": "pull request #7 is open"
+OUTPUT "status": "updated"
+OUTPUT_NOT Closed at once|gcp_deploy-setup

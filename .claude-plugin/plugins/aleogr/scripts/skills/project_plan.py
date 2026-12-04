@@ -186,6 +186,11 @@ PUBLIC_LINE = "Public, as declared: %s (%s). Nothing to do."
 OWN_ADDRESS = "Cloud Run's own address"
 CLOSES_LINE = ("The declaration of this folder no longer declares %s public: project-apply "
                "confirm=yes closes %s before anything else, without waiting for the merge.")
+# A component the repository's copy declares public and this folder's declaration no
+# longer has at all: nothing closes its service yet (the removal of a component does).
+LEFT_OPEN_LINE = ("The repository declares %s public and the declaration of this folder no "
+                  "longer has %s: this tooling does not close %s, and a service that is "
+                  "open stays open to the public until the owner closes it.")
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
@@ -1864,6 +1869,23 @@ def closes(r):
                   if n in d.names and n not in d.public_names)
 
 
+def left_open(r):
+    """The components whose service nothing closes, sorted: the repository's copy
+    declares them public and this folder's declaration, a change that is not merged, no
+    longer has them at all (the component was removed or renamed, or the declaration no
+    longer has environments). Closing them is not this tooling's yet: the plan and the
+    proposal say so, and the owner closes them."""
+    d = r.decl
+    if r.failure or d is None or not r.repository_public:
+        return []
+    if r.checkout is None or r.pull_request is None \
+            or declaration_row(r)[2] not in ("propose", "merge it", "fix the folder"):
+        return []
+    if not d.environments:
+        return sorted(set(r.repository_public))
+    return sorted(n for n in set(r.repository_public) if n not in d.names)
+
+
 def too_long_users(r):
     """[(component, length)] of the database components whose user has more than 63
     characters, with projectId of step 9."""
@@ -2282,6 +2304,10 @@ def outputs(r, items):
         out["opens"] = opens(r)
     if d is not None and not failed and closes(r):
         out["closes"] = closes(r)
+    if d is not None and not failed and left_open(r):
+        # Only when the folder's declaration no longer has a component that the
+        # repository's copy declares public: without one the block is what it was.
+        out["leftOpen"] = left_open(r)
     return out
 
 
@@ -2308,6 +2334,16 @@ def closes_lines(r):
         return []
     return [CLOSES_LINE % (", ".join(names),
                            "its service" if len(names) == 1 else "their services")]
+
+
+def left_open_lines(r):
+    names = left_open(r)
+    if not names:
+        return []
+    one = len(names) == 1
+    line = LEFT_OPEN_LINE % (", ".join(names), "it" if one else "them",
+                             "its service" if one else "their services")
+    return [line + " " + OWNER_ONLY]
 
 
 def _outputs(r, items, d, environment, ci_ran):
@@ -2480,6 +2516,7 @@ def _lines_under(p):
             out.append("%s: %s; project-apply stops until it is done."
                        % (_capital(how[0]["item"]), how[0]["how"]))
     out += closes_lines(r)
+    out += left_open_lines(r)
     components = row("components")
     if components is not None and components[2] == "fix the folder":
         for _, res in r.go_setup:

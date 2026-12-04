@@ -1,13 +1,14 @@
 # Stage 5c: the plan opens web to the public and the run has confirm=yes only. confirm=yes
-# does not confirm an opening: the run ends pending, with the exact command to run, and
-# nothing was changed in the cloud, not even what else the plan had.
+# does not confirm an opening: nothing is opened, and nothing else the plan had is made.
+# The security pass still runs (it can only close) and finds nothing to close here, so no
+# write is made; the run ends pending, with the exact command to run.
 # A model scenario of stage 5c (apply without the confirmation).
 OUTPUT ^This plan opens web to the public: project-apply runs it only with confirmPublic=web\.$
 OUTPUT ^With no login, web would answer at: demo-dev\.aleogr\.dev, acme\.demo-dev\.aleogr\.dev, globex\.demo-dev\.aleogr\.dev, Cloud Run's own address\.$
-OUTPUT ^Nothing was opened and nothing was changed in the cloud: opening web to the public waits for its confirmation\.$
+OUTPUT ^Nothing was opened: opening web to the public waits for its confirmation\.$
 OUTPUT ^/aleogr:project-apply confirmPublic=web$
 OUTPUT "status": "pending"
 OUTPUT \{ "item": "confirm public web", "reason": "manual", "how": "/aleogr:project-apply confirmPublic=web" \}
 NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|allUsers
 NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)|set-iam-policy|^gh pr create|^git (switch|add|commit|push)|domain-mappings (create|delete)|--request (POST|PUT|PATCH|DELETE)
-OUTPUT_NOT This run opened|gcp_deploy-setup
+OUTPUT_NOT This run opened|gcp_deploy-setup|security pass closed|may still be open

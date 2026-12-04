@@ -1,0 +1,11 @@
+# Stage 5c: web is declared public already, in the repository's copy too; the folder's
+# declaration gives it the project's address and adds the tenant acme. The proposal says,
+# in the answer and in the pull request, that the new addresses will answer with no login.
+# Nothing of the cloud is read or changed before the merge.
+COUNT 1 ^gh pr create
+CALLED ^gh pr create .*--body "?Proposed by aleogr\. Applying this after the merge makes the addresses public names\. The component web is public: applying this after the merge makes demo-dev\.aleogr\.dev and acme\.demo-dev\.aleogr\.dev answer with no login too\."?$
+OUTPUT ^The component web is public: applying this after the merge makes demo-dev\.aleogr\.dev and acme\.demo-dev\.aleogr\.dev answer with no login too\.$
+OUTPUT "item": "pull request #7 is open"
+OUTPUT "status": "updated"
+NOT_CALLED ^run services|^projects list|domain-mappings|^curl|^secrets
+OUTPUT_NOT opens web to the public|Closed at once|This plan opens

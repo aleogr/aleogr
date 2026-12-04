@@ -2156,7 +2156,8 @@ class TestPublic(Base):
         a.update(over)
         return self.plan(decl(components or self.DECLARED, environments=True), a)
 
-    def copy_declares(self, components, folder=None, pull_request=None, state="differs"):
+    def copy_declares(self, components, folder=None, pull_request=None, state="differs",
+                      environments=True):
         """A folder whose declaration is a change not merged: the repository's copy has
         `components`."""
         copy_of = {"json": True, "value": decl(components, environments=True)}
@@ -2164,7 +2165,7 @@ class TestPublic(Base):
             state=state, data={"repositoryCopy": copy_of})})
         a["github_pull-request-open"] = pull_request or res(
             folder="ready", changed=[".aleogr/project.json"], openPullRequest=None)
-        return self.plan(decl(folder or [API, WEB], environments=True), a)
+        return self.plan(decl(folder or [API, WEB], environments=environments), a)
 
     def test_the_public_components_are_passed_to_the_read_of_the_services(self):
         p, c = self.planned(served(web=True))
@@ -2288,9 +2289,49 @@ class TestPublic(Base):
                                        pull_request=pr)
             self.assertNotIn("closes", p.outputs, (folder, state))
             self.assertEqual(skill.closes_lines(p.reads), [])
+            # Only the component the folder no longer has is left open, and is said.
+            self.assertEqual(p.outputs.get("leftOpen"), ["web"] if folder == [API] else None,
+                             (folder, state))
         # Merged: both declare the same, nothing is closed by the plan's word.
         p, _c = self.planned(served(web=True))
         self.assertNotIn("closes", p.outputs)
+        self.assertNotIn("leftOpen", p.outputs)
+
+    def test_a_public_component_no_longer_in_the_folder_is_said_left_open(self):
+        # Removed (or renamed) in the folder: nothing closes its service, and the plan
+        # says so, for the owner.
+        p, c = self.copy_declares([API, WEB_PUBLIC], folder=[API])
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertNotIn("closes", p.outputs)
+        self.assertEqual(p.outputs["leftOpen"], ["web"])
+        line = skill.LEFT_OPEN_LINE % ("web", "it", "its service") + " " + skill.OWNER_ONLY
+        self.assertEqual(line, "The repository declares web public and the declaration of "
+                               "this folder no longer has it: this tooling does not close "
+                               "its service, and a service that is open stays open to the "
+                               "public until the owner closes it. For the owner, in a "
+                               "terminal: nothing here is run or offered by Claude Code.")
+        self.assertEqual(skill.answer_lines(p).count(line), 1)
+        self.assertNotIn("gcp_deploy-describe", c.skills())  # no read of the cloud
+        # One taken away and one removed: each has its line.
+        p, _c = self.copy_declares([dict(API, public=True), WEB_PUBLIC], folder=[API])
+        self.assertEqual((p.outputs["closes"], p.outputs["leftOpen"]), (["api"], ["web"]))
+        # Two removed are one line.
+        other = dict(API, name="other", path="other")
+        p, _c = self.copy_declares([other, dict(API, public=True), WEB_PUBLIC],
+                                   folder=[other])
+        self.assertEqual(p.outputs["leftOpen"], ["api", "web"])
+        self.assertIn(skill.LEFT_OPEN_LINE % ("api, web", "them", "their services")
+                      + " " + skill.OWNER_ONLY, skill.answer_lines(p))
+
+    def test_environments_removed_leave_every_public_component_open(self):
+        plain = [{"name": "api", "stack": "go", "path": "api", "version": "1.27"}, WEB]
+        p, _c = self.copy_declares([plain[0], dict(WEB, public=True)], folder=plain,
+                                   environments=False)
+        self.assertIsNone(p.failure)
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertNotIn("closes", p.outputs)
+        self.assertEqual(p.outputs["leftOpen"], ["web"])
+        self.assertEqual(len(skill.left_open_lines(p.reads)), 1)
 
     def test_the_line_of_what_is_no_longer_declared_ends_for_the_owner(self):
         self.assertEqual(skill.OWNER_ONLY, OWNER_ONLY.strip())

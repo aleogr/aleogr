@@ -1,0 +1,19 @@
+# Stage 5c, closing at once under another confirmation: the folder's declaration, a change
+# that is not merged, no longer declares web public, and the run has confirmVisibility
+# alone, which confirms a plan in the place of confirm=yes. The service is closed first,
+# before every other stop; this plan has no change of visibility (nothing of the
+# repository is checked until the change is merged), so the confirmation is then refused,
+# and the answer says that nothing else was changed. Nothing is proposed.
+CALLED ^projects list .*labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 2 ^run services update
+AT_MOST 2 ^run services update
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|all(Authenticated)?Users|set-iam-policy
+NOT_CALLED ^gh pr create|^git (switch|add|commit|-c credential)|^gh api .*--method
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^Closed at once, before the merge: the service of web no longer answers without the login\.$
+OUTPUT ^confirmVisibility=private names a change this plan does not have: nothing else was changed\.$
+OUTPUT ^/aleogr:project-apply confirm=yes$
+OUTPUT "status": "updated"
+OUTPUT_NOT may still be open|: nothing was changed
