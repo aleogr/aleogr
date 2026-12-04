@@ -1,0 +1,18 @@
+# The read of the second host fails: the run fails before anything is removed, the first host's record included.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-api-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED --request DELETE
+OUTPUT "status": "failed"
+OUTPUT "key": "ready"
+OUTPUT "hosts": \[\]
+OUTPUT could not be understood
+OUTPUT ^This run changed nothing\.$
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

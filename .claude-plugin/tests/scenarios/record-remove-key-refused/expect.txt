@@ -1,0 +1,16 @@
+# Cloudflare refuses the key: said once; no record is read, nothing is removed.
+COUNT 1 ^curl
+NOT_CALLED dns_records
+NOT_CALLED --request DELETE
+OUTPUT "status": "unchanged"
+OUTPUT "key": "refused"
+OUTPUT "hosts": \[\]
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

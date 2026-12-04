@@ -1,0 +1,11 @@
+# The key is not stored: said once, as cloudflare_record-add ends; Cloudflare is never asked, nothing is removed.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=demo-shared-1$
+NOT_CALLED ^curl
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "apply"
+OUTPUT "key": "not stored"
+OUTPUT "hosts": \[\]
+OUTPUT "removed": \[\]
+OUTPUT ^The DNS key is not stored: the secret cloudflare-dns of the project demo-shared-1 is missing or has no enabled version\.$
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer

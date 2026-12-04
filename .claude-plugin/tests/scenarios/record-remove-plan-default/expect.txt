@@ -1,0 +1,22 @@
+# No mode: a plan. The record is exactly the tooling's: removable, and nothing is deleted.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED --request DELETE
+COUNT 1 dns_records\?name=
+OUTPUT "mode": "plan"
+OUTPUT "status": "would-remove"
+OUTPUT "key": "ready"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "removable" \}
+OUTPUT "removed": \[\]
+OUTPUT "deleted": \[\]
+OUTPUT "pending": \[\]
+OUTPUT ^A run with mode=apply would remove the record of demo-dev\.example\.dev: a CNAME to ghs\.googlehosted\.com, not proxied, marked aleogr:demo\.$
+OUTPUT_NOT changed nothing
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

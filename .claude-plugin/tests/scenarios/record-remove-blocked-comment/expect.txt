@@ -1,0 +1,21 @@
+# The record at the name is not exactly the tooling's (another or no comment): blocked, never deleted.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+NOT_CALLED --request DELETE
+COUNT 1 dns_records\?name=
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "blocked", "differs": \["comment"\] \}
+OUTPUT "removed": \[\]
+OUTPUT "deleted": \[\]
+OUTPUT ^demo-dev\.example\.dev has a DNS record that is not the one the tooling makes \(another or no comment\)\. It is not removed: look at the record of that name in the DNS zone example\.dev and remove it by hand if it is not wanted\.$
+OUTPUT "item": "record: demo-dev\.example\.dev", "reason": "manual"
+OUTPUT ^This run changed nothing\.$
+OUTPUT_NOT kept by hand|192\.0\.2\.1|other\.example\.net
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

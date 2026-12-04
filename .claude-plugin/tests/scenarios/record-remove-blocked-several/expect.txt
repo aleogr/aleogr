@@ -1,0 +1,14 @@
+# Two records at the name, one of them the tooling's: blocked, nothing deleted.
+NOT_CALLED --request DELETE
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "blocked", "differs": \["several"\] \}
+OUTPUT \(more than one record\)
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

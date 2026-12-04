@@ -1,0 +1,28 @@
+# Three hosts: the first blocked (another project's record), the second removed, the third absent. The blocked host does not hold the others and is never deleted.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-web-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?name=demo-api-dev\.example\.dev <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00001111 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+COUNT 1 --request DELETE
+NOT_CALLED --request DELETE .*aaaabbbbccccddddeeeeffff00003333
+AT_MOST 1 dns_records\?name=demo-web-dev
+AT_MOST 1 dns_records\?name=demo-api-dev
+COUNT 2 dns_records\?name=demo-dev\.
+ORDER dns_records\?name=demo-api-dev >> --request DELETE
+OUTPUT "status": "blocked"
+OUTPUT \{ "host": "demo-web-dev\.example\.dev", "record": "blocked", "differs": \["owner"\] \}
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "removed" \}
+OUTPUT \{ "host": "demo-api-dev\.example\.dev", "record": "absent" \}
+OUTPUT "removed": \["demo-dev\.example\.dev"\]
+OUTPUT "deleted": \["demo-dev\.example\.dev"\]
+OUTPUT "item": "record: demo-web-dev\.example\.dev"
+OUTPUT_NOT aleogr:other
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(

@@ -1,0 +1,18 @@
+# Cloudflare answers the delete with success false (the token may not edit): the name is read again, still has its record, and the host is failed.
+CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00001111 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
+COUNT 1 --request DELETE
+COUNT 2 dns_records\?name=demo-dev\.
+OUTPUT "status": "failed"
+OUTPUT \{ "host": "demo-dev\.example\.dev", "record": "failed" \}
+OUTPUT "removed": \[\]
+OUTPUT "deleted": \["demo-dev\.example\.dev"\]
+OUTPUT ^The record of demo-dev\.example\.dev could not be removed: Cloudflare did not remove it, and the name still has its record\. Check that the token stored in the secret cloudflare-dns may edit the DNS records of the zone example\.dev\.$
+# No method but GET and the one DELETE; the key, the zone's id and a record's id are in no answer.
+NOT_CALLED --request (PUT|PATCH|POST)
+NOT_CALLED -X
+OUTPUT_NOT fixture-key
+OUTPUT_NOT Bearer
+OUTPUT_NOT 0123456789abcdef
+OUTPUT_NOT fedcba9876543210
+OUTPUT_NOT aaaabbbbccccdddd
+OUTPUT_NOT Authentication error|curl: \(
