@@ -4,17 +4,22 @@ wherever the plugin is enabled. It reads the hook's JSON on its standard input, 
 nothing and reads no cloud.
 
 - `PreToolUse` on a Bash command:
-  rule 1 refuses a command line that destroys or exposes (RULE 1 below);
-  rule 2 lets a confirmation (`confirm...=<value>`) reach one of the seven plugins'
-  commands only when the owner typed it in the session's last prompt.
+  rule 1 refuses a command line that destroys or exposes;
+  rule 2 lets a confirmation (`confirm...=<value>`, or `mode=apply` of a skill that
+  removes) reach one of the seven plugins' commands only when the owner typed it in
+  the session's last prompt.
+- `PreToolUse` on a tool that writes a file: refused on the folder of the kept prompts.
 - `UserPromptSubmit` keeps the text of the prompt in a private file of the temporary
   folder, by session, for rule 2. It never blocks a prompt.
 
 A refusal is printed as `hookSpecificOutput` with `permissionDecision` `deny` and the
-reason, exit 0. No variable of the environment turns anything of the guard off.
+reason, exit 0. Anything unexpected on `PreToolUse` denies too. No variable of the
+environment turns anything of the guard off.
 
 The guard is a net, not a wall: it reads a command line. A destructive call inside a
-script file, a one-liner of another language or a tool it does not know passes.
+script file, a one-liner of another language, a tool it does not know, a command
+through a shell variable (`B=...; $B ...`), a copy or a link of a command under another
+name, `bash <<< '...'` and `echo ... | sh` pass.
 """
 
 import json
@@ -27,10 +32,21 @@ import time
 sys.dont_write_bytecode = True
 
 _here = os.path.dirname(os.path.realpath(__file__))
-if _here not in sys.path:
-    sys.path.insert(0, _here)
 
-import aleogr_common as common  # noqa: E402
+# The shared module, imported at the first need (_need_common) and not when this file
+# is read: a failure of the import is then answered as any other, by a refusal.
+common = None
+
+
+def _need_common():
+    global common
+    if common is None:
+        if _here not in sys.path:
+            sys.path.insert(0, _here)
+        import aleogr_common
+        common = aleogr_common
+    return common
+
 
 # The seven plugins' commands (`.../bin/<plugin>`); a unit test compares it with the
 # folders.
@@ -47,29 +63,47 @@ PLUGINS = (
 OWNERS = "This command is the owner's to run, in a terminal."
 TYPED = ("The owner types the confirmation as an argument of the command: %s. "
          "A confirmation is never added to a command the owner did not type it for.")
+AS_WRITTEN = ("The guard of aleogr refuses a command of the tooling that is not the "
+              "first word of its command (after %s): run the command as the skill "
+              "writes it, alone, with its arguments as they were given.")
+REMOVAL = ("The guard of aleogr refuses %s with mode=apply: the owner did not ask for "
+           "it in the last prompt. This removal is the owner's to ask, by typing the "
+           "skill's own command with mode=apply, or through /aleogr:project-apply "
+           "confirmRemove=<what the plan names>.")
 
 SHELLS = ("sh", "bash", "zsh", "dash")
 MAX_DEPTH = 3  # a string given to a shell inside a string given to a shell, ...
+MAX_CANDIDATES = 200  # commands of the guard's tools read in one line
 
-GCLOUD_LEAD = 5
 GCLOUD_REFUSED_WORDS = ("delete", "set-iam-policy", "remove-iam-policy-binding",
                         "set-password")
 GCLOUD_REFUSED_FLAGS = ("--allow-unauthenticated", "--no-iap", "--no-invoker-iam-check")
 GCLOUD_MAPPING_VERBS = ("describe", "list")
 GH_REFUSED = (("repo", "delete"), ("repo", "archive"), ("secret", "delete"),
               ("secret", "remove"), ("variable", "delete"), ("variable", "remove"))
+GH_FIELD_METHODS = ("PATCH", "PUT")
 CURL_METHODS = ("PUT", "PATCH", "DELETE")
+CURL_READ_METHODS = ("GET", "POST", "HEAD", "OPTIONS")  # a method read and not refused
 CURL_HOSTS = ("api.cloudflare.com", "googleapis.com")
+FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+FILE_KEYS = ("file_path", "notebook_path")
+REMOVING = "-remove"  # the end of the name of a skill that removes
+APPLY = "mode=apply"
 
 _DROP_DATABASE = re.compile(r"drop\s+database", re.I)
+_DATABASE_NAMED = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:psql|gcloud|mysql|dropdb)(?![A-Za-z0-9_-])")
 # What makes a line that cannot be read as shell refused: one of these names in it.
 _NAMED = re.compile(r"(?<![A-Za-z0-9_-])(?:gcloud|gh|curl|dropdb|psql)(?![A-Za-z0-9_-])")
 _PLUGIN_NAMED = re.compile(r"[/\\]bin[/\\]aleogr")
 _CONFIRM = re.compile(r"confirm[A-Za-z0-9]*=")
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
+_GH_FIELD = re.compile(r"(?:-f|-F|--field=|--raw-field=)?(?:visibility|private)=")
 _SHELL_C = re.compile(r"-[A-Za-z]*c")
-_HEREDOC = re.compile(r"<<-?[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([A-Za-z0-9_.+-]+))")
+_HEREDOC = re.compile(r"<<-?[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|(\\?)([A-Za-z0-9_.+-]+))")
 _SESSION = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _END_MARKS = "`'\").,"
+_EXPANDED = "{*?["  # unquoted in a word, the shell may write other words in its place
 
 KEPT_FOLDER_PREFIX = "aleogr-guard-"  # + the user's id, under the system temporary folder
 KEPT_MAX_AGE = 7 * 24 * 60 * 60
@@ -86,146 +120,223 @@ class Unreadable(Exception):
     """A line that cannot be read as shell (a quote that never closes)."""
 
 
+class TooMany(Exception):
+    """More commands of the guard's tools in one line than it reads."""
+
+
 # ---------------------------------------------------------------------------
 # Splitting a line
 
 
-def split_line(line):
-    """(commands, nested) of a shell line.
+class Word(str):
+    """A word of a command, its quotes removed. `odd`: it was written with something
+    the shell may expand or that hides its text: an unquoted `{`, `*`, `?`, `[` or
+    backslash (but `\\'`, the usual way to write a quote), or `$'...'` / `$"..."`."""
+    odd = False
 
-    `commands`: its simple commands, each (words, cut): the words with their quotes
-    removed, and `cut` true when a backtick ended it (a command substitution written
-    against it). A simple command ends at `;`, `&&`, `||`, `|`, `&`, `(`, `)`, a
-    backtick and a line break; `>&` and `&>` are redirections and end nothing.
-    `nested`: the texts to split the same way: a double-quoted string that holds a
-    backtick or `$(`, and the body of a here-document (but the body given to a plain
-    `cat`: a message, not a script).
+
+class Command(object):
+    """A simple command: its words, and what ended it (`;`, `&&`, `||`, `|`, `|&`,
+    `&`, `(`, `)`, a backtick, a line break, or nothing at the end)."""
+    __slots__ = ("words", "end", "at")
+
+    def __init__(self):
+        self.words, self.end, self.at = [], None, None
+
+
+class _Splitter(object):
+    def __init__(self, line):
+        self.line = line
+        self.i = 0
+        self.commands = []
+        self.nested = []
+
+    def run(self, closing=False):
+        """Read simple commands from self.i to the end, or, with `closing`, to the `)`
+        that closes the `$(` this run began after."""
+        line, n = self.line, len(self.line)
+        level = []  # the commands of this run, in order: a pipeline is followed in it
+        state = {"cur": Command(), "word": None, "odd": False}
+        heredocs = []  # (delimiter, its delimiter was quoted, the command it is given to)
+        depth = 0
+
+        def add(text, odd=False):
+            if state["word"] is None:
+                state["word"] = []
+            state["word"].append(text)
+            if odd:
+                state["odd"] = True
+
+        def end_word():
+            if state["word"] is not None:
+                w = Word("".join(state["word"]))
+                if state["odd"]:
+                    w.odd = True
+                state["cur"].words.append(w)
+            state["word"], state["odd"] = None, False
+
+        def end_command(end):
+            end_word()
+            cur = state["cur"]
+            cur.end = end
+            if cur.words:
+                cur.at = len(level)
+                level.append(cur)
+                self.commands.append(cur)
+            state["cur"] = Command()
+
+        while self.i < n:
+            i = self.i
+            c = line[i]
+            two = line[i:i + 2]
+            if c == "\\":
+                if two == "\\\n":
+                    self.i += 2
+                    continue
+                add(line[i + 1:i + 2], odd=two != "\\'")
+                self.i += 2
+            elif c == "$" and two in ("$'", '$"'):
+                add("", odd=True)  # $'...' and $"...": quotes, and an odd word
+                self.i += 1
+            elif c == "'":
+                j = line.find("'", i + 1)
+                if j < 0:
+                    raise Unreadable("a single quote that never closes")
+                add(line[i + 1:j])
+                self.i = j + 1
+            elif c == '"':
+                self.i += 1
+                add(self.expanding('"'))
+            elif c == "\n":
+                end_command("\n")
+                for delimiter, quoted, receiver in heredocs:
+                    body, self.i = _heredoc_body(line, self.i, delimiter)
+                    self._heredoc(body, quoted, receiver, level)
+                heredocs = []
+                self.i += 1
+            elif c in " \t\r":
+                end_word()
+                self.i += 1
+            elif two == "<<" and line[i:i + 3] != "<<<" and _HEREDOC.match(line, i):
+                m = _HEREDOC.match(line, i)
+                end_word()
+                quoted = m.group(4) is None or bool(m.group(3))
+                delimiter = next(g for g in (m.group(1), m.group(2), m.group(4))
+                                 if g is not None)
+                heredocs.append((delimiter, quoted, state["cur"]))
+                self.i = m.end()
+            elif c == "&" and (line[i - 1:i] == ">" or line[i + 1:i + 2] == ">"):
+                add(c)
+                self.i += 1
+            elif c == ";":
+                end_command(";")
+                self.i += 1
+            elif c in "|&":
+                end = two if two in ("||", "|&", "&&") else c
+                end_command(end)
+                self.i += len(end)
+            elif c == "(":
+                depth += 1
+                end_command("(")
+                self.i += 1
+            elif c == ")":
+                end_command(")")
+                self.i += 1
+                if closing and depth == 0:
+                    return
+                depth -= 1
+            elif c == "`":
+                end_command("`")
+                self.i += 1
+            else:
+                add(c, odd=c in _EXPANDED)
+                self.i += 1
+        if closing:
+            raise Unreadable("a $( that never closes")
+        end_command("")
+
+    def expanding(self, stop):
+        """The text from self.i to the closing `stop` (a double quote), or to the end
+        when `stop` is None (the body of a here-document): text, but for what the shell
+        runs in it. What is inside `$(...)` is read as commands, what is inside
+        backticks is kept to be split as a line, and the text keeps `$()` or two
+        backticks in their place."""
+        line, n = self.line, len(self.line)
+        out = []
+        while self.i < n:
+            i = self.i
+            c = line[i]
+            if c == "\\" and i + 1 < n:
+                nxt = line[i + 1]
+                if nxt == "\n":
+                    pass
+                elif nxt in '"\\$`':
+                    out.append(nxt)
+                else:
+                    out.append(c + nxt)
+                self.i += 2
+            elif stop is not None and c == stop:
+                self.i += 1
+                return "".join(out)
+            elif c == "`":
+                inner = []
+                j = i + 1
+                while j < n and line[j] != "`":
+                    if line[j] == "\\" and j + 1 < n and line[j + 1] in "\\`$":
+                        j += 1
+                    inner.append(line[j])
+                    j += 1
+                if j >= n:
+                    raise Unreadable("a backtick that never closes")
+                self.nested.append("".join(inner))
+                out.append("``")
+                self.i = j + 1
+            elif line[i:i + 2] == "$(":
+                self.i += 2
+                self.run(closing=True)
+                out.append("$()")
+            else:
+                out.append(c)
+                self.i += 1
+        if stop is not None:
+            raise Unreadable("a double quote that never closes")
+        return "".join(out)
+
+    def _heredoc(self, body, quoted, receiver, level):
+        """The body of a here-document is a script when the command it is given to is
+        a shell, or pipes it on to one: it is then split as a line. Otherwise it is
+        text, of which only what the shell runs is read (`$(...)` and backticks, when
+        the delimiter was written without quotes)."""
+        shell = False
+        k = receiver.at
+        while k is not None:
+            command = level[k]
+            if any(_name(w) in SHELLS for w in command.words):
+                shell = True
+                break
+            k = k + 1 if command.end in ("|", "|&") and k + 1 < len(level) else None
+        if shell:
+            self.nested.append(body)
+        elif not quoted:
+            inner = _Splitter(body)
+            inner.expanding(None)
+            self.commands.extend(inner.commands)
+            self.nested.extend(inner.nested)
+
+
+def split_line(line):
+    """(commands, nested) of a shell line: its simple commands (Command), those inside
+    a `$(...)` included, and the texts to split the same way: what is inside the
+    backticks of a double-quoted string, and the body of a here-document given to a
+    shell.
 
     A quoted `;` is a word, not the end of a command: this is why the line is not split
-    by `shlex` with `punctuation_chars`, which cannot tell the two apart.
-    Raises Unreadable on a quote that never closes."""
-    commands, nested = [], []
-    words = []
-    word = None  # the characters of the word being read, or None between two words
-    heredocs = []  # (delimiter, the body is a message, commands ended when it was read)
-    i, n = 0, len(line)
-
-    def end_word():
-        nonlocal word
-        if word is not None:
-            words.append("".join(word))
-            word = None
-
-    def end_command(cut=False):
-        nonlocal words
-        end_word()
-        if words:
-            commands.append((words, cut))
-        words = []
-
-    while i < n:
-        c = line[i]
-        if c == "\\":
-            if i + 1 < n and line[i + 1] == "\n":
-                i += 2
-                continue
-            if word is None:
-                word = []
-            if i + 1 < n:
-                word.append(line[i + 1])
-            i += 2
-            continue
-        if c == "$" and i + 1 < n and line[i + 1] in "'\"":
-            i += 1  # $'...' and $"...": the quotes of a word, as the others
-            continue
-        if c == "'":
-            j = line.find("'", i + 1)
-            if j < 0:
-                raise Unreadable("a single quote that never closes")
-            if word is None:
-                word = []
-            word.append(line[i + 1:j])
-            i = j + 1
-            continue
-        if c == '"':
-            text, substitutes, i = _double_quoted(line, i + 1)
-            if word is None:
-                word = []
-            word.append(text)
-            if substitutes:
-                nested.append(text)
-            continue
-        if c == "\n":
-            end_word()
-            for delimiter, message, ended in heredocs:
-                body, i = _heredoc_body(line, i, delimiter)
-                if not (message and ended == len(commands)):
-                    nested.append(body)
-            heredocs = []
-            end_command()
-            i += 1
-            continue
-        if c in " \t\r":
-            end_word()
-            i += 1
-            continue
-        if c == "<" and line.startswith("<<", i) and not line.startswith("<<<", i):
-            m = _HEREDOC.match(line, i)
-            if m:
-                end_word()
-                delimiter = next(g for g in m.groups() if g is not None)
-                message = bool(words) and _name(words[0]) == "cat"
-                heredocs.append((delimiter, message, len(commands)))
-                i = m.end()
-                continue
-        if c == "&" and ((i > 0 and line[i - 1] == ">")
-                         or (i + 1 < n and line[i + 1] == ">")):
-            if word is None:
-                word = []
-            word.append(c)
-            i += 1
-            continue
-        if c in ";|&()":
-            end_command()
-            i += 1
-            continue
-        if c == "`":
-            end_command(cut=True)
-            i += 1
-            continue
-        if word is None:
-            word = []
-        word.append(c)
-        i += 1
-    end_command()
-    return commands, nested
-
-
-def _double_quoted(line, i):
-    """(the text, whether it holds a backtick or `$(` that the shell runs, the index
-    after the closing quote) of the double-quoted string that begins at `i`."""
-    out = []
-    substitutes = False
-    n = len(line)
-    while i < n:
-        c = line[i]
-        if c == "\\" and i + 1 < n:
-            nxt = line[i + 1]
-            if nxt == "\n":
-                pass
-            elif nxt in '"\\$`':
-                out.append(nxt)
-            else:
-                out.append(c + nxt)
-            i += 2
-            continue
-        if c == '"':
-            return "".join(out), substitutes, i + 1
-        if c == "`" or (c == "$" and i + 1 < n and line[i + 1] == "("):
-            substitutes = True
-        out.append(c)
-        i += 1
-    raise Unreadable("a double quote that never closes")
+    by `shlex` with `punctuation_chars`, which cannot tell the two apart. `>&` and `&>`
+    are redirections and end nothing.
+    Raises Unreadable on a quote or a `$(` that never closes."""
+    splitter = _Splitter(line)
+    splitter.run()
+    return splitter.commands, splitter.nested
 
 
 def _heredoc_body(line, i, delimiter):
@@ -250,11 +361,8 @@ def _heredoc_body(line, i, delimiter):
 
 def _gcloud(rest):
     words = [a for a in rest if not a.startswith("-")]
-    while words and words[0] in common.GCLOUD_TRACKS:
-        words = words[1:]
-    lead = words[:GCLOUD_LEAD]
     for verb in GCLOUD_REFUSED_WORDS:
-        if verb in lead:
+        if verb in words:
             return "gcloud ... %s" % verb
     for a in rest:
         if a.startswith("-") and a.split("=", 1)[0].lower() in GCLOUD_REFUSED_FLAGS:
@@ -272,61 +380,82 @@ def _gcloud(rest):
 
 
 def _gh(rest):
-    words = [a for a in rest if not a.startswith("-")]
-    if tuple(words[:2]) in GH_REFUSED:
-        return "gh %s %s" % (words[0], words[1])
-    if words[:2] == ["repo", "edit"]:
-        if any(a.split("=", 1)[0] == "--visibility" for a in rest):
-            return "gh repo edit --visibility"
-    if words[:1] == ["api"]:
-        method = common._gh_api_method(rest[rest.index("api") + 1:])
-        if method and "DELETE" in method:
-            return "gh api with the method DELETE"
-        if method and method.startswith("a method"):
-            return "gh api with %s" % method
+    """`gh` is read twice: as written, and without the flags written before its command
+    words, each taken with its value (`gh -R <owner>/<name> secret delete ...`)."""
+    i = 0
+    while i < len(rest) and rest[i].startswith("-"):
+        i += 1 if "=" in rest[i] else 2
+    for args in (rest, rest[i:]):
+        words = [a for a in args if not a.startswith("-")]
+        if tuple(words[:2]) in GH_REFUSED:
+            return "gh %s %s" % (words[0], words[1])
+        if words[:2] == ["repo", "edit"]:
+            if any(a.split("=", 1)[0] == "--visibility" for a in args):
+                return "gh repo edit --visibility"
+        if words[:1] == ["api"]:
+            method = common._gh_api_method(args[args.index("api") + 1:])
+            if method and "DELETE" in method:
+                return "gh api with the method DELETE"
+            if method and method.startswith("a method"):
+                return "gh api with %s" % method
+            if method in GH_FIELD_METHODS and any(_GH_FIELD.match(a) for a in args):
+                return "gh api with the method %s and the visibility" % method
     return None
 
 
-def _curl(rest):
-    method = None
-    for a in rest:
-        value = a
-        if a.startswith("--request="):
+def _curl_method(rest):
+    """(a refused method or None, whether a method was written that cannot be read) of
+    a curl: `--request M`, `--request=M`, `-X M`, `-XM`, and `X` in short flags written
+    together (`-sXM`, `-sX M`), in any case of letters; and any word that is a refused
+    method."""
+    unread = False
+    for i, a in enumerate(rest):
+        following = rest[i + 1] if i + 1 < len(rest) else ""
+        if a in ("-X", "--request"):
+            value = following
+        elif a.startswith("--request="):
             value = a[len("--request="):]
-        elif a.startswith("-X") and len(a) > 2:
-            value = a[2:]
+        elif a.startswith("-") and not a.startswith("--") and "X" in a[1:]:
+            value = a[a.index("X", 1) + 1:] or following
+        elif a.upper() in CURL_METHODS:
+            return a.upper(), unread
+        else:
+            continue
         if value.upper() in CURL_METHODS:
-            method = value.upper()
-            break
-    if method is None:
+            return value.upper(), unread
+        if value.upper() not in CURL_READ_METHODS:
+            unread = True
+    return None, unread
+
+
+def _curl(rest):
+    method, unread = _curl_method(rest)
+    if method is None and not unread:
         return None
     for a in rest:
         for host in CURL_HOSTS:
             if host in a.lower():
-                return "curl with the method %s to %s" % (method, host)
+                if method:
+                    return "curl with the method %s to %s" % (method, host)
+                return "curl with a method that cannot be read to %s" % host
     return None
 
 
-def _rule_1(words):
-    """The reason when a simple command holds a refused use of gcloud, gh, curl or
-    dropdb: every word whose base name is one of them begins a candidate that runs to
-    the command's end."""
-    for i, w in enumerate(words):
-        tool = _name(w)
-        rest = words[i + 1:]
-        why = None
-        if tool == "gcloud":
-            why = _gcloud(rest)
-        elif tool == "gh":
-            why = _gh(rest)
-        elif tool == "curl":
-            why = _curl(rest)
-        elif tool == "dropdb":
-            why = "dropdb"
-        if why:
-            return "The guard of aleogr refuses %s: it destroys or exposes. %s" % (
-                why, OWNERS)
+def _rule_1(tool, rest):
+    if tool == "gcloud":
+        why = _gcloud(rest)
+    elif tool == "gh":
+        why = _gh(rest)
+    elif tool == "curl":
+        why = _curl(rest)
+    else:
+        why = "dropdb"
+    if why:
+        return "The guard of aleogr refuses %s: it destroys or exposes. %s" % (why, OWNERS)
     return None
+
+
+RULE_1_TOOLS = ("gcloud", "gh", "curl", "dropdb")
 
 
 # ---------------------------------------------------------------------------
@@ -334,9 +463,10 @@ def _rule_1(words):
 
 
 def typed(argument, prompt):
-    """True when `argument` (`confirm...=<value>`) is in `prompt` character for
-    character, not preceded by a letter or a digit, and followed by the end, a white
-    space, or one of ` ' " ) . , that is itself followed by the end or a white space."""
+    """True when `argument` (`confirm...=<value>`, `mode=apply`, a skill's name) is in
+    `prompt` character for character, not preceded by a letter or a digit, and followed
+    by the end, a white space, or one of ` ' " ) . , that is itself followed by the end
+    or a white space."""
     if not prompt or not argument:
         return False
     start = prompt.find(argument)
@@ -353,41 +483,44 @@ def typed(argument, prompt):
     return False
 
 
-def _is_plugin_command(word, first):
-    """A word that runs one of the seven plugins' commands: its base name is a plugin's
-    and its path holds `/bin/`, or it is the first word of its simple command (the
-    command by its bare name or as `./<plugin>`)."""
-    if _name(word) not in PLUGINS:
-        return False
-    return first or "/bin/" in word.replace("\\", "/")
-
-
-def _rule_2(words, cut, kept_prompt):
-    for i, w in enumerate(words):
-        if not _is_plugin_command(w, i == 0):
-            continue
-        rest = words[i + 1:]
-        confirmations = [a for a in rest if _CONFIRM.match(a)]
-        if cut:
-            return ("The guard of aleogr refuses a command of the tooling written with "
-                    "a backtick: its arguments cannot be read. " + TYPED
-                    % (", ".join(confirmations) or "confirm=..."))
-        for a in rest:
-            if "$" in a or "`" in a:
-                return ("The guard of aleogr refuses a command of the tooling with an "
-                        "argument that holds $ or a backtick: its value cannot be "
-                        "read. " + TYPED % (", ".join(confirmations) or "confirm=..."))
-        for a in confirmations:
-            if a.endswith("=") and a.count("=") == 1:
-                return ("The guard of aleogr refuses the confirmation %s: it has no "
-                        "value. " % a) + TYPED % a
-            if kept_prompt is None:
-                return ("The guard of aleogr found no prompt of the owner kept for "
-                        "this session, so the confirmation %s cannot pass. " % a
-                        ) + TYPED % a
-            if not typed(a, kept_prompt):
-                return ("The owner did not type the confirmation %s in the last "
-                        "prompt. " % a) + TYPED % a
+def _rule_2(command, i, first, kept_prompt):
+    """The reason when the plugin's command at the word `i` of `command` is refused.
+    `first`: the index of the command's first word that is not `VAR=value`."""
+    words = command.words
+    rest = words[i + 1:]
+    confirmations = [a for a in rest if _CONFIRM.match(a)]
+    if i != first:
+        # Not the first word: after xargs, env, timeout, python3, `then`, `{`, or as
+        # the value of a variable. By its path it is refused whatever its arguments
+        # (they may come from elsewhere); by its bare name, which is also the name of a
+        # folder, when it carries a confirmation.
+        removing = APPLY in rest and any(a.endswith(REMOVING) for a in rest)
+        if "/bin/" in words[i].replace("\\", "/") or confirmations or removing:
+            return AS_WRITTEN % "VAR=value words only"
+        return None
+    asked = ", ".join(confirmations) or "confirm=..."
+    if command.end == "`":
+        return ("The guard of aleogr refuses a command of the tooling written with a "
+                "backtick: its arguments cannot be read. " + TYPED % asked)
+    for a in rest:
+        if "$" in a or "`" in a or a.odd:
+            return ("The guard of aleogr refuses a command of the tooling with an "
+                    "argument the shell may expand ($, a backtick, an unquoted {, *, "
+                    "?, [ or backslash): its value cannot be read. " + TYPED % asked)
+    for a in confirmations:
+        if a.endswith("=") and a.count("=") == 1:
+            return ("The guard of aleogr refuses the confirmation %s: it has no "
+                    "value. " % a) + TYPED % a
+        if kept_prompt is None:
+            return ("The guard of aleogr found no prompt of the owner kept for this "
+                    "session, so the confirmation %s cannot pass. " % a) + TYPED % a
+        if not typed(a, kept_prompt):
+            return ("The owner did not type the confirmation %s in the last prompt. "
+                    % a) + TYPED % a
+    skill = next((a for a in rest if not a.startswith("--")), "")
+    if skill.endswith(REMOVING) and APPLY in rest:
+        if not (typed(skill, kept_prompt) and typed(APPLY, kept_prompt)):
+            return REMOVAL % skill
     return None
 
 
@@ -396,68 +529,111 @@ def _rule_2(words, cut, kept_prompt):
 
 
 def _unreadable(text, why):
-    if _NAMED.search(text) or _DROP_DATABASE.search(text):
+    if _NAMED.search(text) or (_DROP_DATABASE.search(text)
+                               and _DATABASE_NAMED.search(text)):
         return ("The guard of aleogr cannot read this command line as shell (%s) and "
                 "it names gcloud, gh, curl, dropdb or psql. %s" % (why, OWNERS))
-    if _PLUGIN_NAMED.search(text) and "confirm" in text:
+    if _PLUGIN_NAMED.search(text) and ("confirm" in text or APPLY in text):
         return ("The guard of aleogr cannot read this command line as shell (%s) and "
                 "it gives a confirmation to a command of the tooling. " % why
                 ) + TYPED % "confirm=..."
     return None
 
 
-def _nested_of(words):
-    """The strings a simple command gives to a shell: the word after `-c` of sh, bash,
-    zsh or dash, and what follows `eval`."""
-    found = []
+def _kept_folder_named():
+    return ("The guard of aleogr refuses what names the folder where it keeps the "
+            "owner's prompts (%s...). %s" % (KEPT_FOLDER_PREFIX, OWNERS))
+
+
+def _command_refusal(command, kept_prompt, nested, seen):
+    """The reason when a simple command is refused; the strings it gives to a shell
+    (after `-c` of sh, bash, zsh or dash, and what follows `eval`) are added to
+    `nested`. Every word whose base name is gcloud, gh, curl or dropdb begins a
+    candidate of rule 1 that runs to the command's end (so `sudo`, `env X=1` and
+    `timeout 5` before the tool change nothing)."""
+    words = command.words
+    first = 0
+    while first < len(words) and _ASSIGNMENT.match(words[first]):
+        first += 1
     for i, w in enumerate(words):
+        if KEPT_FOLDER_PREFIX in w:
+            return _kept_folder_named()
         name = _name(w)
-        if name in SHELLS:
+        if name in RULE_1_TOOLS:
+            why = _rule_1(name, words[i + 1:])
+        elif name in PLUGINS:
+            why = _rule_2(command, i, first, kept_prompt)
+        elif name in SHELLS:
+            why = None
             for j in range(i + 1, len(words) - 1):
                 if _SHELL_C.fullmatch(words[j]):
-                    found.append(words[j + 1])
+                    nested.append(words[j + 1])
                     break
-        elif name == "eval" and words[i + 1:]:
-            found.append(" ".join(words[i + 1:]))
-    return found
+        elif name == "eval":
+            why = None
+            nested.append(" ".join(words[i + 1:]))
+        else:
+            continue
+        if why:
+            return why
+        seen[0] += 1
+        if seen[0] > MAX_CANDIDATES:
+            raise TooMany()
+    return None
 
 
-def _scan(text, kept_prompt, depth):
+def _scan(text, kept_prompt, depth, seen):
     if depth > MAX_DEPTH:
         return _unreadable(text, "a shell inside a shell, more than %d deep" % MAX_DEPTH)
     try:
         commands, nested = split_line(text)
     except Unreadable as e:
         return _unreadable(text, str(e))
-    for words, cut in commands:
-        why = _rule_1(words) or _rule_2(words, cut, kept_prompt)
+    for command in commands:
+        why = _command_refusal(command, kept_prompt, nested, seen)
         if why:
             return why
-        nested.extend(_nested_of(words))
     for inner in nested:
-        why = _scan(inner, kept_prompt, depth + 1)
+        why = _scan(inner, kept_prompt, depth + 1, seen)
         if why:
             return why
     return None
 
 
 def decide(event, kept_prompt):
-    """None when the Bash command of `event` (the JSON of a `PreToolUse` hook) may run,
-    or the reason it is refused. `kept_prompt`: the session's last prompt, or None when
-    none is kept. Pure: it reads nothing but its arguments.
-    Raises ValueError when the event is not a Bash command's."""
+    """None when the tool call of `event` (the JSON of a `PreToolUse` hook) may run, or
+    the reason it is refused. `kept_prompt`: the session's last prompt, or None when
+    none is kept. It reads nothing but its arguments.
+    Raises ValueError when the event is not a tool call's."""
+    _need_common()
     if not isinstance(event, dict):
         raise ValueError("the hook's input is not an object")
-    if event.get("tool_name", "Bash") != "Bash":
-        return None
+    tool = event.get("tool_name", "Bash")
     tool_input = event.get("tool_input")
+    if tool in FILE_TOOLS:
+        if not isinstance(tool_input, dict):
+            raise ValueError("the hook's input has no tool input")
+        for key in FILE_KEYS:
+            path = tool_input.get(key)
+            if isinstance(path, str) and KEPT_FOLDER_PREFIX in path:
+                return _kept_folder_named()
+        return None
+    if tool != "Bash":
+        return None
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str):
         raise ValueError("the hook's input has no command")
-    if _DROP_DATABASE.search(command):
-        return ("The guard of aleogr refuses a line that holds DROP DATABASE: it "
-                "destroys. %s" % OWNERS)
-    return _scan(command, kept_prompt, 0)
+    if KEPT_FOLDER_PREFIX in command:
+        return _kept_folder_named()
+    if _DROP_DATABASE.search(command) and _DATABASE_NAMED.search(command):
+        return ("The guard of aleogr refuses a line that holds DROP DATABASE and names "
+                "psql, gcloud, mysql or dropdb: it destroys. %s" % OWNERS)
+    try:
+        return _scan(command, kept_prompt, 0, [0])
+    except TooMany:
+        return ("The guard of aleogr refuses a line with more than %d commands of "
+                "gcloud, gh, curl, a shell or the tooling: it does not read that many. "
+                "%s" % (MAX_CANDIDATES, OWNERS))
 
 
 # ---------------------------------------------------------------------------
@@ -485,7 +661,7 @@ def kept_folder(top=None, create=False):
     (under `top` in the unit tests), or None when it is missing and not `create`, or is
     not private: a link, not a folder, someone else's, or open to the group or others."""
     uid = _uid()
-    path = os.path.join(top or common.system_temp_dir(),
+    path = os.path.join(top or _need_common().system_temp_dir(),
                         KEPT_FOLDER_PREFIX + ("user" if uid is None else str(uid)))
     try:
         st = os.lstat(path)

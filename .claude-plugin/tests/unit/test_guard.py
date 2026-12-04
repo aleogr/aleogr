@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from helpers import PLUGINS, plugin_commands  # noqa: E402
+from helpers import PLUGINS, aleogr_common, plugin_commands  # noqa: E402
 
 GUARD = os.path.join(PLUGINS, "aleogr", "scripts", "guard.py")
 HOOKS = os.path.join(PLUGINS, "aleogr", "hooks", "hooks.json")
@@ -96,6 +96,35 @@ class Rule1(unittest.TestCase):
         "curl --request=PATCH https://sqladmin.googleapis.com/v1/projects/p/instances/i",
         "curl -XDELETE https://run.googleapis.com/v2/projects/p/locations/l/services/s",
         "curl -s -X delete -H 'Authorization: Bearer x' https://API.CLOUDFLARE.COM/client/v4/x",
+        "curl -sXDELETE https://api.cloudflare.com/client/v4/zones/z/dns_records/r",
+        "curl -sX DELETE https://api.cloudflare.com/client/v4/zones/z/dns_records/r",
+        "curl -sSXpatch https://run.googleapis.com/v2/x",
+        "curl -sX \"$M\" https://api.cloudflare.com/client/v4/zones/z/dns_records/r",
+        "curl -sXPURGE https://api.cloudflare.com/client/v4/zones/z",
+        "curl https://api.cloudflare.com/client/v4/zones/z -sX",
+        "gcloud --project p --region r artifacts docker images delete IMG",
+        "gcloud --project p --region r --format json run services delete demo-web",
+        "gcloud a b c d e f g h set-iam-policy x",
+        "gcloud a b c d e f g h remove-iam-policy-binding x",
+        "gcloud a b c d e f g h set-password x",
+        "gcloud run services describe delete --region r",
+        "gh -R example-org/example-repo secret delete TOKEN",
+        "gh --repo example-org/example-repo variable delete NAME",
+        "gh --repo=example-org/example-repo repo archive",
+        "gh -R example-org/example-repo repo edit --visibility public",
+        "gh -R example-org/example-repo api -X DELETE repos/example-org/example-repo",
+        "gh api repos/example-org/example-repo -X PATCH -f visibility=public",
+        "gh api repos/example-org/example-repo -X PATCH -f private=false",
+        "gh api repos/example-org/example-repo --method PUT -F private=false",
+        "gh api repos/example-org/example-repo --method=patch --field visibility=public",
+        "gh api repos/example-org/example-repo -XPATCH --raw-field visibility=public",
+        "gh api repos/example-org/example-repo -X PATCH -fvisibility=public",
+        "gh api repos/example-org/example-repo -X PATCH -Fprivate=false",
+        "gh api repos/example-org/example-repo -X PATCH --field=visibility=public",
+        "gh api repos/example-org/example-repo -X PATCH --raw-field=private=false",
+        "psql -c 'x' # drop database",
+        "mysql -e 'drop database demo'",
+        "gcloud sql connect shared <<< 'drop database demo'",
         "dropdb demo",
         "/usr/bin/dropdb --if-exists demo",
         "psql -c 'DROP DATABASE demo'",
@@ -109,6 +138,21 @@ class Rule1(unittest.TestCase):
         "gcloud run services list --project=p",
         "gcloud run services get-iam-policy demo-web --format=json",
         "gcloud run services describe delete-me",
+        "gcloud projects list --filter=name:delete",
+        "gcloud logging read textPayload:delete --limit 5",
+        "curl -sS https://api.cloudflare.com/client/v4/zones",
+        "curl -sXGET https://api.cloudflare.com/client/v4/zones",
+        "curl -sX POST https://api.cloudflare.com/client/v4/zones/z/dns_records -d '{}'",
+        "curl -sXDELETE http://localhost:8080/items/1",
+        "gh -R example-org/example-repo secret list",
+        "gh -R example-org/example-repo pr view 3",
+        "gh api repos/example-org/example-repo -X PATCH -f description=x",
+        "gh api repos/example-org/example-repo --jq .private",
+        "gh api repos/example-org/example-repo --jq .visibility",
+        "gh api -X POST repos/example-org/example-repo/issues -f title=visibility=public",
+        "grep -rn 'drop database' docs/",
+        "git log --oneline | grep -i 'drop database'",
+        "git commit -m 'docs: DROP DATABASE is refused'",
         "gcloud run services add-iam-policy-binding demo-web "
         "--member=user:someone@example.com --role=roles/run.invoker",
         "gcloud projects list",
@@ -172,15 +216,56 @@ class Rule1(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNone(decide(line))
 
-    def test_a_here_document_given_to_anything_but_cat_is_read(self):
+    def test_a_here_document_is_shell_only_for_a_shell(self):
+        delete = "gcloud projects delete example-project"
         for line in (
-                "bash <<EOF\ngcloud projects delete example-project\nEOF",
-                "cat <<EOF | sh\ngcloud projects delete example-project\nEOF",
+                "bash <<EOF\n" + delete + "\nEOF",
+                "sudo bash -s <<EOF\n" + delete + "\nEOF",
+                "cat <<EOF | sh\n" + delete + "\nEOF",
+                "cat <<EOF | tee x | sh\n" + delete + "\nEOF",
+                "cat <<EOF |& bash\n" + delete + "\nEOF",
                 "sh <<'EOF'\nit's gcloud\nEOF",
+                "cat <<EOF\n$(" + delete + ")\nEOF",
+                "cat <<EOF\nit's `" + delete + "`\nEOF",
+                "gh pr create --body-file - <<EOF\nit's $(" + delete + ")\nEOF",
+                "cat <<EOF\nx\nEOF\n" + delete,
         ):
             with self.subTest(line=line):
                 self.assertIsNotNone(decide(line))
-        self.assertIsNone(decide("bash <<EOF\ngcloud projects list\nEOF"))
+        text = "- refuses `" + delete + "`\n- it's a net; \"quoted\" $(" + delete + ")\n"
+        for line in (
+                "bash <<EOF\ngcloud projects list\nEOF",
+                "gh pr create --title x --body-file - <<'EOF'\n" + text + "EOF",
+                "tee notes.md <<'EOF'\n" + text + "EOF",
+                "cat > notes.md <<'EOF'\n" + text + "EOF",
+                "python3 - <<'EOF'\nprint(\"it's curl\")\nEOF",
+                "cat <<'EOF' || sh\n" + delete + "\nEOF",
+                "gh pr create --title x --body-file - <<EOF\nIt's so; " + delete + "\nEOF",
+                "cat <<\\EOF\n$(" + delete + ")\nEOF",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(decide(line))
+
+    def test_only_the_substitution_of_a_quoted_string_is_read(self):
+        delete = "gcloud projects delete example-project"
+        for line in (
+                "git commit -m \"it's $(date): gcloud\"",
+                "echo \"a `date` it's gh\"",
+                "git commit -m \"" + delete + " $(date)\"",
+                "echo \"$(echo \"it's\")\"",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(decide(line))
+        for line in (
+                "echo \"$(" + delete + ")\"",
+                "echo \"it's $(" + delete + ") gh\"",
+                "echo \"it's `" + delete + "` gh\"",
+                "echo \"$(echo \"$(" + delete + ")\")\"",
+                "echo \"$(echo ')'; " + delete + ")\"",
+                "echo \"$( (true) && " + delete + ")\"",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNotNone(decide(line))
 
 
 class Splits(unittest.TestCase):
@@ -250,32 +335,46 @@ class Splits(unittest.TestCase):
     def test_deeper_than_three_shells_is_refused_when_it_names_a_tool(self):
         line = "gcloud projects list"
         for _ in range(guard.MAX_DEPTH + 1):
-            line = "bash -c " + guard.common.quote_argument(line)
+            line = "bash -c " + aleogr_common.quote_argument(line)
         self.assertIsNotNone(decide(line))
         line = "ls"
         for _ in range(guard.MAX_DEPTH + 1):
-            line = "bash -c " + guard.common.quote_argument(line)
+            line = "bash -c " + aleogr_common.quote_argument(line)
         self.assertIsNone(decide(line))
 
     def test_a_line_that_cannot_be_read(self):
         for line in ("gcloud projects list 'x", "echo \"x; gh pr list", "curl 'x",
-                     "dropdb 'x", "psql 'x", "echo 'drop database",
+                     "dropdb 'x", "psql 'x", "psql 'drop database", "mysql -e 'drop database",
                      BIN + " project-apply 'confirm=yes"):
             with self.subTest(line=line):
                 self.assertIsNotNone(decide(line, "confirm=yes"))
-        for line in ("echo 'x", "git commit -m \"x", "ls high'", BIN + " project-plan 'x"):
+        for line in ("echo 'x", "git commit -m \"x", "ls high'", BIN + " project-plan 'x",
+                     "echo 'drop database", "echo \"$(date"):
             with self.subTest(line=line):
                 self.assertIsNone(decide(line))
 
     def test_split_line(self):
-        commands, nested = guard.split_line("a 'b c' \"d\"e ''; f|g")
-        self.assertEqual([c[0] for c in commands], [["a", "b c", "de", ""], ["f"], ["g"]])
+        commands, nested = guard.split_line("a 'b c' \"d\"e ''; f|g || h")
+        self.assertEqual([c.words for c in commands],
+                         [["a", "b c", "de", ""], ["f"], ["g"], ["h"]])
+        self.assertEqual([c.end for c in commands], [";", "|", "||", ""])
         self.assertEqual(nested, [])
-        commands, nested = guard.split_line("a \"x $(b) y\" `c`")
-        self.assertEqual([c for c in commands], [(["a", "x $(b) y"], True), (["c"], True)])
-        self.assertEqual(nested, ["x $(b) y"])
-        with self.assertRaises(guard.Unreadable):
-            guard.split_line("a 'b")
+        commands, nested = guard.split_line("a \"x $(b 'c)' d) y\" `e`")
+        self.assertEqual([c.words for c in commands], [["b", "c)", "d"], ["a", "x $() y"],
+                                                      ["e"]])
+        commands, nested = guard.split_line("a \"x `b c` y\"")
+        self.assertEqual(nested, ["b c"])
+        for bad in ("a 'b", "a \"b", "a \"$(b\"", "a \"`b\""):
+            with self.subTest(bad=bad):
+                with self.assertRaises(guard.Unreadable):
+                    guard.split_line(bad)
+
+    def test_an_unquoted_mark_of_expansion_makes_a_word_odd(self):
+        def odd(line):
+            (command,), _ = guard.split_line(line)
+            return [w.odd for w in command.words]
+        self.assertEqual(odd("a 'b*' \"c{d,e}\" f\\'g 'h\\i' j\\\nk"), [False] * 6)
+        self.assertEqual(odd("a* b{c,} d? [e] f\\g $'h' $\"i\" j"), [True] * 7 + [False])
 
 
 class Rule2(unittest.TestCase):
@@ -288,7 +387,7 @@ class Rule2(unittest.TestCase):
         self.assertIsNone(decide(
             BIN + " project-apply 'confirmVisibility=public' 'confirmPublic=web,api'",
             "/aleogr:project-apply confirmVisibility=public confirmPublic=web,api"))
-        self.assertIsNone(decide(BIN_GCP + " gcp_address-remove 'mode=apply' "
+        self.assertIsNone(decide(BIN_GCP + " gcp_address-setup 'mode=apply' "
                                  "'confirmRemove=demo.pilot-dev.example.dev'", TYPED))
 
     def test_the_next_command_passes_by_the_same_prompt(self):
@@ -370,22 +469,70 @@ class Rule2(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNotNone(decide(line, prompt + " confirm= $X $ARGS"))
 
-    def test_wherever_the_plugin_command_is(self):
+    def test_wherever_the_plugin_command_is_first(self):
         tail = " project-apply 'confirm=yes'"
         for line in (
                 "cd /tmp && " + BIN + tail,
                 "bash -c \"" + BIN.strip('"') + " project-apply confirm=yes\"",
-                "eval " + BIN + tail,
-                "env X=1 " + BIN + tail,
-                "python3 " + BIN + tail,
+                "X=1 Y=2 " + BIN + tail,
                 "aleogr" + tail,
                 "cd bin && ./aleogr-cloud-gcp" + tail,
                 "\"${CLAUDE_PLUGIN_ROOT}/bin/aleogr\"" + tail,
                 "C:\\\\plugins\\\\aleogr\\\\bin\\\\aleogr.cmd" + tail,
+                BIN + " --json project-apply 'confirm=yes' 2>&1 | tee log",
+                BIN + " project-apply \\\n  'confirm=yes'",
         ):
             with self.subTest(line=line):
                 self.assertIsNotNone(decide(line, "yes, go on"))
                 self.assertIsNone(decide(line, "/aleogr:project-apply confirm=yes"))
+
+    def test_a_plugin_command_that_is_not_first_is_refused(self):
+        path = BIN.strip('"')
+        typed = "/aleogr:project-apply confirm=yes"
+        for line in (
+                "env X=1 " + path + " project-apply confirm=yes",
+                "python3 " + path + " project-apply confirm=yes",
+                "timeout 600 " + path + " project-apply confirm=yes",
+                "nohup " + path + " project-apply confirm=yes &",
+                "eval " + path + " project-apply confirm=yes",
+                "echo confirm=yes | xargs " + path + " project-apply",
+                "xargs " + path + " project-apply <<< confirm=yes",
+                "xargs " + path + " project-plan",
+                "if true; then " + path + " project-apply confirm=yes; fi",
+                "{ " + path + " project-apply confirm=yes; }",
+                "B=" + path + "; $B project-apply confirm=yes",
+                "xargs aleogr project-apply confirm=yes",
+                "env aleogr-cloud-gcp gcp_address-remove mode=apply hosts=a.example.dev",
+        ):
+            with self.subTest(line=line):
+                why = decide(line, typed + " /aleogr-cloud-gcp:gcp_address-remove mode=apply")
+                self.assertIsNotNone(why)
+                self.assertIn("as the skill writes it", why)
+
+    def test_an_argument_the_shell_would_expand_is_refused(self):
+        prompt = "/aleogr:project-apply confirmRemove=a.example.dev"
+        path = BIN.strip('"')
+        for line in (
+                path + " project-apply $'confirmRemove=a.example.dev'",
+                path + " project-apply $'\\x63onfirmRemove=a.example.dev'",
+                path + " project-apply $\"confirmRemove=a.example.dev\"",
+                path + " project-apply confirmRemove=a.example.{dev,}",
+                path + " project-apply {confirmRemove=a.example.dev,}",
+                path + " project-apply c*=a.example.dev",
+                path + " project-apply confirmRemove=a.example.de?",
+                path + " project-apply confirmRemove=a.example.de[v]",
+                path + " project-apply confirm\\Remove=a.example.dev",
+                path + " project-plan x*",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNotNone(decide(line, prompt))
+        for line in (
+                path + " project-apply 'confirmRemove=a.example.dev' 'note=a*b{c}[d]?'",
+                path + " project-apply 'confirmRemove=a.example.dev' 'note=it'\\''s'",
+                path + " project-apply \"confirmRemove=a.example.dev\"",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(decide(line, prompt))
 
     def test_other_commands_may_carry_the_word(self):
         for line in ("echo confirm=yes", "git commit -m 'confirm=yes is typed'",
@@ -398,6 +545,111 @@ class Rule2(unittest.TestCase):
     def test_the_seven_plugins(self):
         self.assertEqual(sorted(guard.PLUGINS), plugin_commands())
         self.assertEqual(len(guard.PLUGINS), 7)
+
+
+class Removal(unittest.TestCase):
+    """A skill that removes, in mode=apply, is the owner's to ask."""
+    GCP = BIN_GCP + " gcp_address-remove 'mode=apply' 'hosts=demo.pilot-dev.example.dev'"
+    DNS = ('"/home/x/.claude/plugins/cache/aleogr/aleogr-dns-cloudflare/0.21.0/bin/'
+           'aleogr-dns-cloudflare" cloudflare_record-remove \'mode=apply\' '
+           "'hosts=demo.pilot-dev.example.dev'")
+
+    def test_not_asked_is_refused(self):
+        for line in (self.GCP, self.DNS, self.GCP + " 'confirm=yes'",
+                     BIN_GCP + " --json gcp_access-remove 'person=x' 'mode=apply'",
+                     BIN_GCP + " gcp_access-remove 'mode=plan' 'mode=apply'",
+                     BIN + " some_thing-remove mode=apply",
+                     "aleogr-stack-go not-built-yet-remove mode=apply"):
+            for prompt in ("yes, go on", None, "", "/aleogr:project-apply confirm=yes",
+                           "/aleogr-cloud-gcp:gcp_address-remove hosts=x",
+                           "mode=apply", "run it with mode=apply please",
+                           "/aleogr-cloud-gcp:gcp_address-remove mode=plan",
+                           "/aleogr-cloud-gcp:gcp_address-remover mode=apply",
+                           "/aleogr-cloud-gcp:gcp_address-remove mode=applying",
+                           "/aleogr-cloud-gcp:xgcp_address-remove xmode=apply"):
+                with self.subTest(line=line, prompt=prompt):
+                    why = decide(line, prompt)
+                    self.assertIsNotNone(why)
+                    if "confirm=yes" not in line:
+                        self.assertIn("by typing the skill's own command with mode=apply, "
+                                      "or through /aleogr:project-apply confirmRemove=",
+                                      why)
+
+    def test_asked_by_the_owner_passes(self):
+        self.assertIsNone(decide(
+            self.GCP, "/aleogr-cloud-gcp:gcp_address-remove mode=apply "
+                      "hosts=demo.pilot-dev.example.dev"))
+        self.assertIsNone(decide(
+            self.GCP, "/aleogr-cloud-gcp:gcp_address-remove hosts=x mode=apply"))
+        self.assertIsNone(decide(
+            self.DNS, "run `cloudflare_record-remove` with `mode=apply`"))
+        self.assertIsNone(decide(
+            self.GCP + " 'run=abc123def456'",
+            "/aleogr-cloud-gcp:gcp_address-remove mode=apply"))
+
+    def test_another_skill_asked_is_refused(self):
+        self.assertIsNotNone(decide(
+            self.DNS, "/aleogr-cloud-gcp:gcp_address-remove mode=apply"))
+
+    def test_the_plan_and_the_other_skills_pass(self):
+        for line in (BIN_GCP + " gcp_address-remove 'hosts=demo.pilot-dev.example.dev'",
+                     BIN_GCP + " gcp_address-remove 'mode=plan' 'hosts=a.example.dev'",
+                     BIN_GCP + " gcp_address-setup 'mode=apply' 'hosts=a.example.dev'",
+                     BIN_GCP + " --read-only gcp_address-remove",
+                     BIN + " project-access 'person=x' 'remove=yes'",
+                     BIN + " project-declare 'environment=dev' 'tenant=demo' 'remove=yes'"):
+            with self.subTest(line=line):
+                self.assertIsNone(decide(line, "go on"))
+                self.assertIsNone(decide(line, None))
+
+
+class KeptFolderNamed(unittest.TestCase):
+    def test_a_bash_line_that_names_the_kept_folder_is_refused(self):
+        for line in ("cat /tmp/aleogr-guard-1000/s-1",
+                     "echo confirm=yes > /tmp/aleogr-guard-1000/s-1",
+                     "ls /tmp | grep aleogr-guard-",
+                     "rm -rf /tmp/aleogr-gu''ard-1000",
+                     "python3 -c 'open(\"/tmp/aleogr-guard-1000/s\", \"w\")'"):
+            with self.subTest(line=line):
+                why = decide(line, "go on")
+                self.assertIsNotNone(why)
+                self.assertTrue(why.endswith(guard.OWNERS))
+        self.assertIsNone(decide("ls /tmp/aleogr-runs-1000", "go on"))
+
+    def test_a_file_tool_on_the_kept_folder_is_refused(self):
+        for tool, key in (("Write", "file_path"), ("Edit", "file_path"),
+                          ("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path")):
+            with self.subTest(tool=tool):
+                ev = {"hook_event_name": "PreToolUse", "session_id": "s-1",
+                      "tool_name": tool,
+                      "tool_input": {key: "/tmp/aleogr-guard-1000/s-1", "content": "x"}}
+                self.assertIsNotNone(guard.decide(ev, None))
+                ev["tool_input"] = {key: "/tmp/../tmp/./aleogr-guard-user/x"}
+                self.assertIsNotNone(guard.decide(ev, None))
+                ev["tool_input"] = {key: "/home/x/project/notes.md",
+                                    "content": "aleogr-guard- and gcloud projects delete x"}
+                self.assertIsNone(guard.decide(ev, None))
+                ev["tool_input"] = {}
+                self.assertIsNone(guard.decide(ev, None))
+                ev["tool_input"] = None
+                with self.assertRaises(ValueError):
+                    guard.decide(ev, None)
+
+
+class Long(unittest.TestCase):
+    def test_a_very_long_line_is_decided_quickly(self):
+        for line in ("gcloud " + "a " * 200000, "echo " + "a " * 200000,
+                     BIN + " project-plan " + "a " * 200000,
+                     "echo " + "\"$(x)\" " * 20000, "x <<A\n" * 5000):
+            began = time.time()
+            self.assertIsNone(decide(line, "x"))
+            self.assertLess(time.time() - began, 2)
+
+    def test_too_many_candidates_in_a_line_are_refused(self):
+        began = time.time()
+        self.assertIsNotNone(decide("gcloud " * 20000, "x"))
+        self.assertIsNone(decide("ls " + "gcloud " * 20, "x"))
+        self.assertLess(time.time() - began, 2)
 
 
 class Decide(unittest.TestCase):
@@ -536,6 +788,22 @@ class Hook(unittest.TestCase):
         why = self.reason(self.run_hook(event("gcloud projects delete example-project")))
         self.assertTrue(why.endswith(guard.OWNERS))
 
+    def test_the_kept_file_cannot_be_written_by_a_file_tool(self):
+        out = self.run_hook({"hook_event_name": "PreToolUse", "session_id": "s-1",
+                             "tool_name": "Write",
+                             "tool_input": {"file_path": "/tmp/aleogr-guard-1000/s-1",
+                                            "content": TYPED}})
+        self.assertTrue(self.reason(out).endswith(guard.OWNERS))
+        self.assertIsNone(self.run_hook({
+            "hook_event_name": "PreToolUse", "session_id": "s-1", "tool_name": "Write",
+            "tool_input": {"file_path": "/home/x/notes.md", "content": "x"}}))
+
+    def test_a_removal_asked_then_run(self):
+        line = BIN_GCP + " gcp_address-remove 'mode=apply' 'hosts=a.example.dev'"
+        self.assertIn("mode=apply", self.reason(self.run_hook(event(line))))
+        self.prompt("/aleogr-cloud-gcp:gcp_address-remove mode=apply hosts=a.example.dev")
+        self.assertIsNone(self.run_hook(event(line)))
+
     def test_an_ordinary_command_prints_nothing(self):
         self.assertIsNone(self.run_hook(event("git status")))
         self.assertIsNone(self.run_hook(event(BIN + " project-plan")))
@@ -605,23 +873,48 @@ class Script(unittest.TestCase):
     def test_input_that_is_not_json_denies(self):
         self.assertIn("deny", self.run_script("not json"))
 
+    def test_without_the_shared_module_it_denies_and_never_blocks_a_prompt(self):
+        folder = tempfile.mkdtemp(prefix="aleogr-guard-test-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        alone = os.path.join(folder, "guard.py")
+        shutil.copy(GUARD, alone)
+
+        def run(payload):
+            raw = payload if isinstance(payload, str) else json.dumps(payload)
+            p = subprocess.run([sys.executable, alone], input=raw.encode(), cwd=folder,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return p.stdout.decode()
+
+        for payload in (event("git status", self.session), "not json",
+                        {"hook_event_name": "PreToolUse", "tool_name": "Write",
+                         "tool_input": {"file_path": "x"}}):
+            block = json.loads(run(payload))["hookSpecificOutput"]
+            self.assertEqual(block["permissionDecision"], "deny")
+            self.assertEqual(block["hookEventName"], "PreToolUse")
+        self.assertEqual(run({"hook_event_name": "UserPromptSubmit",
+                              "session_id": self.session, "prompt": "x"}), "")
+        self.assertEqual(run('{"hook_event_name": "UserPromptSubmit", "prompt": '), "")
+
     def test_no_bytecode_is_left_beside_the_script(self):
+        cache = os.path.join(os.path.dirname(GUARD), "__pycache__")
+        before = sorted(os.listdir(cache)) if os.path.isdir(cache) else None
         self.run_script(event("git status", self.session))
-        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(GUARD), "__pycache__")))
+        self.assertEqual(sorted(os.listdir(cache)) if os.path.isdir(cache) else None,
+                         before)
 
 
 class HooksFile(unittest.TestCase):
-    def test_the_two_hooks_run_the_guard(self):
+    def test_the_hooks_run_the_guard(self):
         with open(HOOKS, encoding="utf-8") as f:
             hooks = json.load(f)["hooks"]
-        command = 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guard.py"'
+        run = [{"type": "command",
+                "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guard.py"'}]
         self.assertEqual(sorted(hooks), ["PreToolUse", "UserPromptSubmit"])
-        (pre,) = hooks["PreToolUse"]
-        self.assertEqual(pre["matcher"], "Bash")
-        self.assertEqual(pre["hooks"], [{"type": "command", "command": command}])
-        (prompt,) = hooks["UserPromptSubmit"]
-        self.assertNotIn("matcher", prompt)
-        self.assertEqual(prompt["hooks"], [{"type": "command", "command": command}])
+        self.assertEqual(hooks["PreToolUse"], [
+            {"matcher": "Bash", "hooks": run},
+            {"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": run}])
+        self.assertEqual(hooks["UserPromptSubmit"], [{"hooks": run}])
 
 
 if __name__ == "__main__":
