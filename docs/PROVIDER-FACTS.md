@@ -70,6 +70,9 @@ Read in the `gcloud` reference (`--help` of SDK 570), its command definitions an
 - **The policy is applied by a background job, about once a day**: a run that sets it never sees it delete.
 - **A repository that does not exist answers `NOT_FOUND: Requested entity was not found.`**, while one the account may not read answers `PERMISSION_DENIED` with the words "or it may not exist": the second is not "missing".
 - **`repositories list --location=all`** lists the repositories of every location (as `projects/<p>/locations/<location>/repositories/<id>`), after a line `Listing items under project ...` on its error stream.
+- **`gcloud artifacts packages delete <package> --repository=<r> --location=<l> --project=<p> --quiet` removes an image with every version and tag**: it prints `Delete request issued for: [<package>]`, waits for the operation (`Waiting for operation [...] to complete...done.`), then `Deleted package [<package>].` A package that does not exist answers `NOT_FOUND: Package "projects/<p>/locations/<l>/repositories/<r>/packages/<package>" was not found.`, exit code 1 (2026-12-04, on a copy made for the proof).
+- **`gcloud container images add-tag <image>:<tag> <other image>:<tag> --quiet` copies an image to a new package of an Artifact Registry repository** on the server, with no pull: `Created [<other image>:<tag>].` (2026-12-04).
+- **The repository of a project is named after the declaration's project**, not the GCP project's id: `us-central1-docker.pkg.dev/<projectId>/<project>/<component>`, each image tagged with the commit it was built from (2026-12-04).
 - **Storage is free up to 0.5 GB, then about US$ 0.10 per GB a month** (pricing, as read for the design of stage 4 on 2026-11-19).
 
 ## GCP — organizations
@@ -79,6 +82,8 @@ Read in the `gcloud` reference (`--help` of SDK 570), its command definitions an
 - **A folder is renamed with `gcloud resource-manager folders update <id> --display-name=<name>`** (its id does not change), and `gcloud resource-manager folders list --organization=<id>` lists only the folders directly under the organization, not the ones inside them (2026-11-17).
 - **A deleted project stays recoverable for 30 days** (`gcloud projects undelete`), and its id is never available again. A Cloud SQL instance with deletion protection must have it turned off (`gcloud sql instances patch --no-deletion-protection`) before `gcloud sql instances delete` (2026-11-17).
 
+- **The enabled services of an environment's GCP project are many more than the tooling enables.** The `pilot` project (`gcloud services list --enabled --format="value(config.name)"`, 2026-12-04) had 35: the tooling's (`artifactregistry`, `cloudresourcemanager`, `iam`, `iamcredentials`, `iap`, `run`, `sqladmin`, `sts`) and also `analyticshub`, `apptopology`, `backupdr`, `bigquery` with `bigqueryconnection`, `bigquerydatapolicy`, `bigquerydatatransfer`, `bigquerymigration`, `bigqueryreservation` and `bigquerystorage`, `cloudapis`, `cloudtrace`, `containerregistry`, `dataform`, `dataplex`, `datastore`, `logging`, `monitoring`, `pubsub`, `servicemanagement`, `servicenetworking`, `serviceusage`, `sql-component`, `storage`, `storage-api`, `storage-component` and `telemetry` (all `<name>.googleapis.com`), which Google enabled by itself or as dependencies. A check of a project's services cannot treat a service outside the tooling's list as someone else's work.
+- **The `pilot` project held no Cloud Storage bucket** (`gcloud storage buckets list --project=<id>` printed nothing, 2026-12-04): deploying a built image to Cloud Run makes none.
 ## GCP — organization policies
 
 A recent organization comes with a set of security policies already enforced. Seen in my organization on 2026-11-15 (25 active), the ones that affect how projects are built:
@@ -220,6 +225,7 @@ A recent organization comes with a set of security policies already enforced. Se
 - **`dorny/paths-filter` works on a push to the default branch with the default checkout** (depth 1, credentials kept): the job `changes` was green on the merge commit and both components ran (2026-11-19). On a pull request that touched one component, the other component's job was skipped and `ci` still reported.
 - **The project's CI took under a minute** on a pull request and on `main` (each Go job about 30 seconds); a proposal that generates two components took about 2 minutes 30 seconds in Cloud Shell, and the run after the merge about 3 minutes (2026-11-19).
 - **Cloud Shell restarted in the middle of the run and nothing was lost**: the project folder, its git checkout and the installed plugins were there when it came back (2026-11-18).
+- **`gh api -i -X DELETE repos/<owner>/<repo>/actions/secrets/<name>` deletes an Actions secret with `HTTP/2.0 204 No Content`** and no body; for a secret that does not exist it answers `HTTP/2.0 404 Not Found` with the body `{}`, and `gh` writes `gh: HTTP 404` and fails (2026-12-04, on a secret made for the proof with `gh secret set <name> --body x --repo <owner>/<repo>`, which printed `✓ Set Actions secret <name> for <owner>/<repo>`).
 
 ## Claude Code
 
