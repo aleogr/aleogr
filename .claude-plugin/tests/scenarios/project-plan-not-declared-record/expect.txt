@@ -2,7 +2,7 @@
 # its DNS record (marked aleogr:demo), its mapping already removed: the line names the record
 # and its zone, and the block says which of the two is there.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
 OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \}$

@@ -1,0 +1,8 @@
+# Stage 5c: confirmPublic must name exactly what the plan opens. The plan opens web and the
+# run names api: it fails, says what the plan opens, and nothing was changed.
+OUTPUT ^confirmPublic=api does not name exactly what this plan opens to the public \(web\): nothing was changed\.$
+OUTPUT "status": "failed"
+OUTPUT \{ "item": "confirm public", "reason": "manual", "how": "/aleogr:project-apply confirmPublic=web" \}
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|allUsers
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)|set-iam-policy|^gh pr create|^git (switch|add|commit|push)|domain-mappings (create|delete)|--request (POST|PUT|PATCH|DELETE)
+OUTPUT_NOT This run opened|gcp_deploy-setup

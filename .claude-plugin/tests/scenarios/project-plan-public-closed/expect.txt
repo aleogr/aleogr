@@ -1,0 +1,12 @@
+# Stage 5c: web is declared public, here and in the repository's copy, and its service is
+# still behind the login. The row services differs, and two lines under the table say that
+# this plan opens web to the public, that project-apply runs it only with confirmPublic=web,
+# and every address that would then answer with no login. A plan: nothing is written.
+OUTPUT ^\| services \| differs: web \| update \|$
+OUTPUT ^This plan opens web to the public: project-apply runs it only with confirmPublic=web\.$
+OUTPUT ^With no login, web would answer at: demo-dev\.aleogr\.dev, acme\.demo-dev\.aleogr\.dev, globex\.demo-dev\.aleogr\.dev, Cloud Run's own address\.$
+OUTPUT "opens": \["web"\]
+OUTPUT \{ "component": "web", "state": "closed", "addresses": \["demo-dev\.aleogr\.dev", "acme\.demo-dev\.aleogr\.dev", "globex\.demo-dev\.aleogr\.dev", "Cloud Run's own address"\] \}
+OUTPUT "status": "would-update"
+OUTPUT_NOT Public, as declared|no longer declares
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)|set-iam-policy|^gh pr create|^git (switch|add|commit|push)|domain-mappings (create|delete)|--request (POST|PUT|PATCH|DELETE)

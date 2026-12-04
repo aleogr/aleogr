@@ -1,0 +1,9 @@
+# Stage 5c: a public component with no address of its own, open as declared: the only
+# address that answers with no login is the one Cloud Run gives the service.
+OUTPUT ^\| services \| as declared \| none \|$
+OUTPUT ^Public, as declared: web \(Cloud Run's own address\)\. Nothing to do\.$
+OUTPUT "opens": \[\]
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT_NOT This plan opens|confirmPublic
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)|set-iam-policy|^gh pr create|^git (switch|add|commit|push)|domain-mappings (create|delete)|--request (POST|PUT|PATCH|DELETE)

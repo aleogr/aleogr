@@ -2546,6 +2546,369 @@ class TestLineOfACutCommand(unittest.TestCase):
         self.assertEqual(ctx.continued[1]["made"], ["go_setup component=web: created"])
 
 
+# A component declared public (stage 5c)
+
+PUBLIC_DECL = dict(DECL, components=[dict(DECL["components"][0], public=True)])
+OPENING = dict(rows=rows(services=("differs: web", "update")), decl=PUBLIC_DECL,
+               opens=["web"], repositoryPublic=["web"],
+               public=[{"component": "web", "state": "closed",
+                        "addresses": [PP.OWN_ADDRESS]}])
+OPEN_NOW = dict(decl=PUBLIC_DECL, opens=[], repositoryPublic=["web"],
+                public=[{"component": "web", "state": "open",
+                         "addresses": [PP.OWN_ADDRESS]}])
+PUBLIC_HOW = "/aleogr:project-apply confirmPublic=web"
+
+
+class TestPublicArgument(unittest.TestCase):
+    def test_the_names_of_components_each_once(self):
+        for value in ("web", "web,api", "a1-b"):
+            self.assertIsNone(skill.validate_args({"confirmPublic": value}), value)
+        self.assertEqual(skill.public_argument("web,api"), ["api", "web"])
+        for value in ("", "web,web", "Web", "web,", ",web", "web api", "yes=1", "web;api"):
+            self.assertEqual(skill.validate_args({"confirmPublic": value}),
+                             skill.PUBLIC_INVALID, value)
+
+    def test_it_is_accepted_beside_the_other_two(self):
+        self.assertIsNone(skill.validate_args({"confirm": "yes", "confirmPublic": "web",
+                                               "confirmVisibility": "public"}))
+
+
+class TestPublicGate(unittest.TestCase):
+    def test_absent_confirm_yes_does_not_open(self):
+        for args in ({"confirm": "yes"}, {}):
+            h = Harness([FakePlan(**OPENING)], {}, args=args).run()
+            self.assertEqual(h.calls, [], args)
+            self.assertEqual(h.block["status"], "pending")
+            self.assertEqual(h.block["pending"],
+                             [skill.item("confirm public web", PUBLIC_HOW)])
+            self.assertIn(skill.NOT_OPENED % "web", h.lines)
+
+    def test_absent_nothing_else_of_the_plan_runs_either(self):
+        plan = FakePlan(**dict(OPENING, rows=rows(services=("differs: web", "update"),
+                                                  ci_secrets=("missing: X", "set"))))
+        h = Harness([plan], {"github_variables-set": res("updated")}).run()
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+
+    def test_another_name_fails_and_names_what_the_plan_opens(self):
+        for given in ("api", "api,web"):
+            h = Harness([FakePlan(**OPENING)], {}, args={"confirmPublic": given}).run()
+            self.assertEqual(h.calls, [])
+            self.assertEqual(h.block["status"], "failed")
+            self.assertIn(skill.CONFIRM_PUBLIC_NOT_EXACT % (given, "web"), h.lines)
+            self.assertEqual(h.block["pending"], [skill.item("confirm public", PUBLIC_HOW)])
+
+    def test_a_plan_that_opens_nothing_refuses_it(self):
+        with_action = dict(OPEN_NOW, rows=rows(ci_secrets=("missing: X", "set")))
+        for plan in (FakePlan(**OPEN_NOW), FakePlan(**with_action)):
+            h = Harness([plan], {"github_variables-set": res("updated")},
+                        args={"confirmPublic": "web"}).run()
+            self.assertEqual(h.calls, [])
+            self.assertEqual(h.block["status"], "failed")
+            self.assertIn(skill.CONFIRM_PUBLIC_NOT_NEEDED % "web", h.lines)
+
+    def test_given_it_confirms_the_whole_plan_and_is_passed_on(self):
+        first = FakePlan(**dict(OPENING, rows=rows(services=("differs: web", "update"),
+                                                   ci_secrets=("missing: X", "set"))))
+        h = Harness([first, FakePlan(**OPEN_NOW)],
+                    {"gcp_deploy-setup": res("updated", opened=["web"]),
+                     "github_variables-set": res("updated")},
+                    args={"confirmPublic": "web"}).run()
+        self.assertEqual(names(h), ["gcp_deploy-setup", "github_variables-set"])
+        a = h.called("gcp_deploy-setup")[0][1]
+        self.assertEqual((a["public"], a["confirmPublic"], a["mode"]), ("web", "web", "apply"))
+        self.assertEqual((h.block["status"], h.block["pending"]), ("updated", []))
+        self.assertIn(skill.OPENED_SENTENCE % "web", h.lines)
+        self.assertEqual(h.carry["publicOpened"], ["web"])
+        self.assertEqual(h.carry["publicConfirmed"], ["web"])
+
+    def test_public_is_passed_without_a_confirmation_when_nothing_opens(self):
+        # Without `public` the security pass would close what is open as declared.
+        plan = FakePlan(**dict(OPEN_NOW, rows=rows(services=("differs: web", "update"))))
+        h = Harness([plan, FakePlan(**OPEN_NOW)], {"gcp_deploy-setup": res("updated")}).run()
+        a = h.called("gcp_deploy-setup")[0][1]
+        self.assertEqual(a["public"], "web")
+        self.assertNotIn("confirmPublic", a)
+        self.assertNotIn(skill.OPENED_SENTENCE % "web", h.lines)
+
+    def test_a_declaration_with_no_public_component_passes_neither(self):
+        plan = FakePlan(rows=rows(services=("differs: web", "update")))
+        h = Harness([plan, FakePlan()], {"gcp_deploy-setup": res("updated")}).run()
+        a = h.called("gcp_deploy-setup")[0][1]
+        self.assertNotIn("public", a)
+        self.assertNotIn("confirmPublic", a)
+
+    def test_with_a_visibility_change_one_command_gives_both(self):
+        plan = FakePlan(**dict(OPENING, visibility="private",
+                               rows=rows(visibility=("differs", "update"),
+                                         services=("differs: web", "update"))))
+        how = "/aleogr:project-apply confirmVisibility=private confirmPublic=web"
+        for args in ({"confirm": "yes"}, {"confirmVisibility": "private"}):
+            h = Harness([plan], {}, args=args).run()
+            self.assertEqual(h.calls, [], args)
+            self.assertEqual(h.block["status"], "pending")
+            self.assertEqual(h.block["pending"][-1], skill.item("confirm public web", how))
+            self.assertIn(skill.NOT_OPENED % "web", h.lines)
+
+    def test_a_continuation_is_not_refused_for_its_own_opening(self):
+        # The command before opened web under confirmPublic=web: this one's plan no
+        # longer opens it, and the same arguments are not refused.
+        carry = skill.new_carry()
+        carry["publicConfirmed"] = ["web"]
+        carry["publicOpened"] = ["web"]
+        h = Harness([FakePlan(**OPEN_NOW)], {}, args={"confirmPublic": "web"},
+                    carry=carry).run()
+        self.assertNotEqual(h.block["status"], "failed")
+        self.assertIn(skill.OPENED_SENTENCE % "web", h.lines)
+
+    def test_an_opening_the_callee_did_not_confirm_is_not_a_stop(self):
+        a = TestApply({"confirm": "yes"}, FakeCtx(), skill.new_carry(),
+                      plan_fn=None, call_fn=None)
+        asks = {"item": "confirm public web", "reason": "manual", "how": "x"}
+        self.assertTrue(a.deploy_ok(res("pending", pending=[asks])))
+        self.assertTrue(a.deploy_ok(res("updated", pending=[asks])))
+        self.assertFalse(a.deploy_ok(res("pending")))
+        self.assertFalse(a.deploy_ok(res("pending", pending=[
+            asks, {"item": "service demo-web", "reason": "manual", "how": "x"}])))
+
+    def test_the_carry_of_another_shape_is_refused(self):
+        for key, value in (("publicOpened", ["Web"]), ("publicOpened", "web"),
+                           ("closedAtOnce", [1]), ("publicConfirmed", "web"),
+                           ("publicConfirmed", ["b", "a"]), ("closeDone", "yes")):
+            c = skill.new_carry()
+            c[key] = value
+            self.assertFalse(skill._valid_carry(c), (key, value))
+        c = skill.new_carry()
+        c.update(publicOpened=["web"], closedAtOnce=["api"], publicConfirmed=["api", "web"],
+                 closeDone=True)
+        self.assertTrue(skill._valid_carry(c))
+
+
+class TestPublicAddresses(unittest.TestCase):
+    def test_the_public_services_are_named_to_the_address_setup(self):
+        d = copy.deepcopy(ADDRESS_DECL)
+        d["components"][1]["public"] = True
+        first, last = copy.deepcopy(MISSING), copy.deepcopy(WAITING)
+        for p in (first, last):
+            p.reads.decl = PP.Declaration(d)
+        h = Harness([first, last], address_answers()).run()
+        self.assertEqual(h.called("gcp_address-setup")[0][1]["public"], "demo-web")
+
+    def test_no_public_component_no_such_argument(self):
+        h = Harness([MISSING, WAITING], address_answers()).run()
+        self.assertNotIn("public", h.called("gcp_address-setup")[0][1])
+
+
+class TestPublicProposal(unittest.TestCase):
+    PR = res("created", pullRequest={"number": 7, "url": "https://x/pull/7"})
+
+    def proposed(self, decl, **outputs):
+        plan = FakePlan(rows=rows(declaration=("changed here", "propose"),
+                                  services=("not checked until the change is merged",
+                                            "none")),
+                        decl=decl, changed=[".aleogr/project.json"], **outputs)
+        return Harness([plan], {"github_pull-request-open": self.PR}).run()
+
+    def test_it_warns_with_the_addresses_and_the_database_check(self):
+        hosts = ["demo-dev.aleogr.dev", PP.OWN_ADDRESS]
+        h = self.proposed(PUBLIC_DECL, repositoryPublic=[], opens=[], public=[
+            {"component": "web", "state": "missing", "addresses": hosts}])
+        full = "%s %s" % (skill.PUBLIC_WARNING % ("web", "web", skill._join(hosts)),
+                          skill.PUBLIC_DATABASE_WARNING)
+        self.assertIn(full, h.lines)
+        self.assertIn("/db", full)
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["note"], full)
+        self.assertEqual(names(h), ["github_pull-request-open"])  # nothing of the cloud
+
+    def test_no_database_no_such_sentence_and_a_copy_not_read_warns(self):
+        d = dict(DECL, components=[{"name": "web", "stack": "go", "path": "web",
+                                    "version": "1.27", "public": True}])
+        for copy_public in ([], None):
+            h = self.proposed(d, repositoryPublic=copy_public, opens=[], public=[],
+                              repositoryDatabaseComponents=[], database=None)
+            note = h.called("github_pull-request-open")[0][1]["note"]
+            self.assertEqual(note, skill.PUBLIC_WARNING % ("web", "web", PP.OWN_ADDRESS))
+            self.assertNotIn("/db", note)
+
+    def test_already_public_in_the_repository_no_warning(self):
+        h = self.proposed(PUBLIC_DECL, repositoryPublic=["web"], opens=[], public=[])
+        self.assertNotIn("note", h.called("github_pull-request-open")[0][1])
+        self.assertEqual([l for l in h.lines if "to the public" in l], [])
+
+    def test_a_tenant_added_to_a_public_component_warns_with_its_address(self):
+        d = copy.deepcopy(ADDRESS_DECL)
+        d["components"][1]["public"] = True
+        d["environments"] = {"dev": {"tenants": ["acme"]}}
+        hosts = [WEB_HOST, "acme." + WEB_HOST, PP.OWN_ADDRESS]
+        plan = aplan(rows_=address_rows(declaration=("changed here", "propose"),
+                                        addresses=(PP.NOT_CHECKED_MERGE, "none")),
+                     mapping=(None, None), record=(None, None), repositoryTenants=[],
+                     repositoryPublic=["web"], opens=[], changed=[".aleogr/project.json"],
+                     public=[{"component": "web", "state": "open", "addresses": hosts}])
+        plan.reads.decl = PP.Declaration(d)
+        h = Harness([plan], {"github_pull-request-open": self.PR}).run()
+        sentence = skill.TENANT_PUBLIC_WARNING % ("web", "acme." + WEB_HOST)
+        self.assertIn(sentence, h.lines)
+        self.assertIn(sentence, h.called("github_pull-request-open")[0][1]["note"])
+
+    def test_the_note_keeps_within_its_limit(self):
+        notes = [skill.PROPOSAL_WARNING, skill.DATABASE_WARNING, skill.ADDRESS_WARNING]
+        long = "x" * 300
+        one = [("full " + long, "short one")]
+        self.assertEqual(skill.pull_request_note(["a"], [("full", "short")]), "a full")
+        self.assertEqual(skill.pull_request_note(["a"], one), "a short one")
+        note = skill.pull_request_note(notes, one)
+        self.assertLessEqual(len(note), skill.NOTE_LIMIT)
+        self.assertIn("short one", note)
+        many = [("full " + long, skill.PUBLIC_WARNING_SHORT % ("component-%d" % i))
+                for i in range(8)]
+        note = skill.pull_request_note(notes, many)
+        self.assertLessEqual(len(note), skill.NOTE_LIMIT)
+        self.assertTrue(note.endswith(skill.PUBLIC_WARNING_GENERIC))
+        self.assertEqual(skill.pull_request_note(notes, []), " ".join(notes))
+        for sentence in (skill.PUBLIC_WARNING, skill.PUBLIC_DATABASE_WARNING,
+                         skill.TENANT_PUBLIC_WARNING, skill.PUBLIC_WARNING_SHORT,
+                         skill.PUBLIC_WARNING_GENERIC, skill.TENANT_PUBLIC_SHORT):
+            for ch in '"`$\\':  # what the note of a pull request may not hold
+                self.assertNotIn(ch, sentence)
+
+
+class TestCloseAtOnce(unittest.TestCase):
+    """The folder's declaration no longer declares public what the repository's copy
+    does: with confirm=yes the service is closed before every other stop."""
+
+    PR = res("created", pullRequest={"number": 7, "url": "https://x/pull/7"})
+    FOUND = res(exists=True, projectId=PID)
+    CLOSED = res("updated", closeOnly=True, closed=["web"], toClose=[], missing=[],
+                 services=[{"component": "web", "exists": True, "open": False}])
+    NOTHING = res("unchanged", closeOnly=True, closed=[], toClose=[], missing=[],
+                  services=[{"component": "web", "exists": True, "open": False}])
+
+    def plan(self, declaration=("changed here", "propose"), **over):
+        o = dict(closes=["web"], repositoryPublic=["web"], changed=[".aleogr/project.json"])
+        o.update(over)
+        return FakePlan(rows=rows(declaration=declaration,
+                                  services=("not checked until the change is merged",
+                                            "none")), **o)
+
+    def answers(self, **over):
+        a = {"gcp_environment-describe": self.FOUND, "gcp_deploy-setup": self.CLOSED,
+             "github_pull-request-open": self.PR}
+        a.update(over)
+        return a
+
+    def test_it_closes_first_then_goes_on_as_usual(self):
+        h = Harness([self.plan()], self.answers()).run()
+        self.assertEqual(names(h), ["gcp_environment-describe", "gcp_deploy-setup",
+                                    "github_pull-request-open"])
+        self.assertEqual(h.calls[0], ("gcp_environment-describe",
+                                      {"project": "demo", "environment": "dev"}, True))
+        self.assertEqual(h.calls[1], ("gcp_deploy-setup", {
+            "projectId": PID, "project": "demo", "environment": "dev",
+            "region": "us-central1", "components": "web", "public": "",
+            "closeOnly": "yes", "mode": "apply"}, False))
+        self.assertIn("gcp_deploy-setup closeOnly=yes: updated", h.lines)
+        self.assertIn(skill.CLOSED_AT_ONCE % "the service of web", h.lines)
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.carry["closedAtOnce"], ["web"])
+        self.assertTrue(h.carry["closeDone"])
+
+    def test_the_folders_other_public_components_stay_open(self):
+        d = dict(DECL, components=[
+            {"name": "api", "stack": "go", "path": "api", "version": "1.27", "public": True},
+            {"name": "web", "stack": "go", "path": "web", "version": "1.27"}])
+        p = self.plan(decl=d, repositoryPublic=["api", "web"], database=None,
+                      repositoryDatabaseComponents=[])
+        h = Harness([p], self.answers()).run()
+        a = h.called("gcp_deploy-setup")[0][1]
+        self.assertEqual((a["components"], a["public"]), ("api,web", "api"))
+        self.assertNotIn("confirmPublic", a)
+
+    def test_it_comes_before_the_stop_that_waits_for_the_merge(self):
+        p = self.plan(declaration=("proposed in pull request #4", "merge it"))
+        h = Harness([p], self.answers()).run()
+        self.assertEqual(names(h), ["gcp_environment-describe", "gcp_deploy-setup"])
+        self.assertIn(skill.CLOSED_AT_ONCE % "the service of web", h.lines)
+
+    def test_without_confirm_yes_nothing_is_read_or_closed(self):
+        for args in ({}, {"confirmPublic": "web"}, {"confirmVisibility": "private"}):
+            h = Harness([self.plan()], self.answers(), args=args).run()
+            self.assertEqual(h.calls, [], args)
+            self.assertNotEqual(h.block["status"], "updated")
+
+    def test_a_plan_that_closes_nothing_makes_no_such_call(self):
+        h = Harness([self.plan(closes=[])], self.answers()).run()
+        self.assertEqual(names(h), ["github_pull-request-open"])
+
+    def test_already_closed_changes_nothing_and_says_nothing(self):
+        h = Harness([self.plan()], self.answers(**{"gcp_deploy-setup": self.NOTHING})).run()
+        self.assertEqual(names(h), ["gcp_environment-describe", "gcp_deploy-setup",
+                                    "github_pull-request-open"])
+        self.assertEqual([l for l in h.lines if "Closed at once" in l
+                          or l.startswith("gcp_deploy-setup")], [])
+        self.assertEqual(h.carry["closedAtOnce"], [])
+
+    def test_no_gcp_project_is_nothing_to_close(self):
+        h = Harness([self.plan()],
+                    self.answers(**{"gcp_environment-describe": res(exists=False)})).run()
+        self.assertEqual(names(h), ["gcp_environment-describe", "github_pull-request-open"])
+
+    def test_each_declared_environment_is_closed(self):
+        d = dict(DECL, environments={"dev": {}, "prod": {}})
+        h = Harness([self.plan(decl=d)], self.answers()).run()
+        self.assertEqual([c[1]["environment"] for c in h.called("gcp_deploy-setup")],
+                         ["dev", "prod"])
+
+    def stopped(self, h, status="failed"):
+        self.assertNotIn("github_pull-request-open", names(h))
+        self.assertEqual(h.block["status"], status)
+        self.assertEqual(h.block["pending"], [skill.item("close", skill.CONFIRM_HOW)])
+        self.assertIn(skill.CLOSE_NOT_DONE % "web", h.lines)
+        self.assertEqual([l for l in h.lines if "Closed at once" in l], [])
+        self.assertFalse(h.carry["closeDone"])
+        self.assertEqual(h.carry["closedAtOnce"], [])
+
+    def test_a_project_that_cannot_be_read_stops_the_run(self):
+        for r in (res("failed", answer=["The project could not be read."]),
+                  res(exists=True, projectId="Not An Id"), res(exists=True)):
+            h = Harness([self.plan()], self.answers(**{"gcp_environment-describe": r})).run()
+            self.assertEqual(names(h), ["gcp_environment-describe"])
+            self.stopped(h)
+
+    def test_a_pass_that_does_not_end_well_stops_the_run(self):
+        still = "The service demo-web is still without the login."
+        # A pass that changed something before it failed: the run's status says so
+        # (updated, as any stop after a change), and it is never said closed.
+        for r, status in (
+                (res("failed", answer=[still], closeOnly=True, closed=["web"],
+                     toClose=["web"]), "updated"),
+                (res("failed", answer=["It could not be read."]), "failed"),
+                (res("updated", closed=[], toClose=["web"]), "updated"),
+                (res("pending", pending=[skill.item("x", "y")]), "failed"),
+                (res("would-update", toClose=["web"]), "failed")):
+            h = Harness([self.plan()], self.answers(**{"gcp_deploy-setup": r})).run()
+            self.assertEqual(names(h), ["gcp_environment-describe", "gcp_deploy-setup"])
+            self.stopped(h, status)
+        h = Harness([self.plan()], self.answers(**{"gcp_deploy-setup": res(
+            "failed", answer=[still], closed=["web"], toClose=["web"])})).run()
+        self.assertIn(still, h.lines)
+
+    def test_done_in_this_run_it_is_not_done_again(self):
+        carry = skill.new_carry()
+        carry["closeDone"] = True
+        carry["closedAtOnce"] = ["web"]
+        h = Harness([self.plan()], self.answers(), carry=carry).run()
+        self.assertEqual(names(h), ["github_pull-request-open"])
+        self.assertIn(skill.CLOSED_AT_ONCE % "the service of web", h.lines)
+
+    def test_the_arguments_are_only_what_the_pass_reads(self):
+        d = PP.Declaration(PUBLIC_DECL)
+        self.assertEqual(skill.close_args(d, "dev", PID), {
+            "projectId": PID, "project": "demo", "environment": "dev",
+            "region": "us-central1", "components": "web", "public": "web",
+            "closeOnly": "yes", "mode": "apply"})
+
+
 class TestSuites(unittest.TestCase):
     """The versions are checked before the first read: every plugin command this
     orchestrator can call is asked `--suite` right after its arguments are validated."""

@@ -4,7 +4,7 @@ description: aleogr project access. Use in a project's folder to let one person 
 
 # project-access
 
-Lets one person in to the project's services. For each environment the declaration `.aleogr/project.json` (in the folder the skill runs in) declares, it finds the GCP project of that environment (`aleogr-cloud-gcp:gcp_environment-describe`) and invokes `aleogr-cloud-gcp:gcp_access-grant` with the declaration's components, which grants `user:<person>` the role that passes the login on each component's service, and never on the GCP project. With `list=yes` it only reads, and says how many people each service lets in.
+Lets one person in to the project's services. For each environment the declaration `.aleogr/project.json` (in the folder the skill runs in) declares, it finds the GCP project of that environment (`aleogr-cloud-gcp:gcp_environment-describe`) and invokes `aleogr-cloud-gcp:gcp_access-grant` with the declaration's components, which grants `user:<person>` the role that passes the login on each component's service, and never on the GCP project. With `list=yes` it only reads, and says how many people each service lets in. When a component is declared `public`, it first reads which services are open (`aleogr-cloud-gcp:gcp_deploy-setup` with `closeOnly=yes` in `mode=plan`, read only): a service that is open to the public, as declared, has no login to get through, so it is left out of the grant, in one line of the answer, and `list=yes` shows it as public.
 
 No `confirm` is asked: letting a person through the login of a service costs nothing, exposes the service to that one person only, and is undone by one command, which the answer gives. The skill runs no `gh`, `git` or `gcloud` command itself, and it does not create a service: `/aleogr:project-apply confirm=yes` does.
 
@@ -41,6 +41,8 @@ It prints two kinds of lines:
 - Every other line is this skill's answer, ending with one fenced `aleogr-result` block.
 
 Give that answer exactly as printed, character for character, the fenced block included and last. Add nothing before it, between its lines or after it; do not summarize, reword, translate or explain it. Run no other command, read no file, and do not run the command a second time, whatever it printed.
+
+After the answer, never run and never offer a command that changes or removes something the answer tells of (a service that is open to the public, a mapping or a DNS record that is no longer declared, a person who is let in): what the answer gives for the owner is the owner's to run, in a terminal.
 
 Only when the command printed no `aleogr-result` block at all (it was not found, or it stopped with an error), the answer is the sentence `The command ${CLAUDE_PLUGIN_ROOT}/bin/aleogr ended without an answer: it may have changed something before it stopped. Read the state (run /aleogr:project-access list=yes) before running it again.` followed by this block, and nothing else:
 

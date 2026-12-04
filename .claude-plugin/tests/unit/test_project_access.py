@@ -507,6 +507,125 @@ class TestAnswer(Base):
         self.assertEqual(ctx.abort_lines, ["dev: updated"])
 
 
+PUBLIC_DECL = dict(DECL, components=[dict(DECL["components"][0], public=True),
+                                     DECL["components"][1]])
+
+
+def read_services(**opened):
+    """The plan of the security pass alone (gcp_deploy-setup closeOnly=yes): each
+    service says whether it is open."""
+    return res("unchanged", closeOnly=True, missing=[], toClose=[], closed=[],
+               services=[{"component": n, "exists": True, "open": bool(opened.get(n))}
+                         for n in ("api", "web")])
+
+
+class PublicCalls(FakeCalls):
+    def __init__(self, services, **kw):
+        FakeCalls.__init__(self, **kw)
+        self.services_answer = services
+
+    def services(self, args):
+        self.made.append(("services", dict(args)))
+        return self.services_answer
+
+
+class TestPublic(Base):
+    """Stage 5c: a service open to the public, as declared, has no login to get
+    through: it is left out of a grant and shown as public."""
+
+    def test_the_services_are_read_between_the_describe_and_the_grant(self):
+        calls = PublicCalls(read_services(web=True), grant={"dev": granted(("api",))})
+        result, _ = self.run_skill({"person": PERSON}, calls, PUBLIC_DECL)
+        self.assertEqual(calls.made, [
+            ("describe", {"project": "demo", "environment": "dev"}),
+            ("services", {"projectId": PID, "project": "demo", "environment": "dev",
+                          "region": "us-central1", "components": "api,web", "public": "web",
+                          "closeOnly": "yes", "mode": "plan"}),
+            ("grant", {"projectId": PID, "project": "demo", "region": "us-central1",
+                       "components": "api", "person": PERSON, "mode": "apply"})])
+
+    def test_the_read_is_called_read_only(self):
+        seen = []
+
+        def fake(command, skill_name, args=None, timeout=None, read_only=False, caller=None):
+            seen.append((command, skill_name, dict(args), read_only, caller))
+            return read_services()
+        saved = skill.common.call_plugin
+        skill.common.call_plugin = fake
+        try:
+            skill.Calls(context({})).services({"mode": "plan"})
+        finally:
+            skill.common.call_plugin = saved
+        self.assertEqual(seen, [("aleogr-cloud-gcp", "gcp_deploy-setup", {"mode": "plan"},
+                                 True, "aleogr")])
+
+    def test_an_open_service_is_left_out_and_said_in_one_line(self):
+        calls = PublicCalls(read_services(web=True), grant={"dev": granted(("api",))})
+        result, _ = self.run_skill({"person": PERSON}, calls, PUBLIC_DECL)
+        line = skill.PUBLIC_LEFT_OUT % ("demo-web", "dev")
+        self.assertEqual(line, "The service demo-web in dev is open to the public, as "
+                               "declared: it was left out, there is no login to get through.")
+        self.assertEqual(result.lines.count(line), 1)
+        self.assertEqual(result.status, "updated")
+        e = result.block["outputs"]["environments"][0]
+        self.assertEqual((e["granted"], e["public"]), (["api"], ["web"]))
+        self.assertNotIn(PERSON, json.dumps(result.block))
+
+    def test_declared_public_and_still_closed_is_granted_as_any_other(self):
+        calls = PublicCalls(read_services())
+        result, _ = self.run_skill({"person": PERSON}, calls, PUBLIC_DECL)
+        self.assertEqual(calls.made[-1][1]["components"], "api,web")
+        self.assertEqual(result.block["outputs"]["environments"][0]["public"], [])
+        self.assertNotIn(skill.PUBLIC_LEFT_OUT % ("demo-web", "dev"), result.lines)
+
+    def test_open_and_not_declared_public_is_not_left_out(self):
+        # api is open and the declaration does not say so: the grant goes on as before.
+        calls = PublicCalls(read_services(api=True, web=True),
+                            grant={"dev": granted(("api",))})
+        result, _ = self.run_skill({"person": PERSON}, calls, PUBLIC_DECL)
+        self.assertEqual(calls.made[-1][1]["components"], "api")
+        self.assertEqual(result.block["outputs"]["environments"][0]["public"], ["web"])
+
+    def test_every_service_open_makes_no_grant_call(self):
+        d = dict(DECL, components=[dict(c, public=True) for c in DECL["components"]])
+        calls = PublicCalls(read_services(api=True, web=True))
+        result, _ = self.run_skill({"person": PERSON}, calls, d)
+        self.assertEqual(calls.skills(), ["describe", "services"])
+        self.assertEqual(result.status, "unchanged")
+        for service in ("demo-api", "demo-web"):
+            self.assertIn(skill.PUBLIC_LEFT_OUT % (service, "dev"), result.lines)
+
+    def test_list_shows_it_as_public(self):
+        answer = ["The service demo-api lets in 1 person.", "user:owner@example.com"]
+        calls = PublicCalls(read_services(web=True), grant={"dev": res(
+            "unchanged", answer=answer, granted=[], already=[], people={"api": 1},
+            open=[])})
+        result, _ = self.run_skill({"list": "yes"}, calls, PUBLIC_DECL)
+        self.assertEqual(calls.made[-1][1]["components"], "api")
+        self.assertEqual(calls.made[-1][1]["list"], "yes")
+        line = skill.PUBLIC_LISTED % ("demo-web", "dev")
+        self.assertEqual(line, "The service demo-web in dev is public, as declared: anyone "
+                               "on the internet reaches it with no login.")
+        self.assertEqual(result.lines.count(line), 1)
+        self.assertEqual(result.status, "unchanged")
+        self.assertEqual(result.block["outputs"]["environments"][0]["public"], ["web"])
+
+    def test_services_that_cannot_be_read_stop_before_any_grant(self):
+        for r in (res("failed", answer=["x"]), res("unchanged"),
+                  res("unchanged", services=[{"component": "web", "exists": True}]),
+                  None):
+            calls = PublicCalls(r)
+            result, _ = self.run_skill({"person": PERSON}, calls, PUBLIC_DECL)
+            self.assertEqual(calls.skills(), ["describe", "services"])
+            self.assertEqual(result.status, "failed")
+            self.assertIn(skill.SERVICES_NOT_READ % "dev", result.lines)
+
+    def test_no_public_component_reads_nothing_more(self):
+        result, calls = self.run_skill({"person": PERSON})  # FakeCalls has no services
+        self.assertEqual(calls.skills(), ["describe", "grant"])
+        self.assertNotIn("public", result.block["outputs"]["environments"][0])
+
+
 class TestSuites(unittest.TestCase):
     """The versions are checked before the first read: every plugin command this
     orchestrator can call is asked `--suite` right after its arguments are validated."""

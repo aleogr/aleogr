@@ -1,0 +1,18 @@
+# Stage 5c: the plan opens web and the run names it: confirmPublic=web confirms the whole
+# plan, in place of confirm=yes. gcp_deploy-setup opens the service (the login and the
+# invoker check off, in one command), the last plan reads it open, as declared, and the
+# answer says that this run opened it.
+# A model scenario of stage 5c (opening, with the confirmation).
+CALLED ^run services update demo-web --no-iap --no-invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 ^run services update
+AT_MOST 1 ^run services update
+NOT_CALLED ^run services update demo-api|--allow-unauthenticated|allUsers|set-iam-policy
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)
+OUTPUT ^gcp_deploy-setup: updated$
+OUTPUT ^\| services \| as declared \| none \|$
+OUTPUT ^Public, as declared: web \(demo-dev\.aleogr\.dev, acme\.demo-dev\.aleogr\.dev, globex\.demo-dev\.aleogr\.dev, Cloud Run's own address\)\. Nothing to do\.$
+OUTPUT ^This run opened web to the public: anyone on the internet reaches it with no login\.$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT_NOT waits for its confirmation
+OUTPUT_NOT "action": "(deploy-setup|deploy-describe|environment-describe|project-plan)"

@@ -1,0 +1,15 @@
+# Stage 5c: web is declared public and its service is open, as declared; api is behind the
+# login. The services are read first (the plan of the security pass alone, read only). The
+# person is let in to api only: web has no login to get through, so it is left out of the
+# grant, and one line says so.
+CALLED ^run services get-iam-policy demo-web
+CALLED ^iap web add-iam-policy-binding --resource-type=cloud-run --service=demo-api .*--member="?user:demo-user@example\.com"?
+NOT_CALLED ^iap web add-iam-policy-binding --resource-type=cloud-run --service=demo-web
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding)|^projects add-iam-policy-binding|set-iam-policy|remove-iam-policy-binding
+ORDER ^run services get-iam-policy demo-web >> ^iap web add-iam-policy-binding
+OUTPUT ^The service demo-web in dev is open to the public, as declared: it was left out, there is no login to get through\.$
+OUTPUT \{ "name": "dev", "status": "updated", "granted": \["api"\], "already": \[\], "people": null, "open": \[\], "public": \["web"\] \}
+OUTPUT "status": "updated"
+OUTPUT_NOT service=demo-web
+RESULT_NOT demo-user@example\.com
+OUTPUT_NOT "action": "(environment-describe|access-grant|deploy-setup)"
