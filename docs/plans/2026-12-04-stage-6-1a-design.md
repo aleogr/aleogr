@@ -1,6 +1,6 @@
 # Stage 6, item 1, part a: the guard and the first removals: design
 
-Status: approved by the owner on 2026-12-04, not built. First of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
+Status: approved by the owner on 2026-12-04; built on 2026-12-04; real run open. First of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
 
 | Part | What it removes | If it goes wrong |
 |---|---|---|
