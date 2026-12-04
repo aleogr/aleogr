@@ -1,0 +1,11 @@
+# No copies bucket: nothing is copied or removed.
+CALLED ^storage buckets describe gs://aleogr-shared-ab12-aleogr-copies --format=json$
+NOT_CALLED ^(sql export|sql databases delete|storage objects)
+OUTPUT "status": "blocked"
+OUTPUT ^The copies bucket of the shared project is not ready: run /aleogr:platform-plan, then /aleogr:platform-apply\.$
+OUTPUT_NOT 404
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects|iam|run |artifacts|sql users|sql import|sql databases create|storage (buckets (create|update|delete|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy)|rm|cp))
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|gserviceaccount|@|ERROR:|p123456789012
+RESULT_NOT aleogr-shared-ab12|@|gserviceaccount

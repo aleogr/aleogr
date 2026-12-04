@@ -1,0 +1,11 @@
+# The instance is stopped: the database cannot be read, nothing is written, and the
+# instance is not started.
+NOT_CALLED ^sql (databases|operations|export)
+OUTPUT "status": "blocked"
+OUTPUT "state": "not-read"
+OUTPUT ^The database demo_dev was not read: the shared instance is stopped\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects|iam|run |artifacts|sql users|sql import|sql databases create|storage (buckets (create|update|delete|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy)|rm|cp))
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|gserviceaccount|@|ERROR:|p123456789012
+RESULT_NOT aleogr-shared-ab12|@|gserviceaccount

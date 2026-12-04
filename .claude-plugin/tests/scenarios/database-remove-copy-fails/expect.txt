@@ -1,0 +1,12 @@
+# The copy fails: the database is not deleted.
+CALLED ^sql export sql aleogr-shared gs://aleogr-shared-ab12-aleogr-copies/demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz --database=demo_dev --project=aleogr-shared-ab12$
+NOT_CALLED ^(sql databases delete|storage objects)
+COUNT 1 ^sql databases list
+OUTPUT "status": "failed"
+OUTPUT ^The copy of the database demo_dev could not be made, so the database was not removed\.
+OUTPUT_NOT 403|required permissions
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects|iam|run |artifacts|sql users|sql import|sql databases create|storage (buckets (create|update|delete|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy)|rm|cp))
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|gserviceaccount|@|ERROR:|p123456789012
+RESULT_NOT aleogr-shared-ab12|@|gserviceaccount
