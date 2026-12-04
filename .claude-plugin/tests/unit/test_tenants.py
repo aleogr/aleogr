@@ -327,7 +327,8 @@ class TestDeclare(TD.Folder):
         self.put(decl(["acme"]))
         self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes")
         self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes", environment="dev")
-        self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes", component="web")
+        # Stage 6.1b: component= alone takes the component out; the last one is refused.
+        self.failed(declare.REMOVE_LAST_COMPONENT % "web", remove="yes", component="web")
         for value in ("no", "", "true", "Yes", "YES", "1", "acme"):
             self.failed(declare.REMOVE_VALUE % value, environment="dev", tenant="acme",
                         remove=value)
@@ -412,6 +413,73 @@ REFUSED = (
     ("acme.example.dev", "project"),
     ("demo.example.dev", "project"),
 )
+
+
+class TestComponentRemoval(TD.Folder):
+    """Stage 6.1b: `project-declare component=<name> remove=yes` takes the component out
+    of the declaration, with four refusals, the declaration unchanged."""
+
+    def components(self):
+        return [c["name"] for c in json.loads(self.content()).get("components", [])]
+
+    def test_it_takes_the_component_out(self):
+        self.put(decl(["acme"], [API, WEB]))
+        r, ctx = self.run_skill(component="api", remove="yes")
+        self.assertEqual(r.status, "updated", r.lines)
+        self.assertEqual(self.components(), ["web"])
+        self.assertEqual(r.block["outputs"]["changes"], ["components.api"])
+        self.assertEqual(r.lines[0], "The declaration .aleogr/project.json was updated; "
+                                     "these keys changed: components.api.")
+        # The tenants and the rest stay as they were.
+        self.assertEqual(json.loads(self.content())["environments"],
+                         {"dev": {"tenants": ["acme"]}})
+        # With other keys of the project, one component per call.
+        self.put(decl(None, [API, WEB]))
+        r, _ = self.run_skill(component="api", remove="yes", description="Another one")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(r.block["outputs"]["changes"], ["repo.description",
+                                                         "components.api"])
+
+    def test_the_last_component_is_part_6_1c(self):
+        self.put(decl(None, [WEB]))
+        self.failed("`component=web` is the last component of the declaration: removing it "
+                    "is part 6.1c.", component="web", remove="yes")
+
+    def test_the_holder_of_the_project_s_address_while_there_are_tenants(self):
+        self.put(decl(["acme"], [API, WEB]))
+        self.failed(declare.REMOVE_ADDRESS_HOLDER % ("web", "dev", "dev"), component="web",
+                    remove="yes")
+        self.assertEqual(self.components(), ["api", "web"])
+        # Without tenants it goes.
+        self.put(decl(None, [API, WEB]))
+        r, _ = self.run_skill(component="web", remove="yes")
+        self.assertEqual((r.status, self.components()), ("updated", ["api"]))
+
+    def test_one_not_declared_is_nothing_to_do(self):
+        text = self.put(decl(None, [API, WEB]))
+        r, ctx = self.run_skill(component="www", remove="yes")
+        self.assertEqual(r.status, "unchanged")
+        self.assertEqual(r.lines, ["The declaration has no component `www`: nothing to do."])
+        self.assertEqual(ctx.files, [])
+        self.assertEqual(self.content(), text)
+
+    def test_no_setting_of_a_component_beside_it(self):
+        self.put(decl(None, [API, WEB]))
+        for k, v in (("stack", "go"), ("path", "api"), ("version", "1.27"),
+                     ("database", "no"), ("address", "no"), ("public", "no")):
+            r = self.failed(component="api", remove="yes", **{k: v})
+            self.assertEqual(r.lines[0], "`remove=yes` takes the component `api` out: give "
+                                         "none of its settings with it (`%s`)." % k)
+        self.assertEqual(self.components(), ["api", "web"])
+
+    def test_remove_must_be_yes_and_a_tenant_goes_as_before(self):
+        self.put(decl(["acme"], [API, WEB]))
+        self.failed(declare.REMOVE_VALUE % "no", component="api", remove="no")
+        r, _ = self.run_skill(component="api", environment="dev", tenant="acme",
+                              remove="yes")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual(self.components(), ["api", "web"])  # the tenant went, not api
+        self.assertEqual(json.loads(self.content())["environments"], {"dev": {}})
 
 
 class TestTheRuleOfNames(unittest.TestCase):

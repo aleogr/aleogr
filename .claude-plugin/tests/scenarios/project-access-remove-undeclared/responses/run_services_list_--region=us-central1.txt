@@ -1,0 +1,169 @@
+[
+  {
+    "apiVersion": "serving.knative.dev/v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "demo-web",
+      "namespace": "123456789012",
+      "labels": {
+        "aleogr-project": "demo",
+        "aleogr-environment": "dev",
+        "aleogr-component": "web",
+        "cloud.googleapis.com/location": "us-central1"
+      },
+      "annotations": {
+        "run.googleapis.com/ingress": "all",
+        "run.googleapis.com/maxScale": "2",
+        "run.googleapis.com/iap-enabled": "true"
+      }
+    },
+    "spec": {
+      "template": {
+        "spec": {
+          "serviceAccountName": "demo-web@aleogr-dev-demo-ab12.iam.gserviceaccount.com",
+          "containers": [
+            {
+              "image": "us-central1-docker.pkg.dev/aleogr-dev-demo-ab12/demo/web@sha256:4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+              "resources": {
+                "limits": {
+                  "cpu": "1000m",
+                  "memory": "512Mi"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "status": {
+      "url": "https://demo-web-123456789012.us-central1.run.app"
+    }
+  },
+  {
+    "apiVersion": "serving.knative.dev/v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "demo-api",
+      "namespace": "123456789012",
+      "labels": {
+        "aleogr-project": "demo",
+        "aleogr-environment": "dev",
+        "aleogr-component": "api",
+        "cloud.googleapis.com/location": "us-central1"
+      },
+      "annotations": {
+        "run.googleapis.com/ingress": "all",
+        "run.googleapis.com/maxScale": "2",
+        "run.googleapis.com/iap-enabled": "true"
+      }
+    },
+    "spec": {
+      "template": {
+        "spec": {
+          "serviceAccountName": "demo-api@aleogr-dev-demo-ab12.iam.gserviceaccount.com",
+          "containers": [
+            {
+              "image": "us-central1-docker.pkg.dev/aleogr-dev-demo-ab12/demo/web@sha256:4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+              "resources": {
+                "limits": {
+                  "cpu": "1000m",
+                  "memory": "512Mi"
+                }
+              },
+              "env": [
+                {
+                  "name": "DB_USER",
+                  "value": "demo-api-user"
+                },
+                {
+                  "name": "DB_NAME",
+                  "value": "demo_dev"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "status": {
+      "url": "https://demo-api-123456789012.us-central1.run.app"
+    }
+  },
+  {
+    "apiVersion": "serving.knative.dev/v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "demo-old",
+      "namespace": "123456789012",
+      "labels": {
+        "aleogr-project": "demo",
+        "aleogr-environment": "dev",
+        "aleogr-component": "old",
+        "cloud.googleapis.com/location": "us-central1"
+      },
+      "annotations": {
+        "run.googleapis.com/ingress": "all",
+        "run.googleapis.com/maxScale": "2",
+        "run.googleapis.com/iap-enabled": "true"
+      }
+    },
+    "spec": {
+      "template": {
+        "spec": {
+          "serviceAccountName": "demo-old@aleogr-dev-demo-ab12.iam.gserviceaccount.com",
+          "containers": [
+            {
+              "image": "us-central1-docker.pkg.dev/aleogr-dev-demo-ab12/demo/web@sha256:4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+              "resources": {
+                "limits": {
+                  "cpu": "1000m",
+                  "memory": "512Mi"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "status": {
+      "url": "https://demo-old-123456789012.us-central1.run.app"
+    }
+  },
+  {
+    "apiVersion": "serving.knative.dev/v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "other-site",
+      "namespace": "123456789012",
+      "labels": {
+        "cloud.googleapis.com/location": "us-central1"
+      },
+      "annotations": {
+        "run.googleapis.com/ingress": "all",
+        "run.googleapis.com/maxScale": "2",
+        "run.googleapis.com/iap-enabled": "true"
+      }
+    },
+    "spec": {
+      "template": {
+        "spec": {
+          "serviceAccountName": "123456789012-compute@developer.gserviceaccount.com",
+          "containers": [
+            {
+              "image": "us-central1-docker.pkg.dev/aleogr-dev-demo-ab12/demo/web@sha256:4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+              "resources": {
+                "limits": {
+                  "cpu": "1000m",
+                  "memory": "512Mi"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "status": {
+      "url": "https://other-site-123456789012.us-central1.run.app"
+    }
+  }
+]

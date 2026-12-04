@@ -1,0 +1,7 @@
+# Stage 6.1b: a component the declaration does not have: nothing to do, the file as it was.
+OUTPUT "status": "unchanged"
+OUTPUT ^The declaration has no component .www.: nothing to do\.$
+OUTPUT "changes": \[\]
+FILE .aleogr/project.json "name": "api"
+FILE .aleogr/project.json "name": "web"
+NOT_CALLED .

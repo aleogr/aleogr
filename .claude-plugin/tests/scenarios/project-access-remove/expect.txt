@@ -21,3 +21,4 @@ OUTPUT /aleogr:project-access person=<e-mail>
 OUTPUT_NOT gcloud [a-z ]*remove-iam-policy-binding
 OUTPUT_NOT "action": "(environment-describe|access-remove)"
 RESULT_NOT @example\.com
+OUTPUT_NOT could not be listed

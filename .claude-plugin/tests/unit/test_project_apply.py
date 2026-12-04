@@ -3199,7 +3199,8 @@ class TestRemoveArgument(unittest.TestCase):
         self.assertEqual(skill.remove_argument("%s,%s" % (OLD, GONE)), [GONE, OLD])
         self.assertEqual(skill.remove_argument("acme.demo-dev.aleogr.dev"),
                          ["acme.demo-dev.aleogr.dev"])
-        for bad in ("", ",", OLD + ",", "%s,%s" % (OLD, OLD), "yes", "Demo.example.dev",
+        for bad in ("", ",", OLD + ",", "%s,%s" % (OLD, OLD), "Yes", "Demo.example.dev",
+                    "web,web", "-web", "a" * 21, "web_x", "web,", "Web",
                     "demo-dev.example.dev ", "*.example.dev", "a b.example.dev",
                     "demo-dev.example.dev;x", "https://demo-dev.example.dev", "-x.dev"):
             self.assertIsNone(skill.remove_argument(bad), bad)
@@ -3209,8 +3210,16 @@ class TestRemoveArgument(unittest.TestCase):
         self.assertIsNone(skill.validate_args({"confirmRemove": OLD, "confirm": "yes",
                                                "confirmVisibility": "public",
                                                "confirmPublic": "web"}))
-        self.assertIn("confirmRemove=<addresses>", skill.ARGUMENT_UNKNOWN)
-        self.assertIn("confirmRemove=<address>[,<address>]", skill.ARGUMENTS_HOW)
+        self.assertIn("confirmRemove=<components and addresses>", skill.ARGUMENT_UNKNOWN)
+        self.assertIn("confirmRemove=<component or address>[,<component or address>]",
+                      skill.ARGUMENTS_HOW)
+
+    def test_components_and_hosts_in_one_list_components_first(self):
+        # Stage 6.1b: a name without a dot is a component's, one with a dot a host's;
+        # each sorted, the components first, as the plan's `removes` lists them.
+        self.assertEqual(skill.remove_argument("%s,web,api" % OLD), ["api", "web", OLD])
+        self.assertEqual(skill.remove_argument("web"), ["web"])
+        self.assertIsNone(skill.validate_args({"confirmRemove": "web,%s" % OLD}))
 
 
 class TestRemoval(unittest.TestCase):
@@ -3243,7 +3252,9 @@ class TestRemoval(unittest.TestCase):
         h = self.run_([first, rplan()], {"github_variables-set": res("updated")},
                       args={"confirm": "yes"})
         self.assertEqual(names(h), ["github_variables-set"])
-        self.assertEqual(h.block["status"], "updated")
+        # Stage 6.1b (fault 1 of the 6.1a run): a removal waiting is never `updated`.
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.lines[0], "github_variables-set: updated")
         self.assertEqual(h.block["pending"], [skill.item(
             "confirm remove %s" % OLD, "/aleogr:project-apply confirmRemove=%s" % OLD)])
         self.assertIn("Nothing was removed: removing the address %s waits for its "

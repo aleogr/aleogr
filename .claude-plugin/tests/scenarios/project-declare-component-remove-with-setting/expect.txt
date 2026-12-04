@@ -1,0 +1,7 @@
+# Stage 6.1b: remove=yes takes a component out whole: a setting of a component beside it
+# is refused, and the declaration is unchanged (public stays).
+OUTPUT "status": "failed"
+OUTPUT ^.remove=yes. takes the component .api. out: give none of its settings with it \(.public.\)\.$
+OUTPUT "changes": \[\]
+FILE .aleogr/project.json "name": "api".*"public": true
+NOT_CALLED .

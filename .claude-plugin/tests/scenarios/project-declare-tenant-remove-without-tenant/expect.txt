@@ -1,7 +1,7 @@
-# remove is accepted only beside tenant: alone it fails, and removes nothing (an
-# environment is never removed by project-declare).
+# remove is accepted only beside tenant or component (stage 6.1b): alone it fails, and
+# removes nothing (an environment is never removed by project-declare).
 OUTPUT "status": "failed"
-OUTPUT ^.remove. given without .tenant.: it takes a tenant out of an environment, and nothing else is removed by project-declare: give .tenant=<name>.\.$
+OUTPUT ^.remove. given without .tenant. or .component.: it takes a tenant out of an environment \(.environment=dev tenant=<name>.\) or a component out of the declaration \(.component=<name>.\), one per call, and nothing else is removed by project-declare\.$
 FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["acme"\] \} \}$
 OUTPUT "changes": \[\]
 NOT_CALLED .
