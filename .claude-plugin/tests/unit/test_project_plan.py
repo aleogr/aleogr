@@ -111,7 +111,17 @@ def everything(components=True, database=False):
         # Stage 5b: the mappings of the GCP project, read for every declaration with an
         # environment whose services have no action (none here).
         "gcp_address-list": res(mappings=[]),
+        # Stage 6.1b: every service of the GCP project of dev, read whenever step 13
+        # runs; the declared ones are as the plan reads them already.
+        "gcp_deploy-list": res(services=[run_service(n) for n in names], policyUnread=[]),
     }
+
+
+def run_service(component, tooling=True, database=False, name=None, public=None):
+    """An entry of gcp_deploy-list's `services`."""
+    return {"name": name or "demo-%s" % component,
+            "component": component if tooling else None, "tooling": tooling,
+            "database": database, "publicMembers": None if tooling else public}
 
 
 class FakeCaller(object):
@@ -570,6 +580,7 @@ class TestSteps(Base):
             "gcp-artifact-registry_registry-describe", "gcp_ci-identity-setup",
             "gcp_login-describe", "gcp_environment-describe", "gcp_deploy-describe",
             "gcp_address-list",  # stage 5b: one read more, also with no address
+            "gcp_deploy-list",  # stage 6.1b: one read more, and no line
             "gcp-cloud-sql_database-describe", "github_variables-set", "github_ci-setup"])
         deploy = dict(c.calls)["gcp_deploy-describe"]
         self.assertIn("env", deploy)
@@ -690,6 +701,7 @@ class TestSteps(Base):
         name = "w" * 16  # demolongname1-<name> has 30 characters, the most allowed
         comp = {"name": name, "stack": "go", "path": "web", "version": "1.27",
                 "database": True}
+        a["gcp_deploy-list"] = res(services=[], policyUnread=[])
         p, c = self.plan(decl([comp], environments=True, name="demolongname1"), a)
         self.assertEqual(c.skills().count("gcp_environment-describe"), 1)
         self.assertNotIn("env", dict(c.calls)["gcp_deploy-describe"])
@@ -2599,63 +2611,442 @@ class TestPublic(Base):
                       skill.answer_lines(p))
 
     def test_what_is_not_a_change_of_this_folder_closes_nothing(self):
-        # Still public here; removed from the folder; a folder that is only behind.
-        for folder, state in (([API, WEB_PUBLIC], "differs"), ([API], "differs"),
-                              ([API, WEB], "behind")):
+        # Still public here; a folder that is only behind.
+        for folder, state in (([API, WEB_PUBLIC], "differs"), ([API, WEB], "behind")):
             pr = res(folder="other-branch" if state == "behind" else "ready",
                      changed=[], openPullRequest=None)
             p, _c = self.copy_declares([API, WEB_PUBLIC], folder=folder, state=state,
                                        pull_request=pr)
             self.assertNotIn("closes", p.outputs, (folder, state))
             self.assertEqual(skill.closes_lines(p.reads), [])
-            # Only the component the folder no longer has is left open, and is said.
-            self.assertEqual(p.outputs.get("leftOpen"), ["web"] if folder == [API] else None,
-                             (folder, state))
+            self.assertNotIn("leftOpen", p.outputs)
         # Merged: both declare the same, nothing is closed by the plan's word.
         p, _c = self.planned(served(web=True))
         self.assertNotIn("closes", p.outputs)
         self.assertNotIn("leftOpen", p.outputs)
 
-    def test_a_public_component_no_longer_in_the_folder_is_said_left_open(self):
-        # Removed (or renamed) in the folder: nothing closes its service, and the plan
-        # says so, for the owner.
+    def test_a_public_component_no_longer_in_the_folder_is_closed_at_once(self):
+        # Stage 6.1b: removed (or renamed) in the folder, its service is closed at once
+        # as one whose `public` was taken away: it joins `closes`, with its line, and
+        # outputs.leftOpen is no more.
         p, c = self.copy_declares([API, WEB_PUBLIC], folder=[API])
         self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
-        self.assertNotIn("closes", p.outputs)
-        self.assertEqual(p.outputs["leftOpen"], ["web"])
-        line = skill.LEFT_OPEN_LINE % ("web", "it", "its service") + " " + skill.OWNER_ONLY
-        self.assertEqual(line, "The repository declares web public and the declaration of "
-                               "this folder no longer has it: this tooling does not close "
-                               "its service, and a service that is open stays open to the "
-                               "public until the owner closes it. For the owner, in a "
-                               "terminal: nothing here is run or offered by Claude Code.")
-        self.assertEqual(skill.answer_lines(p).count(line), 1)
+        self.assertEqual(p.outputs["closes"], ["web"])
+        self.assertNotIn("leftOpen", p.outputs)
+        lines = skill.answer_lines(p)
+        self.assertEqual(lines.count(skill.CLOSES_LINE % ("web", "its service")), 1)
+        self.assertFalse(any(l.startswith("The repository declares") for l in lines))
         self.assertNotIn("gcp_deploy-describe", c.skills())  # no read of the cloud
-        # One taken away and one removed: each has its line.
+        # One taken away and one removed: one line.
         p, _c = self.copy_declares([dict(API, public=True), WEB_PUBLIC], folder=[API])
-        self.assertEqual((p.outputs["closes"], p.outputs["leftOpen"]), (["api"], ["web"]))
-        # Two removed are one line.
+        self.assertEqual(p.outputs["closes"], ["api", "web"])
         other = dict(API, name="other", path="other")
         p, _c = self.copy_declares([other, dict(API, public=True), WEB_PUBLIC],
                                    folder=[other])
-        self.assertEqual(p.outputs["leftOpen"], ["api", "web"])
-        self.assertIn(skill.LEFT_OPEN_LINE % ("api, web", "them", "their services")
-                      + " " + skill.OWNER_ONLY, skill.answer_lines(p))
+        self.assertEqual(p.outputs["closes"], ["api", "web"])
+        self.assertIn(skill.CLOSES_LINE % ("api, web", "their services"),
+                      skill.answer_lines(p))
 
     def test_environments_removed_leave_every_public_component_open(self):
+        # A declaration with no environment names no GCP project to close in: today's
+        # sentence stays, and nothing is in `closes`.
         plain = [{"name": "api", "stack": "go", "path": "api", "version": "1.27"}, WEB]
         p, _c = self.copy_declares([plain[0], dict(WEB, public=True)], folder=plain,
                                    environments=False)
         self.assertIsNone(p.failure)
         self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
         self.assertNotIn("closes", p.outputs)
-        self.assertEqual(p.outputs["leftOpen"], ["web"])
-        self.assertEqual(len(skill.left_open_lines(p.reads)), 1)
+        self.assertNotIn("leftOpen", p.outputs)
+        self.assertEqual(skill.left_open_lines(p.reads), [
+            skill.LEFT_OPEN_LINE % ("web", "it", "its service") + " " + skill.OWNER_ONLY])
+        self.assertIn(skill.left_open_lines(p.reads)[0], skill.answer_lines(p))
 
     def test_the_line_of_what_is_no_longer_declared_ends_for_the_owner(self):
         self.assertEqual(skill.OWNER_ONLY, OWNER_ONLY.strip())
         self.assertEqual(skill.OWNER_ONLY, "For the owner, in a terminal: nothing here is "
                                            "run or offered by Claude Code.")
+
+
+def removing(entries=None, status=None):
+    """gcp_deploy-remove's answer in mode=plan: {component: (service, account)} or
+    {component: an entry}; a component not named is removable, service and account."""
+    entries = entries or {}
+
+    def answer(args):
+        assert args["mode"] == "plan", args
+        out = []
+        for n in args["components"].split(","):
+            x = entries.get(n, ("removable", "removable"))
+            if isinstance(x, tuple):
+                service, account = x
+                state = "removable" if "removable" in (service, account) else "unchanged"
+                x = {"component": n, "service": service, "account": account,
+                     "state": state}
+                if account == "kept-database":
+                    x["note"] = skill.KEPT_DATABASE_LINE % n
+                elif account == "kept":
+                    x["note"] = skill.KEPT_LINE % n
+            out.append(dict(x, component=n))
+        words = [x["state"] for x in out]
+        st = status or ("failed" if "failed" in words else "blocked" if "blocked" in words
+                        else "would-remove" if "removable" in words else "unchanged")
+        return res(st, components=out,
+                   **dict((w, [x["component"] for x in out if x["state"] == w])
+                          for w in ("removable", "removed", "blocked", "failed")))
+    return answer
+
+
+def undeclared_described(**differences):
+    """gcp_deploy-describe of the undeclared components: {component: its differences}
+    (None: the service does not exist)."""
+    def answer(args):
+        services = []
+        for n in args["components"].split(","):
+            words = differences.get(n, [])
+            services.append({"component": n, "exists": words is not None,
+                             "differences": words or [], "placeholder": False,
+                             "url": None})
+        return res(services=services, missing=[], differing=[], waiting=[])
+    return answer
+
+
+class TestUndeclaredServices(Base):
+    """Stage 6.1b, step 13e: every service of the GCP project of dev, declared or not.
+    The tooling's that are no longer declared are closed at once when open, and removed
+    under confirmRemove when gcp_deploy-remove calls them removable and every address
+    pointing at them is removed too; a service that is not the tooling's is told."""
+
+    def answers(self, services=(), described=None, removed=None, mappings=(),
+                database=False, **over):
+        a = everything(database=database)
+        a["gcp_deploy-list"] = res(services=[run_service("web")] + list(services),
+                                   policyUnread=[])
+        real = a["gcp_deploy-describe"]
+        undeclared = described or undeclared_described()
+        a["gcp_deploy-describe"] = (
+            lambda args: copy.deepcopy(real) if args["components"] == "web"
+            else undeclared(args))
+        a["gcp_deploy-remove"] = removed or removing()
+        a["gcp_address-list"] = res(mappings=[{"host": h, "service": s}
+                                              for h, s in mappings])
+        a.update(over)
+        return a
+
+    def planned(self, answers, components=None, database=False):
+        self.write("# aleogr-ci 2 web:web:go:1.27 deploy=dev:web\n",
+                   ".github/workflows/ci.yml")
+        return self.plan(decl(components or ([WEB_DB] if database else [WEB]),
+                              environments=True), answers)
+
+    def under(self, p):
+        lines = skill.answer_lines(p)
+        return lines[lines.index("") + 1:-2] if "" in lines[:-2] else []
+
+    def calls(self, c, name):
+        return [a for n, a in c.calls if n == name]
+
+    def test_nothing_undeclared_is_one_read_and_no_line(self):
+        a = self.answers()
+        del a["gcp_deploy-remove"]  # a call would raise
+        p, c = self.planned(a)
+        self.assertEqual(self.calls(c, "gcp_deploy-list"), [
+            {"projectId": PID, "project": "demo", "region": "us-central1"}])
+        self.assertEqual(len(self.calls(c, "gcp_deploy-describe")), 1)
+        names = c.skills()
+        self.assertEqual(names[names.index("gcp_address-list") + 1], "gcp_deploy-list")
+        for key in ("closesUndeclared", "removes", "notTooling", "componentsRemoved",
+                    "leftOpen"):
+            self.assertNotIn(key, p.outputs)
+        self.assertEqual(self.under(p), [])
+        self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                         ("unchanged", skill.NOTHING_TO_DO))
+
+    def test_a_failed_list_ends_the_plan_as_a_failed_read_of_the_services(self):
+        for answer in (res("failed", answer=["The Cloud Run services could not be read."],
+                           services=None, policyUnread=[]),
+                       res(services=None, policyUnread=[]),
+                       res(services=[{"name": "demo-old", "component": "other",
+                                      "tooling": True}]),
+                       res(services=[run_service("old"), run_service("old")])):
+            with self.subTest(answer=answer):
+                p, c = self.planned(self.answers(**{"gcp_deploy-list": answer}))
+                self.assertEqual(p.status, "failed")
+                self.assertEqual(p.pending[0]["item"], "services")
+                self.assertNotIn("gcp_deploy-remove", c.skills())
+
+    def test_a_closed_undeclared_service_is_removed_under_its_confirmation(self):
+        p, c = self.planned(self.answers([run_service("old")]))
+        self.assertEqual(self.calls(c, "gcp_deploy-describe")[1], {
+            "projectId": PID, "project": "demo", "region": "us-central1",
+            "components": "old", "maxInstances": "2", "cpu": "1", "memory": "512Mi",
+            "ciAccount": "demo-ci@%s.iam.gserviceaccount.com" % PID,
+            "environment": "dev"})
+        self.assertEqual(self.calls(c, "gcp_deploy-remove"), [
+            {"projectId": PID, "project": "demo", "region": "us-central1",
+             "components": "old", "ciAccount": "demo-ci@%s.iam.gserviceaccount.com" % PID,
+             "mode": "plan"}])
+        self.assertEqual(p.outputs["removes"], ["old"])
+        self.assertNotIn("closesUndeclared", p.outputs)
+        self.assertEqual(p.items[-1], ("removals", "1 component no longer declared",
+                                       "remove"))
+        line = ("This plan removes the component old (its service, its account): "
+                "project-apply runs it only with confirmRemove=old.")
+        self.assertEqual(self.under(p), [line])
+        self.assertEqual(p.status, "would-update")
+        self.assertNotIn("demo-old@", json.dumps(p.outputs))
+
+    def test_the_shared_project_is_always_passed_when_step_12a_found_it(self):
+        a = self.answers([run_service("old", database=True)], database=True,
+                         removed=removing({"old": ("removable", "kept-database")}))
+        p, c = self.planned(a, database=True)
+        self.assertTrue(p.reads.shared_project_id)
+        self.assertEqual(self.calls(c, "gcp_deploy-remove")[0]["sharedProjectId"],
+                         p.reads.shared_project_id)
+        self.assertEqual(p.outputs["removes"], ["old"])
+        self.assertEqual(self.under(p)[-2:], [
+            "This plan removes the component old (its service): project-apply runs it only "
+            "with confirmRemove=old.",
+            "The account, the database user and the roles of old stay: their removal is "
+            "part 6.1c."])
+        # Kept for any other reason: its own sentence.
+        a = self.answers([run_service("old")], removed=removing({"old": ("removable",
+                                                                         "kept")}))
+        p, c = self.planned(a)
+        self.assertNotIn("sharedProjectId", self.calls(c, "gcp_deploy-remove")[0])
+        self.assertEqual(self.under(p)[-1], "The account of old holds more than the "
+                                            "tooling gave it, and stays: it needs attention.")
+
+    def test_an_account_left_alone_is_removed_alone(self):
+        a = self.answers([run_service("old")], removed=removing({"old": ("absent",
+                                                                         "removable")}))
+        p, _c = self.planned(a)
+        self.assertEqual(self.under(p), [
+            "This plan removes the component old (its account): project-apply runs it "
+            "only with confirmRemove=old."])
+
+    def test_an_open_undeclared_service_is_closed_at_once(self):
+        for words in (["public", "login", "agent"], ["open"], ["login"], ["public"]):
+            with self.subTest(words=words):
+                a = self.answers([run_service("old")],
+                                 described=undeclared_described(old=words),
+                                 removed=removing({"old": {
+                                     "service": "blocked", "account": None,
+                                     "state": "blocked", "reason": "not-closed"}}))
+                p, _c = self.planned(a)
+                self.assertEqual(p.outputs["closesUndeclared"], ["old"])
+                self.assertNotIn("removes", p.outputs)
+                self.assertEqual(self.rows(p)[skill.UNDECLARED_ITEM],
+                                 ("open: demo-old", "close"))
+                items = [i for i, _s, _a in p.items]
+                self.assertEqual(items.index(skill.UNDECLARED_ITEM),
+                                 items.index("services") + 1)
+                self.assertEqual(self.under(p), [
+                    "The service demo-old is no longer declared and is open: project-apply "
+                    "closes it at once."])
+                self.assertEqual((p.status, skill.answer_lines(p)[-1]), (
+                    "would-update",
+                    "1 item has an action other than none: project-apply makes it."))
+        # Closed (the login's agent alone is not an opening), or gone: nothing to close.
+        for words in (["agent"], ["labels", "ci"], None):
+            a = self.answers([run_service("old")], described=undeclared_described(old=words))
+            p, _c = self.planned(a)
+            self.assertNotIn("closesUndeclared", p.outputs, words)
+
+    def addressed_answers(self, old_host):
+        a = addressed()
+        a["gcp_deploy-list"] = res(services=[run_service("api"), run_service("web"),
+                                             run_service("old")], policyUnread=[])
+        real = a["gcp_deploy-describe"]
+        a["gcp_deploy-describe"] = (
+            lambda args: copy.deepcopy(real) if args["components"] == "api,web"
+            else undeclared_described()(args))
+        a["gcp_deploy-remove"] = removing()
+        a["gcp_address-list"] = res(mappings=[
+            {"host": API_HOST, "service": "demo-api"}, {"host": WEB_HOST, "service": "demo-web"},
+            {"host": old_host, "service": "demo-old"}])
+        a["cloudflare_record-list"] = marked((API_HOST, "CNAME"), (WEB_HOST, "CNAME"),
+                                             (old_host, "CNAME"))
+        return a
+
+    def test_its_addresses_go_with_it_in_one_confirmation(self):
+        old_host = "demo-old-dev.aleogr.dev"
+        a = self.addressed_answers(old_host)
+        judged(a, "removable", "removable")
+        p, _c = self.plan(decl(ADDRESSED, environments=True), a)
+        self.assertEqual(p.outputs["removes"], ["old", old_host])
+        self.assertEqual(p.items[-1], ("removals", "1 component and 1 address no longer "
+                                                  "declared", "remove"))
+        self.assertIn(
+            "This plan removes the component old (its service, its account) and the "
+            "address %s: project-apply runs it only with confirmRemove=old,%s."
+            % (old_host, old_host), self.under(p))
+        # An address of it that is not the tooling's holds the whole component.
+        a = judged(self.addressed_answers(old_host), "blocked", "removable")
+        p, _c = self.plan(decl(ADDRESSED, environments=True), a)
+        self.assertNotIn("removes", p.outputs)
+        self.assertIn("The component old is no longer declared, and nothing of it is "
+                      "removed while the address %s is not removable." % old_host,
+                      self.under(p))
+
+    def test_its_addresses_not_read_hold_it(self):
+        # The row services has an action: the mappings are not read (step 13c), so the
+        # addresses of the component are not known.
+        a = self.answers([run_service("old")])
+        a["gcp_deploy-describe"] = (
+            lambda args: res(services=[{"component": n, "exists": True,
+                                        "differences": ["size"], "placeholder": False,
+                                        "url": None}
+                                       for n in args["components"].split(",")],
+                             missing=[], differing=args["components"].split(","),
+                             waiting=[]))
+        p, c = self.planned(a)
+        self.assertNotIn("gcp_address-list", c.skills())
+        self.assertNotIn("removes", p.outputs)
+        self.assertIn("The component old is no longer declared, and its addresses were "
+                      "not read: nothing of it is removed.", self.under(p))
+
+    def test_a_component_not_read_whole_is_told(self):
+        for removed in (removing({"old": {"service": None, "account": None,
+                                          "state": "failed"}}),
+                        (lambda args: res("failed", components=[]))):
+            p, _c = self.planned(self.answers([run_service("old")], removed=removed))
+            self.assertNotIn("removes", p.outputs)
+            self.assertEqual(self.under(p), [
+                "The service demo-old is no longer declared and was not read whole: "
+                "nothing of it is removed."])
+            self.assertEqual(p.status, "unchanged")
+
+    def test_five_a_call_sorted(self):
+        names = ["c%d" % i for i in range(7)]
+        p, c = self.planned(self.answers([run_service(n) for n in reversed(names)]))
+        self.assertEqual([x["components"] for x in self.calls(c, "gcp_deploy-remove")],
+                         ["c0,c1,c2,c3,c4", "c5,c6"])
+        self.assertEqual(p.outputs["removes"], names)
+        self.assertEqual(self.rows(p)["removals"][0], "7 components no longer declared")
+
+    def test_a_service_that_is_not_the_tooling_s_is_told_and_nothing_else(self):
+        other = [run_service(None, tooling=False, name="handmade", public=True),
+                 run_service(None, tooling=False, name="demo-labels", public=False),
+                 run_service(None, tooling=False, name="unread", public=None)]
+        a = self.answers(other)
+        del a["gcp_deploy-remove"]
+        p, c = self.planned(a)
+        self.assertEqual(len(self.calls(c, "gcp_deploy-describe")), 1)
+        self.assertEqual(p.outputs["notTooling"], ["demo-labels", "handmade", "unread"])
+        tail = "is not this tooling's: it is never closed or removed by it, and needs attention."
+        self.assertEqual(self.under(p), [
+            "The service demo-labels " + tail,
+            "The service handmade " + tail,
+            "It lets in everyone (allUsers or allAuthenticatedUsers).",
+            "The service unread " + tail,
+            "Its access policy could not be read."])
+        self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                         ("unchanged", skill.NOTHING_TO_DO))
+        for key in ("closesUndeclared", "removes"):
+            self.assertNotIn(key, p.outputs)
+        # Read again as not the tooling's by the removing skill: told the same way.
+        a = self.answers([run_service("old")], removed=removing({"old": {
+            "service": "blocked", "account": None, "state": "blocked",
+            "reason": "not-tooling"}}))
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["notTooling"], ["demo-old"])
+        self.assertEqual(self.under(p), ["The service demo-old " + tail])
+
+    def test_a_declared_service_is_never_undeclared(self):
+        # Listed with broken rules, a declared component's service is the services'
+        # row's (gcp_deploy-describe), never a service no longer declared.
+        a = self.answers()
+        a["gcp_deploy-list"] = res(services=[run_service(None, tooling=False,
+                                                         name="demo-web")])
+        del a["gcp_deploy-remove"]
+        p, _c = self.planned(a)
+        self.assertNotIn("notTooling", p.outputs)
+        self.assertEqual(self.under(p), [])
+
+    def test_only_what_neither_declaration_has_is_removed(self):
+        p, _c = self.planned(self.answers([run_service("old")]))
+        r = p.reads
+        self.assertEqual(skill.removal_candidates(r), ["old"])
+        # The repository's copy still declares it: removed after the merge, never before.
+        r.repository_components = [{"name": "old"}]
+        self.assertEqual(skill.removal_candidates(r), [])
+        # The copy could not be read: none.
+        r.repository_components = None
+        self.assertEqual(skill.removal_candidates(r), [])
+        self.assertEqual(skill.removed_components(r), [])
+
+
+class TestComponentsRemoved(Base):
+    """Stage 6.1b: the proposal of a change that takes a component out of the
+    declaration says what applying it after the merge removes, and gives project-apply
+    the component's paths."""
+
+    def copy_declares(self, components, folder):
+        copy_of = {"json": True, "value": decl(components, environments=True)}
+        a = addressed(**{"github_checkout-setup": res(
+            state="differs", data={"repositoryCopy": copy_of})})
+        a["github_pull-request-open"] = res(folder="ready",
+                                            changed=[".aleogr/project.json"],
+                                            openPullRequest=None)
+        return self.plan(decl(folder, environments=True), a)
+
+    def test_the_sentence_and_the_paths(self):
+        old = {"name": "old", "stack": "go", "path": "services/old", "version": "1.26"}
+        p, c = self.copy_declares([API, WEB, old], [API, WEB])
+        self.assertEqual(p.outputs["componentsRemoved"], [
+            {"name": "old", "path": "services/old", "version": "1.26", "database": False,
+             "files": True}])
+        lines = skill.answer_lines(p)
+        self.assertIn("Applying this after the merge removes the component old: its service "
+                      "and its account, under confirmRemove.", lines)
+        self.assertNotIn("gcp_deploy-list", c.skills())  # no read of the cloud
+        self.assertNotIn("removes", p.outputs)
+
+    def test_a_database_component_public_with_an_address(self):
+        old = {"name": "old", "stack": "go", "path": "old", "version": "1.27",
+               "database": True, "public": True, "address": "component"}
+        p, _c = self.copy_declares([dict(API, address="component"), WEB, old],
+                                   [dict(API, address="component"), WEB])
+        lines = skill.answer_lines(p)
+        i = lines.index("Applying this after the merge removes the component old: its "
+                        "service and its address demo-old-dev.aleogr.dev, under "
+                        "confirmRemove.")
+        self.assertEqual(lines[i + 1:i + 3], [
+            "Its account, its database user and its roles stay for part 6.1c.",
+            "Its service is closed at once by this run."])
+        self.assertEqual(p.outputs["closes"], ["old"])
+        self.assertEqual(p.outputs["componentsRemoved"][0]["database"], True)
+        # Its host is said with it, not again; folderRemoves still has it.
+        self.assertFalse(any(l.startswith("Applying this after the merge removes the "
+                                          "address") for l in lines))
+        self.assertEqual(p.outputs["folderRemoves"], ["demo-old-dev.aleogr.dev"])
+
+    def test_a_component_renamed_in_place_keeps_its_files(self):
+        # old at the path of a component the folder still declares (renamed in place),
+        # inside it, or holding it: removed from the cloud, never its files.
+        for path in (API["path"], API["path"] + "/old"):
+            old = {"name": "old", "stack": "go", "path": path, "version": "1.27"}
+            p, _c = self.copy_declares([API, WEB, old], [API, WEB])
+            self.assertEqual(p.outputs["componentsRemoved"][0]["files"], False, path)
+            self.assertIn("Applying this after the merge removes the component old: its "
+                          "service and its account, under confirmRemove.",
+                          skill.answer_lines(p))
+        new = dict(API, path="svc/api")
+        old = {"name": "old", "stack": "go", "path": "svc", "version": "1.27"}
+        p, _c = self.copy_declares([new, WEB, old], [new, WEB])
+        self.assertEqual(p.outputs["componentsRemoved"][0]["files"], False)
+        # A path that only begins with the same letters is another folder.
+        old = {"name": "old", "stack": "go", "path": API["path"] + "x", "version": "1.27"}
+        p, _c = self.copy_declares([API, WEB, old], [API, WEB])
+        self.assertEqual(p.outputs["componentsRemoved"][0]["files"], True)
+
+    def test_nothing_without_a_change_that_takes_a_component_out(self):
+        p, _c = self.copy_declares([API, WEB], [API, WEB])
+        self.assertNotIn("componentsRemoved", p.outputs)
+        # A component the copy has with a path outside the rules is never named.
+        bad = {"name": "old", "stack": "go", "path": "../old", "version": "1.27"}
+        p, _c = self.copy_declares([API, WEB, bad], [API, WEB])
+        self.assertNotIn("componentsRemoved", p.outputs)
 
 
 class TestStatusAndLastLine(unittest.TestCase):

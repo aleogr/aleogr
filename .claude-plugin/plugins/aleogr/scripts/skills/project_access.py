@@ -27,7 +27,10 @@ this module: it reads none. The skill waits for nothing, so a run is one command
 
 remove=yes (stage 6.1a): for each environment, gcp_access-remove in mode=apply over the
 service of every declared component, the ones declared public included (taking a name
-off can only close), with no confirmation, as the grant. The removal, the refusal of
+off can only close), with no confirmation, as the grant. Stage 6.1b: gcp_deploy-list
+(read-only) first, and the removal also goes over the service of every component that
+the list says is the tooling's and the declaration no longer has; a list that fails
+leaves them out, and the answer says so. The removal, the refusal of
 the person who runs the command and every read of a policy are that skill's. The answer
 never gives a `gcloud` command that removes a person: it gives this skill's own.
 """
@@ -60,6 +63,8 @@ REMOVE = "gcp_access-remove"
 # mode=plan, called with --read-only, reads each service and its access and says of
 # each whether it is exactly open. Only for a declaration with a public component.
 SERVICES = "gcp_deploy-setup"
+# The services of a GCP project, the tooling's told apart (stage 6.1b): read-only.
+LIST = "gcp_deploy-list"
 
 
 def _plan_module():
@@ -156,6 +161,11 @@ ONLY_GRANTS = ("Only what /aleogr:project-access makes is removed: a person let 
                "group, a domain or a role on the GCP project is not seen.")
 GRANT_AGAIN_COMMAND = "/aleogr:project-access person=<e-mail>"
 GRANT_AGAIN_LINE = "To let the person in again: %s" % GRANT_AGAIN_COMMAND
+# Stage 6.1b: the services no longer declared, read by gcp_deploy-list.
+UNLISTED = ("The services no longer declared of %s could not be listed: the person may still "
+            "be on their list.")
+UNLISTED_HOW = ("run /aleogr:project-plan to see why the services could not be listed, then "
+                "/aleogr:project-access person=<e-mail> remove=yes again")
 # A component declared public whose service is open (stage 5c).
 SERVICES_NOT_READ = ("The services of %s could not be read; nothing was changed. Run "
                      "/aleogr:project-plan to see why.")
@@ -310,6 +320,14 @@ class Calls(object):
             raise common.PluginVersion(r)
         return r
 
+    def list(self, args):
+        """The services of the GCP project (remove=yes, stage 6.1b), a read: called with
+        --read-only."""
+        r = common.call_plugin(CLOUD, LIST, args, read_only=True, caller=self.ctx.plugin)
+        if isinstance(r, dict) and r.get("callError") == "version":
+            raise common.PluginVersion(r)
+        return r
+
     def grant(self, args):
         """Step 3: the grant (or, with list=yes, the read) is gcp_access-grant's."""
         return self.ctx.call(CLOUD, GRANT, args)
@@ -358,6 +376,29 @@ def remove_args(project_id, project, region, components, person):
     """The arguments of gcp_access-remove: the service of every declared component."""
     return {"projectId": project_id, "project": project, "region": region,
             "components": ",".join(components), "person": person, "mode": "apply"}
+
+
+def undeclared_tooling(result, project, components):
+    """The components of the services gcp_deploy-list says are the tooling's and that
+    the declaration no longer has, sorted; None when the list failed or is not the
+    skill's (a failed read is never an empty list). A service said to be the tooling's
+    must be named <project>-<its component>."""
+    listed = _out(result).get("services")
+    if _status(result) in (None, "failed") or not isinstance(listed, list):
+        return None
+    out = []
+    for x in listed:
+        if not isinstance(x, dict) or not isinstance(x.get("name"), str) \
+                or not isinstance(x.get("tooling"), bool):
+            return None
+        if not x["tooling"]:
+            continue
+        c = x.get("component")
+        if not isinstance(c, str) or common.component_of_service(x["name"], project) != c:
+            return None
+        if c not in components and c not in out:
+            out.append(c)
+    return sorted(out)
 
 
 def services_args(project_id, project, environment, region, components, public):
@@ -452,6 +493,8 @@ class Removal(object):
         # Whether the skill said of every component what became of it.
         self.told = sorted(self.removed + self.absent + self.missing + self.failed) \
             == sorted(components)
+        self.components = list(components)
+        self.unlisted = False  # gcp_deploy-list failed: the undeclared were not asked
 
     def output(self):
         return {"name": self.name, "status": self.status, "removed": self.removed,
@@ -472,6 +515,10 @@ class Removal(object):
 def removal_pending(envs):
     out = []
     for e in envs:
+        if e.unlisted:
+            x = {"item": "list", "reason": "manual", "how": UNLISTED_HOW}
+            if x not in out:
+                out.append(x)
         for x in e.pending:
             if x not in out:
                 out.append(x)
@@ -489,10 +536,12 @@ def removal_lines(envs, project, components, person):
     the command that lets the person in again (the placeholder, never the address)."""
     lines = ["%s: %s" % (e.name, e.status) for e in envs]
     for e in envs:
+        if e.unlisted:
+            lines.append(UNLISTED % e.name)
         if not e.told:
             lines.extend(e.causes(person))
             continue
-        for c in components:
+        for c in e.components:
             service = "%s-%s" % (project, c)
             if c in e.removed:
                 lines.append(REMOVED % (person, service, e.name))
@@ -503,7 +552,7 @@ def removal_lines(envs, project, components, person):
             else:
                 lines.append(NOT_REMOVED % (person, service, e.name))
         lines.extend(e.conditional(person))
-        for c in components:
+        for c in e.components:
             if c in e.people:
                 n = e.people[c]
                 lines.append(STILL_LETS_IN % ("%s-%s" % (project, c), e.name, n,
@@ -574,10 +623,16 @@ def run(args, ctx, calls=None, cwd="."):
                                          NOT_READ_HOW, project), envs)
         if args.get("remove") == "yes":
             # remove=yes: every declared component's service, the public ones included
-            # (no read of which are open: taking a name off can only close).
-            result = calls.remove(remove_args(project_id, project, region, components,
-                                              person))
-            envs.append(Removal(name, project_id, result, components))
+            # (no read of which are open: taking a name off can only close), and every
+            # service of the tooling's the declaration no longer has (stage 6.1b).
+            listed = calls.list({"projectId": project_id, "project": project,
+                                 "region": region})
+            undeclared = undeclared_tooling(listed, project, components)
+            asked = list(components) + list(undeclared or [])
+            result = calls.remove(remove_args(project_id, project, region, asked, person))
+            e = Removal(name, project_id, result, asked)
+            e.unlisted = undeclared is None
+            envs.append(e)
             ctx.on_abort(["%s: %s" % (x.name, x.status) for x in envs
                           if x.status == "updated"])
             continue

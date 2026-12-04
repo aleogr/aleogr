@@ -67,15 +67,31 @@ def removed(names=("api", "web"), absent=(), missing=(), failed=(), people=None,
                people=people)
 
 
+def services_listed(tooling=("api", "web"), other=()):
+    """gcp_deploy-list's answer: the tooling's services, then others'."""
+    services = [{"name": "demo-%s" % c, "component": c, "tooling": True,
+                 "database": False, "publicMembers": None} for c in tooling]
+    services += [{"name": n, "component": None, "tooling": False, "database": False,
+                  "publicMembers": False} for n in other]
+    return res("unchanged", services=sorted(services, key=lambda x: x["name"]))
+
+
 class FakeCalls(object):
     """Answers describe and grant from canned results, per environment, and records
     every invocation as (skill, args)."""
 
-    def __init__(self, describe=None, grant=None, remove=None):
+    def __init__(self, describe=None, grant=None, remove=None, listed=None):
         self.describe_answers = describe or {}
         self.grant_answers = grant or {}
         self.remove_answers = remove or {}
+        self.list_answers = listed or {}
         self.made = []
+
+    def list(self, args):
+        """gcp_deploy-list (remove=yes, stage 6.1b): by default the declared services."""
+        self.made.append(("list", dict(args)))
+        env = [a for s, a in self.made if s == "describe"][-1]["environment"]
+        return self.list_answers.get(env, services_listed())
 
     def describe(self, args):
         self.made.append(("describe", dict(args)))
@@ -702,6 +718,7 @@ class TestRemove(Base):
         self.run_skill(self.ARGS, calls)
         self.assertEqual(calls.made, [
             ("describe", {"project": "demo", "environment": "dev"}),
+            ("list", {"projectId": PID, "project": "demo", "region": "us-central1"}),
             ("remove", {"projectId": PID, "project": "demo", "region": "us-central1",
                         "components": "api,web", "person": PERSON, "mode": "apply"})])
 
@@ -710,8 +727,8 @@ class TestRemove(Base):
         data = dict(DECL, components=[dict(DECL["components"][0], public=True),
                                       DECL["components"][1]])
         self.run_skill(self.ARGS, calls, data=data)
-        self.assertEqual(calls.skills(), ["describe", "remove"])
-        self.assertEqual(calls.made[1][1]["components"], "api,web")
+        self.assertEqual(calls.skills(), ["describe", "list", "remove"])
+        self.assertEqual(calls.made[2][1]["components"], "api,web")
 
     def test_remove_goes_through_ctx_call(self):
         made = []
@@ -794,7 +811,8 @@ class TestRemove(Base):
         calls = FakeCalls(describe={"prod": exists("aleogr-prod-demo-cd34")},
                           remove={"dev": res("failed", answer=["It failed."])})
         result, _ = self.run_skill(self.ARGS, calls, data=data)
-        self.assertEqual(calls.skills(), ["describe", "remove", "describe", "remove"])
+        self.assertEqual(calls.skills(), ["describe", "list", "remove", "describe", "list",
+                                          "remove"])
         self.assertEqual(result.status, "updated")
         self.assertEqual(result.lines[:3], ["dev: failed", "prod: updated", "It failed."])
         self.assertEqual(result.block["pending"],
@@ -810,3 +828,57 @@ class TestRemove(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRemoveOverTheUndeclared(Base):
+    """Stage 6.1b: remove=yes also goes over the services of the tooling's that the
+    declaration no longer has (gcp_deploy-list, read first); the grant is unchanged."""
+
+    ARGS = {"person": PERSON, "remove": "yes"}
+
+    def test_the_tooling_s_undeclared_services_are_asked_too(self):
+        calls = FakeCalls(listed={"dev": services_listed(("api", "old", "web"),
+                                                         other=("someone-else",))},
+                          remove={"dev": removed(["api", "old"], absent=["web"],
+                                                 people={"api": 0, "old": 0, "web": 1})})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertEqual(calls.made[2][1]["components"], "api,web,old")
+        self.assertIn("%s was removed from the service demo-old in dev by this run."
+                      % PERSON, result.lines)
+        self.assertIn("The service demo-old in dev still lets in 0 people.", result.lines)
+        self.assertNotIn("someone-else", " ".join(result.lines))
+        self.assertEqual(result.status, "updated")
+        self.assertNotIn(PERSON, json.dumps(result.block))
+
+    def test_a_failed_list_still_removes_from_the_declared_and_says_so(self):
+        for bad in (res("failed", services=None), res("unchanged", services="x"),
+                    res("unchanged", services=[{"name": "demo-old", "component": "other",
+                                                "tooling": True}])):
+            calls = FakeCalls(listed={"dev": bad})
+            result, _ = self.run_skill(self.ARGS, calls)
+            self.assertEqual(calls.made[2][1]["components"], "api,web")
+            self.assertIn(skill.UNLISTED % "dev", result.lines)
+            self.assertEqual(skill.UNLISTED % "dev", "The services no longer declared of "
+                             "dev could not be listed: the person may still be on their "
+                             "list.")
+            self.assertIn({"item": "list", "reason": "manual", "how": skill.UNLISTED_HOW},
+                          result.block["pending"])
+
+    def test_the_grant_does_not_list(self):
+        calls = FakeCalls()
+        self.run_skill({"person": PERSON}, calls)
+        self.assertEqual(calls.skills(), ["describe", "grant"])
+
+    def test_the_list_is_a_read(self):
+        made = []
+        orig = common.call_plugin
+
+        def fake(command, skill_name, args, read_only=False, caller=None):
+            made.append((command, skill_name, args, read_only))
+            return {}
+        common.call_plugin = fake
+        try:
+            skill.Calls(type("C", (), {"plugin": "aleogr"})()).list({"a": "b"})
+        finally:
+            common.call_plugin = orig
+        self.assertEqual(made, [("aleogr-cloud-gcp", "gcp_deploy-list", {"a": "b"}, True)])

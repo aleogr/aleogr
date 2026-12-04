@@ -1,0 +1,11 @@
+# main.go was changed by its owner: it stays, and the folder with it; the others are removed.
+FILE web/main.go changed by its owner
+NO_FILE web/go.mod
+NO_FILE web/main_test.go
+OUTPUT "status": "removed"
+OUTPUT \{ "path": "web/main\.go", "state": "changed" \}
+OUTPUT "stays": true
+OUTPUT ^web/main\.go was changed since go_setup wrote it, and stays\.$
+OUTPUT ^The folder web stays and is no longer built or deployed: it is the owner's to remove\.$
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

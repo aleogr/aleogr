@@ -1,0 +1,8 @@
+# The CI account's name, a component twice, a reserved prefix and a bad shared project id:
+# refused before any command runs.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^component ci is not a component's name
+OUTPUT ^component deploy-x is not a component's name
+OUTPUT ^component web is given twice\.$
+OUTPUT ^sharedProjectId is not a GCP project id\.$

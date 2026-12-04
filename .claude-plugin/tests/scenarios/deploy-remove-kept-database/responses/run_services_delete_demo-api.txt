@@ -1,0 +1,2 @@
+Deleting [demo-api]...done.
+Deleted service [demo-api].

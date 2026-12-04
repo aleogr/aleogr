@@ -1,0 +1,9 @@
+# Stage 6.1b: a path the folder deleted (go_setup remove=yes) is proposed: git status lists
+# it " D web/main.go", it is not refused as a folder, and git add -- stages its deletion.
+CALLED ^git add -- \.aleogr/project\.json web/main\.go$
+CALLED ^git commit -m "?Remove the component web"? -- \.aleogr/project\.json web/main\.go$
+CALLED ^gh pr create --repo example-org/example-repo --base main --head aleogr/change-[a-z0-9]{6} --title
+ORDER ^gh pr create >> ^git switch main
+OUTPUT "status": "created"
+OUTPUT "changed": \[
+OUTPUT_NOT paths must be files

@@ -1,0 +1,14 @@
+# demo-old runs as another account and demo-new has no label of its component: neither is the
+# tooling's. Nothing of them is removed, their accounts are not read.
+NOT_CALLED delete
+NOT_CALLED ^iam service-accounts
+NOT_CALLED get-iam-policy
+OUTPUT "status": "blocked"
+OUTPUT \{ "component": "old", "service": "blocked", "account": null, "state": "blocked", "reason": "not-tooling" \}
+OUTPUT \{ "component": "new", "service": "blocked", "account": null, "state": "blocked", "reason": "not-tooling" \}
+OUTPUT "blocked": \["old", "new"\]
+OUTPUT ^The service demo-old is not this tooling's: it is never closed or removed by it, and needs attention\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

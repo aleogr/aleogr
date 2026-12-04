@@ -1,0 +1,9 @@
+# Stage 6.1b: the component that holds the project's address is not removed while the
+# environment has tenants (a tenant's address is served by it): the declaration is
+# unchanged and the answer says the two ways on.
+OUTPUT "status": "failed"
+OUTPUT ^.component=web. holds the project's address while the environment .dev. has tenants: a tenant's address is served by it; first give the address to another component \(.component=<name> address=project.\) or take the tenants out \(.environment=dev tenant=<name> remove=yes.\)\.$
+OUTPUT "changes": \[\]
+FILE .aleogr/project.json "name": "web"
+FILE .aleogr/project.json "tenants": \["acme"\]
+NOT_CALLED .

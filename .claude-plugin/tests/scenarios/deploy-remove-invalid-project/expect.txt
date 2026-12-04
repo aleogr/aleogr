@@ -1,0 +1,5 @@
+# The GCP project is not of the project, and the CI account is of another project.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT ^projectId is not the GCP project of an environment of the project demo
+OUTPUT ^ciAccount must be a service account of the project aleogr-dev-demox-ab12

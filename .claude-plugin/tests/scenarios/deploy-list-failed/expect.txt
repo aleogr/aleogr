@@ -1,0 +1,10 @@
+# The list is refused: failed, services null and never an empty list.
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "failed"
+OUTPUT "services": null
+OUTPUT_NOT "services": \[
+OUTPUT ^The Cloud Run services of aleogr-dev-demo-ab12 could not be read in us-central1\. Check that the Cloud Run API is enabled there and that the active gcloud account is signed in and may read its services\.$
+NOT_CALLED get-iam-policy
+NOT_CALLED ^(run deploy|run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts|iap web|projects)
+NOT_CALLED ^sleep
+OUTPUT_NOT serviceAccount|gserviceaccount|123456789012|ERROR:|PERMISSION_DENIED|DB_PASS|cloud\.googleapis

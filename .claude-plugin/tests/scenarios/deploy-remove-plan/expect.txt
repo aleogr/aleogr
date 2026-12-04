@@ -1,0 +1,18 @@
+# Plan by default: the service of the tooling's, closed, and its account holding only the CI
+# account as its user: both would be removed; nothing is deleted.
+CALLED ^run services describe demo-old --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+CALLED ^run services get-iam-policy demo-old --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --filter=email=demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --format=json$
+CALLED ^iam service-accounts get-iam-policy demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED delete
+NOT_CALLED ^projects get-iam-policy
+OUTPUT "mode": "plan"
+OUTPUT "status": "would-remove"
+OUTPUT \{ "component": "old", "service": "removable", "account": "removable", "state": "removable" \}
+OUTPUT "removable": \["old"\]
+OUTPUT ^A run with mode=apply would remove the service demo-old\.$
+OUTPUT ^A run with mode=apply would remove the account of old\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

@@ -1,0 +1,17 @@
+# Stage 6.1b: the tooling's service demo-old is no longer declared and is open
+# (project-plan-undeclared-open). confirm=yes closes it at once, before every other stop:
+# one gcp_deploy-setup closeOnly=yes with exactly its component and no public, which reads
+# and touches no other service. Once closed, the last plan finds it removable: nothing is
+# removed without confirmRemove, so the run ends pending (never updated), with the line of
+# the close first and the exact command.
+CALLED ^run services update demo-old --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-old --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+NOT_CALLED ^run services update demo-(api|web)|--no-iap|--no-invoker-iam-check|add-iam-policy-binding|set-iam-policy
+NOT_CALLED delete|^gh pr create|^git (switch|add|commit|push)|^run deploy
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^The service demo-old was no longer declared and was open: it was closed at once\.$
+OUTPUT ^Nothing was removed: removing the component old waits for its confirmation\.$
+OUTPUT ^/aleogr:project-apply confirmRemove=old$
+OUTPUT "status": "pending"
+OUTPUT_NOT "status": "updated"|may still be open
+OUTPUT_NOT demo-old@|gserviceaccount

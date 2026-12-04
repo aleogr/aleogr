@@ -1,0 +1,11 @@
+# The folder holds the component's code beside the generated files: the generated ones are
+# removed, the code stays, and the folder with it.
+FILE web/handler.go ^package main$
+FILE web/.gitignore ^/bin$
+NO_FILE web/main.go
+OUTPUT "status": "removed"
+OUTPUT "stays": true
+OUTPUT ^The folder web stays and is no longer built or deployed: it is the owner's to remove\.$
+OUTPUT_NOT handler
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

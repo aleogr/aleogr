@@ -1,0 +1,23 @@
+# Stage 6.1b: person=<e-mail> remove=yes goes over the services no longer declared too.
+# gcp_deploy-list (a read) finds demo-old, the tooling's (its name, labels and account),
+# which the declaration no longer has, and other-site, which is not the tooling's: the
+# person is taken off demo-web and demo-old, in one call of gcp_access-remove; other-site
+# is never touched. The result block never holds the address.
+# A model scenario of stage 6.1b (a person taken off an undeclared service).
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+ORDER run services list >> remove-iam-policy-binding
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-old --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
+COUNT 2 remove-iam-policy-binding
+NOT_CALLED --service=other-site|remove-iam-policy-binding .*--service=demo-api
+NOT_CALLED add-iam-policy-binding|set-iam-policy|--all
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl|iam service-accounts delete)
+OUTPUT "status": "updated"
+OUTPUT "removed": \["web", "old"\]
+OUTPUT demo-user@example\.com was removed from the service demo-old in dev by this run\.
+OUTPUT demo-user@example\.com was removed from the service demo-web in dev by this run\.
+OUTPUT demo-user@example\.com was not on the list of the service demo-api in dev\.
+OUTPUT /aleogr:project-access person=<e-mail>
+OUTPUT_NOT could not be listed|other-site
+OUTPUT_NOT gcloud [a-z ]*remove-iam-policy-binding
+RESULT_NOT @example\.com

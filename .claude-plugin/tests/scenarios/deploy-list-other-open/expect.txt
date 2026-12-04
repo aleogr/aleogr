@@ -1,0 +1,17 @@
+# A service made by hand and open to everyone, and one named as the tooling's that runs as
+# another account: neither is the tooling's; each one's access policy is read, and only the
+# first lets in everyone.
+CALLED ^run services get-iam-policy other-site --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+CALLED ^run services get-iam-policy demo-old --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+NOT_CALLED get-iam-policy demo-web
+OUTPUT "status": "unchanged"
+OUTPUT \{ "name": "demo-old", "component": null, "tooling": false, "database": false, "publicMembers": false \}
+OUTPUT \{ "name": "demo-web", "component": "web", "tooling": true, "database": false, "publicMembers": null \}
+OUTPUT \{ "name": "other-site", "component": null, "tooling": false, "database": false, "publicMembers": true \}
+OUTPUT ^The service other-site is not this tooling's\.$
+OUTPUT ^It lets in everyone \(allUsers or allAuthenticatedUsers\)\.$
+OUTPUT ^The service demo-old is not this tooling's\.$
+OUTPUT_NOT allUsers"|someone
+NOT_CALLED ^(run deploy|run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts|iap web|projects)
+NOT_CALLED ^sleep
+OUTPUT_NOT serviceAccount|gserviceaccount|123456789012|ERROR:|PERMISSION_DENIED|DB_PASS|cloud\.googleapis

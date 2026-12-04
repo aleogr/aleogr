@@ -1,0 +1,7 @@
+# Stage 6.1b: the last component of a declaration is not removed: with no component, the
+# project's CI file and its protection are the ground of the environment, part 6.1c.
+OUTPUT "status": "failed"
+OUTPUT ^.component=web. is the last component of the declaration: removing it is part 6\.1c\.$
+OUTPUT "changes": \[\]
+FILE .aleogr/project.json "name": "web"
+NOT_CALLED .

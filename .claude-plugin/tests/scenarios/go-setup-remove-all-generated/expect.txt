@@ -1,0 +1,16 @@
+# Every file of the component is still what go_setup wrote: each is removed, and nothing is
+# left in the folder.
+NO_FILE web/go.mod
+NO_FILE web/main.go
+NO_FILE web/main_test.go
+NO_FILE web/Dockerfile
+FILE other/keep.txt ^kept$
+OUTPUT "mode": "apply"
+OUTPUT "status": "removed"
+OUTPUT "removed": \["web/go\.mod", "web/main\.go", "web/main_test\.go", "web/Dockerfile"\]
+OUTPUT "stays": false
+OUTPUT \{ "path": "web/db\.go", "state": "absent" \}
+OUTPUT ^web/go\.mod, web/main\.go, web/main_test\.go and web/Dockerfile were removed: each was still what go_setup wrote\.$
+OUTPUT_NOT stays and is no longer built
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

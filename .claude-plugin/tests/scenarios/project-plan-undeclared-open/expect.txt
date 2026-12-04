@@ -1,0 +1,15 @@
+# Stage 6.1b, step 13e: as project-plan-undeclared-remove, but demo-old is open (its login
+# off, its invoker check off). project-apply closes it at once, under any confirmation,
+# before every other stop: an action of its own row. It is removed only once closed: the
+# removing skill reads it as not closed, and the plan removes nothing of it yet.
+OUTPUT ^\| services \| as declared \| none \|$
+OUTPUT ^\| services no longer declared \| open: demo-old \| close \|$
+OUTPUT ^The service demo-old is no longer declared and is open: project-apply closes it at once\.$
+OUTPUT "closesUndeclared": \["old"\]
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT "status": "would-update"
+OUTPUT_NOT "removes"|^\| removals|This plan removes|is not closed
+COUNT 2 ^run services describe demo-old
+NOT_CALLED ^iam service-accounts list
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run (deploy|services update)
+OUTPUT_NOT demo-old@

@@ -19,8 +19,9 @@ It holds what every command needs and nothing of a skill's own rules:
   output is kept hidden and never as text (ctx.read_secret, for the key of the DNS
   provider), and the one standard input a command may be given, which the runner builds
   itself from that hidden key (`bearer=`: one line, the header that carries the key);
-- the files of the current folder a skill writes (`FILE_WRITES`), the copies it keeps
-  of them and puts back, and the waits of a run, within one budget;
+- the files of the current folder a skill writes (`FILE_WRITES`) or removes
+  (`FILE_REMOVES`), the copies it keeps of them and puts back, and the waits of a run,
+  within one budget;
 - the clock of a run: waits end at seven minutes (WAIT_CLOCK_LIMIT), every provider
   command is bounded by the run's deadline (RUN_DEADLINE, a TimeLimit when it is
   reached), an orchestrator begins no step after four minutes (STEP_LIMIT), except the
@@ -1510,6 +1511,14 @@ FILE_WRITES = {
                  r"|Dockerfile)"],
 }
 
+# The files of the current folder each skill may remove, through ctx.remove_file
+# (relative paths, matched in full): a component's generated files that are still byte
+# for byte what go_setup wrote (stage 6.1b), never go.sum, never another file.
+FILE_REMOVES = {
+    "go_setup": [GO_PATH_RE + r"/(?:go\.mod|main\.go|main_test\.go|db\.go|db_test\.go"
+                 r"|Dockerfile)"],
+}
+
 
 def _git_subcommand(args):
     """git's subcommand and its arguments, past `-C <dir>`, `-c <x>` and `--no-pager`."""
@@ -1545,8 +1554,8 @@ def always_refused(argv, skill=None):
     WRITE_SHAPES says; None otherwise.
 
     `skill`: the skill that asks to write (write_refusal passes its own; a read never
-    passes one). The only exceptions to the rules below are the three removals of
-    REMOVALS, each for its one skill and in its one exact shape (_is_removal): for
+    passes one). The only exceptions to the rules below are the removals of REMOVALS,
+    each for its one skill and in its exact shapes (_is_removal): for
     every other skill, with no skill, and in any other shape (a flag more, a flag less,
     another value), the same command is refused here as it always was."""
     argv = _plain(argv)
@@ -1685,7 +1694,8 @@ def _gcloud_refused(rest):
     - `domain-mappings` with any verb but `describe`, `list` and `create` (`update`,
       `delete`): a mapping is created and never changed; it is removed only by the one
       `delete` of gcp_address-remove, an exception of always_refused (REMOVALS), not of
-      this function.
+      this function; so are the two `delete` of gcp_deploy-remove (a service, its
+      account).
 
     A release track written first (`gcloud beta ...`, `gcloud alpha ...`) is not a word
     of the command: every rule above looks at the command after it, so nothing refused
@@ -1999,11 +2009,11 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 
 
 # ---------------------------------------------------------------------------
-# The three removals (stage 6.1a)
+# The removals (stages 6.1a and 6.1b)
 #
-# Three commands that the rules of always_refused refuse for every skill (a `DELETE` of
+# Commands that the rules of always_refused refuse for every skill (a `DELETE` of
 # `curl`, a `delete` of gcloud, a `remove-iam-policy-binding` of a member that is not
-# public) are each the one write of one skill, in one exact shape:
+# public) are each a write of one skill, in one exact shape:
 #
 # - cloudflare_record-remove: `curl` as CURL_GET is written, with `--request DELETE`,
 #   and the URL of one record by its id, `.../zones/<zone>/dns_records/<id>` (two ids of
@@ -2019,13 +2029,21 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 #   one role, on a service's login. `--condition=None`, as gcp_access-grant writes its
 #   add, so the command asks nothing on a policy that holds a conditional binding;
 #   `--all` is not in the shape: only the unconditional binding that gcp_access-grant
-#   makes is removed.
+#   makes is removed;
+# - gcp_deploy-remove (stage 6.1b), two shapes: `gcloud run services delete <service>
+#   --region=... --project=... --quiet`, the service `<project>-<component>` for the
+#   project that `--project` names (_service_remove_check); and `gcloud iam
+#   service-accounts delete <project>-<component>@<project id>.iam.gserviceaccount.com
+#   --project=<project id> --quiet`, the account's project id being the value of
+#   `--project` (_account_remove_check). The component is a name by the rule of
+#   component names (component_name_ok), so the CI account `<project>-ci` is never one.
 #
 # REMOVALS is the whole exception: always_refused(argv, skill) lets a command through
-# only when `skill` is a key of it and the command matches that skill's shape in full.
-# The same shape is the skill's only entry of WRITE_SHAPES. What the allowlist cannot
-# know is whether the record or the mapping is the tooling's: that check is the skill's
-# own code, run in the same command right before the write.
+# only when `skill` is a key of it and the command matches one of that skill's shapes in
+# full. The same shapes are the skill's only entries of WRITE_SHAPES. What the allowlist
+# cannot know is whether the record, the mapping, the service or the account is the
+# tooling's: that check is the skill's own code, run in the same command right before
+# the write.
 #
 # To change this table: change the golden commands and the refusals of
 # tests/unit/test_writes.py and test_refusals.py, and copy this file over the other
@@ -2054,32 +2072,95 @@ def _address_remove_check(args):
     return None
 
 
+# The names the rule of component names refuses (project-declare): the jobs of ci.yml,
+# the words YAML reads as a value, and (component_name_ok) a name that starts with
+# `deploy-`. The same list as project_plan's, pinned by a unit test.
+COMPONENT_RESERVED = ("changes", "ci", "true", "false", "null", "yes", "no", "on", "off")
+
+
+def component_name_ok(name):
+    """Whether `name` is a component's name by the rule of component names: 1 to 20 of
+    a-z, 0-9 and -, starting with a letter and not ending with -, not a reserved name,
+    not starting with `deploy-`."""
+    return (isinstance(name, str) and re.fullmatch(_COMPONENT, name) is not None
+            and name not in COMPONENT_RESERVED and not name.startswith("deploy-"))
+
+
+def component_of_service(service, project):
+    """The component of `service` when it is `<project>-<component>`, a service's name
+    (6 to 30 characters, the length of its account's id) and the component a name by
+    the rule of component names; else None."""
+    if not isinstance(service, str) or not isinstance(project, str) or not project:
+        return None
+    if re.fullmatch(_SERVICE, service) is None or not service.startswith(project + "-"):
+        return None
+    component = service[len(project) + 1:]
+    return component if component_name_ok(component) else None
+
+
+def _service_remove_check(args):
+    """The service's delete of gcp_deploy-remove: `--project` is the GCP project of a
+    project's environment (`aleogr-<environment>-<project>-<random>`) and the service is
+    `<project>-<component>` for that project (component_of_service). So a delete in the
+    GCP project of `a` never names a service of the project `a-b`."""
+    project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
+    if project is None:
+        return "--project is not the GCP project of a project's environment"
+    if component_of_service(_arg(3)(args), project) is None:
+        return "the service is not <project>-<component> for the project --project names"
+    return None
+
+
+def _account_remove_check(args):
+    """The account's delete of gcp_deploy-remove: the account's project id is the value
+    of `--project`, that id is the GCP project of a project's environment, and the
+    account's name is `<project>-<component>` for that project (component_of_service:
+    never the CI account `<project>-ci`)."""
+    account = _arg(3)(args) or ""
+    pid = _flag_value(args, "--project")
+    if pid is None or _account_project(account) != pid:
+        return "the account is not of the project --project names"
+    project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
+    if project is None:
+        return "--project is not the GCP project of a project's environment"
+    if component_of_service(account.split("@", 1)[0], project) is None:
+        return "the account is not <project>-<component> for the project --project names"
+    return None
+
+
 REMOVALS = {
-    "cloudflare_record-remove": ("curl", CURL_DELETE + (
-        _T(_RECORDS_URL_RE + "/" + RECORD_ID_RE, "<a record of a zone>"),)),
-    "gcp_address-remove": ("gcloud", _Shape(
+    "cloudflare_record-remove": ("curl", [CURL_DELETE + (
+        _T(_RECORDS_URL_RE + "/" + RECORD_ID_RE, "<a record of a zone>"),)]),
+    "gcp_address-remove": ("gcloud", [_Shape(
         "beta", "run", "domain-mappings", "delete", DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG,
-        "--quiet", check=_address_remove_check)),
-    "gcp_access-remove": ("gcloud", (
+        "--quiet", check=_address_remove_check)]),
+    "gcp_access-remove": ("gcloud", [(
         "iap", "web", "remove-iam-policy-binding", "--resource-type=cloud-run",
         _F("--service", _SERVICE, "service"), REGION_FLAG, PROJECT_FLAG,
         _F("--member", "user:" + _PERSON, "person"), "--role=roles/iap.httpsResourceAccessor",
-        "--condition=None", "--quiet")),
+        "--condition=None", "--quiet")]),
+    "gcp_deploy-remove": ("gcloud", [
+        _Shape("run", "services", "delete", SERVICE_ARG, REGION_FLAG, PROJECT_FLAG, "--quiet",
+               check=_service_remove_check),
+        _Shape("iam", "service-accounts", "delete", SA_ARG, PROJECT_FLAG, "--quiet",
+               check=_account_remove_check),
+    ]),
 }
-for _skill, (_tool, _shape) in REMOVALS.items():
-    WRITE_SHAPES[_skill] = [_shape]
+for _skill, (_tool, _shapes) in REMOVALS.items():
+    WRITE_SHAPES[_skill] = list(_shapes)
     WRITE_TOOLS[_skill] = _tool
-del _skill, _tool, _shape
+del _skill, _tool, _shapes
 
 
 def _is_removal(skill, argv):
-    """Whether the plain command `argv` is the one removal of `skill` (REMOVALS): the
-    skill's tool, and its shape matched in full."""
+    """Whether the plain command `argv` is a removal of `skill` (REMOVALS): the skill's
+    tool, and one of its shapes matched in full."""
     entry = REMOVALS.get(skill) if isinstance(skill, str) else None
     if entry is None or not argv:
         return False
-    tool, shape = entry
-    return _tool_name(argv[0]) == tool and _match_shape(shape, list(argv[1:]), {}) is None
+    tool, shapes = entry
+    return _tool_name(argv[0]) == tool and any(
+        _match_shape(shape, list(argv[1:]), {}) is None for shape in shapes)
 
 
 # The key of the DNS provider: what the owner stored, less the newline of the paste.
@@ -2173,9 +2254,10 @@ def is_write_allowed(skill, argv, root=None, temp=None):
     return write_refusal(skill, argv, root, temp) is None
 
 
-def file_refusal(skill, path):
+def file_refusal(skill, path, removing=False):
     """None when `skill` may write the file `path` of the current folder (by its name
-    only: ctx.write_file also checks where it leads), otherwise the reason."""
+    only: ctx.write_file also checks where it leads), otherwise the reason. `removing`:
+    whether it may remove it (FILE_REMOVES), for ctx.remove_file."""
     if not isinstance(path, str) or not path:
         return "no path"
     if "\0" in path or "\\" in path:
@@ -2185,9 +2267,9 @@ def file_refusal(skill, path):
     parts = path.split("/")
     if any(p in ("", ".", "..") for p in parts):
         return "a path that leaves the folder or has an empty, . or .. part"
-    patterns = FILE_WRITES.get(skill) or ()
+    patterns = (FILE_REMOVES if removing else FILE_WRITES).get(skill) or ()
     if not any(re.fullmatch(p, path) for p in patterns):
-        return "%s may not write %s" % (skill, path)
+        return "%s may not %s %s" % (skill, "remove" if removing else "write", path)
     return None
 
 
@@ -2459,14 +2541,14 @@ def run_write(skill, argv, root=None, timeout=None, cwd=None, env=None, stream=N
 # Files of the current folder
 
 
-def _checked_path(skill, path, folder=None):
-    """Raise WriteRefused unless `skill` may write `path`, relative to the current
-    folder (or `folder`), and the path leads inside it through every link."""
-    why = file_refusal(skill, path)
+def _checked_path(skill, path, folder=None, removing=False):
+    """Raise WriteRefused unless `skill` may write (or remove) `path`, relative to the
+    current folder (or `folder`), and the path leads inside it through every link."""
+    why = file_refusal(skill, path, removing)
     if why is None:
         why = _inside(folder or os.getcwd(), path)
     if why:
-        raise WriteRefused("write %s" % path, why)
+        raise WriteRefused("%s %s" % ("remove" if removing else "write", path), why)
 
 
 def write_file(skill, path, content, stream=None, folder=None):
@@ -2491,6 +2573,29 @@ def write_file(skill, path, content, stream=None, folder=None):
             os.makedirs(parent)
         with open(full, "wb") as f:
             f.write(data)
+    except OSError:
+        return False
+    return True
+
+
+def remove_file(skill, path, stream=None, folder=None):
+    """Remove the file `path` of the current folder (or `folder`).
+
+    Prints `+ remove <path>` on stderr first. Raises WriteRefused, before printing or
+    removing, for a path `skill` may not remove (FILE_REMOVES), an absolute path, a path
+    with a `..` (or `.`, or empty) part, one that leads outside the folder or passes
+    through a link (the file itself being a link included), and one that is not a
+    regular file (a folder, a missing path). Returns True when removed, False when the
+    system refused."""
+    _checked_path(skill, path, folder, removing=True)
+    full = os.path.join(folder or os.getcwd(), path)
+    if not os.path.isfile(full) or os.path.islink(full):
+        raise WriteRefused("remove %s" % path, "the path is not a file")
+    stream = stream or sys.stderr
+    stream.write("+ remove %s\n" % path)
+    stream.flush()
+    try:
+        os.remove(full)
     except OSError:
         return False
     return True
@@ -3527,6 +3632,8 @@ class Context(object):
     raises WriteRefused before anything runs or is shown:
     - ctx.write(argv): the writing runner (allowlist of writes of this skill).
     - ctx.write_file(path, content): a file of the current folder (FILE_WRITES).
+    - ctx.remove_file(path): the removal of a file of the current folder
+      (FILE_REMOVES); True when removed, False when the system refused.
     - ctx.backup(paths): copies of files of the folder, to put back (Backup).
     - ctx.write_temp_file(name, content): a file of this process's private folder in
       the system's temporary folder (TEMP_FILE_WRITES, private_temp_dir), for a flag
@@ -3806,6 +3913,12 @@ class Context(object):
         self._may_write("write %s" % path)
         done = write_file(self.skill, path, content)
         self.writes_run.append("write %s" % path)
+        return done
+
+    def remove_file(self, path):
+        self._may_write("remove %s" % path)
+        done = remove_file(self.skill, path)
+        self.writes_run.append("remove %s" % path)
         return done
 
     def backup(self, paths):

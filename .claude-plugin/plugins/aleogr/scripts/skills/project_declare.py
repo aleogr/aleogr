@@ -121,10 +121,23 @@ TENANT_LIMIT = ("`tenant=%s` would be tenant number %d of the environment `%s`: 
 TENANT_NEEDS_ADDRESS = ("`tenant=%s` needs a component with `address=project`: a tenant's "
                         "address is under the project's; give `component=<name> "
                         "address=project` first, or in the same call.")
-REMOVE_NEEDS_TENANT = ("`remove` given without `tenant`: it takes a tenant out of an "
-                       "environment, and nothing else is removed by project-declare: give "
-                       "`tenant=<name>`.")
-REMOVE_VALUE = ("`remove=%s` must be `yes`: to keep or add a tenant, leave `remove` out.")
+REMOVE_NEEDS_TENANT = ("`remove` given without `tenant` or `component`: it takes a tenant out "
+                       "of an environment (`environment=dev tenant=<name>`) or a component "
+                       "out of the declaration (`component=<name>`), one per call, and "
+                       "nothing else is removed by project-declare.")
+REMOVE_VALUE = ("`remove=%s` must be `yes`: to keep or add a tenant or a component, leave "
+                "`remove` out.")
+# remove=yes of a component (stage 6.1b).
+REMOVE_LAST_COMPONENT = ("`component=%s` is the last component of the declaration: removing "
+                         "it is part 6.1c.")
+REMOVE_ADDRESS_HOLDER = ("`component=%s` holds the project's address while the environment "
+                         "`%s` has tenants: a tenant's address is served by it; first give "
+                         "the address to another component (`component=<name> "
+                         "address=project`) or take the tenants out (`environment=%s "
+                         "tenant=<name> remove=yes`).")
+REMOVE_WITH_SETTINGS = ("`remove=yes` takes the component `%s` out: give none of its settings "
+                        "with it (%s).")
+REMOVE_NOT_DECLARED = "The declaration has no component `%s`: nothing to do."
 ROOT_NEEDS_CLOUD = ("`cloudRoot=tst` needs the declaration's `cloud`: give `environment=dev` "
                     "in the same call.")
 ANOTHER_PROJECT = "`%s=%s` is not the declaration's %s (`%s`): that is another project."
@@ -305,7 +318,9 @@ def check_args(args, data, defaults):
             problems.append(UNKNOWN_ARGUMENT % k)
 
     comp = args.get("component")
-    comp_new = comp is not None and comp not in by_name
+    # remove=yes with component= and no tenant= takes the component out (stage 6.1b).
+    removing_component = removes_component(args)
+    comp_new = comp is not None and comp not in by_name and not removing_component
 
     # Missing arguments of a new declaration, and the stack of a new component.
     missing = [k for k in ("name", "owner", "description") if new and k not in args]
@@ -411,7 +426,7 @@ def check_args(args, data, defaults):
                 elif nested:
                     problems.append(PATH_NESTED % (path, nested[0]["name"]))
                     bad.add("path")
-        else:
+        elif comp in by_name:
             c = by_name[comp]
             for k, word in (("stack", "stack"), ("path", "path")):
                 if k in args and k not in bad and args[k] != c[k]:
@@ -451,7 +466,8 @@ def check_args(args, data, defaults):
             continue
         if c.get("database") is True:
             users.append((c["name"], c["stack"], c["version"]))
-    if comp is not None and "component" not in bad and "database" not in bad:
+    if comp is not None and "component" not in bad and "database" not in bad \
+            and not removing_component:
         old = by_name.get(comp)
         uses = (args.get("database") == "yes" or
                 (old is not None and old.get("database") is True
@@ -494,13 +510,15 @@ def check_args(args, data, defaults):
     # taken from it while an environment has tenants.
     removing = False
     if "remove" in args:
-        if "tenant" not in args:
+        if "tenant" not in args and comp is None:
             problems.append(REMOVE_NEEDS_TENANT)
         elif args["remove"] != "yes":
             problems.append(REMOVE_VALUE % args["remove"])
             bad.add("remove")
-        else:
+        elif "tenant" in args:
             removing = True
+        elif "component" not in bad:
+            problems.extend(component_removal_problems(args, data))
     tenant = args.get("tenant")
     tenant_ok = False
     if tenant is not None:
@@ -542,6 +560,33 @@ def check_args(args, data, defaults):
             if k in args and k not in bad and args[k] != have:
                 problems.append(ANOTHER_PROJECT % (k, args[k], word, have))
     return problems
+
+
+def removes_component(args):
+    """remove=yes with `component=` and no `tenant=`: the call takes the component out of
+    the declaration (stage 6.1b), one per call."""
+    return args.get("remove") == "yes" and "tenant" not in args \
+        and args.get("component") is not None
+
+
+def component_removal_problems(args, data):
+    """The refusals of a component's removal, the declaration unchanged: a setting of a
+    component given with it, the last component of the declaration (part 6.1c), the
+    component that holds the project's address while an environment has tenants. A
+    component the declaration does not have is `nothing to do` (run())."""
+    comp = args["component"]
+    given = [k for k in COMPONENT_ARGS if k in args]
+    if given:
+        return [REMOVE_WITH_SETTINGS % (comp, _code(given))]
+    components = [] if data is None else list(data.get("components", []))
+    found = [c for c in components if c["name"] == comp]
+    if not found:
+        return []
+    if len(components) == 1:
+        return [REMOVE_LAST_COMPONENT % comp]
+    if found[0].get("address") == "project" and PP.tenants(data, "dev"):
+        return [REMOVE_ADDRESS_HOLDER % (comp, "dev", "dev")]
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -613,7 +658,9 @@ def build(args, data, defaults):
             out["notes"] = args["notes"]
 
     comp = args.get("component")
-    if comp is not None:
+    if comp is not None and removes_component(args):
+        out["components"] = [c for c in out["components"] if c["name"] != comp]
+    elif comp is not None:
         found = [c for c in out["components"] if c["name"] == comp]
         if found:
             c = found[0]
@@ -798,13 +845,14 @@ def changes(old, new):
         return out
     out = [p for p in _repo_paths() if _value(old, p) != _value(new, p)]
     before = dict((c["name"], c) for c in old.get("components", []))
-    for c in new.get("components", []):
-        o = before.get(c["name"])
-        if (o is None or o["version"] != c["version"]
+    after = dict((c["name"], c) for c in new.get("components", []))
+    for name in sorted(set(before) | set(after)):
+        o, c = before.get(name), after.get(name)
+        if (o is None or c is None or o["version"] != c["version"]
                 or o.get("database", False) != c.get("database", False)
                 or o.get("address") != c.get("address")
                 or o.get("public", False) != c.get("public", False)):
-            out.append("components.%s" % c["name"])
+            out.append("components.%s" % name)
     if "cloud" in new:
         if "cloud" not in old:
             out.append("cloud")
@@ -838,6 +886,12 @@ def run(args, ctx):
         problems = check_args(args, data, defaults)
         if problems:
             return _failed(ctx, problems)
+        comp = args.get("component")
+        if removes_component(args) and (data is None or comp not in [
+                c["name"] for c in data.get("components", [])]):
+            # A component the declaration does not have: nothing to do, the file as it is.
+            return ctx.result("unchanged", _outputs(data, []), cost=dict(COST),
+                              lines=[REMOVE_NOT_DECLARED % comp])
         result = build(args, data, defaults)
     except Failed as e:
         return _failed(ctx, e.lines)

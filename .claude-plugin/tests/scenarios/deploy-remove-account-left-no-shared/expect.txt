@@ -1,0 +1,14 @@
+# A run that removed the service and not its account, run again without sharedProjectId: the
+# service is absent, so its DB_USER can no longer be seen, and the account is kept as a
+# database component's, never removed.
+NOT_CALLED delete
+NOT_CALLED ^projects get-iam-policy
+OUTPUT "status": "unchanged"
+OUTPUT \{ "component": "old", "service": "absent", "account": "kept-database", "state": "unchanged", "note": "The account, the database user and the roles of old stay: their removal is part 6\.1c\." \}
+OUTPUT ^The service demo-old does not exist\.$
+OUTPUT ^The account, the database user and the roles of old stay: their removal is part 6\.1c\.$
+OUTPUT ^This run changed nothing\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

@@ -1,0 +1,2 @@
+ M .aleogr/project.json
+ D web/main.go

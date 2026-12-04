@@ -1,0 +1,47 @@
+# Stage 6.1b (fault 2 of the 6.1a run): a run of several commands, as
+# project-apply-continue-addresses (three commands, a step limit of one second). Between
+# the commands the shell writes only the one line of each continue; then the last answer,
+# with nothing before it: no sentence of the model's own opens or closes the answer. A
+# rule of text only (no hook sees what the model writes): in the direct mode the lines
+# below hold by construction; with the model they are what this scenario looks at.
+# A model scenario of stage 6.1b (the text of a run of several commands).
+OUTPUT ^gcp_address-setup: created$
+OUTPUT_NOT ^(Here is|Here's|Here are|I |I'll|I've|I will|Let me|Running|Now |Done|Perfect|Great|Okay|OK,|Next,|Continuing|The run (is|has|was|went|ended|completed|finished))
+OUTPUT_NOT ^This run goes on in its next command
+OUTPUT_NOT ^\*\*|^#+ 
+# As project-apply-addresses-create, run as the shell runs it with a step limit of one second
+# (the file step-limit), so every command makes exactly one step after its plan: the mappings in
+# the first command, the records in the second (its plan reads the mappings as made, so
+# gcp_address-setup is not invoked again), the last plan in the third. Nothing new is carried:
+# each continuation plans again, and the lines of the skills that made something are the
+# carried ones. Nothing is made twice, and the answer is the one-command run's.
+COMMANDS 3
+COUNT 3 ^gh --version
+AT_MOST 3 ^gh --version
+AT_MOST 2 domain-mappings create
+AT_MOST 2 --request POST
+CALLED ^beta run domain-mappings create --service=demo-api --domain=demo-api-dev\.aleogr\.dev
+CALLED ^beta run domain-mappings create --service=demo-web --domain=demo-dev\.aleogr\.dev
+ORDER domain-mappings create --service=demo-web >> --request POST
+OUTPUT ^gcp_address-setup: created$
+OUTPUT ^cloudflare_record-add: created$
+OUTPUT ^\| addresses \| waiting for the certificate: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev \| none \|$
+OUTPUT ^[[:space:]]*nothing to do[[:space:]]*$
+OUTPUT "status": "updated"
+OUTPUT ^web: https://demo-dev\.aleogr\.dev \(waiting for the certificate\)$
+# gcp_address-setup runs in the first command only: its read of a service, beside the three
+# plans' reads.
+COUNT 4 ^run services describe demo-api 
+AT_MOST 4 ^run services describe demo-api 
+OUTPUT_NOT could not be recalled
+OUTPUT_NOT ^next:
+OUTPUT_NOT "status": "continue"
+# Nothing is changed or removed, no other method than GET and the POST, nothing waits, and
+# neither the key, the zone's id nor the shared project's id is in the answer.
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --request (PUT|PATCH|DELETE)
+NOT_CALLED --force-override|^sleep
+NOT_CALLED ^run (deploy|services (update|delete|add-iam-policy-binding|set-iam-policy))|^iap web (add|remove|set)
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
+RESULT_NOT aleogr-shared-ab12
+OUTPUT_NOT "action": "(address-setup|record-add|address-describe|record-describe)"

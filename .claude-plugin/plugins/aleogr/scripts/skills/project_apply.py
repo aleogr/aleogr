@@ -112,9 +112,24 @@ REMOVAL_HOW = ("the address %s was not removed: run /aleogr:project-plan, which 
                "is left of it")
 REMOVALS_HOW = ("the addresses were not all removed: run /aleogr:project-plan, which shows "
                 "what is left")
+# The removal of a component (stage 6.1b): its addresses first, then gcp_deploy-remove.
+COMPONENT_REMOVED = "The component %s was removed: %s."
+COMPONENT_HELD = ("The component %s was not removed: its addresses were not all removed "
+                  "first.")
+COMPONENT_HOW = ("the component %s was not removed: run /aleogr:project-plan, which shows "
+                 "what is left of it")
+# The service gone and its account's delete failed: no plan reads the account again (a
+# plan reaches an account only through its service), so it is said as left.
+COMPONENT_ACCOUNT_HOW = ("the account %s of %s was not removed: remove it in the Service "
+                         "accounts page of IAM of %s, or leave it (it costs nothing)")
+COMPONENTS_NOT_READ = "The components could not be read or removed."
 # The pull request's note, when the whole sentence of what the merge removes is long.
 FOLDER_REMOVES_SHORT = "Applying this removes addresses, under confirmRemove."
 FOLDER_REMOVES_LIMIT = 140
+COMPONENTS_REMOVES_SHORT = ("Applying this removes components and their addresses, under "
+                            "confirmRemove.")
+GO_STAYS = ("The folder %s stays and is no longer built or deployed: it is the owner's to "
+            "remove.")  # go_setup's own sentence, passed on
 CREATION_NOTICE = ("The next run creates a Google Cloud project, the GCP project of dev, whose "
                    "id is permanent, with its APIs, the image repository %s with its cleanup "
                    "policy, and the CI identity %s-ci with push access to it.")
@@ -141,13 +156,6 @@ TENANT_PUBLIC_WARNING = ("The component %s is public: applying this after the me
 PUBLIC_WARNING_SHORT = "Applying this after the merge opens %s to the public."
 PUBLIC_WARNING_GENERIC = "Applying this after the merge opens components to the public."
 TENANT_PUBLIC_SHORT = "Applying this after the merge makes more addresses answer with no login."
-# A component the repository declares public and the change no longer has (the plan's
-# `leftOpen`): nothing closes its service, and the proposal says so.
-LEFT_OPEN_WARNING = ("The repository declares %s public and this change no longer has %s: "
-                     "this tooling does not close %s, and a service that is open stays "
-                     "open to the public until the owner closes it.")
-LEFT_OPEN_SHORT = ("A public component this change takes out stays open: the owner closes "
-                   "its service.")
 NOTE_LIMIT = 300  # the `note` of github_pull-request-open
 NOT_OPENED = "Nothing was opened: opening %s to the public waits for its confirmation."
 # The security pass of a confirmed run whose opening waits for its confirmation: what it
@@ -162,6 +170,11 @@ OPENS_NEXT_RUN = ("%s would be open to the public, with no login: the next run o
 OPENED_SENTENCE = ("This run opened %s to the public: anyone on the internet reaches it with "
                    "no login.")
 CLOSED_AT_ONCE = ("Closed at once, before the merge: %s no longer answers without the login.")
+# The tooling's services no longer declared that are open (stage 6.1b).
+UNDECLARED_CLOSED = ("The service %s was no longer declared and was open: it was closed at "
+                     "once.")
+UNDECLARED_NOT_CLOSED = ("A service no longer declared may still be open: %s could not be "
+                         "closed at once. Run /aleogr:project-plan to see what is left.")
 CLOSE_NO_PROJECT = ("The GCP project of %s was not found with the active account: nothing "
                     "was closed there. If the service of %s exists, it may still be open: "
                     "with the right account active, /aleogr:project-apply confirm=yes "
@@ -280,16 +293,16 @@ START_UNKNOWN_COST = {"fixed": False,
 
 ARGUMENT_UNKNOWN = ("%s is not an argument of project-apply: its arguments are confirm=yes, "
                     "confirmVisibility=public or private, confirmPublic=<components> and "
-                    "confirmRemove=<addresses>.")
+                    "confirmRemove=<components and addresses>.")
 CONFIRM_INVALID = "confirm is not valid: it must be yes."
 VISIBILITY_INVALID = "confirmVisibility is not valid: it must be public or private."
 PUBLIC_INVALID = ("confirmPublic is not valid: it must be the names of components, each once, "
                   "separated by commas.")
-REMOVE_INVALID = ("confirmRemove is not valid: it must be the addresses the plan removes, "
-                  "each once, separated by commas.")
+REMOVE_INVALID = ("confirmRemove is not valid: it must be the components and the addresses "
+                  "the plan removes, each once, separated by commas.")
 ARGUMENTS_HOW = ("give only confirm=yes, confirmVisibility=public, confirmVisibility=private, "
                  "confirmPublic=<component>[,<component>] or "
-                 "confirmRemove=<address>[,<address>]")
+                 "confirmRemove=<component or address>[,<component or address>]")
 WOULD_BE_PUBLIC = ("The repository would be public, its whole history visible, and its branch "
                    "protection is created once it is public.")
 WOULD_BE_PRIVATE = ("The repository would become private, and its branch protection would stop "
@@ -344,9 +357,16 @@ RECORD_MADE = ("ready", "created")
 SETTINGS_WRITTEN = ("This run wrote .claude/settings.json in this folder: it turns off the "
                     "prompt suggestions of Claude Code in this project.")
 SETTINGS_TITLE = "Add the settings of Claude Code"
+# Stage 6.1b (fault 3 of the 6.1a run): the file holds from the next session.
+SETTINGS_NEXT_SESSION = ("The prompt suggestions are off from the next session of Claude Code "
+                         "in this folder.")
 SETTINGS_NOT_WRITTEN = ("The file .claude/settings.json could not be written in this folder: "
                         "it is not sent.")
 REMOVE_STATES = ("absent", "removed", "blocked", "failed")
+# What gcp_deploy-remove says in mode=apply of a component's service and of its account,
+# as the carry keeps them for a component whose service is gone (stage 6.1b).
+COMPONENT_SERVICE_WORDS = ("removed", "absent")
+COMPONENT_ACCOUNT_WORDS = ("removed", "absent", "kept", "kept-database", "failed", None)
 GONE = ("absent", "removed")
 RECORD_APPLY_STATES = RECORD_MADE + ("other", "failed")
 # The end of gcp_address-setup's `how`s, which name the skill itself: here the way on
@@ -447,6 +467,48 @@ def _names_of(state_text, prefix):
     return []
 
 
+def removal_text(names):
+    """`the component <c>` (or `the components <c> and <d>`) and `the address <host>`
+    (or `the addresses ...`): what a removal names, components first."""
+    components = [n for n in names if "." not in n]
+    hosts = [n for n in names if "." in n]
+    parts = []
+    if components:
+        parts.append("the component%s %s" % ("" if len(components) == 1 else "s",
+                                             _join(components)))
+    if hosts:
+        parts.append(PP.addresses_text(hosts))
+    return " and ".join(parts)
+
+
+def component_sentences(project, x):
+    """The answer's sentences of a component removed (a carry's entry): what of it was
+    removed, then why its account stays, when it does."""
+    c = x["component"]
+    parts = []
+    if x["service"] == "removed":
+        parts.append("the service %s-%s" % (project, c))
+    if x["account"] == "removed":
+        parts.append("its account")
+    out = []
+    if parts:
+        out.append(COMPONENT_REMOVED % (c, " and ".join(parts)))
+    if x["account"] == "kept-database":
+        out.append(PP.KEPT_DATABASE_LINE % c)
+    elif x["account"] == "kept":
+        out.append(PP.KEPT_LINE % c)
+    return out
+
+
+def component_lines(r, project, c):
+    """The sentences of gcp_deploy-remove's answer that name the component or its
+    service; when none does, its first sentence."""
+    pattern = re.compile(r"(?<![a-z0-9-])(?:%s|%s)(?![a-z0-9-])"
+                         % (re.escape("%s-%s" % (project, c)), re.escape(c)))
+    lines = [l.strip() for l in _answer(r) if pattern.search(l)]
+    return lines or [first_sentence(r) or COMPONENTS_NOT_READ]
+
+
 def _join(parts):
     parts = list(parts)
     if len(parts) <= 1:
@@ -508,6 +570,13 @@ def new_carry():
         # is already gone).
         "removeConfirmed": None,
         "removed": [],  # the addresses this run removed
+        # Stage 6.1b: the close of the tooling's services no longer declared ran to its
+        # end, and the components whose service it closed.
+        "undeclaredDone": False,
+        "undeclaredClosed": [],
+        # The components this run removed: [{"component", "service", "account"}], the
+        # words of gcp_deploy-remove for what became of each.
+        "componentsRemoved": [],
     }
 
 
@@ -528,7 +597,7 @@ CALLED_SKILLS = (
     "gcp-cloud-sql_instance-start", "gcp-cloud-sql_database-describe",
     "gcp-cloud-sql_database-create", "gcp-cloud-sql_access-grant",
     "gcp_address-setup", "cloudflare_record-add",
-    "cloudflare_record-remove", "gcp_address-remove",
+    "cloudflare_record-remove", "gcp_address-remove", "gcp_deploy-remove",
 )
 # The one key=value a line may name, by skill.
 LINE_QUALIFIERS = {"go_setup": re.compile(r"component=[a-z][a-z0-9-]{0,62}"),
@@ -586,7 +655,8 @@ def _valid_carry(c):
     if not isinstance(c, dict) or set(c) != set(base):
         return None
     flags = ("repositoryCreated", "changed", "cloudChanged", "apisEnabled", "apisPolled",
-             "startAsked", "startedInstance", "alreadyStarting", "wroteCode", "closeDone")
+             "startAsked", "startedInstance", "alreadyStarting", "wroteCode", "closeDone",
+             "undeclaredDone")
     if any(type(c[k]) is not bool for k in flags):
         return None
     if not _is_int(c["instanceTries"], 0, INSTANCE_TRIES) \
@@ -625,8 +695,22 @@ def _valid_carry(c):
     if not _host_names(c["removed"]):
         return None
     confirmed = c["removeConfirmed"]
-    if confirmed is not None and not (_host_names(confirmed) and confirmed
-                                      and confirmed == sorted(confirmed)):
+    if confirmed is not None and not (
+            isinstance(confirmed, list) and confirmed
+            and len(confirmed) <= MAX_CARRIED_LINES
+            and all(is_removal_name(x) for x in confirmed)
+            and len(set(confirmed)) == len(confirmed)
+            and confirmed == removal_order(confirmed)):
+        return None
+    if not _component_names(c["undeclaredClosed"]):
+        return None
+    gone = c["componentsRemoved"]
+    if not isinstance(gone, list) or len(gone) > MAX_CARRIED_LINES or not all(
+            isinstance(x, dict) and set(x) == {"component", "service", "account"}
+            and isinstance(x["component"], str) and COMPONENT_RE.fullmatch(x["component"])
+            and x["service"] in COMPONENT_SERVICE_WORDS
+            and x["account"] in COMPONENT_ACCOUNT_WORDS for x in gone) \
+            or len(set(x["component"] for x in gone)) != len(gone):
         return None
     route = c["route"]
     if not isinstance(route, list) or len(route) > MAX_CARRIED_LINES or not all(
@@ -658,14 +742,33 @@ def validate_args(args):
     return None
 
 
+def removal_order(names):
+    """Components (a name without a dot, by the rule of component names) sorted, then
+    hosts (with a dot) sorted: the order in which the plan's `removes` lists them and
+    confirmRemove names them (stage 6.1b)."""
+    names = list(names)
+    return (sorted(n for n in names if "." not in n)
+            + sorted(n for n in names if "." in n))
+
+
+def is_removal_name(n):
+    """A component's name (no dot) or a host's (a dot): what confirmRemove may name."""
+    if not isinstance(n, str):
+        return False
+    if "." in n:
+        return HOST_RE.fullmatch(n) is not None
+    return COMPONENT_RE.fullmatch(n) is not None
+
+
 def remove_argument(value):
-    """The addresses `confirmRemove` names, sorted, or None when it is not one or more
-    host names, each once, separated by commas."""
+    """The components and the addresses `confirmRemove` names, in removal_order, or None
+    when it is not one or more names, each once, separated by commas: a name without a
+    dot is a component's, by the rule of component names; one with a dot, a host's."""
     names = value.split(",") if isinstance(value, str) else []
     if not names or len(names) > MAX_CARRIED_LINES or len(set(names)) != len(names) \
-            or not all(HOST_RE.fullmatch(n) for n in names):
+            or not all(is_removal_name(n) for n in names):
         return None
-    return sorted(names)
+    return removal_order(names)
 
 
 def public_argument(value):
@@ -953,7 +1056,27 @@ class Apply(object):
 
     def status(self, base):
         """The status of an ending, from what was changed in this run (every command of
-        it) and the ending's own status."""
+        it) and the ending's own status. A removal that waits for its confirmation
+        makes the ending `pending`, whatever else the run made (stage 6.1b): it is
+        never `updated`."""
+        st = self.changed_status(base)
+        if self.removal_waiting() and st in ("updated", "unchanged", "created"):
+            return "pending"
+        return st
+
+    def removal_waiting(self):
+        """What a confirmed run with no confirmRemove leaves to remove: what this
+        command's first plan removes, or else what the last plan of the run removes (a
+        service the run closed may be removable once closed). [] when nothing waits."""
+        if not self.confirmed() or self.remove_arg is not None:
+            return []
+        if self.waiting_removal:
+            return list(self.waiting_removal)
+        if self.last is not None and self.last.failure is None:
+            return self.removes(self.last)
+        return []
+
+    def changed_status(self, base):
         if self.carry["repositoryCreated"]:
             return "created"
         if self.changed:
@@ -1054,6 +1177,14 @@ class Apply(object):
         sentence, the table of the last plan with its lines, the prescribed sentences,
         the `how` of each pending item, the addresses, the block."""
         pending = self.final_pending(pending)
+        waiting = []
+        names = self.removal_waiting()
+        if names:
+            # Nothing was removed: what waits, and the exact command, in every ending.
+            waiting = [NOT_REMOVED % removal_text(names)]
+            if not any(str(x.get("item")).startswith("confirm remove") for x in pending):
+                plan = self.first if self.waiting_removal else self.last
+                pending.append(self.remove_item(plan))
         lines = list(self.made)
         if self.project and self.project["how"] == "created":
             lines.append(CREATES_LINE)
@@ -1065,7 +1196,7 @@ class Apply(object):
         if lines and plan is not None:
             lines.append("")
         lines += self.table_lines(plan)
-        said = list(self.sentences) + list(sentences)
+        said = list(self.sentences) + list(sentences) + waiting
         if self.start_unknown_now():
             said.append(START_FAILURES[2])
         if self.carry["alreadyStarting"] and not self.carry["startedInstance"] \
@@ -1123,15 +1254,23 @@ class Apply(object):
                 # lines, once; the item's `how` is this skill as the owner ran it.
                 self.end("failed", [item(p.failure.item, self.again())])
             self.end("failed", p.pending)
-        # Closing at once: before every other stop of the run.
+        # A confirmed run whose plan removes something and that has no confirmRemove
+        # removes nothing and ends `pending`, whatever else it made (stage 6.1b, fault 1
+        # of the 6.1a run): every answer of this command says so (answer()).
+        if self.confirmed() and self.remove_arg is None and self.removes(p):
+            self.waiting_removal = self.removes(p)
+        # Closing at once: before every other stop of the run, a wrong confirmRemove
+        # included (closing can only close).
         self.close_at_once(p)
-        # confirmRemove names exactly the addresses this first plan removes, or the run
-        # ends here, before any other write.
+        self.close_undeclared(p)
+        # confirmRemove names exactly the components and the addresses this first plan
+        # removes, or the run ends here, before any removal and any other write.
         cr = self.remove_arg
         if cr is not None and not self.remove_applied_earlier():
             if cr != self.removes(p):
                 self.remove_not_needed(p)
             self.carry["removeConfirmed"] = list(cr)
+        self.say_components_removed()  # what an earlier command of this run removed
         if state(p, "components") == PP.NEEDS_GO:
             self.end("pending", p.pending)
         database = _row(p, "database")
@@ -1155,6 +1294,8 @@ class Apply(object):
             self.end("pending", p.pending)
 
     # -- closing at once (stage 5c) ---------------------------------------------
+
+    waiting_removal = None  # what this command's first plan removes, not confirmed
 
     def confirmed(self):
         """Any confirmation that lets a run go past its first stop: confirm=yes, or a
@@ -1212,7 +1353,10 @@ class Apply(object):
             if not isinstance(project_id, str) or not PROJECT_ID_RE.fullmatch(project_id):
                 stop([])
             # Said closed only once the pass ended well: read again, nothing left open.
-            for n in self.security_pass(d, environment, project_id, what, stop, keep):
+            # A component the folder took out (stage 6.1b) is passed too, never public.
+            taken_out = [n for n in names if n not in d.names]
+            for n in self.security_pass(d, environment, project_id, what, stop, keep,
+                                        taken_out):
                 if n not in self.carry["closedAtOnce"]:
                     self.carry["closedAtOnce"].append(n)
             self.say_closed()
@@ -1220,14 +1364,16 @@ class Apply(object):
         # command of the run tries again.
         self.carry["closeDone"] = not self.carry["closeNoProject"]
 
-    def security_pass(self, d, environment, project_id, what, stop, keep=None):
+    def security_pass(self, d, environment, project_id, what, stop, keep=None,
+                      taken_out=(), args=None):
         """gcp_deploy-setup closeOnly=yes for one environment: the security pass alone,
-        with the declaration's components and its `public`. It returns the components
-        whose service it closed, once it ended well; a pass that does not end well ends
-        the run through `stop`, with what the pass said was still open."""
-        r = self.call(CLOUD, "gcp_deploy-setup",
-                      close_args(d, environment, project_id, keep),
-                      what=what, step=False, line=CLOSE_LINE)
+        with the declaration's components and its `public` (or `args`, the close of the
+        services no longer declared). It returns the components whose service it
+        closed, once it ended well; a pass that does not end well ends the run through
+        `stop`, with what the pass said was still open."""
+        a = args if args is not None else close_args(d, environment, project_id, keep,
+                                                      taken_out)
+        r = self.call(CLOUD, "gcp_deploy-setup", a, what=what, step=False, line=CLOSE_LINE)
         st = _status(r)
         closed = [n for n in (_out(r).get("closed") or [])
                   if isinstance(n, str) and COMPONENT_RE.fullmatch(n)]
@@ -1239,6 +1385,51 @@ class Apply(object):
                     if " still " in l or "could not be " in l]
             stop(said[:4] or [first_sentence(r)])
         return closed
+
+    def close_undeclared(self, p):
+        """The tooling's services no longer declared that are open or in between (the
+        plan's `closesUndeclared`, stage 6.1b): under any confirmation they are closed
+        now, before every other stop of the run, by one gcp_deploy-setup closeOnly=yes
+        on the GCP project the plan read them in (the environment of dev), with exactly
+        those components and no `public`. A pass that does not end well ends the run
+        there, as the close at once of stage 5c."""
+        # What an earlier command of this run closed: said in this one's answer too.
+        self.say_undeclared_closed()
+        names = sorted(n for n in (p.outputs.get("closesUndeclared") or [])
+                       if isinstance(n, str) and COMPONENT_RE.fullmatch(n))
+        d = self.decl()
+        # Never a component either declaration still has: the plan's rule, kept here.
+        names = [n for n in names if n not in d.names]
+        if not names or not self.confirmed() or self.carry["undeclaredDone"]:
+            return
+        environment = p.outputs.get("environment")
+        environment = environment if isinstance(environment, dict) else {}
+        name, project_id = environment.get("name"), environment.get("projectId")
+        services = ["%s-%s" % (d.name, n) for n in names]
+        if not isinstance(name, str) or not isinstance(project_id, str) \
+                or not PROJECT_ID_RE.fullmatch(project_id):
+            self.close_stop_undeclared(services, [])
+        stop = (lambda said: self.close_stop_undeclared(services, said))
+        closed = self.security_pass(d, name, project_id, "the close of %s" % _join(services),
+                                    stop, args=undeclared_close_args(d, name, project_id,
+                                                                     names))
+        for n in closed:
+            if n in names and n not in self.carry["undeclaredClosed"]:
+                self.carry["undeclaredClosed"].append(n)
+        self.carry["undeclaredDone"] = True
+        self.say_undeclared_closed()
+
+    def say_undeclared_closed(self):
+        name = self.decl().name
+        for n in self.carry["undeclaredClosed"]:
+            sentence = UNDECLARED_CLOSED % ("%s-%s" % (name, n))
+            if sentence not in self.sentences:
+                self.sentences.append(sentence)
+
+    def close_stop_undeclared(self, services, said):
+        """The close of a service no longer declared did not end well: the run stops."""
+        self.end("failed", [item("close", CONFIRM_HOW)],
+                 sentences=list(said) + [UNDECLARED_NOT_CLOSED % _join(services)])
 
     def pass_before_the_question(self, p):
         """An opening waits for its confirmPublic in a confirmed run: nothing is opened,
@@ -1304,9 +1495,10 @@ class Apply(object):
         return sorted(n for n in (plan.outputs.get("opens") or []) if isinstance(n, str))
 
     def removes(self, plan):
-        """The addresses the plan removes, sorted (the plan's `removes`): what
-        confirmRemove must name, exactly."""
-        return sorted(h for h in (plan.outputs.get("removes") or []) if isinstance(h, str))
+        """The components and the addresses the plan removes (the plan's `removes`), in
+        removal_order: what confirmRemove must name, exactly."""
+        return removal_order(n for n in (plan.outputs.get("removes") or [])
+                             if is_removal_name(n))
 
     def needed_confirmation(self, plan):
         """The exact command that confirms the plan: the confirmVisibility it needs, the
@@ -1332,7 +1524,7 @@ class Apply(object):
     def nothing_changed(self, sentence):
         """The sentence of a confirmation that is refused, which ends `nothing was
         changed`: after a close at once that closed something, `nothing else`."""
-        if self.carry["closedAtOnce"]:
+        if self.carry["closedAtOnce"] or self.carry["undeclaredClosed"]:
             return sentence.replace(": nothing was changed.", ": nothing else was changed.")
         return sentence
 
@@ -1583,6 +1775,11 @@ class Apply(object):
         p = self.make_plan(self.plan_args(), "the plan after the update")
         if p.failure is not None:
             self.end("failed", [item("verify", VERIFY_HOW)])
+        if self.first.outputs.get("settingsFile") == PP.SETTINGS_MISSING \
+                and p.outputs.get("settingsFile") is None \
+                and SETTINGS_NEXT_SESSION not in self.sentences:
+            # The update brought the settings file of Claude Code to this folder.
+            self.sentences.append(SETTINGS_NEXT_SESSION)
         opening = self.opens(p)
         if self.exposes(p) or self.to_private(p) or opening:
             # What the merged declaration needs a confirmation of its own for is the
@@ -1686,6 +1883,7 @@ class Apply(object):
         self.written.append(PP.SETTINGS_FILE)
         self.mark_changed()
         self.sentences.append(SETTINGS_WRITTEN)
+        self.sentences.append(SETTINGS_NEXT_SESSION)
         return PP.SETTINGS_AS_DECLARED
 
     def tooling_paths(self):
@@ -1738,6 +1936,11 @@ class Apply(object):
         if starting:
             return within("Add the components %s and CI" % ", ".join(sorted(starting)),
                           "Add the components and CI")
+        taken_out = sorted(x["name"] for x in self.components_taken_out())
+        if taken_out:
+            return within("Remove the component%s %s" % ("" if len(taken_out) == 1 else "s",
+                                                         ", ".join(taken_out)),
+                          "Remove components")
         if check:
             return within("Add the database check of %s%s" % (", ".join(sorted(check)), tail),
                           "Add the database check%s" % tail)
@@ -1814,6 +2017,8 @@ class Apply(object):
                 self.stop_line("github_ci-setup", r)
                 self.generation_stop(plan, "ci", r)
             self.note("github_ci-setup", r)
+        # 2b. the generated files of the components the change takes out (stage 6.1b)
+        removed_paths = self.remove_generated_files(plan)
         # 3. the pull request
         notes = []
         if self.adds_environment():
@@ -1824,43 +2029,99 @@ class Apply(object):
             notes.append(ADDRESS_WARNING)
         removal = self.folder_removes_note()
         public = self.public_notes()
-        left = self.left_open_notes()
         paths = PP.proposed_paths(self.tooling_paths(), self.settings_file(plan))
+        paths += [x for x in removed_paths if x not in paths]
         title = self.title(plan, ci_written)
         a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(paths),
              "title": title}
-        if notes or public or left or removal:
-            a["note"] = pull_request_note(notes, public, left, removal)
+        if notes or public or removal:
+            a["note"] = pull_request_note(notes, public, removal)
         a["mode"] = "apply"
         r = self.call(GH, "github_pull-request-open", a)
-        self.proposal_ending(plan, r, notes + ([removal[0]] if removal else [])
-                             + [full for full, _short in left + public], after_cloud)
+        self.proposal_ending(plan, r, notes + (list(removal[3]) if removal else [])
+                             + [full for full, _short in public], after_cloud)
+
+    def components_taken_out(self):
+        """The plan's `componentsRemoved`: the components the repository's copy has and
+        this folder's change no longer does, each by the copy's rules (its name, path
+        and version), and never one the folder still declares."""
+        out = []
+        names = self.decl().names
+        for x in self.first.outputs.get("componentsRemoved") or []:
+            if not isinstance(x, dict) or not isinstance(x.get("name"), str) \
+                    or not COMPONENT_RE.fullmatch(x["name"]) or x["name"] in names \
+                    or not isinstance(x.get("path"), str) \
+                    or not isinstance(x.get("version"), str):
+                continue
+            out.append(x)
+        return out
+
+    def files_removable(self, x):
+        """A component taken out whose files may be removed: never one whose path is,
+        is inside or holds the path of a component the folder still declares (its
+        folder stays), nor one the plan says so of (`files`: false)."""
+        if x.get("files") is False:
+            return False
+        p = x["path"]
+        return not any(p == q or p.startswith(q + "/") or q.startswith(p + "/")
+                       for q in (c.get("path") for c in self.decl().components)
+                       if isinstance(q, str))
+
+    def remove_generated_files(self, plan):
+        """For each component the change takes out: go_setup remove=yes mode=apply, which
+        removes from this folder each file it generated for the component that is still
+        byte for byte what it generated. Returns the removed paths, which the pull
+        request proposes as deletions; a call that does not end well stops the run (a
+        file it removed before it stopped is said by its answer)."""
+        out = []
+        for x in self.components_taken_out():
+            c = x["name"]
+            if not self.files_removable(x):
+                # Its folder is still a declared component's (a component renamed in
+                # place, say): the folder stays, and nothing of it is removed.
+                continue
+            line = "go_setup component=%s" % c
+            r = self.call(GO, "go_setup", {"component": c, "path": x["path"],
+                                           "version": x["version"], "remove": "yes",
+                                           "mode": "apply"},
+                          what="the removal of the files of %s" % c, line=line)
+            o = _out(r)
+            removed = [f for f in (o.get("removed") or [])
+                       if isinstance(f, str) and f.startswith(x["path"] + "/")]
+            if _status(r) == "removed" or removed:
+                self.add_line("%s: removed" % line)
+                self.mark_changed()
+                self.github_unchanged_only = False
+            if _status(r) not in ("removed", "unchanged"):
+                self.generation_stop(plan, line, r)
+            out += [f for f in removed if f not in out]
+            if o.get("stays") is True:
+                sentence = GO_STAYS % x["path"]
+                if sentence not in self.sentences:
+                    self.sentences.append(sentence)
+        return out
 
     def folder_removes_note(self):
-        """(sentence, its short form) of the addresses that the repository's copy
-        declares and the folder's declaration no longer does (the plan's
-        `folderRemoves`): applying the change, once merged, removes them, under
-        confirmRemove. None when the change takes no address away."""
+        """(sentence, its short form, its shortest form, the answer's sentences) of what
+        applying the change, once merged, removes, under confirmRemove: the addresses
+        that the repository's copy declares and the folder's declaration no longer does
+        (the plan's `folderRemoves`), and (stage 6.1b) each component it takes out, with
+        its addresses, said as the plan says them. None when the change takes nothing
+        away."""
+        if self.components_taken_out():
+            lines = [l for l in PP.folder_removes_lines(self.first.reads)
+                     if isinstance(l, str)]
+            if lines:
+                full = " ".join(lines)
+                short = full if len(full) <= NOTE_LIMIT else COMPONENTS_REMOVES_SHORT
+                return (full, short, COMPONENTS_REMOVES_SHORT, lines)
         hosts = sorted(h for h in (self.first.outputs.get("folderRemoves") or [])
                        if isinstance(h, str) and HOST_RE.fullmatch(h))
         if not hosts:
             return None
         full = PP.FOLDER_REMOVES_LINE % PP.addresses_text(hosts)
-        return (full, full if len(full) <= FOLDER_REMOVES_LIMIT else FOLDER_REMOVES_SHORT)
-
-    def left_open_notes(self):
-        """[(sentence, its short form)] of the components the repository's copy declares
-        public and the folder's declaration no longer has (the plan's `leftOpen`):
-        nothing closes their services, and the owner is told so where the change is
-        proposed."""
-        names = sorted(n for n in (self.first.outputs.get("leftOpen") or [])
-                       if isinstance(n, str) and COMPONENT_RE.fullmatch(n))
-        if not names:
-            return []
-        one = len(names) == 1
-        return [(LEFT_OPEN_WARNING % (_join(names), "it" if one else "them",
-                                      "its service" if one else "their services"),
-                 LEFT_OPEN_SHORT)]
+        return (full, full if len(full) <= FOLDER_REMOVES_LIMIT else FOLDER_REMOVES_SHORT,
+                FOLDER_REMOVES_SHORT, [full])
 
     def public_notes(self):
         """[(sentence, its short form)] of what applying this proposal opens: for each
@@ -2928,29 +3189,31 @@ class Apply(object):
     # The removal (stage 6.1a): the run's last step before the closing plan
 
     def removal_step(self):
-        """The addresses that this command's first plan removes and confirmRemove names:
-        five hosts a call, and per batch the DNS records first (cloudflare_record-remove),
-        then the mappings (gcp_address-remove) of the hosts whose record ended `removed`
-        or was `absent`, so that no record of ours points at a name Google no longer
-        holds for us. Each skill reads a piece again and removes it only when it is
-        exactly the tooling's. Each host by itself: one that fails or is blocked holds
-        no other. Without confirmRemove nothing is removed, and the run says so.
+        """The components and the addresses that this command's first plan removes and
+        confirmRemove names. The addresses first: five hosts a call, and per batch the
+        DNS records first (cloudflare_record-remove), then the mappings
+        (gcp_address-remove) of the hosts whose record ended `removed` or was `absent`,
+        so that no record of ours points at a name Google no longer holds for us. Then
+        each component (stage 6.1b), five a call of gcp_deploy-remove, only when every
+        address of it ended `removed` or was `absent`: its service, then its account.
+        Each skill reads a piece again and removes it only when it is exactly the
+        tooling's. Each host and each component by itself: one that fails or is
+        blocked holds no other. Without confirmRemove nothing is removed, and the run
+        says so (answer()).
 
         Only from this command's first plan (never from a plan made after an update of
-        the folder), and only its hosts that confirmRemove names: in a later command of
-        a run, a host already removed is no longer listed, and is not asked for."""
+        the folder), and only what confirmRemove names: in a later command of a run,
+        what is already removed is no longer listed, and is not asked for."""
         p = self.first
         removing = self.removes(p)
-        if not removing:
-            return
-        if self.remove_arg is None:
-            self.sentences.append(NOT_REMOVED % PP.addresses_text(removing))
+        if not removing or self.remove_arg is None:
             return
         classes = dict((x.get("host"), x.get("removal")) for x in
                        p.outputs.get("notDeclared") or [] if isinstance(x, dict))
-        hosts = [h for h in removing if h in self.remove_arg
+        hosts = [h for h in removing if "." in h and h in self.remove_arg
                  and classes.get(h) == PP.REMOVABLE and HOST_RE.fullmatch(h)]
-        if not hosts:
+        components = self.removable_components(p, removing)
+        if not hosts and not components:
             return
         v = self.source.reads.values
         try:
@@ -2959,6 +3222,8 @@ class Apply(object):
             shared_name = v.get("sharedProject") or self.defaults("platform.shared.project")
         except PP.Invalid:
             self.removal_stop([REMOVALS_NOT_READ], [item("removals", REMOVALS_HOW)], True)
+        # The shared project: it keeps the DNS key, and its policy tells a database
+        # component's account (gcp_deploy-remove reads it). Nothing is removed without it.
         r = self.call(CLOUD, "gcp_environment-describe",
                       {"project": shared_name, "platform": "shared"}, read_only=True,
                       what="the shared project", step=False)
@@ -2972,14 +3237,127 @@ class Apply(object):
                 sentence = SHARED_UNREADABLE
             self.removal_stop([sentence], [item("removals", REMOVALS_HOW)])
         sentences, items = [], []
-        failed = False
+        failed = stop = False
+        self.hosts_gone = set()
         for batch in PP.removal_batches(hosts):
             failed, stop = self.removal_batch(batch, removing, shared, secret, domain,
                                               sentences, items, failed)
             if stop:
                 break
+        hosts_left = bool(items)
+        if components and stop:
+            # Nothing after the addresses was removed (their sentence says so).
+            for c in components:
+                items.append(item("removal: %s" % c, COMPONENT_HOW % c))
+        elif components:
+            failed = self.remove_components(p, removing, components, shared, sentences,
+                                            items) or failed
         if items:
-            self.removal_stop(sentences + [REMOVALS_NOT_ALL], items, failed)
+            if hosts_left:
+                sentences.append(REMOVALS_NOT_ALL)
+            self.removal_stop(sentences, items, failed)
+
+    hosts_gone = None  # the hosts this command's removal found removed or absent
+
+    def removable_components(self, p, removing):
+        """The components of the first plan's `removes` that confirmRemove names, each a
+        component's name, never one this folder's declaration or the repository's copy
+        still declares (the plan's rule, kept here: a copy that was not read holds
+        every component)."""
+        d = self.decl()
+        copy = PP.repository_names(p.reads) if hasattr(p.reads, "repository_components") \
+            else None
+        if copy is None:
+            return []
+        return [n for n in removing if "." not in n and n in self.remove_arg
+                and COMPONENT_RE.fullmatch(n) and n not in d.names and n not in copy]
+
+    def component_hosts(self, p, component):
+        """The hosts of the component's service that the first plan found (step 13c), or
+        None when they are not known."""
+        if getattr(p.reads, "listed", None) is None:
+            return None
+        return PP.component_hosts(p.reads, component)
+
+    def remove_components(self, p, removing, components, shared, sentences, items):
+        """gcp_deploy-remove mode=apply, five components a call, for the components
+        every address of which ended removed or absent in this command (or that have
+        none). Adds to `sentences` and `items` what was not removed; True when a
+        removal failed."""
+        d = self.decl()
+        failed = False
+        ready = []
+        for c in components:
+            hosts = self.component_hosts(p, c)
+            if hosts is not None and all(h in (self.hosts_gone or set()) for h in hosts):
+                ready.append(c)
+            else:
+                sentences.append(COMPONENT_HELD % c)
+                items.append(item("removal: %s" % c, COMPONENT_HOW % c))
+        for batch in PP.removal_batches(ready):
+            self.only_removable_components(removing, batch)
+            a = {"projectId": self.current_project_id(), "project": d.name,
+                 "region": d.region, "components": ",".join(batch),
+                 "ciAccount": self.ci_account(), "sharedProjectId": shared, "mode": "apply"}
+            r = self.call(CLOUD, "gcp_deploy-remove", a, what="the removal of the components")
+            entries = {}
+            for x in _out(r).get("components") or []:
+                if isinstance(x, dict) and x.get("component") in batch:
+                    entries.setdefault(x["component"], x)
+            took = False
+            for c in batch:
+                x = entries.get(c)
+                service = x.get("service") if x else None
+                account = x.get("account") if x else None
+                if service in ("removed", "failed") or account in ("removed", "failed"):
+                    self.mark_changed(cloud=True)  # a delete ran, or may have
+                took = took or "removed" in (service, account)
+                if x is not None and x.get("state") in ("removed", "unchanged") \
+                        and service in COMPONENT_SERVICE_WORDS \
+                        and account in COMPONENT_ACCOUNT_WORDS:
+                    self.note_component(c, service, account)
+                    continue
+                lines = component_lines(r, d.name, c)
+                sentences.extend(l for l in lines if l not in sentences)
+                if service in GONE and account == "failed":
+                    pid = a["projectId"]
+                    items.append(item("removal: %s" % c, COMPONENT_ACCOUNT_HOW % (
+                        "%s-%s" % (d.name, c), pid, pid)))
+                else:
+                    items.append(item("removal: %s" % c, COMPONENT_HOW % c))
+                failed = failed or x is None or x.get("state") == "failed"
+            if took:
+                self.add_line("gcp_deploy-remove: removed")
+        return failed
+
+    def only_removable_components(self, removing, components):
+        """Right before gcp_deploy-remove is invoked in mode=apply: every component it is
+        given is one this command's first plan removes and confirmRemove names, and no
+        declaration still has it. Anything else is a bug of this module, and nothing is
+        invoked then."""
+        refused = [c for c in components
+                   if c not in removing or c not in (self.remove_arg or [])
+                   or "." in c or c in self.decl().names]
+        if not components or refused or len(components) > PP.REMOVAL_BATCH:
+            raise AssertionError("a component that is not to remove would be removed: %s"
+                                 % ", ".join(refused))
+
+    def note_component(self, c, service, account):
+        """What became of a component whose service is gone: kept in the carry, said in
+        the answer of every later command of the run."""
+        if service == "absent" and account in ("absent", None):
+            return  # nothing of it was there: nothing to say
+        entry = {"component": c, "service": service, "account": account}
+        gone = [x for x in self.carry["componentsRemoved"] if x["component"] != c]
+        self.carry["componentsRemoved"] = gone + [entry]
+        self.say_components_removed()
+
+    def say_components_removed(self):
+        name = self.decl().name if self.source is not None else None
+        for x in self.carry["componentsRemoved"]:
+            for sentence in component_sentences(name, x):
+                if sentence not in self.sentences:
+                    self.sentences.append(sentence)
 
     def only_removable(self, removing, hosts):
         """Right before each removing skill is invoked in mode=apply: every host it is
@@ -3063,6 +3441,8 @@ class Apply(object):
         for h in gone:
             if states[h]["state"] not in GONE:
                 failed = left(h, r, states[h]["state"]) or failed
+            elif self.hosts_gone is not None:
+                self.hosts_gone.add(h)
         return failed, False
 
     def removal_stop(self, sentences, items, failed=False):
@@ -3205,15 +3585,28 @@ class _Final(Exception):
 CLOSE_LINE = "gcp_deploy-setup closeOnly=yes"
 
 
-def close_args(d, environment, project_id, keep=None):
+def close_args(d, environment, project_id, keep=None, taken_out=()):
     """The arguments of gcp_deploy-setup closeOnly=yes for the declaration `d`: its
     components, and the ones it declares public (none: an empty `public`), which the
     pass leaves open. With `keep` (the close at once, from a declaration that is not
-    merged), only the public components that are also in `keep` are left open."""
+    merged), only the public components that are also in `keep` are left open.
+    `taken_out` (stage 6.1b): components the declaration no longer has and whose
+    service the close at once closes (the repository's copy declares them public);
+    they are added to `components` and are never in `public`."""
     public = [n for n in d.public_names if keep is None or n in keep]
+    names = list(d.names) + sorted(n for n in taken_out if n not in d.names)
     return {"projectId": project_id, "project": d.name, "environment": environment,
-            "region": d.region, "components": ",".join(d.names),
+            "region": d.region, "components": ",".join(names),
             "public": ",".join(public), "closeOnly": "yes", "mode": "apply"}
+
+
+def undeclared_close_args(d, environment, project_id, names):
+    """The arguments of gcp_deploy-setup closeOnly=yes for the tooling's services no
+    longer declared that are open (stage 6.1b): exactly those components, and no
+    `public`, so that the pass leaves none of them open and reads no other service."""
+    return {"projectId": project_id, "project": d.name, "environment": environment,
+            "region": d.region, "components": ",".join(names), "closeOnly": "yes",
+            "mode": "apply"}
 
 
 DATABASE_STEPS = {
@@ -3234,31 +3627,27 @@ START_FAILURES = (
     "The instance does not exist, so it was not started.",
 )
 
-def pull_request_note(notes, public, left=(), removal=None):
-    """The `note` of the pull request, within its limit: the sentences of the proposal,
-    of what it leaves open and the whole ones of what it opens; when they do not fit,
-    the short ones of what it opens; then the short one of what it leaves open; then
-    without the sentence of the addresses' names, which an opening says more of; then
-    one sentence for every opening; and, when even that does not fit (a change that
-    also creates a project and starts the database), without the sentence of what it
-    leaves open, which the answer and the plan's line always carry. `public`
-    and `left`: [(sentence, short form)]. A short form is said once. `removal`: the
-    (sentence, short form) of what applying the change removes, or None; it is in every
-    note, right after `notes`, in its shortest form when the whole one does not leave
-    room for what the change opens or leaves open."""
+def pull_request_note(notes, public, removal=None):
+    """The `note` of the pull request, within its limit: the sentences of the proposal
+    and the whole ones of what it opens; when they do not fit, the short ones of what it
+    opens; then without the sentence of the addresses' names, which an opening says
+    more of; then one sentence for every opening. `public`: [(sentence, short form)].
+    A short form is said once. `removal`: the (sentence, short form) of what applying
+    the change removes, or None; it is in every note, right after `notes`, in its
+    shortest form when the whole one does not leave room for what the change opens."""
     forms = [None]
     if removal:
         # Its short form (the whole sentence when it is not long), then, when the note
         # still does not fit, the shortest one.
-        forms = [removal[1]] + ([FOLDER_REMOVES_SHORT] if removal[1] != FOLDER_REMOVES_SHORT
-                                else [])
-    per_form = [_note_tries(list(notes) + ([form] if form else []), public, left)
+        shortest = removal[2] if len(removal) > 2 else FOLDER_REMOVES_SHORT
+        forms = [removal[1]] + ([shortest] if removal[1] != shortest else [])
+    per_form = [_note_tries(list(notes) + ([form] if form else []), public)
                 for form in forms]
     if removal:
-        # What the change opens or leaves open is said whole before the removal is:
-        # first without the sentence of the addresses' names, then with the removal's
-        # shortest form, and only then with shorter sentences of the openings.
-        whole = [s for s, _x in left] + [s for s, _x in public]
+        # What the change opens is said whole before the removal is: first without the
+        # sentence of the addresses' names, then with the removal's shortest form, and
+        # only then with shorter sentences of the openings.
+        whole = [s for s, _x in public]
         for form in forms:
             for base in (list(notes), [n for n in notes if n != ADDRESS_WARNING]):
                 text = " ".join(base + [form] + whole)
@@ -3272,22 +3661,17 @@ def pull_request_note(notes, public, left=(), removal=None):
     return " ".join(per_form[-1][-1])
 
 
-def _note_tries(notes, public, left):
+def _note_tries(notes, public):
     """The notes to try, from the whole one to the shortest (pull_request_note)."""
     full = [f for f, _s in public]
     short = []
     for _f, x in public:
         if x not in short:
             short.append(x)
-    left_full = [f for f, _s in left]
-    left_short = [x for _f, x in left]
     fewer = [n for n in notes if n != ADDRESS_WARNING]
-    tries = [notes + left_full + full, notes + left_full + short,
-             notes + left_short + short, fewer + left_short + short]
+    tries = [notes + full, notes + short, fewer + short]
     if public:
-        tries.append(fewer + left_short + [PUBLIC_WARNING_GENERIC])
-    if left:
-        tries.append(fewer + ([PUBLIC_WARNING_GENERIC] if public else []))
+        tries.append(fewer + [PUBLIC_WARNING_GENERIC])
     return tries
 
 

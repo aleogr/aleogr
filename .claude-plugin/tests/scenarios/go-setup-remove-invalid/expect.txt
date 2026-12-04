@@ -1,0 +1,7 @@
+# remove=yes with an argument of a component's write: refused, nothing read or removed.
+FILE web/main.go ^package main$
+OUTPUT "status": "failed"
+OUTPUT ^remove=yes takes only component, path, version and mode: module is not allowed with it\.$
+OUTPUT ^remove=yes takes only component, path, version and mode: dockerfile is not allowed with it\.$
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

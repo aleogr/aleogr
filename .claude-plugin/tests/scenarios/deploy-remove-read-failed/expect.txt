@@ -1,0 +1,10 @@
+# demo-old cannot be read: failed, nothing of it judged; demo-new goes on.
+OUTPUT "status": "failed"
+OUTPUT \{ "component": "old", "service": null, "account": null, "state": "failed" \}
+OUTPUT \{ "component": "new", "service": "removable", "account": "removable", "state": "removable" \}
+OUTPUT ^The service demo-old could not be read in aleogr-dev-demo-ab12; nothing of old was changed\.
+NOT_CALLED iam service-accounts list --project=aleogr-dev-demo-ab12 --filter=email=demo-old@
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

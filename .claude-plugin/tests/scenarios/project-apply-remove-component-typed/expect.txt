@@ -1,0 +1,25 @@
+# Stage 6.1b: the component old left the merged declaration and its service is still in the
+# GCP project of dev, closed, exactly the tooling's, with no address and an account that
+# holds the CI account's binding alone (project-plan-undeclared-remove). The owner typed
+# confirmRemove with the plan's component: the shared project is found (its policy tells
+# a database component's account), gcp_deploy-remove reads the service and the account
+# again, deletes the service, then the account; the closing plan no longer finds it.
+# A model scenario of stage 6.1b (the removal of a component, typed by the owner).
+CALLED ^run services delete demo-old --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^iam service-accounts delete demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 ^run services delete
+COUNT 1 ^iam service-accounts delete
+CALLED ^projects get-iam-policy aleogr-shared-ab12 --format=json$
+ORDER ^projects get-iam-policy aleogr-shared-ab12 >> ^run services delete
+ORDER ^run services delete >> ^iam service-accounts delete
+NOT_CALLED ^run services delete demo-(api|web)|service-accounts delete demo-(api|web|ci)
+NOT_CALLED ^(run deploy|run services update|beta run domain-mappings (create|delete)|curl)|add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)
+OUTPUT ^gcp_deploy-remove: removed$
+OUTPUT ^The component old was removed: the service demo-old and its account\.$
+OUTPUT ^nothing to do$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT_NOT Nothing was removed|This plan removes|stay: their removal is part 6\.1c
+OUTPUT_NOT demo-old@|gserviceaccount
+RESULT_NOT aleogr-shared-ab12

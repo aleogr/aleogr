@@ -1,0 +1,26 @@
+# Stage 6.1b, step 13e: project-plan-services-as-declared, and the list of the services of the
+# GCP project of dev also holds demo-old, a service of the tooling's (its name, its three
+# labels, its account) whose component left the declaration. It is closed, its account
+# holds the CI account's binding alone and it has no address: the plan removes it, the
+# service and the account, under confirmRemove naming the component.
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 1 ^run services list
+# Read as a declared one (gcp_deploy-describe, with its component alone), then by the
+# removing skill in mode=plan: the service again, and the account by the filtered list.
+COUNT 2 ^run services describe demo-old --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --filter=email=demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --format=json$
+ORDER ^run services list >> ^run services describe demo-old
+ORDER ^run services describe demo-old >> ^iam service-accounts list
+ORDER ^iam service-accounts list >> ^gh secret list
+OUTPUT ^\| services \| as declared \| none \|$
+OUTPUT ^\| removals \| 1 component no longer declared \| remove \|$
+OUTPUT ^This plan removes the component old \(its service, its account\): project-apply runs it only with confirmRemove=old\.$
+OUTPUT "removes": \["old"\]
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT "status": "would-update"
+OUTPUT "pending": \[\]
+OUTPUT_NOT closesUndeclared|notTooling|componentsRemoved|is not this tooling's|is open
+# A plan never removes: no delete runs, and no account is printed.
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run (deploy|services update)
+OUTPUT_NOT demo-old@
+OUTPUT_NOT "action": "(deploy-list|deploy-describe|deploy-remove)"

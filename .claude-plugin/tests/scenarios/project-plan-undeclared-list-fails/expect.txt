@@ -1,0 +1,9 @@
+# Stage 6.1b, step 13e: the list of the services of the GCP project of dev fails. It is never
+# taken for an empty list: the plan ends as a failed read of the services, with the
+# sentence of gcp_deploy-list, and nothing of gcloud's error text.
+OUTPUT ^The Cloud Run services of aleogr-dev-demo-ab12 could not be read in us-central1\.
+OUTPUT "status": "failed"
+OUTPUT "item": "services"
+OUTPUT_NOT PERMISSION_DENIED|ERROR:
+NOT_CALLED ^gh secret list
+NOT_CALLED delete|create|add-iam-policy-binding|set-iam-policy|^run (deploy|services update)

@@ -1,0 +1,7 @@
+# The folder is not there: nothing to remove.
+OUTPUT "status": "unchanged"
+OUTPUT "stays": false
+OUTPUT "removed": \[\]
+OUTPUT ^No file of web is still what go_setup wrote: nothing is removed\.$
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

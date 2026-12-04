@@ -1,0 +1,11 @@
+{
+  "bindings": [
+    {
+      "role": "roles/run.invoker",
+      "members": [
+        "user:someone@example.com"
+      ]
+    }
+  ],
+  "etag": "BwYxxxxxxxx="
+}

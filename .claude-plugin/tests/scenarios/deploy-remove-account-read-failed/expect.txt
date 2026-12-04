@@ -1,0 +1,10 @@
+# The account's filtered list fails: the component is failed and nothing of it is removed,
+# not even its service.
+NOT_CALLED delete
+OUTPUT "status": "failed"
+OUTPUT \{ "component": "old", "service": "removable", "account": null, "state": "failed" \}
+OUTPUT ^The account of old could not be read in aleogr-dev-demo-ab12; nothing of old was changed\.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

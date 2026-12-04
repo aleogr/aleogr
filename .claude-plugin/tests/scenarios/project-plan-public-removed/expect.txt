@@ -1,10 +1,20 @@
-# Stage 5c: the repository's copy declares web public; the folder's declaration, changed
-# and not merged, no longer has the component at all. Nothing closes its service yet (the
-# removal of a component does, in a later stage): the plan says so in one line, for the
-# owner, and names no close that project-apply would make.
+# Stage 5c, then 6.1b: the repository's copy declares web public; the folder's declaration,
+# changed and not merged, no longer has the component at all. Its service is closed at
+# once, as one whose `public` was taken away (it joins `closes`, with its line; the line
+# that the owner closes it, and `leftOpen`, are no more), and the proposal says what
+# applying it after the merge removes: the component, its account and its addresses
+# (the tenant's under it), under confirmRemove. No read of the cloud.
 OUTPUT ^\| declaration \| changed here \| propose \|$
-OUTPUT ^The repository declares web public and the declaration of this folder no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT "leftOpen": \["web"\]
+OUTPUT ^The declaration of this folder no longer declares web public: project-apply confirm=yes closes its service before anything else, without waiting for the merge\.$
+OUTPUT ^Applying this after the merge removes the component web: its service, its account and its addresses acme\.demo-dev\.aleogr\.dev, demo-dev\.aleogr\.dev, under confirmRemove\.$
+OUTPUT ^Its service is closed at once by this run\.$
+OUTPUT "closes": \["web"\]
 OUTPUT "repositoryPublic": \["web"\]
+OUTPUT "componentsRemoved": \[$
+OUTPUT ^\s*\{ "name": "web", "path": "web", "version": "1\.27", "database": false, "files": true \}$
+# Every address the change takes away is still in folderRemoves (project-apply's); the
+# plan's line names them once, with their component.
+OUTPUT "folderRemoves": \["acme\.demo-dev\.aleogr\.dev", "demo-dev\.aleogr\.dev"\]
+OUTPUT_NOT ^Applying this after the merge removes the address
 NOT_CALLED ^run services|^projects list|domain-mappings|^curl|^secrets
-OUTPUT_NOT This plan opens|Public, as declared|closes its service before anything else|"closes"
+OUTPUT_NOT This plan opens|Public, as declared|leftOpen|The repository declares web public|stays open to the public|database user

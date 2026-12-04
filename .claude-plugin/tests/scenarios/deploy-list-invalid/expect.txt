@@ -1,0 +1,5 @@
+# The GCP project is not one of an environment of the project: nothing is read.
+OUTPUT "status": "failed"
+OUTPUT "services": null
+OUTPUT ^projectId is not the GCP project of an environment of the project demo \(aleogr-<environment>-demo-<random>\)\.$
+NOT_CALLED .

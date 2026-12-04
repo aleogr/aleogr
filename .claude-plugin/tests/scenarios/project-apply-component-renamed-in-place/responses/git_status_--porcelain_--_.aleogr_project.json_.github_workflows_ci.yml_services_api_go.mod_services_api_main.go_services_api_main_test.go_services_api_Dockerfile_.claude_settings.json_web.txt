@@ -1,0 +1,5 @@
+ M .aleogr/project.json
+ D web/Dockerfile
+ D web/go.mod
+ D web/main.go
+ D web/main_test.go

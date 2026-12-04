@@ -534,7 +534,7 @@ class TestBlockLayout(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Stage 6.1a: the three removals stay refused commands (a `failed` result, exit 70)
+# Stages 6.1a and 6.1b: the removals stay refused commands (a `failed` result, exit 70)
 # for every skill but the one each belongs to. Their shapes are in test_writes.py.
 
 P = "aleogr-dev-demo-ab12"
@@ -551,12 +551,25 @@ REMOVALS = {
         "--service=demo-web", "--region=us-central1", "--project=" + P,
         "--member=user:demo-user@example.com", "--role=roles/iap.httpsResourceAccessor",
         "--condition=None", "--quiet"],
+    # Stage 6.1b: the first of the two removals of gcp_deploy-remove (MORE_REMOVALS).
+    "gcp_deploy-remove": [
+        "gcloud", "run", "services", "delete", "demo-web", "--region=us-central1",
+        "--project=" + P, "--quiet"],
 }
+# The removals of a skill beyond its first: gcp_deploy-remove removes a service, then its
+# account.
+MORE_REMOVALS = [
+    ("gcp_deploy-remove", [
+        "gcloud", "iam", "service-accounts", "delete",
+        "demo-web@%s.iam.gserviceaccount.com" % P, "--project=" + P, "--quiet"]),
+]
+EVERY_REMOVAL = sorted(REMOVALS.items()) + MORE_REMOVALS
 REASONS = {
     "cloudflare_record-remove": "curl DELETE",
     "gcp_address-remove": "gcloud ... delete",
     "gcp_access-remove": ("gcloud remove-iam-policy-binding of a member other than allUsers "
                           "or allAuthenticatedUsers"),
+    "gcp_deploy-remove": "gcloud ... delete",
 }
 REMOVER = """
 FAMILY, PROVIDER, ACTION = "demo", "demo", "remove"
@@ -576,7 +589,7 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
         self.assertEqual(sorted(REMOVALS), sorted(common.REMOVALS))
         skills = sorted(common.WRITE_SHAPES) + ["project-apply", "project-access",
                                                 "project-declare", None]
-        for own, argv in REMOVALS.items():
+        for own, argv in EVERY_REMOVAL:
             self.assertIsNone(common.always_refused(argv, own))
             for skill in skills:
                 if skill == own:
@@ -589,7 +602,7 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
                 self.assertIsNotNone(common.read_refusal(argv, plugin))
 
     def test_one_argument_more_is_refused_for_its_own_skill(self):
-        for own, argv in REMOVALS.items():
+        for own, argv in EVERY_REMOVAL:
             for cmd in (argv + ["--all"], argv + ["x"], argv[:-1], argv[:-1] + [argv[-1] + "0"]):
                 with self.subTest(removal=own, cmd=" ".join(cmd)):
                     self.assertEqual(common.always_refused(cmd, own), REASONS[own])
@@ -630,22 +643,46 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
             ("gcp_address-remove", "gcp_access-remove", "aleogr-cloud-gcp"),
             ("project-apply", "gcp_address-remove", "aleogr"),
             ("project-access", "gcp_access-remove", "aleogr"),
+            ("gcp_deploy-setup", "gcp_deploy-remove", "aleogr-cloud-gcp"),
+            ("gcp_deploy-describe", "gcp_deploy-remove", "aleogr-cloud-gcp"),
+            ("gcp_address-remove", "gcp_deploy-remove", "aleogr-cloud-gcp"),
+            ("gcp_deploy-remove", "gcp_address-remove", "aleogr-cloud-gcp"),
+            ("gcp_deploy-remove", "gcp_access-remove", "aleogr-cloud-gcp"),
+            ("project-apply", "gcp_deploy-remove", "aleogr"),
         ]
         for skill, removal, plugin_name in cases:
-            with self.subTest(skill=skill, removal=removal):
-                code, answer, ran = self.run_as(skill, REMOVALS[removal], plugin_name)
-                self.assertEqual(code, common.EXIT_SOFTWARE)
-                self.assertIn('"status": "failed"', answer)
-                self.assertEqual(ran, [])
+            for own, argv in EVERY_REMOVAL:
+                if own != removal:
+                    continue
+                with self.subTest(skill=skill, removal=" ".join(argv)):
+                    code, answer, ran = self.run_as(skill, argv, plugin_name)
+                    self.assertEqual(code, common.EXIT_SOFTWARE)
+                    self.assertIn('"status": "failed"', answer)
+                    self.assertEqual(ran, [])
 
     def test_its_own_skill_runs_it(self):
-        for skill in ("gcp_address-remove", "gcp_access-remove"):
-            with self.subTest(skill=skill):
-                code, answer, ran = self.run_as(skill, REMOVALS[skill], "aleogr-cloud-gcp")
+        for skill, argv in EVERY_REMOVAL:
+            if skill == "cloudflare_record-remove":
+                continue
+            with self.subTest(skill=skill, argv=" ".join(argv)):
+                code, answer, ran = self.run_as(skill, argv, "aleogr-cloud-gcp")
                 self.assertEqual(code, common.EXIT_OK)
                 self.assertIn('"status": "removed"', answer)
                 self.assertEqual(len(ran), 1)
-                self.assertTrue(ran[0].endswith(" ".join(REMOVALS[skill][1:])))
+                self.assertTrue(ran[0].endswith(" ".join(argv[1:])))
+
+    def test_the_ci_account_and_an_account_of_another_project_stay_refused(self):
+        account = MORE_REMOVALS[0][1]
+        for cmd in (account[:4] + ["demo-ci@%s.iam.gserviceaccount.com" % P] + account[5:],
+                    account[:4] + ["demo-web@demo-shared-1.iam.gserviceaccount.com"]
+                    + account[5:],
+                    account[:5] + ["--project=demo-shared-1"] + account[6:]):
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertEqual(common.always_refused(cmd, "gcp_deploy-remove"),
+                                 "gcloud ... delete")
+                code, answer, ran = self.run_as("gcp_deploy-remove", cmd, "aleogr-cloud-gcp")
+                self.assertEqual(code, common.EXIT_SOFTWARE)
+                self.assertEqual(ran, [])
 
 
 if __name__ == "__main__":

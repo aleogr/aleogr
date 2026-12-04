@@ -1,0 +1,10 @@
+# Stage 6.1b: component=<name> remove=yes takes the component out of the declaration: its
+# entry goes, the other component, the cloud and the tenants stay as they were. The
+# proposal and the removal are project-apply's.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.api\.$
+OUTPUT "changes": \["components\.api"\]
+FILE_NOT .aleogr/project.json "name": "api"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["acme"\] \} \}$
+NOT_CALLED .
