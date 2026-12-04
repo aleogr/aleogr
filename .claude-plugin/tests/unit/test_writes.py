@@ -558,6 +558,37 @@ SERVICE_REMOVE = g("run services delete demo-web --region=us-central1 --project=
 ACCOUNT_REMOVE = g("iam service-accounts delete demo-web@%s.iam.gserviceaccount.com "
                    "--project=%s --quiet" % (P, P))
 GCLOUD_ALLOWED["gcp_deploy-remove"] = [SERVICE_REMOVE, ACCOUNT_REMOVE]
+# Stage 6.1c-1: what a database component leaves, its images, the database and its copy,
+# each in its one shape (the plan of 6.1c-1, word for word).
+COPIES = "gs://%s-aleogr-copies" % S
+COPY = COPIES + "/demo_dev/20261204T153000Z.sql.gz"
+LIFECYCLE = os.path.join(DB, "scripts", "copies-lifecycle.json")
+SQL_SA = "p123456789012-abc123@gcp-sa-cloud-sql.iam.gserviceaccount.com"
+OLD_SA = "demo-old@%s.iam.gserviceaccount.com" % P
+ROLE_REMOVE = g("projects remove-iam-policy-binding %s --member=serviceAccount:%s "
+                "--role=roles/cloudsql.client --condition=None --format=none" % (S, OLD_SA))
+ROLE_REMOVE_2 = g("projects remove-iam-policy-binding %s --member=serviceAccount:%s "
+                  "--role=roles/cloudsql.instanceUser --condition=None --format=none"
+                  % (S, OLD_SA))
+USER_REMOVE = g("sql users delete demo-old@%s.iam --instance=aleogr-shared --project=%s "
+                "--quiet" % (P, S))
+COPY_EXPORT = g("sql export sql aleogr-shared %s --database=demo_dev --project=%s"
+                % (COPY, S))
+DATABASE_REMOVE = g("sql databases delete demo_dev --instance=aleogr-shared --project=%s "
+                    "--quiet" % S)
+PACKAGE_REMOVE = g("artifacts packages delete old --repository=demo --location=us-central1 "
+                   "--project=%s --quiet" % P)
+BUCKET_CREATE = g("storage buckets create %s --project=%s --location=us-central1 "
+                  "--uniform-bucket-level-access --public-access-prevention "
+                  "--soft-delete-duration=0 --lifecycle-file=%s" % (COPIES, S, LIFECYCLE))
+BUCKET_WRITER = g("storage buckets add-iam-policy-binding %s --member=serviceAccount:%s "
+                  "--role=roles/storage.objectCreator --format=none" % (COPIES, SQL_SA))
+BUCKET_READER = g("storage buckets add-iam-policy-binding %s --member=serviceAccount:%s "
+                  "--role=roles/storage.objectViewer --format=none" % (COPIES, SQL_SA))
+GCLOUD_ALLOWED["gcp-cloud-sql_access-remove"] = [ROLE_REMOVE, ROLE_REMOVE_2, USER_REMOVE]
+GCLOUD_ALLOWED["gcp-cloud-sql_database-remove"] = [COPY_EXPORT, DATABASE_REMOVE]
+GCLOUD_ALLOWED["gcp-artifact-registry_images-remove"] = [PACKAGE_REMOVE]
+GCLOUD_ALLOWED["gcp-cloud-sql_copies-setup"] = [BUCKET_CREATE, BUCKET_WRITER, BUCKET_READER]
 
 GCLOUD_SKILLS = sorted(GCLOUD_ALLOWED)
 ALLOWED.update(GCLOUD_ALLOWED)
@@ -1117,9 +1148,10 @@ del _s
 
 
 class TestGoogleCloudWrites(unittest.TestCase):
-    def test_nineteen_skills_have_gcloud_shapes(self):
-        # The sixteen of part 2b, the two removals of stage 6.1a and the one of 6.1b.
-        self.assertEqual(len(GCLOUD_SKILLS), 19)
+    def test_twenty_three_skills_have_gcloud_shapes(self):
+        # The sixteen of part 2b, the two removals of stage 6.1a, the one of 6.1b and the
+        # four of 6.1c-1.
+        self.assertEqual(len(GCLOUD_SKILLS), 23)
         for s in GCLOUD_SKILLS:
             self.assertEqual(common.WRITE_TOOLS[s], "gcloud", s)
             self.assertTrue(common.WRITE_SHAPES[s], s)
@@ -1159,6 +1191,9 @@ class TestGoogleCloudWrites(unittest.TestCase):
             "roles/run.invoker": {"gcp_deploy-setup"},
             "roles/run.developer": {"gcp_deploy-setup"},
             "roles/iap.httpsResourceAccessor": {"gcp_deploy-setup", "gcp_access-grant"},
+            # Stage 6.1c-1: on the copies bucket only, to the instance's account only.
+            "roles/storage.objectCreator": {"gcp-cloud-sql_copies-setup"},
+            "roles/storage.objectViewer": {"gcp-cloud-sql_copies-setup"},
         })
 
     def test_the_plugin_files_must_be_this_plugin_s(self):
@@ -2756,13 +2791,16 @@ class TestTheReadsOfDeployRemove(unittest.TestCase):
 
 class TestTheExceptionsAreTheseThree(unittest.TestCase):
     def test_the_table(self):
-        self.assertEqual(sorted(common.REMOVALS), ["cloudflare_record-remove",
-                                                   "gcp_access-remove", "gcp_address-remove",
-                                                   "gcp_deploy-remove"])
+        self.assertEqual(sorted(common.REMOVALS), [
+            "cloudflare_record-remove", "gcp-artifact-registry_images-remove",
+            "gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
+            "gcp_access-remove", "gcp_address-remove", "gcp_deploy-remove"])
+        two = ("gcp_deploy-remove", "gcp-cloud-sql_access-remove",
+               "gcp-cloud-sql_database-remove")
         for skill, (tool, shapes) in common.REMOVALS.items():
             self.assertEqual(common.WRITE_SHAPES[skill], list(shapes))
             self.assertEqual(common.WRITE_TOOLS[skill], tool)
-            self.assertEqual(len(shapes), 2 if skill == "gcp_deploy-remove" else 1)
+            self.assertEqual(len(shapes), 2 if skill in two else 1)
 
     def test_a_shape_in_the_table_of_writes_alone_opens_nothing(self):
         # A removal written as a write shape of another skill stays refused: the
@@ -2816,6 +2854,210 @@ class TestTheExceptionsAreTheseThree(unittest.TestCase):
                 ctx(RECORD_REMOVE_SKILL).write(RECORD_REMOVE,
                                                bearer=common.Hidden(FIXTURE_KEY, "<key>"))
             self.assertEqual(len(s.ran()), 2)
+
+
+class TestTheRemovalsOfPart6c1(unittest.TestCase):
+    """Stage 6.1c-1: the two roles and the user of gcp-cloud-sql_access-remove, the copy
+    and the delete of gcp-cloud-sql_database-remove, the package of
+    gcp-artifact-registry_images-remove, each in its one shape, refused for every other
+    skill, without a skill and in any other shape."""
+    OWN = [("gcp-cloud-sql_access-remove", ROLE_REMOVE,
+            "gcloud remove-iam-policy-binding of a member other than allUsers or "
+            "allAuthenticatedUsers"),
+           ("gcp-cloud-sql_access-remove", ROLE_REMOVE_2,
+            "gcloud remove-iam-policy-binding of a member other than allUsers or "
+            "allAuthenticatedUsers"),
+           ("gcp-cloud-sql_access-remove", USER_REMOVE, "gcloud ... delete"),
+           ("gcp-cloud-sql_database-remove", COPY_EXPORT, "gcloud sql export"),
+           ("gcp-cloud-sql_database-remove", DATABASE_REMOVE, "gcloud ... delete"),
+           ("gcp-artifact-registry_images-remove", PACKAGE_REMOVE, "gcloud ... delete")]
+
+    def test_the_golden_commands(self):
+        for skill, cmd, _why in self.OWN:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNone(refusal(skill, cmd))
+                self.assertIsNone(common.always_refused(cmd, skill))
+
+    def test_refused_for_every_other_skill_and_without_a_skill(self):
+        for own, cmd, why in self.OWN:
+            for skill in EVERY_SKILL + ["project-apply", "project-plan"]:
+                if skill == own:
+                    continue
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertEqual(common.always_refused(cmd, skill), why)
+            for plugin in (None, "aleogr", "aleogr-db-gcp-cloud-sql",
+                           "aleogr-registry-gcp-artifact-registry"):
+                self.assertEqual(common.read_refusal(cmd, plugin), why)
+
+    def test_another_shape_is_refused_for_its_own_skill(self):
+        r, u, x, d, k = ROLE_REMOVE, USER_REMOVE, COPY_EXPORT, DATABASE_REMOVE, PACKAGE_REMOVE
+        other_sa = "demo-old@aleogr-dev-other-ab12.iam.gserviceaccount.com"
+        refused = {"gcp-cloud-sql_access-remove": [
+            r[:-1], r + ["--quiet"], r[:-2] + r[-1:], r[:3] + [P] + r[4:],
+            r[:5] + ["--role=roles/cloudsql.admin"] + r[6:],
+            r[:5] + ["--role=roles/storage.objectViewer"] + r[6:],
+            r[:4] + ["--member=serviceAccount:demo-ci@%s.iam.gserviceaccount.com" % P] + r[5:],
+            r[:4] + ["--member=serviceAccount:%s" % other_sa] + r[5:],
+            r[:4] + ["--member=serviceAccount:other-old@%s.iam.gserviceaccount.com" % P]
+            + r[5:],
+            r[:4] + ["--member=serviceAccount:" + SQL_SA] + r[5:],
+            r[:4] + ["--member=user:demo-user@example.com"] + r[5:],
+            r[:4] + ["--member=group:team@example.com"] + r[5:],
+            r[:4] + ["--member=serviceAccount:%s" % OLD_SA,
+                     "--member=serviceAccount:%s" % OLD_SA] + r[5:],
+            r[:3] + ["aleogr-dev-demo-zz99"] + r[4:],
+            u[:-1], u + ["--async"], u[:4] + ["postgres"] + u[5:],
+            u[:4] + ["demo-ci@%s.iam" % P] + u[5:],
+            u[:4] + ["demo-old@aleogr-dev-other-ab12.iam"] + u[5:],
+            u[:4] + ["demo-old@%s.iam.gserviceaccount.com" % P] + u[5:],
+            u[:4] + ["demo-old"] + u[5:], u[:6] + ["--project=" + P] + u[7:],
+            u[:4] + [u[5], u[4]] + u[6:]],
+            "gcp-cloud-sql_database-remove": [
+            x + ["--quiet"], x + ["--async"], x[:-1], x[:5] + [x[5].replace(S, "other-pro-1")]
+            + x[6:], x[:6] + ["--database=demo_hom"] + x[7:],
+            x[:5] + [x[5].replace("demo_dev/", "other_dev/")] + x[6:],
+            x[:5] + [x[5].replace(".sql.gz", ".sql")] + x[6:],
+            x[:5] + ["gs://other-bucket/demo_dev/20261204T153000Z.sql.gz"] + x[6:],
+            x[:7] + ["--project=other-pro-1"], x[:5] + [x[5], "--offload"] + x[6:],
+            ["gcloud", "sql", "import", "sql"] + x[4:],
+            ["gcloud", "sql", "export", "csv"] + x[4:],
+            d[:-1], d + ["--async"], d[:4] + ["postgres"] + d[5:],
+            d[:4] + ["demo"] + d[5:], d[:4] + ["demo_dev", "demo_hom"] + d[5:],
+            d[:4] + ["Demo_dev"] + d[5:]],
+            "gcp-artifact-registry_images-remove": [
+            k[:-1], k + ["--async"], k[:4] + ["ci"] + k[5:], k[:4] + ["deploy-web"] + k[5:],
+            k[:4] + ["Old"] + k[5:], k[:5] + ["--repository=other"] + k[6:],
+            k[:7] + ["--project=aleogr-dev-other-ab12"] + k[8:],
+            k[:7] + ["--project=" + S] + k[8:], k[:4] + ["old", "new"] + k[5:],
+            k[:4] + ["old/tag"] + k[5:], ["gcloud", "artifacts", "repositories", "delete"]
+            + k[5:], ["gcloud", "artifacts", "versions", "delete"] + k[4:]],
+        }
+        for skill, cmds in refused.items():
+            for cmd in cmds:
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertIsNotNone(refusal(skill, cmd))
+                    self.assertIsNotNone(common.always_refused(cmd, skill))
+
+    def test_the_skills_have_no_other_write(self):
+        for skill, cmd in (("gcp-cloud-sql_access-remove", g(
+                "projects add-iam-policy-binding %s --member=serviceAccount:%s "
+                "--role=roles/cloudsql.client --condition=None --quiet" % (S, OLD_SA))),
+                ("gcp-cloud-sql_access-remove", g(
+                    "sql users create demo-old@%s.iam --instance=aleogr-shared --project=%s "
+                    "--type=cloud_iam_service_account --quiet" % (P, S))),
+                ("gcp-cloud-sql_database-remove", g(
+                    "sql databases create demo_dev --instance=aleogr-shared --project=%s "
+                    "--quiet" % S)),
+                ("gcp-cloud-sql_database-remove", BUCKET_CREATE),
+                ("gcp-artifact-registry_images-remove", g(
+                    "artifacts repositories create demo --project=%s --location=us-central1 "
+                    "--repository-format=docker" % P))):
+            with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                self.assertIsNotNone(refusal(skill, cmd))
+
+
+class TestTheCopiesBucket(unittest.TestCase):
+    """Stage 6.1c-1: the copies bucket of gcp-cloud-sql_copies-setup, its creation and the
+    instance's account with the two roles, nothing else."""
+    SKILL = "gcp-cloud-sql_copies-setup"
+
+    def test_the_golden_commands(self):
+        for cmd in (BUCKET_CREATE, BUCKET_WRITER, BUCKET_READER):
+            self.assertIsNone(refusal(self.SKILL, cmd), " ".join(cmd))
+        self.assertEqual(len(common.WRITE_SHAPES[self.SKILL]), 2)
+        with open(LIFECYCLE, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"rule": [{"action": {"type": "Delete"},
+                                                      "condition": {"age": 30}}]})
+
+    def test_the_lifecycle_file_is_the_plugin_s(self):
+        b = BUCKET_CREATE
+        self.assertIsNotNone(common.write_refusal(self.SKILL, b))  # no root
+        for other in (os.path.join(DB, "files", "copies-lifecycle.json"),
+                      os.path.join(CLOUD, "scripts", "copies-lifecycle.json"),
+                      os.path.join(DB, "files", "stop-body.json"), "/tmp/lifecycle.json"):
+            self.assertIsNotNone(refusal(self.SKILL, b[:-1] + ["--lifecycle-file=" + other]))
+
+    def test_another_shape_is_refused(self):
+        b, w = BUCKET_CREATE, BUCKET_WRITER
+        refused = [
+            b[:4] + ["gs://other-bucket"] + b[5:], b[:4] + [COPIES.replace(S, "other-pro-1")]
+            + b[5:], b[:5] + ["--project=other-pro-1"] + b[6:], b[:-2] + b[-1:],
+            b[:7] + b[8:], b[:8] + b[9:], b + ["--quiet"], b[:-1],
+            b[:9] + ["--soft-delete-duration=7d"] + b[10:],
+            b[:4] + [COPIES + "/x"] + b[5:],
+            ["gcloud", "storage", "buckets", "update"] + b[4:],
+            w[:5] + ["--member=serviceAccount:" + OLD_SA] + w[6:],
+            w[:5] + ["--member=user:demo-user@example.com"] + w[6:],
+            w[:5] + ["--member=allUsers"] + w[6:],
+            w[:6] + ["--role=roles/storage.objectAdmin"] + w[7:],
+            w[:6] + ["--role=roles/storage.admin"] + w[7:],
+            w[:4] + ["gs://other-bucket"] + w[5:], w[:-1], w + ["--quiet"],
+            ["gcloud", "storage", "buckets", "remove-iam-policy-binding"] + w[4:],
+            ["gcloud", "storage", "buckets", "delete", COPIES],
+            ["gcloud", "storage", "rm", COPY],
+        ]
+        for cmd in refused:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNotNone(refusal(self.SKILL, cmd))
+
+    def test_another_skill_never_makes_it(self):
+        for skill in EVERY_SKILL + ["project-apply", "platform-apply"]:
+            if skill == self.SKILL:
+                continue
+            for cmd in (BUCKET_CREATE, BUCKET_WRITER, BUCKET_READER):
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertIsNotNone(common.write_refusal(skill, cmd, root=DB))
+
+
+class TestTheReadsOfPart6c1(unittest.TestCase):
+    """Stage 6.1c-1: each read passes the read-only runner, with any plugin; its write
+    neighbour does not."""
+    READS = [
+        g("projects get-iam-policy %s --format=json" % S),
+        g("sql instances describe aleogr-shared --project=%s --format=json" % S),
+        g("sql operations list --instance=aleogr-shared --project=%s --filter=status!=DONE "
+          "--limit=10 --format=value(operationType,status)" % S),
+        g("sql databases list --instance=aleogr-shared --project=%s --format=value(name)" % S),
+        g("sql users list --instance=aleogr-shared --project=%s --format=json" % S),
+        g("iam service-accounts list --project=%s --format=json" % P),
+        g("artifacts packages list --repository=demo --location=us-central1 --project=%s "
+          "--format=json" % P),
+        g("storage buckets describe %s --format=json" % COPIES),
+        g("storage buckets get-iam-policy %s --format=json" % COPIES),
+        g("storage objects describe %s --format=json" % COPY),
+    ]
+    NEIGHBOURS = [
+        ROLE_REMOVE, g("sql instances patch aleogr-shared --project=%s "
+                       "--activation-policy=ALWAYS --async --quiet" % S),
+        g("sql operations cancel x --project=%s" % S), DATABASE_REMOVE, USER_REMOVE,
+        g("iam service-accounts delete %s --project=%s --quiet" % (OLD_SA, P)),
+        PACKAGE_REMOVE, BUCKET_CREATE, BUCKET_WRITER,
+        g("storage objects delete %s" % COPY),
+        g("storage buckets update %s --format=json" % COPIES),
+        g("storage buckets set-iam-policy %s p.json" % COPIES),
+        g("storage objects update %s --format=json" % COPY),
+        g("storage cp %s ." % COPY), g("storage cat %s" % COPY),
+        COPY_EXPORT,
+        # The reads themselves, in another shape or of another bucket.
+        g("storage buckets describe gs://other-bucket --format=json"),
+        g("storage buckets describe %s" % COPIES),
+        g("storage objects describe gs://other-bucket/x.sql.gz --format=json"),
+        g("storage objects describe %s/x --format=json" % COPIES),
+        g("artifacts packages list --repository=demo --location=us-central1 --project=%s"
+          % P),
+        g("artifacts packages list --location=us-central1 --repository=demo --project=%s "
+          "--format=json" % P),
+    ]
+
+    def test_each_read_passes_and_its_neighbour_does_not(self):
+        for plugin in (None, "aleogr", "aleogr-cloud-gcp", "aleogr-db-gcp-cloud-sql",
+                       "aleogr-registry-gcp-artifact-registry"):
+            for cmd in self.READS:
+                with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
+                    self.assertIsNone(common.read_refusal(cmd, plugin))
+            for cmd in self.NEIGHBOURS:
+                with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
+                    self.assertIsNotNone(common.read_refusal(cmd, plugin))
 
 
 if __name__ == "__main__":
