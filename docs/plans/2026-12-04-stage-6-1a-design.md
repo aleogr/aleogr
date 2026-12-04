@@ -60,6 +60,8 @@ Read in the documentation, never seen. The owner runs them in Cloud Shell, one a
 | A plugin's `hooks/hooks.json` runs in Cloud Shell's Claude Code in auto mode: a `PreToolUse` hook on Bash that denies is obeyed, and a `UserPromptSubmit` hook receives the prompt of a typed `/aleogr:…` command with its arguments | a throwaway plugin of two files, in a scratch folder, removed after |
 | `"promptSuggestionEnabled": false` in a project's `.claude/settings.json` turns the grey suggestion off there | the file, by hand, in a scratch folder |
 
+| In the print mode the paid scenarios use (`claude -p` with the plugins given by folder), the `UserPromptSubmit` hook receives the typed line with its arguments | one call of the test harness, counted among the five paid scenarios of the part, as the build's first step |
+
 If a row fails, the design changes before the plan, and the owner sees the change. The facts go to [PROVIDER-FACTS.md](../PROVIDER-FACTS.md).
 
 ## Removing an address
@@ -78,10 +80,11 @@ A host with one piece only (the other already gone) is removable when that piece
 
 The two rules of the shared module that refuse these verbs for every skill (`_gcloud_refused`: `delete`, and `domain-mappings` with any verb but three; the refused methods of `curl`) gain exactly these two exceptions, each for its one skill and one shape, in the seven copies. The allowlist sees a command, not what was read: the check that the piece is the tooling's is the skill's own code, run in the same command right before the write, as the opening of stage 5c. Both skills take the project and at most five hosts a call, as the two that create, and refuse a host that does not follow the project's rule of names.
 
-**The plan.** The line `Not declared, still there` splits in two:
+**The plan.** The two reads of stage 5b find the hosts no longer declared, when they run today (components declared and the row `services` with no action) and not otherwise; they do not say enough to judge a host (the list of records gives no content, the list of mappings does not say one was refused). So, only when they found such a host, the plan calls the two new skills in `mode=plan` with those hosts, and each answers, for each host, `removable`, `absent` or `blocked` with its reason. A plan with no such host makes no new read. *(The author's call.)* The line `Not declared, still there` then splits in three:
 
-- removable hosts: `This plan removes the addresses <hosts>: project-apply runs it only with confirmRemove=<hosts>.` It is an action: the plan no longer ends `nothing to do` while such a host exists.
-- the others: today's line, for the owner.
+- removable hosts (each piece `removable` or `absent`, at least one `removable`): `This plan removes the addresses <hosts>: project-apply runs it only with confirmRemove=<hosts>.` It is an action: the plan no longer ends `nothing to do` while such a host exists.
+- a host with a `blocked` piece: today's line and words, for the owner.
+- a host one of whose pieces could not be read (the DNS key is not ready, the DNS plugin is missing, a read failed): one line that says so; nothing of that host is removed, so a mapping is never removed while its record is unknown.
 
 A plan made from a declaration changed in the folder and not merged reads no cloud, as today; when that change takes an address or a tenant away, the plan and the proposal (in the answer and in the pull request) say that applying it after the merge removes the address, under `confirmRemove`.
 
@@ -89,6 +92,7 @@ A plan made from a declaration changed in the folder and not merged reads no clo
 
 - With `confirm=yes` and no `confirmRemove`, the run makes everything else the plan lists, removes nothing, and ends `pending` with the line above and the exact command. *(The author's call: a creation does not wait for a removal, unlike an opening, which holds its whole plan.)*
 - A `confirmRemove` that names anything but exactly what the plan removes ends `failed` before any write.
+- The confirmation is judged against the run's first plan, as `confirmPublic`. A run whose first plan does not list the removal (a service is still to be made or repaired, so the hosts were not read) removes nothing: its closing plan lists it, and the next run removes it. A `confirmRemove` given to such a run ends `failed`, as one that names nothing the plan removes. *(The author's call: no second plan in the middle of a run.)*
 - A removal is made last in the run, after everything that is created. For each host: the record first, then the mapping, so that no record of ours points at a name Google no longer holds for us. Each host by itself: one that fails or is `blocked` does not hold the others, and the next run finds what is left.
 - The run ends with the plan, as today; a host removed is gone from every line.
 - A removal is made only from a merged declaration. Nothing is removed at once from the folder's (closing a public service stays the only write of that kind).
@@ -101,6 +105,7 @@ A removed name stays in the public certificate logs (section 18, accepted). Maki
 
 - A new skill `gcp_access-remove` holds the one new write: `gcloud iap web remove-iam-policy-binding --resource-type=cloud-run --service=<service> --member=user:<e-mail> --role=roles/iap.httpsResourceAccessor --region=… --project=…`. The shared module's rule that a binding is removed only for `allUsers` and `allAuthenticatedUsers` gains this one shape: a `user:` member, that role, on a service.
 - A person who is on no list: `nothing to do`. A service that does not exist: left out, in one line.
+- It goes over the service of every declared component, also one that is open to the public as declared, which the grant leaves out: taking a name off can only close. *(The author's call.)* The service of a component no longer declared is not gone over: it is read from part 6.1b on (known limit).
 - The person who runs the command is refused: `project-apply` puts the running account on each service's list, so the removal would not last. *(The author's call.)*
 - Only what `gcp_access-grant` makes is removed: a person let in through a group, a domain or a role on the GCP project is not seen; the answer says, per service, how many people are still let in, as `list=yes`.
 - The answer of `project-access` no longer gives a `gcloud` command for the owner to remove a person: it gives this one.
@@ -120,13 +125,15 @@ A line that cannot be read as shell and names one of these tools is refused. The
 
 **Rule 2: a confirmation passes only when the owner typed it.** A second hook (`UserPromptSubmit`) keeps the text of the session's last prompt in a private file of the temporary folder, by session. On a Bash command that runs one of the seven plugins' commands (`…/bin/<plugin>`), each argument whose key is `confirm` or begins with `confirm` (`confirm=yes`, `confirmVisibility=…`, `confirmPublic=…`, `confirmRemove=…`), in any skill, must be in that last prompt, character for character; otherwise the command is refused, with the sentence that the owner types the confirmation. With no prompt kept (the file is missing or unreadable), it is refused. A `next:` command of the same run carries the same arguments and passes by the same prompt; if the builder finds it does not carry them, the `next:` command is recognised by its run id instead.
 
+The paid scenarios load the seven plugins, so the guard is live in them, and many of their prompts carry a confirmation. If the proof above shows that the print mode does not give the hook the typed line, rule 2 is turned off there by a variable of the environment Claude Code is started with, which the test harness sets: a command of the session cannot set it, since the hook is not a child of that command. Rule 1 has no switch.
+
 So `/aleogr:project-apply confirmRemove=a.example` typed by the owner passes; the same command after "yes, go on" does not, and Claude Code says what to type. The cost is accepted: a confirmation is always typed (or pasted) as an argument.
 
 **The text rule of stage 5c stays** in the three shells, and the plan's lines keep their endings: the guard is the net under it.
 
 ## The grey suggestion
 
-A project's repository gets `.claude/settings.json` with `{"promptSuggestionEnabled": false}`, written by `project-apply` with the files it already proposes (the plugin `aleogr` writes it; one new file on its list of file writes) and sent in the same pull request. An existing project gets it in its next proposal: the plan shows it as a difference of the folder.
+A project's repository gets `.claude/settings.json` with `{"promptSuggestionEnabled": false}`, written by `project-apply` with the files it already proposes (the plugin `aleogr` writes it; one new file on its list of file writes) and sent in the same pull request. A project that is born gets it in its first content, with the declaration, so the birth still ends `nothing to do`. An existing project gets it in its next proposal: the plan shows it as a difference of the folder. It is judged as the other files the tooling generates: in the folder, and proposed when the default branch does not have it. *(The author's call.)*
 
 - The file is missing: it is created.
 - It exists with the key `false`: as declared, whatever else it holds.
@@ -141,6 +148,7 @@ A project's repository gets `.claude/settings.json` with `{"promptSuggestionEnab
 - Every mapping of the project's GCP project to a service named as the tooling names them is taken as the tooling's: a mapping the owner made by hand to such a service, for a name that follows the project's rule, is removable. A record is safer: it carries the mark.
 - A record whose comment was changed by hand is not the tooling's any more: `needs attention`.
 - Between the read and the delete inside one command, a piece can change; the window is that command.
+- A person removed stays on the list of a service whose component left the declaration, until part 6.1b reads those services.
 - The people let in by other ways than `project-access` are not seen by the removal.
 
 ## Build and tests
