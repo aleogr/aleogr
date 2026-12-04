@@ -10,6 +10,8 @@ OUTPUT ^1 item has an action other than none: project-apply makes it\.$
 OUTPUT "status": "would-update"
 OUTPUT_NOT "removes"|^\| removals|This plan removes|is not closed
 COUNT 2 ^run services describe demo-old
-NOT_CALLED ^iam service-accounts list
+# Stage 6.1c-1: gcp_deploy-list also lists the accounts of the GCP project (one read, with no
+# filter); an account's read by name (the removing skill's, with --filter) is not made.
+NOT_CALLED ^iam service-accounts list .*--filter
 NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run (deploy|services update)
 OUTPUT_NOT demo-old@

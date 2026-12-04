@@ -2107,8 +2107,11 @@ class Apply(object):
         that the repository's copy declares and the folder's declaration no longer does
         (the plan's `folderRemoves`), and (stage 6.1b) each component it takes out, with
         its addresses, said as the plan says them. None when the change takes nothing
-        away."""
-        if self.components_taken_out():
+        away. Stage 6.1c-1: also a change that takes `"database": true` off a component,
+        or leaves no component with it (the plan's database_off_lines)."""
+        reads = self.first.reads
+        if self.components_taken_out() or (
+                hasattr(reads, "repository_components") and PP.database_off_lines(reads)):
             lines = [l for l in PP.folder_removes_lines(self.first.reads)
                      if isinstance(l, str)]
             if lines:

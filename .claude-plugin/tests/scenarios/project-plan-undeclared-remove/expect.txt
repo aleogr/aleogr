@@ -10,8 +10,11 @@ COUNT 1 ^run services list
 COUNT 2 ^run services describe demo-old --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
 CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --filter=email=demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --format=json$
 ORDER ^run services list >> ^run services describe demo-old
-ORDER ^run services describe demo-old >> ^iam service-accounts list
-ORDER ^iam service-accounts list >> ^gh secret list
+# Stage 6.1c-1: gcp_deploy-list also lists the accounts of the GCP project, once, before
+# (with no filter).
+COUNT 1 ^iam service-accounts list --project=aleogr-dev-demo-ab12 --format=json$
+ORDER ^run services describe demo-old >> ^iam service-accounts list .*--filter
+ORDER ^iam service-accounts list .*--filter >> ^gh secret list
 OUTPUT ^\| services \| as declared \| none \|$
 OUTPUT ^\| removals \| 1 component no longer declared \| remove \|$
 OUTPUT ^This plan removes the component old \(its service, its account\): project-apply runs it only with confirmRemove=old\.$

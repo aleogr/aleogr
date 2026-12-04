@@ -10,5 +10,7 @@ OUTPUT "notTooling": \["handmade"\]
 OUTPUT ^nothing to do$
 OUTPUT "status": "unchanged"
 OUTPUT_NOT "removes"|closesUndeclared|^\| removals|services no longer declared
-NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run (deploy|services update)|^iam service-accounts list
+# Stage 6.1c-1: gcp_deploy-list also lists the accounts of the GCP project (one read, with no
+# filter); an account's read by name (the removing skill's, with --filter) is not made.
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run (deploy|services update)|^iam service-accounts list .*--filter
 OUTPUT_NOT compute@|allUsers"

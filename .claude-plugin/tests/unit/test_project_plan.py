@@ -113,8 +113,87 @@ def everything(components=True, database=False):
         "gcp_address-list": res(mappings=[]),
         # Stage 6.1b: every service of the GCP project of dev, read whenever step 13
         # runs; the declared ones are as the plan reads them already.
-        "gcp_deploy-list": res(services=[run_service(n) for n in names], policyUnread=[]),
+        "gcp_deploy-list": res(services=[run_service(n) for n in names], policyUnread=[],
+                               accounts=[]),
+        # Stage 6.1c-1, step 13f: the declared components without the database hold no
+        # role, the instance is stopped, and the repository holds the declared images.
+        "gcp-cloud-sql_access-remove": access_removing(),
+        "gcp-cloud-sql_database-remove": database_removing(),
+        "gcp-artifact-registry_images-remove": images_removing(),
     }
+
+
+def access_removing(roles=None, users=None, state="stopped", status=None):
+    """gcp-cloud-sql_access-remove's answer in mode=plan: `roles` {component: state, or
+    (state, roles)} for part=roles (absent when not named), `users` {component: state}
+    for part=users (absent when not named), read only while `state` is running."""
+    roles, users = roles or {}, users or {}
+
+    def answer(args):
+        assert args["mode"] == "plan", args
+        names = args["components"].split(",")
+        items = []
+        for n in names:
+            if args["part"] == "roles":
+                x = roles.get(n, "absent")
+                x, held = x if isinstance(x, tuple) else (
+                    x, ["roles/cloudsql.client", "roles/cloudsql.instanceUser"]
+                    if x != "absent" else [])
+                items.append({"component": n, "state": x, "roles": held})
+            elif state == "running":
+                items.append({"component": n, "state": users.get(n, "absent")})
+            else:
+                items.append({"component": n, "state": "not-read"})
+        words = [x["state"] for x in items]
+        st = status or ("blocked" if "needs attention" in words
+                        else "would-remove" if "removable" in words else "unchanged")
+        o = {"part": args["part"],
+             "instanceState": state if args["part"] == "users" else None,
+             "read": args["part"] == "roles" or state == "running", "components": items}
+        for word, key in (("removable", "removable"), ("removed", "removed"),
+                          ("absent", "absent"), ("needs attention", "needsAttention"),
+                          ("kept", "kept"), ("failed", "failed"), ("not-read", "notRead")):
+            o[key] = [x["component"] for x in items if x["state"] == word]
+        return res(st, **o)
+    return answer
+
+
+def database_removing(state="absent", instance="running", copies="as declared"):
+    """gcp-cloud-sql_database-remove's answer in mode=plan."""
+    def answer(args):
+        assert args["mode"] == "plan", args
+        db = "%s_%s" % (args["project"].replace("-", "_"), args["environment"])
+        st = ("unchanged" if state in ("absent", "not-read") else "would-remove")
+        if state in ("removable", "not-read") and copies != "as declared":
+            st = "blocked"
+        return res(st, database=db, instanceState=instance, state=state,
+                   copies=None if state == "absent" else copies, copy=None, keptUntil=None)
+    return answer
+
+
+def images_removing(packages=None, others=()):
+    """gcp-artifact-registry_images-remove: `packages` the repository's (by default, the
+    declared components'), `others` names that are not a component's."""
+    def answer(args):
+        declared = [n for n in args.get("declared", "").split(",") if n]
+        found = set(declared if packages is None else packages)
+        if args.get("list") == "yes":
+            return res(repository="present", components=[], removable=[], removed=[],
+                       absent=[], failed=[],
+                       undeclaredPackages=sorted(n for n in found if n not in declared),
+                       otherPackages=sorted(others))
+        assert args["mode"] == "plan", args
+        names = args["components"].split(",")
+        assert not set(names) & set(declared), args
+        items = [{"component": n, "state": "removable" if n in found else "absent"}
+                 for n in names]
+        return res("would-remove" if any(x["state"] == "removable" for x in items)
+                   else "unchanged", repository="present", components=items,
+                   removable=[x["component"] for x in items if x["state"] == "removable"],
+                   removed=[], absent=[x["component"] for x in items
+                                       if x["state"] == "absent"], failed=[],
+                   undeclaredPackages=None, otherPackages=None)
+    return answer
 
 
 def run_service(component, tooling=True, database=False, name=None, public=None):
@@ -581,7 +660,11 @@ class TestSteps(Base):
             "gcp_login-describe", "gcp_environment-describe", "gcp_deploy-describe",
             "gcp_address-list",  # stage 5b: one read more, also with no address
             "gcp_deploy-list",  # stage 6.1b: one read more, and no line
-            "gcp-cloud-sql_database-describe", "github_variables-set", "github_ci-setup"])
+            "gcp-cloud-sql_database-describe",
+            # Stage 6.1c-1, step 13f: the images of the repository, and no line (every
+            # component uses the database: no access is read).
+            "gcp-artifact-registry_images-remove",
+            "github_variables-set", "github_ci-setup"])
         deploy = dict(c.calls)["gcp_deploy-describe"]
         self.assertIn("env", deploy)
         self.assertEqual(len(p.items), 14)
@@ -1172,8 +1255,10 @@ class TestAddresses(Base):
             "protection", "environment dev", "apis", "registry", "ci identity", "services",
             "ci secrets"])
         self.assertEqual(c.suites_asked, list(skill.SUITE_COMMANDS))
-        self.assertNotIn(("gcp_environment-describe", {"project": "shared",
-                                                       "platform": "shared"}), c.calls)
+        # Stage 6.1c-1: the shared project is read once, by step 12a, for every
+        # declaration with a component.
+        self.assertEqual(c.calls.count(("gcp_environment-describe", {
+            "project": "shared", "platform": "shared"})), 1)
         self.assertNotIn("addresses", p.outputs)
         self.assertNotIn("repositoryAddresses", p.outputs)
         self.assertNotIn("domain", p.reads.values)  # the defaults are not even asked
@@ -1182,10 +1267,13 @@ class TestAddresses(Base):
     def test_the_two_reads_their_arguments_and_their_order(self):
         p, c = self.planned()
         names = c.skills()
+        # Stage 6.1c-1: the shared project is read by step 12a, before the services, and
+        # never again by the addresses' read.
         a, shared, b = (names.index("gcp_address-describe"),
                         len(names) - 1 - names[::-1].index("gcp_environment-describe"),
                         names.index("cloudflare_record-describe"))
-        self.assertTrue(names.index("gcp_deploy-describe") < a < shared < b
+        self.assertEqual(names.count("gcp_environment-describe"), 2)
+        self.assertTrue(shared < names.index("gcp_deploy-describe") < a < b
                         < names.index("github_variables-set"))
         self.assertEqual(names.count("gcp_address-describe"), 1)
         self.assertEqual(names.count("cloudflare_record-describe"), 1)
@@ -1435,8 +1523,9 @@ class TestAddresses(Base):
                 self.assertEqual(self.rows(p)["services"][0], services)
                 self.assertEqual(self.row(p), (skill.ADDRESSES_FOLLOW, "none"))
                 self.assertEqual(skill.ADDRESSES_FOLLOW, "not checked until the services exist")
-                self.assertNotIn(("gcp_environment-describe",
-                                  {"project": "shared", "platform": "shared"}), c.calls)
+                # Stage 6.1c-1: read once, by step 12a, never by the addresses' read.
+                self.assertEqual(c.calls.count(("gcp_environment-describe", {
+                    "project": "shared", "platform": "shared"})), 1)
         # The login not prepared: the same.
         answers = addressed(**{"gcp_login-describe": res(prepared=False, readable=True)})
         del answers["gcp_address-describe"], answers["cloudflare_record-describe"]
@@ -1949,10 +2038,11 @@ class TestNotDeclared(Base):
         self.assertEqual(c.skills().count("gcp_address-list"), 1)
         self.assertEqual(c.skills()[c.skills().index("gcp_deploy-describe") + 1],
                          "gcp_address-list")
-        # No read of the shared project, no defaults of an address, nothing of the DNS
-        # plugin: the block and the lines are those of before.
-        self.assertNotIn(("gcp_environment-describe", {"project": "shared",
-                                                       "platform": "shared"}), c.calls)
+        # No defaults of an address, nothing of the DNS plugin: the block and the lines
+        # are those of before. The shared project is read once, by step 12a (stage
+        # 6.1c-1).
+        self.assertEqual(c.calls.count(("gcp_environment-describe", {
+            "project": "shared", "platform": "shared"})), 1)
         self.assertEqual(c.suites_asked, list(skill.SUITE_COMMANDS))
         self.assertEqual(c.required_asked, [])
         self.assertNotIn("domain", p.reads.values)
@@ -1969,10 +2059,11 @@ class TestNotDeclared(Base):
             [API, WEB])
         names = c.skills()
         at = names.index("gcp_address-list")
-        self.assertEqual(names[at:at + 3], ["gcp_address-list", "gcp_environment-describe",
-                                            "cloudflare_record-list"])
-        self.assertEqual(c.calls[at + 1][1], {"project": "shared", "platform": "shared"})
-        self.assertEqual(c.calls[at + 2][1], {
+        # Stage 6.1c-1: the shared project was read by step 12a, and is not read again.
+        self.assertEqual(names[at:at + 2], ["gcp_address-list", "cloudflare_record-list"])
+        self.assertEqual(c.calls.count(("gcp_environment-describe", {
+            "project": "shared", "platform": "shared"})), 1)
+        self.assertEqual(c.calls[at + 1][1], {
             "projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
             "project": "demo"})
         self.assertEqual(p.outputs["notDeclared"], [
@@ -2132,7 +2223,8 @@ class TestNotDeclared(Base):
         # Without an address a failed list of mappings asks nothing more.
         p, c = self.planned(self.no_address(**{"gcp_address-list": failed}), [API, WEB])
         self.assertEqual(self.under(p), [mappings_line])
-        self.assertEqual(c.skills().count("gcp_environment-describe"), 1)
+        # The GCP project of dev, and the shared project by step 12a (stage 6.1c-1).
+        self.assertEqual(c.skills().count("gcp_environment-describe"), 2)
 
     def test_not_read_while_the_services_have_an_action_or_the_plan_stops_before(self):
         for deploy in (res(services=[], missing=["api", "web"], differing=[], waiting=[]),
@@ -2750,7 +2842,8 @@ class TestUndeclaredServices(Base):
         del a["gcp_deploy-remove"]  # a call would raise
         p, c = self.planned(a)
         self.assertEqual(self.calls(c, "gcp_deploy-list"), [
-            {"projectId": PID, "project": "demo", "region": "us-central1"}])
+            {"projectId": PID, "project": "demo", "region": "us-central1",
+             "accounts": "yes"}])  # stage 6.1c-1: the accounts left with no service
         self.assertEqual(len(self.calls(c, "gcp_deploy-describe")), 1)
         names = c.skills()
         self.assertEqual(names[names.index("gcp_address-list") + 1], "gcp_deploy-list")
@@ -2781,10 +2874,12 @@ class TestUndeclaredServices(Base):
             "components": "old", "maxInstances": "2", "cpu": "1", "memory": "512Mi",
             "ciAccount": "demo-ci@%s.iam.gserviceaccount.com" % PID,
             "environment": "dev"})
+        # Stage 6.1c-1: step 12a reads the shared project for every declaration with a
+        # component, so its id is passed (it is the GCP project's id in these answers).
         self.assertEqual(self.calls(c, "gcp_deploy-remove"), [
             {"projectId": PID, "project": "demo", "region": "us-central1",
              "components": "old", "ciAccount": "demo-ci@%s.iam.gserviceaccount.com" % PID,
-             "mode": "plan"}])
+             "sharedProjectId": PID, "mode": "plan"}])
         self.assertEqual(p.outputs["removes"], ["old"])
         self.assertNotIn("closesUndeclared", p.outputs)
         self.assertEqual(p.items[-1], ("removals", "1 component no longer declared",
@@ -2806,13 +2901,14 @@ class TestUndeclaredServices(Base):
         self.assertEqual(self.under(p)[-2:], [
             "This plan removes the component old (its service): project-apply runs it only "
             "with confirmRemove=old.",
-            "The account, the database user and the roles of old stay: their removal is "
-            "part 6.1c."])
+            # Stage 6.1c-1: its user was not read (the instance is stopped) and no role
+            # of it is left: its account waits for its user.
+            "The account of old stays until its database user is removed."])
         # Kept for any other reason: its own sentence.
         a = self.answers([run_service("old")], removed=removing({"old": ("removable",
                                                                          "kept")}))
         p, c = self.planned(a)
-        self.assertNotIn("sharedProjectId", self.calls(c, "gcp_deploy-remove")[0])
+        self.assertEqual(self.calls(c, "gcp_deploy-remove")[0]["sharedProjectId"], PID)
         self.assertEqual(self.under(p)[-1], "The account of old holds more than the "
                                             "tooling gave it, and stays: it needs attention.")
 
@@ -3008,12 +3104,16 @@ class TestComponentsRemoved(Base):
         p, _c = self.copy_declares([dict(API, address="component"), WEB, old],
                                    [dict(API, address="component"), WEB])
         lines = skill.answer_lines(p)
+        # Stage 6.1c-1: its roles, its database user and its account go too, and the
+        # database, which no component uses any more.
         i = lines.index("Applying this after the merge removes the component old: its "
-                        "service and its address demo-old-dev.aleogr.dev, under "
-                        "confirmRemove.")
-        self.assertEqual(lines[i + 1:i + 3], [
-            "Its account, its database user and its roles stay for part 6.1c.",
-            "Its service is closed at once by this run."])
+                        "service, its roles, its database user, its account and its "
+                        "address demo-old-dev.aleogr.dev, under confirmRemove.")
+        self.assertEqual(lines[i + 1:i + 2], ["Its service is closed at once by this run."])
+        self.assertIn("Applying this after the merge removes the database demo_dev, after "
+                      "a copy kept 30 days, under confirmRemove.", lines)
+        self.assertNotIn("Its account, its database user and its roles stay for part 6.1c.",
+                         lines)
         self.assertEqual(p.outputs["closes"], ["old"])
         self.assertEqual(p.outputs["componentsRemoved"][0]["database"], True)
         # Its host is said with it, not again; folderRemoves still has it.
@@ -3047,6 +3147,292 @@ class TestComponentsRemoved(Base):
         bad = {"name": "old", "stack": "go", "path": "../old", "version": "1.27"}
         p, _c = self.copy_declares([API, WEB, bad], [API, WEB])
         self.assertNotIn("componentsRemoved", p.outputs)
+
+
+class TestLeftovers(Base):
+    """Stage 6.1c-1, step 13f: what a component that used the database leaves (its two
+    roles on the shared project, its database user, its account), its images, and the
+    database no longer used. The plan only reads and says; it proposes a start of the
+    stopped instance only on evidence readable while it is stopped."""
+
+    answers = TestUndeclaredServices.answers
+    under = TestUndeclaredServices.under
+    calls = TestUndeclaredServices.calls
+
+    def planned(self, answers, components=None):
+        self.write("# aleogr-ci 2 web:web:go:1.27 deploy=dev:web\n",
+                   ".github/workflows/ci.yml")
+        return self.plan(decl(components or [WEB], environments=True), answers)
+
+    def leftover(self, roles=None, users=None, state="stopped", database=None, **over):
+        """A declaration of web (no database) whose access is read as `roles` and
+        `users`, the database read as `database` (database_removing's arguments)."""
+        a = self.answers(**over)
+        a["gcp-cloud-sql_access-remove"] = access_removing(roles, users, state)
+        a["gcp-cloud-sql_database-remove"] = database_removing(**(database or {}))
+        return a
+
+    WEB_OFF = ("This plan removes the database access of web (its roles, its database "
+               "user%s): project-apply runs it only with confirmRemove=web.")
+
+    def test_every_component_uses_the_database_one_read_and_no_line(self):
+        # pilot as it is today: every component declares the database. Step 13f reads
+        # the images of the repository, and nothing else; no line, no key.
+        a = self.answers(database=True)
+        del a["gcp-cloud-sql_access-remove"], a["gcp-cloud-sql_database-remove"]
+        p, c = self.planned(a, [WEB_DB])
+        self.assertEqual(self.calls(c, "gcp-artifact-registry_images-remove"), [
+            {"projectId": PID, "project": "demo", "region": "us-central1",
+             "declared": "web", "list": "yes"}])
+        self.assertEqual(self.under(p), [])
+        for key in ("removes", "removal"):
+            self.assertNotIn(key, p.outputs)
+        self.assertEqual(p.status, "unchanged")
+
+    def test_no_database_and_nothing_left_reads_and_says_nothing(self):
+        # A declaration that never had a database: the roles are read (none held), the
+        # instance is read stopped, and with no evidence nothing more is read.
+        p, c = self.planned(self.leftover())
+        base = {"sharedProjectId": PID, "instance": "aleogr-shared", "project": "demo",
+                "projectId": PID, "environment": "dev", "components": "web",
+                "mode": "plan"}
+        self.assertEqual(self.calls(c, "gcp-cloud-sql_access-remove"), [
+            dict(base, part="roles"), dict(base, part="users")])
+        self.assertNotIn("gcp-cloud-sql_database-remove", c.skills())
+        self.assertEqual(self.under(p), [])
+        self.assertNotIn("removes", p.outputs)
+        self.assertEqual((p.status, skill.answer_lines(p)[-1]),
+                         ("unchanged", skill.NOTHING_TO_DO))
+        # Running: the users and the database are read, evidence or not; none is there.
+        p, c = self.planned(self.leftover(state="running"))
+        self.assertEqual(self.calls(c, "gcp-cloud-sql_database-remove"), [
+            {"sharedProjectId": PID, "instance": "aleogr-shared", "project": "demo",
+             "environment": "dev", "mode": "plan"}])
+        self.assertEqual(self.under(p), [])
+        self.assertNotIn("removes", p.outputs)
+
+    def test_the_database_taken_off_the_last_component_stopped(self):
+        # web no longer declares the database, here and in the repository; its account
+        # still holds the two roles: evidence, so the stopped instance is to be started.
+        p, c = self.planned(self.leftover(roles={"web": "removable"},
+                                          database={"state": "not-read",
+                                                    "instance": "stopped"}))
+        self.assertEqual(len(self.calls(c, "gcp-cloud-sql_database-remove")), 1)
+        self.assertEqual(p.items[-1], ("removals", "the database access of web, the "
+                                       "database demo_dev", "remove"))
+        self.assertEqual(self.under(p), [
+            self.WEB_OFF % " if it exists",
+            "This plan removes the database demo_dev if it exists, after a copy kept 30 "
+            "days: project-apply runs it only with confirmRemove=demo_dev.",
+            skill.START_LINE])
+        self.assertEqual(p.outputs["removes"], ["web", "demo_dev"])
+        self.assertEqual(p.outputs["removal"], {"pieces": {"web": ["roles", "user"]},
+                                                "database": "demo_dev", "start": True})
+        self.assertEqual(p.status, "would-update")
+        self.assertNotIn(PID + "-aleogr-copies", json.dumps(p.outputs))
+
+    def test_the_database_taken_off_the_last_component_running(self):
+        p, _c = self.planned(self.leftover(roles={"web": "removable"},
+                                           users={"web": "removable"}, state="running",
+                                           database={"state": "removable"}))
+        self.assertEqual(self.under(p), [
+            self.WEB_OFF % "",
+            "This plan removes the database demo_dev, after a copy kept 30 days: "
+            "project-apply runs it only with confirmRemove=demo_dev."])
+        self.assertEqual(p.outputs["removal"], {"pieces": {"web": ["roles", "user"]},
+                                                "database": "demo_dev", "start": False})
+        # Running and nothing of web left: only the database, found by its read.
+        p, _c = self.planned(self.leftover(state="running",
+                                           database={"state": "removable"}))
+        self.assertEqual(p.outputs["removes"], ["demo_dev"])
+        self.assertEqual(p.items[-1], ("removals", "the database demo_dev", "remove"))
+
+    def test_one_of_two_loses_the_database_and_the_database_stays(self):
+        a = self.leftover(roles={"web": "removable"}, users={"web": "removable"},
+                          state="running")
+        del a["gcp-cloud-sql_database-remove"]  # a call would raise
+        p, c = self.planned(a, [dict(API, database=True), WEB])
+        self.assertEqual([x["components"] for x in self.calls(
+            c, "gcp-cloud-sql_access-remove")], ["web", "web"])
+        self.assertEqual(p.outputs["removes"], ["web"])
+        self.assertIn(self.WEB_OFF % "", self.under(p))
+        # A declared database component's access is never read for a removal.
+        self.assertFalse(any("api" in x["components"].split(",") for x in self.calls(
+            c, "gcp-cloud-sql_access-remove")))
+
+    def test_the_repository_copy_still_declares_it_nothing_before_the_merge(self):
+        a = self.leftover(roles={"web": "removable"}, users={"web": "removable"},
+                          state="running")
+        a["github_checkout-setup"] = res(state="differs", data={"repositoryCopy": {
+            "json": True, "value": decl([WEB_DB], environments=True)}})
+        p, c = self.planned(a)
+        self.assertNotIn("gcp-cloud-sql_access-remove", c.skills())
+        self.assertNotIn("removes", p.outputs)
+
+    def test_an_undeclared_database_component_whole(self):
+        a = self.leftover(roles={"old": "removable"}, users={"old": "removable"},
+                          state="running",
+                          services=[run_service("old", database=True)],
+                          removed=removing({"old": ("removable", "kept-database")}))
+        a["gcp-artifact-registry_images-remove"] = images_removing(["web", "old"])
+        p, c = self.planned(a, [WEB_DB])
+        self.assertEqual(self.under(p), [
+            "This plan removes the component old (its service, its roles, its database "
+            "user, its account, its images): project-apply runs it only with "
+            "confirmRemove=old."])
+        self.assertEqual(p.outputs["removal"]["pieces"], {
+            "old": ["service", "roles", "user", "account", "images"]})
+        self.assertEqual(self.calls(c, "gcp-artifact-registry_images-remove")[1], {
+            "projectId": PID, "project": "demo", "region": "us-central1",
+            "declared": "web", "components": "old", "mode": "plan"})
+        # The database stays: web uses it.
+        self.assertNotIn("gcp-cloud-sql_database-remove", c.skills())
+
+    def test_an_account_left_is_evidence_and_waits_for_its_user(self):
+        accounts = [{"name": "demo-old", "component": "old"}]
+        a = self.leftover(database={"state": "not-read", "instance": "stopped"})
+        a["gcp_deploy-list"] = res(services=[run_service("web")], policyUnread=[],
+                                   accounts=accounts)
+        a["gcp_deploy-remove"] = removing({"old": ("absent", "removable")})
+        p, c = self.planned(a)
+        self.assertEqual(self.calls(c, "gcp_deploy-remove"), [
+            {"projectId": PID, "project": "demo", "region": "us-central1",
+             "components": "old", "ciAccount": "demo-ci@%s.iam.gserviceaccount.com" % PID,
+             "sharedProjectId": PID, "usersGone": "old", "mode": "plan"}])
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {"old": ["user", "account"]}, "database": "demo_dev", "start": True})
+        self.assertEqual(p.outputs["removes"], ["old", "demo_dev"])
+        self.assertEqual(self.under(p)[0], (
+            "This plan removes the component old (its database user if it exists, its "
+            "account): project-apply runs it only with confirmRemove=old."))
+        self.assertIn(skill.START_LINE, self.under(p))
+        # Holding more than the tooling gave it: no evidence, its own sentence, no start.
+        a["gcp_deploy-remove"] = removing({"old": ("absent", "kept")})
+        p, c = self.planned(a)
+        self.assertNotIn("gcp-cloud-sql_database-remove", c.skills())
+        self.assertNotIn("removes", p.outputs)
+        self.assertEqual(self.under(p), [skill.KEPT_LINE % "old"])
+
+    def test_no_evidence_while_stopped_starts_nothing(self):
+        # An undeclared service with no role and no database setting: 6.1b's removal, and
+        # no start (its user, if any, is found once the instance runs).
+        a = self.leftover(services=[run_service("old")], database={"state": "not-read"})
+        del a["gcp-cloud-sql_database-remove"]  # a call would raise
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {"old": ["service", "account"]}, "database": None, "start": False})
+        self.assertNotIn(skill.START_LINE, self.under(p))
+
+    def test_what_is_not_the_toolings_is_said_and_never_removed(self):
+        a = self.leftover(roles={"web": "needs attention"},
+                          users={"web": "needs attention"}, state="running",
+                          database={"state": "removable", "copies": "needs attention"})
+        a["gcp-artifact-registry_images-remove"] = images_removing(["web"],
+                                                                   others=["web%2Fx"])
+        p, _c = self.planned(a)
+        self.assertNotIn("removes", p.outputs)
+        self.assertEqual(self.under(p), [
+            skill.ROLES_CONDITION_LINE % "web", skill.USER_OTHER_TYPE_LINE % "web",
+            skill.COPIES_NOT_READY_LINE,
+            "The image web%2Fx is in the repository demo; its name is not a component's, "
+            "so it is never removed by this tooling."])
+
+    def test_an_image_alone_and_one_the_copy_declares(self):
+        a = self.leftover()
+        a["gcp-artifact-registry_images-remove"] = images_removing(["web", "old"])
+        p, c = self.planned(a)
+        listed, planned = self.calls(c, "gcp-artifact-registry_images-remove")
+        self.assertEqual(listed["declared"], "web")
+        self.assertEqual(planned["components"], "old")
+        self.assertEqual(p.outputs["removes"], ["old"])
+        self.assertEqual(p.outputs["removal"]["pieces"], {"old": ["images"]})
+        self.assertEqual(p.items[-1], ("removals", "1 component no longer declared",
+                                       "remove"))
+        self.assertEqual(self.under(p), [
+            "This plan removes the component old (its images): project-apply runs it "
+            "only with confirmRemove=old."])
+        # The repository's copy still declares it: never before the merge; the copy not
+        # read: none.
+        r = p.reads
+        r.repository_components = [{"name": "old"}]
+        self.assertEqual(skill.image_candidates(r), [])
+        r.repository_components = None
+        self.assertEqual(skill.image_candidates(r), [])
+
+    def test_reads_that_fail_are_said_and_remove_nothing(self):
+        a = self.leftover()
+        a["gcp-cloud-sql_access-remove"] = res("failed", answer=["It failed."],
+                                               components=[])
+        a["gcp-artifact-registry_images-remove"] = res("failed", answer=["It failed."])
+        p, _c = self.planned(a)
+        self.assertIsNone(p.failure)
+        self.assertEqual(self.under(p), [
+            "The database access of web was not read: nothing of it is removed.",
+            "The images of the repository demo were not read: none is removed."])
+        self.assertNotIn("removes", p.outputs)
+
+    def test_evidence_and_the_instance_starting_is_said(self):
+        p, c = self.planned(self.leftover(roles={"web": "removable"}, state="starting"))
+        self.assertNotIn("gcp-cloud-sql_database-remove", c.skills())
+        self.assertEqual(p.outputs["removal"], {"pieces": {"web": ["roles"]},
+                                                "database": None, "start": False})
+        self.assertIn("The database users were not read: the shared instance is "
+                      "starting.", self.under(p))
+
+    def test_the_shared_project_unreadable(self):
+        dev = everything()["gcp_environment-describe"]
+        failing = (lambda args: copy.deepcopy(
+            res("failed", answer=["It failed for %s." % SHARED])
+            if args.get("platform") == "shared" else dev))
+        # Only declared components to look at: nothing of them is read, no failure.
+        a = self.leftover()
+        a["gcp_environment-describe"] = failing
+        p, c = self.planned(a)
+        self.assertIsNone(p.failure)
+        self.assertNotIn("gcp-cloud-sql_access-remove", c.skills())
+        # A component no longer declared: the plan ends, with today's sentence.
+        a = self.leftover(services=[run_service("old")])
+        a["gcp_environment-describe"] = failing
+        p, c = self.planned(a)
+        self.assertEqual((p.status, p.pending[0]["item"]), ("failed", "removals"))
+        self.assertEqual(skill.answer_lines(p), [skill.SHARED_UNREADABLE])
+
+    def test_five_a_call(self):
+        names = ["a%d" % i for i in range(6)]
+        comps = [dict(WEB, name=n, path=n) for n in names]
+        a = self.leftover(**{"gcp_deploy-list": res(services=[], policyUnread=[],
+                                                    accounts=[])})
+        p, c = self.planned(a, comps)
+        self.assertEqual([x["components"] for x in self.calls(
+            c, "gcp-cloud-sql_access-remove") if x["part"] == "roles"],
+            ["a0,a1,a2,a3,a4", "a5"])
+
+    def test_not_read_while_the_services_have_an_action(self):
+        a = self.leftover(roles={"web": "removable"})
+        a["gcp_deploy-describe"] = res(services=[], missing=["web"], differing=[],
+                                       waiting=[])
+        p, c = self.planned(a)
+        for name in ("gcp-cloud-sql_access-remove", "gcp-artifact-registry_images-remove"):
+            self.assertNotIn(name, c.skills())
+        self.assertNotIn("removes", p.outputs)
+
+    def test_the_proposal_that_takes_the_database_off(self):
+        a = addressed(**{"github_checkout-setup": res(
+            state="differs", data={"repositoryCopy": {"json": True, "value": decl(
+                [API, WEB_DB], environments=True)}})})
+        a["github_pull-request-open"] = res(folder="ready",
+                                            changed=[".aleogr/project.json"],
+                                            openPullRequest=None)
+        p, _c = self.plan(decl([API, WEB], environments=True), a)
+        lines = skill.answer_lines(p)
+        self.assertIn("Applying this after the merge removes the database access of web "
+                      "(its roles, its database user), under confirmRemove.", lines)
+        self.assertIn("Applying this after the merge removes the database demo_dev, after "
+                      "a copy kept 30 days, under confirmRemove.", lines)
+        # Another component still uses it: the database stays.
+        p, _c = self.plan(decl([dict(API, database=True), WEB], environments=True), a)
+        lines = skill.answer_lines(p)
+        self.assertFalse(any("removes the database demo_dev" in l for l in lines))
 
 
 class TestStatusAndLastLine(unittest.TestCase):

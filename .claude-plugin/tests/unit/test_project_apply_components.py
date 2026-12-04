@@ -434,6 +434,11 @@ class TestRemovalWaiting(unittest.TestCase):
         self.assertEqual(h.calls, [])
 
 
+# Stage 6.1c-1: the proposal's sentence of the database no component uses any more, said
+# after its component's (6.1b's sentence of what stayed for part 6.1c is gone).
+DATABASE_LINE = PP.DATABASE_FOLDER_LINE % "demo_dev"
+
+
 class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
     def proposed(self, go, decl_components=None, **outputs):
         d = dict(DECL, components=decl_components or [
@@ -447,7 +452,7 @@ class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
         original = PP.folder_removes_lines
         PP.folder_removes_lines = lambda r: [
             "Applying this after the merge removes the component web: its service, under "
-            "confirmRemove.", PP.DATABASE_STAYS_LINE]
+            "confirmRemove.", DATABASE_LINE]
         try:
             return Harness([p], {"go_setup": go, "github_pull-request-open": PR}).run()
         finally:
@@ -464,11 +469,11 @@ class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
         self.assertTrue(a["paths"].endswith(",web/go.mod,web/main.go,web/main_test.go"))
         self.assertEqual(a["title"], "Remove the component web")
         self.assertEqual(a["note"], "Applying this after the merge removes the component "
-                         "web: its service, under confirmRemove. " + PP.DATABASE_STAYS_LINE)
+                         "web: its service, under confirmRemove. " + DATABASE_LINE)
         self.assertIn("go_setup component=web: removed", h.lines)
         self.assertIn("The folder web stays and is no longer built or deployed: it is the "
                       "owner's to remove.", h.lines)
-        self.assertIn(PP.DATABASE_STAYS_LINE, h.lines)
+        self.assertIn(DATABASE_LINE, h.lines)
         self.assertEqual(h.block["status"], "updated")
 
     def test_a_path_outside_the_folder_is_never_named(self):
