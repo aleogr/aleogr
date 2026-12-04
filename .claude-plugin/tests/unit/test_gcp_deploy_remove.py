@@ -248,10 +248,26 @@ class TestTheAccount(unittest.TestCase):
         self.assertFalse(any("service-accounts describe" in line for line in ctx.ran))
 
     def test_the_service_absent_and_the_account_left_is_removed(self):
-        r, ctx = run(component(service=None))
+        # With the shared project given and read, holding no role of the account.
+        a = component(service=None)
+        a[SHARED_POLICY] = [ok({"bindings": []})]
+        r, ctx = run(a, sharedProjectId=SHARED)
         self.assertEqual(ctx.writes, [delete_account()])
         self.assertEqual(entry(r), {"component": "old", "service": "absent",
                                     "account": "removed", "state": "removed"})
+
+    def test_the_service_absent_without_the_shared_project_keeps_the_account(self):
+        # Its DB_USER can no longer be seen: a second run that lacks the shared project
+        # never removes a database component's account.
+        for mode in ("plan", "apply"):
+            with self.subTest(mode=mode):
+                r, ctx = run(component(service=None), mode=mode)
+                self.assertEqual(ctx.writes, [])
+                self.assertEqual(entry(r), {
+                    "component": "old", "service": "absent", "account": "kept-database",
+                    "state": "unchanged", "note": skill.KEPT_DATABASE_LINE % "old"})
+                self.assertEqual(r.status, "unchanged")
+                self.assertIn(skill.KEPT_DATABASE_LINE % "old", r.lines)
 
     def test_removable_policies(self):
         for policy in ({}, {"etag": "x"}, {"bindings": []}, ACCOUNT_POLICY):

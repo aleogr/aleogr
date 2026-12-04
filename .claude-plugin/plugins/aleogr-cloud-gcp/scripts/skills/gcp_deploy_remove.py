@@ -29,7 +29,8 @@ The rules are this module's, pinned by its unit tests
      `sharedProjectId` was given and its policy cannot be read; `removable` when its
      bindings are exactly the CI account with `roles/iam.serviceAccountUser`, or none;
      `kept` for anything else. Without `sharedProjectId`, an account whose service has
-     no DB_USER is judged by its own policy only.
+     no DB_USER is judged by its own policy only, and an account whose service is
+     `absent` (its DB_USER can no longer be seen) is `kept-database`, never `removable`.
    - a read that fails: the component is `failed`, nothing of it is removed; the others
      go on.
 3. The two writes run only with mode=apply, through ctx.write, after each command passed
@@ -378,6 +379,12 @@ def judge_account(ctx, args, component, svc, shared):
     if not isinstance(policy, dict):
         return None
     database = svc is not None and L.has_database(svc)
+    if svc is None and shared.shared is None:
+        # The service is gone, so its DB_USER can no longer be seen, and the shared
+        # project was not given: nothing tells that this is not a database component's
+        # account, so it is kept (a second run that lacks the shared project never
+        # removes it).
+        database = True
     if shared.shared is not None:
         shared_policy = shared.get()
         if shared_policy is None or holds_a_role(shared_policy, account):
