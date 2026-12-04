@@ -3044,15 +3044,31 @@ class TestCloseAtOnce(unittest.TestCase):
         self.assertEqual(h.lines.count(skill.CLOSE_NO_PROJECT % ("dev", "web")), 1)
         self.assertEqual([l for l in h.lines if "Closed at once" in l], [])
         self.assertEqual(h.carry["closeNoProject"], ["dev"])
-        self.assertTrue(h.carry["closeDone"])
+        # Not done: the next command of the run looks for the project again.
+        self.assertFalse(h.carry["closeDone"])
 
-    def test_a_project_not_found_is_said_again_by_a_later_command_of_the_run(self):
+    def test_a_project_not_found_is_looked_for_again_by_a_later_command_of_the_run(self):
+        # The active account may have changed: the close is tried again, and done.
         carry = skill.new_carry()
-        carry["closeDone"] = True
         carry["closeNoProject"] = ["dev"]
         h = Harness([self.plan()], self.answers(), carry=carry).run()
-        self.assertEqual(names(h), ["github_pull-request-open"])
-        self.assertEqual(h.lines.count(skill.CLOSE_NO_PROJECT % ("dev", "web")), 1)
+        self.assertEqual(names(h), ["gcp_environment-describe", "gcp_deploy-setup",
+                                    "github_pull-request-open"])
+        self.assertEqual([l for l in h.lines if "was not found" in l], [])
+        self.assertTrue(h.carry["closeDone"])
+        self.assertEqual(h.carry["closeNoProject"], [])
+
+    def test_a_component_only_the_folder_declares_public_is_not_left_open(self):
+        # The folder takes public from web and gives it to api, not merged: the pass
+        # leaves open only what the repository's copy also declares public.
+        d = dict(DECL, components=[
+            {"name": "api", "stack": "go", "path": "api", "version": "1.27", "public": True},
+            {"name": "web", "stack": "go", "path": "web", "version": "1.27"}])
+        p = self.plan(decl=d, repositoryPublic=["web"], database=None,
+                      repositoryDatabaseComponents=[])
+        h = Harness([p], self.answers()).run()
+        a = h.called("gcp_deploy-setup")[0][1]
+        self.assertEqual((a["components"], a["public"]), ("api,web", ""))
 
     def test_the_carry_holds_only_names_of_environments_not_found(self):
         carry = skill.new_carry()

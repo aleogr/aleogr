@@ -5,7 +5,7 @@ CALLED ^projects list .*labels\.aleogr-project=demo AND labels\.aleogr-environme
 NOT_CALLED ^run services
 COUNT 1 ^gh pr create
 OUTPUT ^github_pull-request-open: created$
-OUTPUT ^The GCP project of dev was not found with the active account: nothing was closed there\. If the service of web exists, it may still be open\.$
+OUTPUT ^The GCP project of dev was not found with the active account: nothing was closed there\. If the service of web exists, it may still be open: with the right account active, /aleogr:project-apply confirm=yes tries again\.$
 OUTPUT "item": "pull request #7 is open"
 OUTPUT "status": "updated"
 OUTPUT_NOT Closed at once|gcp_deploy-setup

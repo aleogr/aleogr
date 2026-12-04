@@ -141,7 +141,9 @@ OPENED_SENTENCE = ("This run opened %s to the public: anyone on the internet rea
                    "no login.")
 CLOSED_AT_ONCE = ("Closed at once, before the merge: %s no longer answers without the login.")
 CLOSE_NO_PROJECT = ("The GCP project of %s was not found with the active account: nothing "
-                    "was closed there. If the service of %s exists, it may still be open.")
+                    "was closed there. If the service of %s exists, it may still be open: "
+                    "with the right account active, /aleogr:project-apply confirm=yes "
+                    "tries again.")
 CLOSE_NOT_DONE = ("The service of %s may still be open: it could not be closed at once. "
                   "Nothing was proposed. Run /aleogr:project-apply confirm=yes again: it tries "
                   "to close it again before anything else.")
@@ -1083,10 +1085,16 @@ class Apply(object):
         if not names or not self.confirmed():
             return
         if self.carry["closeDone"]:
-            # An earlier command of this run did it: what it did not find is said again.
-            self.say_no_project(names)
             return
         d = self.decl()
+        # Left open by the pass: only what the folder AND the repository's copy declare
+        # public. A component the folder alone declares public is not merged yet, so a
+        # service of it that is open is closed as any other.
+        keep = set(n for n in (p.outputs.get("repositoryPublic") or [])
+                   if isinstance(n, str))
+        # A project not found by an earlier command of this run is looked for again:
+        # the active account may have changed.
+        self.carry["closeNoProject"] = []
         what = "the close of %s" % _join(names)
         stop = (lambda said: self.close_stop(names, said))
         for environment in sorted(d.data.get("environments") or {}):
@@ -1108,18 +1116,21 @@ class Apply(object):
             if not isinstance(project_id, str) or not PROJECT_ID_RE.fullmatch(project_id):
                 stop([])
             # Said closed only once the pass ended well: read again, nothing left open.
-            for n in self.security_pass(d, environment, project_id, what, stop):
+            for n in self.security_pass(d, environment, project_id, what, stop, keep):
                 if n not in self.carry["closedAtOnce"]:
                     self.carry["closedAtOnce"].append(n)
             self.say_closed()
-        self.carry["closeDone"] = True
+        # Done only when every environment's project was found: otherwise the next
+        # command of the run tries again.
+        self.carry["closeDone"] = not self.carry["closeNoProject"]
 
-    def security_pass(self, d, environment, project_id, what, stop):
+    def security_pass(self, d, environment, project_id, what, stop, keep=None):
         """gcp_deploy-setup closeOnly=yes for one environment: the security pass alone,
         with the declaration's components and its `public`. It returns the components
         whose service it closed, once it ended well; a pass that does not end well ends
         the run through `stop`, with what the pass said was still open."""
-        r = self.call(CLOUD, "gcp_deploy-setup", close_args(d, environment, project_id),
+        r = self.call(CLOUD, "gcp_deploy-setup",
+                      close_args(d, environment, project_id, keep),
                       what=what, step=False, line=CLOSE_LINE)
         st = _status(r)
         closed = [n for n in (_out(r).get("closed") or [])
@@ -2869,13 +2880,15 @@ class _Final(Exception):
 CLOSE_LINE = "gcp_deploy-setup closeOnly=yes"
 
 
-def close_args(d, environment, project_id):
-    """The arguments of gcp_deploy-setup closeOnly=yes for the folder's declaration `d`:
-    its components, and the ones it declares public (none: an empty `public`), which
-    the pass leaves open."""
+def close_args(d, environment, project_id, keep=None):
+    """The arguments of gcp_deploy-setup closeOnly=yes for the declaration `d`: its
+    components, and the ones it declares public (none: an empty `public`), which the
+    pass leaves open. With `keep` (the close at once, from a declaration that is not
+    merged), only the public components that are also in `keep` are left open."""
+    public = [n for n in d.public_names if keep is None or n in keep]
     return {"projectId": project_id, "project": d.name, "environment": environment,
             "region": d.region, "components": ",".join(d.names),
-            "public": ",".join(d.public_names), "closeOnly": "yes", "mode": "apply"}
+            "public": ",".join(public), "closeOnly": "yes", "mode": "apply"}
 
 
 DATABASE_STEPS = {
