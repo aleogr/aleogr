@@ -1,0 +1,14 @@
+# Stage 6.1b, step 13e: the list also holds handmade, a service the tooling did not make (no
+# label of it, another account), which lets everyone in. It is told, for the owner, and
+# never closed or removed: no row, no status, nothing more is read of it but its access
+# policy.
+CALLED ^run services get-iam-policy handmade --project=aleogr-dev-demo-ab12 --region=us-central1 --format=json$
+NOT_CALLED ^run services describe handmade
+OUTPUT ^The service handmade is not this tooling's: it is never closed or removed by it, and needs attention\.$
+OUTPUT ^It lets in everyone \(allUsers or allAuthenticatedUsers\)\.$
+OUTPUT "notTooling": \["handmade"\]
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT_NOT "removes"|closesUndeclared|^\| removals|services no longer declared
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run (deploy|services update)|^iam service-accounts list
+OUTPUT_NOT compute@|allUsers"
