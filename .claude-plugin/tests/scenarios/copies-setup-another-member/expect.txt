@@ -1,0 +1,15 @@
+# Another member on the bucket's policy: it needs attention, nothing is changed, and the
+# member is not named.
+NOT_CALLED ^storage buckets (create|add-iam-policy-binding)
+OUTPUT "status": "blocked"
+OUTPUT "state": "needs attention"
+OUTPUT "differs": \["its access policy"\]
+OUTPUT ^The copies bucket of the shared project needs attention: its access policy is not what this tooling makes\. It is never changed by this tooling, and no copy is written to it\.$
+OUTPUT "reason": "needs attention"
+OUTPUT_NOT someone|example\.com
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^storage (buckets (update|delete|remove-iam-policy-binding|set-iam-policy)|objects|rm|cp)
+NOT_CALLED --role=roles/storage\.(objectAdmin|admin)|--member=(user|group|allUsers)
+OUTPUT_NOT ERROR:|404
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|@|gserviceaccount|p123456789012
+OUTPUT_NOT aleogr-shared-ab12|gs://|gserviceaccount

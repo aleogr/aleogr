@@ -1,0 +1,11 @@
+{
+  "name": "aleogr-shared",
+  "project": "aleogr-shared-ab12",
+  "region": "us-central1",
+  "state": "STOPPED",
+  "serviceAccountEmailAddress": "p123456789012-abc123@gcp-sa-cloud-sql.iam.gserviceaccount.com",
+  "settings": {
+    "activationPolicy": "NEVER",
+    "tier": "db-f1-micro"
+  }
+}

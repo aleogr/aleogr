@@ -1,0 +1,33 @@
+{
+  "bindings": [
+    {
+      "members": [
+        "projectEditor:aleogr-shared-ab12",
+        "projectOwner:aleogr-shared-ab12"
+      ],
+      "role": "roles/storage.legacyBucketOwner"
+    },
+    {
+      "members": [
+        "projectViewer:aleogr-shared-ab12"
+      ],
+      "role": "roles/storage.legacyBucketReader"
+    },
+    {
+      "members": [
+        "projectEditor:aleogr-shared-ab12",
+        "projectOwner:aleogr-shared-ab12"
+      ],
+      "role": "roles/storage.legacyObjectOwner"
+    },
+    {
+      "members": [
+        "projectViewer:aleogr-shared-ab12"
+      ],
+      "role": "roles/storage.legacyObjectReader"
+    }
+  ],
+  "etag": "CAE=",
+  "kind": "storage#policy",
+  "version": 1
+}

@@ -1,0 +1,13 @@
+# A bucket as declared holding only Google's four legacy bindings (an earlier run made it
+# and its bindings were refused): the two roles are given, nothing else is changed.
+NOT_CALLED ^storage buckets create
+COUNT 2 ^storage buckets add-iam-policy-binding gs://aleogr-shared-ab12-aleogr-copies --member=serviceAccount:p123456789012-abc123@gcp-sa-cloud-sql\.iam\.gserviceaccount\.com --role=roles/storage\.object(Creator|Viewer) --format=none$
+OUTPUT "status": "updated"
+OUTPUT "state": "as declared"
+NOT_CALLED projectEditor|projectOwner|projectViewer
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^storage (buckets (update|delete|remove-iam-policy-binding|set-iam-policy)|objects|rm|cp)
+NOT_CALLED --role=roles/storage\.(objectAdmin|admin)|--member=(user|group|allUsers)
+OUTPUT_NOT ERROR:|404
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|@|gserviceaccount|p123456789012
+OUTPUT_NOT aleogr-shared-ab12|gs://|gserviceaccount

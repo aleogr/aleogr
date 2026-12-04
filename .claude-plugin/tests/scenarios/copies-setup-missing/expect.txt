@@ -1,0 +1,21 @@
+# No copies bucket: it is made with its exact flags and the plugin's lifecycle file, the
+# instance's own account is given its two roles, then the bucket is read back.
+CALLED ^sql instances describe aleogr-shared --project=aleogr-shared-ab12 --format=json$
+CALLED ^storage buckets create gs://aleogr-shared-ab12-aleogr-copies --project=aleogr-shared-ab12 --location=us-central1 --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 --lifecycle-file=/.*/aleogr-db-gcp-cloud-sql/scripts/copies-lifecycle\.json$
+CALLED ^storage buckets add-iam-policy-binding gs://aleogr-shared-ab12-aleogr-copies --member=serviceAccount:p123456789012-abc123@gcp-sa-cloud-sql\.iam\.gserviceaccount\.com --role=roles/storage\.objectCreator --format=none$
+CALLED ^storage buckets add-iam-policy-binding gs://aleogr-shared-ab12-aleogr-copies --member=serviceAccount:p123456789012-abc123@gcp-sa-cloud-sql\.iam\.gserviceaccount\.com --role=roles/storage\.objectViewer --format=none$
+ORDER ^storage buckets create >> ^storage buckets add-iam-policy-binding
+COUNT 2 ^storage buckets describe gs://aleogr-shared-ab12-aleogr-copies --format=json$
+CALLED ^storage buckets get-iam-policy gs://aleogr-shared-ab12-aleogr-copies --format=json$
+NOT_CALLED ^sleep
+OUTPUT "status": "updated"
+OUTPUT "state": "as declared"
+OUTPUT ^Made the copies bucket of the shared project in us-central1, copies kept 30 days\.$
+OUTPUT ^The instance aleogr-shared may now write a copy \(roles/storage\.objectCreator\)\.$
+OUTPUT ^The instance aleogr-shared may now read a copy back \(roles/storage\.objectViewer\)\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^storage (buckets (update|delete|remove-iam-policy-binding|set-iam-policy)|objects|rm|cp)
+NOT_CALLED --role=roles/storage\.(objectAdmin|admin)|--member=(user|group|allUsers)
+OUTPUT_NOT ERROR:|404
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|@|gserviceaccount|p123456789012
+OUTPUT_NOT aleogr-shared-ab12|gs://|gserviceaccount
