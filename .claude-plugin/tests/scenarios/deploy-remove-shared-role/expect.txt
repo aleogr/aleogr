@@ -1,0 +1,11 @@
+# No DB_USER, but the account holds a role on the shared project: a database component's
+# account, kept. The shared project's policy is read once, and its id is never printed.
+CALLED ^projects get-iam-policy demo-shared-1 --format=json$
+AT_MOST 1 ^projects get-iam-policy
+OUTPUT "status": "would-remove"
+OUTPUT \{ "component": "old", "service": "removable", "account": "kept-database", "state": "removable", "note": "The account, the database user and the roles of old stay: their removal is part 6\.1c\." \}
+OUTPUT_NOT would remove the account
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

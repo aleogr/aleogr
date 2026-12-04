@@ -1,0 +1,10 @@
+# The account has another user beside the CI account: it holds more than the tooling gave it
+# and stays; the service is removed.
+CALLED ^run services delete demo-old
+NOT_CALLED ^iam service-accounts delete
+OUTPUT "status": "removed"
+OUTPUT \{ "component": "old", "service": "removed", "account": "kept", "state": "removed", "note": "The account of old holds more than the tooling gave it, and stays: it needs attention\." \}
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

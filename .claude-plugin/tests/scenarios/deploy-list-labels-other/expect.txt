@@ -1,0 +1,11 @@
+# Named and run as the tooling's, but labelled for another environment, or with no label of
+# its component: not the tooling's (only the three labels are compared, the location label of
+# Google is not looked at).
+OUTPUT \{ "name": "demo-api", "component": null, "tooling": false, "database": false, "publicMembers": false \}
+OUTPUT \{ "name": "demo-web", "component": null, "tooling": false, "database": false, "publicMembers": false \}
+OUTPUT \{ "name": "demo-www", "component": "www", "tooling": true, "database": false, "publicMembers": null \}
+COUNT 2 get-iam-policy
+NOT_CALLED get-iam-policy demo-www
+NOT_CALLED ^(run deploy|run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts|iap web|projects)
+NOT_CALLED ^sleep
+OUTPUT_NOT serviceAccount|gserviceaccount|123456789012|ERROR:|PERMISSION_DENIED|DB_PASS|cloud\.googleapis

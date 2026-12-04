@@ -1,0 +1,12 @@
+# A project with no service: an empty list, not a failure.
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 1 ^run services
+AT_MOST 1 ^run services
+OUTPUT "status": "unchanged"
+OUTPUT "mode": "plan"
+OUTPUT "services": \[ ?\]
+OUTPUT "policyUnread": \[ ?\]
+OUTPUT ^aleogr-dev-demo-ab12 has no Cloud Run service in us-central1\.$
+NOT_CALLED ^(run deploy|run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts|iap web|projects)
+NOT_CALLED ^sleep
+OUTPUT_NOT serviceAccount|gserviceaccount|123456789012|ERROR:|PERMISSION_DENIED|DB_PASS|cloud\.googleapis

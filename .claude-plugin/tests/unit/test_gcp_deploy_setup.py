@@ -1090,5 +1090,54 @@ class TestAborted(unittest.TestCase):
         self.assertEqual(len(r.lines), 3)
 
 
+
+class TestCloseOnlyAnUndeclaredComponent(unittest.TestCase):
+    """Stage 6.1b: the orchestrator passes closeOnly=yes the undeclared components alone,
+    without public=. Such a call closes an open service of a component in `components`,
+    and reads or touches no other service (here web, declared public and open)."""
+
+    def test_it_closes_the_undeclared_one_and_touches_no_other(self):
+        old = service(**{"metadata/name": "demo-old",
+                         "metadata/labels": {"aleogr-project": "demo",
+                                             "aleogr-environment": "dev",
+                                             "aleogr-component": "old"},
+                         "metadata/annotations": OPEN_ANNOTATIONS})
+        closed_old = service(**{"metadata/name": "demo-old"})
+        a = reads()
+        a.update({
+            "run services describe demo-old": [ok(old), ok(closed_old)],
+            "run services get-iam-policy demo-old": [ok(PUBLIC_MEMBER), ok(OPEN_POLICY)],
+            "iap web get-iam-policy --resource-type=cloud-run --service=demo-old": ok({}),
+            # The declared public service: open, and never to be read or touched here.
+            "run services describe demo-web": ok(OPEN_SERVICE),
+            "run services get-iam-policy demo-web": ok(OPEN_POLICY),
+        })
+        r, ctx = close(a, components="old")
+        self.assertEqual(r.status, "updated")
+        self.assertEqual((out(r)["closed"], out(r)["toClose"]), (["old"], []))
+        self.assertEqual(out(r)["services"], [{"component": "old", "exists": True,
+                                               "open": False}])
+        self.assertEqual(lines_of(ctx), [
+            GOLDEN["5.2"].replace("demo-web", "demo-old"),
+            GOLDEN["5.3"].replace("demo-web", "demo-old"),
+            GOLDEN["5.4"].replace("demo-web", "demo-old")])
+        for call in ctx.calls:
+            self.assertNotIn("demo-web", call)
+            if call.startswith(("run services", "iap web", "WRITE")):
+                self.assertIn("demo-old", call)
+        self.assertNotIn("--no-iap", " ".join(" ".join(w) for w in ctx.writes))
+
+    def test_without_public_it_keeps_nothing_open(self):
+        # The same component exactly open: without public= the pass closes it whole.
+        old = service(**{"metadata/name": "demo-old",
+                         "metadata/annotations": OPEN_ANNOTATIONS})
+        a = reads(service=[ok(old), ok(service(**{"metadata/name": "demo-old"}))],
+                  policy=[ok(OPEN_POLICY), ok(SERVICE_POLICY)])
+        r, ctx = close(a, components="old")
+        self.assertEqual(lines_of(ctx), [GOLDEN["5.3"].replace("demo-web", "demo-old"),
+                                         GOLDEN["5.4"].replace("demo-web", "demo-old")])
+        self.assertEqual((r.status, out(r)["closed"]), ("updated", ["old"]))
+
+
 if __name__ == "__main__":
     unittest.main()

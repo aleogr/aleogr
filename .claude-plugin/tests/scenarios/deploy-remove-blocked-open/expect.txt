@@ -1,0 +1,11 @@
+# The service of the tooling's is open (the login off): it is removed only once closed.
+NOT_CALLED delete
+NOT_CALLED ^iam service-accounts
+OUTPUT "status": "blocked"
+OUTPUT \{ "component": "old", "service": "blocked", "account": null, "state": "blocked", "reason": "not-closed" \}
+OUTPUT ^The service demo-old is not closed: it is removed only once it is behind the login\.$
+OUTPUT closeOnly=yes
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

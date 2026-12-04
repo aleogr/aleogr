@@ -1,0 +1,11 @@
+# A second run: the service and the account are gone. Nothing to do.
+NOT_CALLED delete
+OUTPUT "status": "unchanged"
+OUTPUT \{ "component": "old", "service": "absent", "account": "absent", "state": "unchanged" \}
+OUTPUT ^The service demo-old does not exist\.$
+OUTPUT ^The account of old does not exist\.$
+OUTPUT ^This run changed nothing\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

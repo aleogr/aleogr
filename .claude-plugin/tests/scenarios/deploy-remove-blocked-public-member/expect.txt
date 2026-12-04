@@ -1,0 +1,8 @@
+# The login is on but allUsers is bound on the service: not closed, blocked.
+NOT_CALLED delete
+OUTPUT "status": "blocked"
+OUTPUT "reason": "not-closed"
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

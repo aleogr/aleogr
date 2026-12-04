@@ -1,0 +1,1 @@
+/aleogr-cloud-gcp:gcp_deploy-remove projectId=aleogr-dev-demox-ab12 project=demo region=us-central1 components=old ciAccount=demo-ci@aleogr-dev-other-ab12.iam.gserviceaccount.com

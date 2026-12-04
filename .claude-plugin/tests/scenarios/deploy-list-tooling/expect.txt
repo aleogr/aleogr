@@ -1,0 +1,13 @@
+# Two services of the tooling's (name, labels, account), one with the setting DB_USER: no
+# access policy is read for them, and no account or setting's value is printed.
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+NOT_CALLED get-iam-policy
+OUTPUT "status": "unchanged"
+OUTPUT \{ "name": "demo-api", "component": "api", "tooling": true, "database": true, "publicMembers": null \}
+OUTPUT \{ "name": "demo-web", "component": "web", "tooling": true, "database": false, "publicMembers": null \}
+OUTPUT ^The service demo-api is this tooling's, of the component api\.$
+OUTPUT ^The service demo-web is this tooling's, of the component web\.$
+OUTPUT_NOT demo_dev|demo-api-user
+NOT_CALLED ^(run deploy|run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts|iap web|projects)
+NOT_CALLED ^sleep
+OUTPUT_NOT serviceAccount|gserviceaccount|123456789012|ERROR:|PERMISSION_DENIED|DB_PASS|cloud\.googleapis

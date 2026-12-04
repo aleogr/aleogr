@@ -1,0 +1,21 @@
+# The service is deleted, asking nothing, and read again; then its account, and the filtered
+# list again (the proofs of 2026-12-04).
+CALLED ^run services delete demo-old --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^iam service-accounts delete demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 1 ^run services delete
+COUNT 1 ^iam service-accounts delete
+COUNT 2 ^run services describe demo-old
+COUNT 2 ^iam service-accounts list
+ORDER ^iam service-accounts get-iam-policy >> ^run services delete
+ORDER ^run services delete >> ^iam service-accounts delete
+OUTPUT "mode": "apply"
+OUTPUT "status": "removed"
+OUTPUT \{ "component": "old", "service": "removed", "account": "removed", "state": "removed" \}
+OUTPUT "removed": \["old"\]
+OUTPUT "pending": \[\]
+OUTPUT ^Removed the service demo-old\.$
+OUTPUT ^Removed the account of old\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

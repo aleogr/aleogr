@@ -1,0 +1,12 @@
+# A run that removed the service and not its account: the service is absent, the account is
+# removed now.
+NOT_CALLED ^run services (delete|get-iam-policy)
+CALLED ^iam service-accounts delete demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --project=aleogr-dev-demo-ab12 --quiet$
+OUTPUT "status": "removed"
+OUTPUT \{ "component": "old", "service": "absent", "account": "removed", "state": "removed" \}
+OUTPUT ^The service demo-old does not exist\.$
+OUTPUT ^Removed the account of old\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

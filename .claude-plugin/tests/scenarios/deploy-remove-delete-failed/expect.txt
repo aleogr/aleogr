@@ -1,0 +1,17 @@
+# The delete of demo-old fails and it is still there: failed, its account is not removed; the
+# next component goes on and is removed.
+CALLED ^run services delete demo-old
+CALLED ^run services delete demo-new
+CALLED ^iam service-accounts delete demo-new@
+NOT_CALLED ^iam service-accounts delete demo-old@
+OUTPUT "status": "failed"
+OUTPUT \{ "component": "old", "service": "failed", "account": "removable", "state": "failed" \}
+OUTPUT \{ "component": "new", "service": "removed", "account": "removed", "state": "removed" \}
+OUTPUT "failed": \["old"\]
+OUTPUT "removed": \["new"\]
+OUTPUT ^The service demo-old could not be removed, and it is still there\. Check that the active gcloud account may delete services in aleogr-dev-demo-ab12\.$
+OUTPUT "item": "old", "reason": "failed"
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount

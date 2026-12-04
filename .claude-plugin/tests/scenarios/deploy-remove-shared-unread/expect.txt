@@ -1,0 +1,14 @@
+# The shared project's policy cannot be read: every account that exists is kept; the services
+# are removed. The policy is read once for the two components.
+COUNT 1 ^projects get-iam-policy
+AT_MOST 1 ^projects get-iam-policy
+NOT_CALLED ^iam service-accounts delete
+CALLED ^run services delete demo-old
+CALLED ^run services delete demo-new
+OUTPUT "status": "removed"
+OUTPUT \{ "component": "old", "service": "removed", "account": "kept-database", "state": "removed"
+OUTPUT \{ "component": "new", "service": "removed", "account": "kept-database", "state": "removed"
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account
+RESULT_NOT gserviceaccount
