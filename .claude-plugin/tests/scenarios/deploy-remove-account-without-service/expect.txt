@@ -1,0 +1,13 @@
+# The service is gone and its account left, the shared project's policy holds no role of
+# it, but usersGone does not name it: its database user may still be on the shared
+# instance, so the account stays.
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --filter=email=demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com
+NOT_CALLED ^iam service-accounts delete
+NOT_CALLED ^run services (delete|get-iam-policy)
+OUTPUT "status": "unchanged"
+OUTPUT \{ "component": "old", "service": "absent", "account": "kept-database", "state": "unchanged", "note": "The account of old stays until its database user is removed\." \}
+OUTPUT ^The account of old stays until its database user is removed\.$
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
+NOT_CALLED ^sleep
+OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1
+RESULT_NOT gserviceaccount

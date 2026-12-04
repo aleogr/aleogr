@@ -10,8 +10,9 @@ The rules are this module's, pinned by its unit tests
    (`aleogr-<environment>-<project>-<random>`); at most five components, each a name by
    the rule of component names, `<project>-<component>` 6 to 30 characters;
    `ciAccount` a service account of `projectId` (as gcp_deploy-describe takes it);
-   `sharedProjectId`, when given, a GCP project id. Anything else is refused before any
-   command runs.
+   `sharedProjectId`, when given, a GCP project id; `usersGone`, when given, components
+   of `components` separated by commas, each once (may be empty). Anything else is
+   refused before any command runs.
 2. Per component, in the order given, read again in both modes:
    - the service (`gcloud run services describe`): `absent` (`Cannot find service`, the
      wording of the proof of 2026-12-04); `blocked` when it is not the tooling's
@@ -33,6 +34,11 @@ The rules are this module's, pinned by its unit tests
      mode=plan (project-plan's read of a project with no database component) an
      account whose service has no DB_USER is judged by its own policy only, and one
      whose service is `absent` (its DB_USER can no longer be seen) is `kept-database`.
+     With `sharedProjectId`, an account whose service is `absent` is `kept-database`
+     unless `usersGone` names its component (stage 6.1c-1: the orchestrator names the
+     components whose database user gcp-cloud-sql_access-remove part=users read absent
+     or removed); named, it is judged by the rules above (no role on the shared project,
+     its own policy).
    - an account that would be `removable` is `kept` when a Cloud Run service of
      `projectId` other than the component's runs as it
      (`spec.template.spec.serviceAccountName`), read by
@@ -76,7 +82,7 @@ WRITES = True  # mode=apply removes services and accounts, through ctx.write onl
 SKILL = "gcp_deploy-remove"
 COST = {"fixed": False, "notes": "removing a service or an account has no charge"}
 REQUIRED = ("projectId", "project", "region", "components", "ciAccount")
-ARGUMENTS = REQUIRED + ("sharedProjectId", "mode")
+ARGUMENTS = REQUIRED + ("sharedProjectId", "usersGone", "mode")
 MAX_COMPONENTS = 5
 
 
@@ -115,6 +121,8 @@ SERVICE_LENGTH = ("%s has %d characters: a service's name, which is also its acc
                   "have 6 to 30.")
 CI_FORM = ("ciAccount must be a service account of the project %s "
            "(<id>@%s.iam.gserviceaccount.com).")
+USERS_GONE_FORM = ("usersGone must be components of components, separated by , each "
+                   "once.")
 UNUSABLE = ("The service or the account of %s cannot be removed with these arguments: the "
             "delete command is not one this skill may run.")
 
@@ -128,8 +136,7 @@ ACCOUNT_WOULD = "A run with mode=apply would remove the account of %s."
 SERVICE_REMOVED = "Removed the service %s."
 ACCOUNT_REMOVED = "Removed the account of %s."
 ACCOUNT_ABSENT = "The account of %s does not exist."
-KEPT_DATABASE_LINE = ("The account, the database user and the roles of %s stay: their "
-                      "removal is part 6.1c.")
+KEPT_DATABASE_LINE = "The account of %s stays until its database user is removed."
 KEPT_LINE = ("The account of %s holds more than the tooling gave it, and stays: it needs "
              "attention.")
 SERVICES_UNREAD = ("The Cloud Run services of %s could not be read: an account another "
@@ -228,6 +235,13 @@ def validate(args):
     shared = args.get("sharedProjectId")
     if shared is not None and not L._PROJECT_ID.fullmatch(shared):
         problems.append("sharedProjectId is not a GCP project id.")
+    gone = args.get("usersGone")
+    if gone:
+        names = gone.split(",")
+        if (len(set(names)) != len(names)
+                or any(n not in split_components(args.get("components") or "")
+                       for n in names)):
+            problems.append(USERS_GONE_FORM)
     if "mode" in args and args["mode"] not in ("plan", "apply"):
         problems.append("mode must be plan or apply.")
     return problems, components
@@ -443,6 +457,10 @@ def judge_account(ctx, args, component, svc, shared, others=None, mode="plan"):
     if shared.shared is None and mode == "apply":
         # Without the shared project, nothing tells that this is not a database
         # component's account, whatever its service's DB_USER says: it is never removed.
+        database = True
+    if svc is None and component not in (args.get("usersGone") or "").split(","):
+        # The service is gone and the orchestrator did not name its database user as
+        # gone: the account may still be a database user's, so it stays.
         database = True
     if shared.shared is not None:
         shared_policy = shared.get()

@@ -1,5 +1,6 @@
 # A run that removed the service and not its account: the service is absent, the shared
-# project's policy holds no role of the account, the account is removed now.
+# project's policy holds no role of the account and its database user is gone (usersGone):
+# the account is removed now.
 CALLED ^projects get-iam-policy demo-shared-1 --format=json$
 NOT_CALLED ^run services (delete|get-iam-policy)
 CALLED ^iam service-accounts delete demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --project=aleogr-dev-demo-ab12 --quiet$

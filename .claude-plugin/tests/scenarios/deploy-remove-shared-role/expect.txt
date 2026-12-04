@@ -3,7 +3,7 @@
 CALLED ^projects get-iam-policy demo-shared-1 --format=json$
 AT_MOST 1 ^projects get-iam-policy
 OUTPUT "status": "would-remove"
-OUTPUT \{ "component": "old", "service": "removable", "account": "kept-database", "state": "removable", "note": "The account, the database user and the roles of old stay: their removal is part 6\.1c\." \}
+OUTPUT \{ "component": "old", "service": "removable", "account": "kept-database", "state": "removable", "note": "The account of old stays until its database user is removed\." \}
 OUTPUT_NOT would remove the account
 NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
 NOT_CALLED ^sleep
