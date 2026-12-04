@@ -263,8 +263,10 @@ def account_delete_command(project_id, account):
 
 
 def _json(text):
+    """The JSON of an answer; None for an empty answer or one that is not JSON: what
+    decides a delete is never read from nothing."""
     if not text.strip():
-        return {}
+        return None
     try:
         return json.loads(text)
     except ValueError:
@@ -300,9 +302,8 @@ def account_exists(ctx, project_id, account):
     c = ctx.read(account_list_command(project_id, account))
     if not c.ok:
         return None
+    # Strictly the JSON list: an empty answer is no proof that the account is gone.
     data = _json(c.out)
-    if data == {}:
-        data = []
     if not isinstance(data, list):
         return None
     if not data:

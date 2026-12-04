@@ -315,6 +315,17 @@ class TestTheAccount(unittest.TestCase):
                                  ["kept-database", "kept-database"])
                 self.assertEqual(ctx.writes, [delete_service(), delete_service("new")])
 
+    def test_an_empty_answer_decides_no_delete(self):
+        a = component(service=svc("demo-old"))
+        a[account_policy()] = [ok("")]
+        r, ctx = run(a)
+        self.assertEqual((entry(r)["state"], ctx.writes), ("failed", []))
+        a = component(service=svc("demo-old"))
+        a[SHARED_POLICY] = [ok("")]
+        r, ctx = run(a, sharedProjectId=SHARED)
+        self.assertEqual(entry(r)["account"], "kept-database")
+        self.assertEqual(ctx.writes, [delete_service()])
+
     def test_the_shared_policy_is_not_read_without_an_account(self):
         a = component(service=svc("demo-old"), acc=False)
         r, ctx = run(a, sharedProjectId=SHARED)
@@ -326,7 +337,7 @@ class TestTheAccount(unittest.TestCase):
         self.assertEqual(entry(r)["account"], "removed")
 
     def test_a_list_that_fails_or_is_not_the_account(self):
-        for answer in (DENIED, ok("not json"), ok({"a": 1}),
+        for answer in (DENIED, ok("not json"), ok({"a": 1}), ok(""), ok("{}"),
                        ok([{"email": account("web")}]),
                        ok([{"email": account()}, {"email": account()}])):
             with self.subTest(answer=answer):
