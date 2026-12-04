@@ -552,6 +552,12 @@ ACCESS_REMOVE = g("iap web remove-iam-policy-binding --resource-type=cloud-run "
                   "--role=roles/iap.httpsResourceAccessor --condition=None --quiet" % P)
 GCLOUD_ALLOWED["gcp_address-remove"] = [ADDRESS_REMOVE]
 GCLOUD_ALLOWED["gcp_access-remove"] = [ACCESS_REMOVE]
+# Stage 6.1b: the two removals of gcp_deploy-remove, a service and its account.
+SERVICE_REMOVE = g("run services delete demo-web --region=us-central1 --project=%s --quiet"
+                   % P)
+ACCOUNT_REMOVE = g("iam service-accounts delete demo-web@%s.iam.gserviceaccount.com "
+                   "--project=%s --quiet" % (P, P))
+GCLOUD_ALLOWED["gcp_deploy-remove"] = [SERVICE_REMOVE, ACCOUNT_REMOVE]
 
 GCLOUD_SKILLS = sorted(GCLOUD_ALLOWED)
 ALLOWED.update(GCLOUD_ALLOWED)
@@ -1111,9 +1117,9 @@ del _s
 
 
 class TestGoogleCloudWrites(unittest.TestCase):
-    def test_eighteen_skills_have_gcloud_shapes(self):
-        # The sixteen of part 2b and the two removals of stage 6.1a.
-        self.assertEqual(len(GCLOUD_SKILLS), 18)
+    def test_nineteen_skills_have_gcloud_shapes(self):
+        # The sixteen of part 2b, the two removals of stage 6.1a and the one of 6.1b.
+        self.assertEqual(len(GCLOUD_SKILLS), 19)
         for s in GCLOUD_SKILLS:
             self.assertEqual(common.WRITE_TOOLS[s], "gcloud", s)
             self.assertTrue(common.WRITE_SHAPES[s], s)
@@ -1684,6 +1690,118 @@ class TestWriteFile(Folder):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertTrue(ctx.write_file(".aleogr/project.json", "{}\n"))
         self.assertEqual(err.getvalue(), "+ write .aleogr/project.json\n")
+
+
+class TestRemoveFile(Folder):
+    """Stage 6.1b: the removal of a file, go_setup's only (FILE_REMOVES)."""
+
+    def put(self, path, data=b"x"):
+        parent = os.path.dirname(path)
+        if parent and not os.path.isdir(parent):
+            os.makedirs(parent)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def refused(self, skill, path):
+        err = io.StringIO()
+        with self.assertRaises(common.WriteRefused):
+            common.remove_file(skill, path, stream=err)
+        self.assertEqual(err.getvalue(), "", "a refused removal is not shown")
+
+    def test_the_table(self):
+        self.assertEqual(sorted(common.FILE_REMOVES), ["go_setup"])
+        self.assertEqual(common.FILE_REMOVES["go_setup"],
+                         [common.FILE_WRITES["go_setup"][0].replace(r"go\.sum|", "")])
+
+    def test_removes_each_generated_file_and_says_so(self):
+        for name in ("go.mod", "main.go", "main_test.go", "db.go", "db_test.go", "Dockerfile"):
+            for path in ("web/" + name, "apps/web/" + name):
+                with self.subTest(path=path):
+                    self.put(path)
+                    err = io.StringIO()
+                    self.assertTrue(common.remove_file("go_setup", path, stream=err))
+                    self.assertEqual(err.getvalue(), "+ remove %s\n" % path)
+                    self.assertFalse(os.path.exists(path))
+        self.assertEqual(sorted(os.listdir(".")), ["apps", "web"])
+
+    def test_refuses_go_sum_and_every_other_name(self):
+        for path in ("web/go.sum", "web/other.go", "web/README.md", "go.mod", "main.go",
+                     ".github/go.mod", "web/.git/config", "web/Dockerfile.bak",
+                     "web/sub/../go.mod", "web/./main.go", "web//main.go", "../outside/go.mod",
+                     os.path.join(self.dir, "web", "main.go"), "/web/main.go", "web/main.go\0",
+                     "web\\main.go", ""):
+            with self.subTest(path=path):
+                if "\0" not in path and path and not os.path.isabs(path):
+                    try:
+                        self.put(path)
+                    except OSError:
+                        pass
+                self.refused("go_setup", path)
+        self.assertTrue(os.path.exists("web/go.sum"))
+        self.assertTrue(os.path.exists("web/other.go"))
+
+    def test_refuses_for_every_other_skill(self):
+        self.put("web/main.go")
+        for skill in ("project-apply", "project-declare", "github_ci-setup",
+                      "github_pull-request-open", "gcp_deploy-remove", "no-such-skill", None):
+            with self.subTest(skill=skill):
+                self.refused(skill, "web/main.go")
+        self.put(".aleogr/project.json")
+        self.refused("project-declare", ".aleogr/project.json")
+        self.assertTrue(os.path.exists("web/main.go"))
+
+    def test_refuses_a_folder_a_link_and_a_missing_file(self):
+        os.makedirs("web/main.go")
+        self.refused("go_setup", "web/main.go")
+        self.assertTrue(os.path.isdir("web/main.go"))
+        self.refused("go_setup", "web/go.mod")  # missing
+        self.put(os.path.join(self.outside, "main.go"))
+        os.makedirs("api")
+        os.symlink(os.path.join(self.outside, "main.go"), os.path.join("api", "main.go"))
+        self.refused("go_setup", "api/main.go")
+        self.put("real/main.go")
+        os.symlink("../real/main.go", os.path.join("api", "main_test.go"))
+        self.refused("go_setup", "api/main_test.go")
+        os.symlink(os.path.join(self.dir, "real"), os.path.join(self.dir, "lnk"))
+        self.refused("go_setup", "lnk/main.go")
+        os.symlink(self.outside, os.path.join(self.dir, "out"))
+        self.refused("go_setup", "out/main.go")
+        self.assertTrue(os.path.exists(os.path.join(self.outside, "main.go")))
+        self.assertTrue(os.path.exists("real/main.go"))
+
+    def test_ctx_remove_file_only_when_the_run_may_write(self):
+        self.put("web/main.go")
+        for mode, read_only in (("plan", False), ("apply", True)):
+            ctx = common.Context("aleogr-stack-go", "/x", "go_setup", Writer, mode, {},
+                                 read_only=read_only)
+            with self.assertRaises(common.WriteRefused):
+                ctx.remove_file("web/main.go")
+        self.assertTrue(os.path.exists("web/main.go"))
+        ctx = common.Context("aleogr-stack-go", "/x", "go_setup", Writer, "apply", {})
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertTrue(ctx.remove_file("web/main.go"))
+        self.assertEqual(err.getvalue(), "+ remove web/main.go\n")
+        self.assertEqual(ctx.writes_run, ["remove web/main.go"])
+        self.assertFalse(os.path.exists("web/main.go"))
+        ctx = common.Context("aleogr", "/x", "project-apply", Writer, "apply", {})
+        self.put("web/main.go")
+        with self.assertRaises(common.WriteRefused):
+            ctx.remove_file("web/main.go")
+        self.assertTrue(os.path.exists("web/main.go"))
+
+    def test_a_system_refusal_is_false(self):
+        self.put("web/main.go")
+
+        def refuse(path):
+            raise OSError(13, "Permission denied")
+
+        real, common.os.remove = common.os.remove, refuse
+        try:
+            self.assertFalse(common.remove_file("go_setup", "web/main.go",
+                                                stream=io.StringIO()))
+        finally:
+            common.os.remove = real
+        self.assertTrue(os.path.exists("web/main.go"))
 
 
 class TestBackup(Folder):
@@ -2456,19 +2574,202 @@ class TestAccessRemoval(unittest.TestCase):
         self.assertEqual(refusal("gcp_deploy-setup", ACCESS_REMOVE), self.REASON)
 
 
+class TestDeployRemoval(unittest.TestCase):
+    """Stage 6.1b: the two writes of gcp_deploy-remove, each in its one shape."""
+    SKILL = "gcp_deploy-remove"
+
+    @staticmethod
+    def service(name="demo-web", project_id=P):
+        return ["gcloud", "run", "services", "delete", name, "--region=us-central1",
+                "--project=" + project_id, "--quiet"]
+
+    @staticmethod
+    def account(name="demo-web", project_id=P, of=None):
+        return ["gcloud", "iam", "service-accounts", "delete",
+                "%s@%s.iam.gserviceaccount.com" % (name, of or project_id),
+                "--project=" + project_id, "--quiet"]
+
+    def test_the_golden_commands(self):
+        self.assertEqual(self.service(), SERVICE_REMOVE)
+        self.assertEqual(self.account(), ACCOUNT_REMOVE)
+        for cmd in (SERVICE_REMOVE, ACCOUNT_REMOVE):
+            self.assertIsNone(refusal(self.SKILL, cmd))
+            self.assertIsNone(common.always_refused(cmd, self.SKILL))
+        self.assertEqual(len(common.WRITE_SHAPES[self.SKILL]), 2)
+
+    def test_the_right_shapes_under_another_skill(self):
+        for skill in EVERY_SKILL + ["project-apply", "project-access", None]:
+            if skill == self.SKILL:
+                continue
+            for cmd in (SERVICE_REMOVE, ACCOUNT_REMOVE):
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertEqual(common.always_refused(cmd, skill), "gcloud ... delete")
+                    if skill:
+                        self.assertEqual(common.write_refusal(skill, cmd),
+                                         "gcloud ... delete")
+
+    def test_never_a_read_and_no_input(self):
+        for cmd in (SERVICE_REMOVE, ACCOUNT_REMOVE):
+            for plugin in (None, "aleogr-cloud-gcp", "aleogr"):
+                self.assertEqual(common.read_refusal(cmd, plugin), "gcloud ... delete")
+            self.assertEqual(common.write_refusal(self.SKILL, cmd,
+                                                  bearer=common.Hidden(FIXTURE_KEY)),
+                             "a standard input for gcloud")
+
+    def test_a_flag_more_a_flag_less_another_order(self):
+        s, a = SERVICE_REMOVE, ACCOUNT_REMOVE
+        refused = [
+            s[:-1], s + ["--async"], s + ["--format=json"], s + ["--platform=managed"],
+            s + ["--account=owner@example.com"], s[:5] + s[6:], s[:6] + s[7:],
+            s[:5] + [s[6], s[5]] + s[7:], s[:5] + ["--region", "us-central1"] + s[6:],
+            s[:4] + ["demo-web", "demo-api"] + s[5:], ["gcloud", "beta"] + s[1:],
+            s[:4] + ["--all"] + s[5:], ["gcloud", "run", "jobs", "delete"] + s[4:],
+            a[:-1], a + ["--async"], a + ["--format=json"],
+            a + ["--impersonate-service-account=x@y.iam.gserviceaccount.com"],
+            a[:5] + a[6:], a[:4] + a[5:], a[:4] + [a[5], a[4]] + a[6:],
+            a[:4] + ["--project", P] + a[6:], ["gcloud", "beta"] + a[1:],
+            ["gcloud", "iam", "service-accounts", "keys", "delete"] + a[4:],
+            a[:4] + ["demo-web"] + a[5:],
+            a[:4] + [a[4], a[4].replace("demo-web", "demo-api")] + a[5:],
+        ]
+        for cmd in refused:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNotNone(refusal(self.SKILL, cmd))
+                self.assertIsNotNone(common.always_refused(cmd, self.SKILL))
+        # Another verb is no removal: not on the skill's list of writes either.
+        for cmd in (s[:3] + ["update"] + s[4:], a[:3] + ["disable"] + a[4:]):
+            self.assertIsNone(common.always_refused(cmd, self.SKILL))
+            self.assertIsNotNone(refusal(self.SKILL, cmd))
+
+    def test_the_service_is_a_component_of_the_project_of_the_gcp_project(self):
+        accepted = [("demo-web", P), ("demo-api", P), ("demo-a", P),
+                    ("demo-web", "aleogr-prd-demo-zz99"), ("my-app-web", "aleogr-dev-my-app-ab12"),
+                    ("my-app-x-y", "aleogr-hom-my-app-ab12")]
+        for name, project_id in accepted:
+            with self.subTest(name=name, project_id=project_id):
+                self.assertIsNone(refusal(self.SKILL, self.service(name, project_id)))
+                self.assertIsNone(refusal(self.SKILL, self.account(name, project_id)))
+        refused = [
+            ("other-web", P),                         # another project's service
+            ("demo", P), ("demoweb", P),              # no component
+            ("demo-ci", P),                           # the CI account's name
+            ("demo-changes", P), ("demo-true", P), ("demo-yes", P),  # reserved names
+            ("demo-deploy-web", P),
+            ("demo-web-", P), ("demo-Web", P),
+            ("my-web", "aleogr-dev-my-app-ab12"),     # the project a, not a-b
+            ("demo-web", "aleogr-shared-zz99"),       # not a project's environment
+            ("demo-web", "demo-project-1"), ("demo-web", "aleogr-dev-demo-ab1"),
+            ("demo-abcdefghijklmnopqrstuvw", P),      # more than 30 characters
+        ]
+        for name, project_id in refused:
+            with self.subTest(name=name, project_id=project_id):
+                for cmd in (self.service(name, project_id), self.account(name, project_id)):
+                    self.assertIsNotNone(refusal(self.SKILL, cmd))
+                    self.assertEqual(common.always_refused(cmd, self.SKILL),
+                                     "gcloud ... delete")
+
+    def test_the_account_is_of_the_project_of_project(self):
+        for cmd in (self.account(project_id=P, of="aleogr-dev-demo-zz99"),
+                    self.account(project_id=P, of="demo-shared-1"),
+                    self.account(project_id="aleogr-dev-demo-zz99", of=P),
+                    a_ci_account()):
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertEqual(common.always_refused(cmd, self.SKILL), "gcloud ... delete")
+        # Never an account of Google's or of another domain.
+        for other in ("demo-web@developer.gserviceaccount.com",
+                      "demo-web@%s.iam.gserviceaccount.com.example.com" % P,
+                      "service-1@gcp-sa-iap.iam.gserviceaccount.com",
+                      "demo-web@example.com"):
+            cmd = ACCOUNT_REMOVE[:4] + [other] + ACCOUNT_REMOVE[5:]
+            self.assertIsNotNone(common.always_refused(cmd, self.SKILL), other)
+
+    def test_the_skill_has_no_other_write(self):
+        for cmd in (ADDRESS_REMOVE, ACCESS_REMOVE,
+                    "gcloud run services update demo-web --iap --region=us-central1 "
+                    "--project=%s --quiet" % P,
+                    "gcloud projects delete " + P,
+                    "gcloud iam service-accounts create demo-web --project=%s "
+                    "--display-name=demo web --quiet" % P,
+                    "gcloud run services remove-iam-policy-binding demo-web "
+                    "--member=allUsers --role=roles/run.invoker --region=us-central1 "
+                    "--project=%s --all --quiet" % P):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(refusal(self.SKILL, cmd))
+
+    def test_the_rule_of_component_names_is_project_declare_s(self):
+        from helpers import load_skill
+        plan = load_skill("aleogr", "project-plan")
+        self.assertEqual(common.COMPONENT_RESERVED, plan._RESERVED_COMPONENTS)
+        for name in ("web", "api", "a", "x1-y2", "a" * 20, "deployweb"):
+            self.assertTrue(common.component_name_ok(name), name)
+        for name in ("ci", "changes", "deploy-web", "Web", "web-", "1web", "a" * 21, "",
+                     None, "web_x"):
+            self.assertFalse(common.component_name_ok(name), name)
+        self.assertEqual(common.component_of_service("demo-web", "demo"), "web")
+        self.assertEqual(common.component_of_service("my-app-web", "my-app"), "web")
+        self.assertEqual(common.component_of_service("my-app-web", "my"), "app-web")
+        for service, project in (("demo-ci", "demo"), ("demo", "demo"), ("other-web", "demo"),
+                                 ("demo-web", ""), (None, "demo"), ("demo-web", None)):
+            self.assertIsNone(common.component_of_service(service, project))
+
+
+def a_ci_account():
+    return ["gcloud", "iam", "service-accounts", "delete",
+            "demo-ci@%s.iam.gserviceaccount.com" % P, "--project=" + P, "--quiet"]
+
+
+class TestTheReadsOfDeployRemove(unittest.TestCase):
+    """The six reads of stage 6.1b already pass the read-only runner; the `delete` beside
+    each does not, with any plugin."""
+    ACCOUNT = "demo-web@%s.iam.gserviceaccount.com" % P
+    READS = [
+        g("run services list --region=us-central1 --project=%s --format=json" % P),
+        g("run services describe demo-web --project=%s --region=us-central1 --format=json"
+          % P),
+        g("run services get-iam-policy demo-web --project=%s --region=us-central1 "
+          "--format=json" % P),
+        g("iam service-accounts list --project=%s --filter=email=%s --format=json"
+          % (P, ACCOUNT)),
+        g("iam service-accounts get-iam-policy %s --project=%s --format=json" % (ACCOUNT, P)),
+        g("projects get-iam-policy demo-shared-1 --format=json"),
+    ]
+    NEIGHBOURS = [
+        g("run services delete --region=us-central1 --project=%s --quiet" % P),
+        g("run services delete demo-web --project=%s --region=us-central1 --quiet" % P),
+        g("run services delete demo-web --project=%s --region=us-central1 --format=json" % P),
+        g("iam service-accounts delete --project=%s --filter=email=%s --quiet" % (P, ACCOUNT)),
+        g("iam service-accounts delete %s --project=%s --format=json" % (ACCOUNT, P)),
+        g("projects delete demo-shared-1 --quiet"),
+    ]
+
+    def test_each_read_passes_and_its_delete_does_not(self):
+        for plugin in (None, "aleogr-cloud-gcp", "aleogr"):
+            for cmd in self.READS:
+                with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
+                    self.assertIsNone(common.read_refusal(cmd, plugin))
+            for cmd in self.NEIGHBOURS + [SERVICE_REMOVE, ACCOUNT_REMOVE]:
+                with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
+                    self.assertEqual(common.read_refusal(cmd, plugin), "gcloud ... delete")
+        for cmd in self.NEIGHBOURS:
+            self.assertIsNotNone(refusal("gcp_deploy-remove", cmd), " ".join(cmd))
+
+
 class TestTheExceptionsAreTheseThree(unittest.TestCase):
     def test_the_table(self):
         self.assertEqual(sorted(common.REMOVALS), ["cloudflare_record-remove",
-                                                   "gcp_access-remove", "gcp_address-remove"])
-        for skill, (tool, shape) in common.REMOVALS.items():
-            self.assertEqual(common.WRITE_SHAPES[skill], [shape])
+                                                   "gcp_access-remove", "gcp_address-remove",
+                                                   "gcp_deploy-remove"])
+        for skill, (tool, shapes) in common.REMOVALS.items():
+            self.assertEqual(common.WRITE_SHAPES[skill], list(shapes))
             self.assertEqual(common.WRITE_TOOLS[skill], tool)
+            self.assertEqual(len(shapes), 2 if skill == "gcp_deploy-remove" else 1)
 
     def test_a_shape_in_the_table_of_writes_alone_opens_nothing(self):
         # A removal written as a write shape of another skill stays refused: the
         # exception is the table REMOVALS, by skill, never an entry of WRITE_SHAPES.
         for skill, argv in (("demo_remove-a", RECORD_REMOVE), ("gcp_demo-b", ADDRESS_REMOVE),
-                            ("gcp_demo-c", ACCESS_REMOVE)):
+                            ("gcp_demo-c", ACCESS_REMOVE), ("gcp_demo-d", SERVICE_REMOVE),
+                            ("gcp_demo-e", ACCOUNT_REMOVE)):
             common.WRITE_SHAPES[skill] = [tuple(argv[1:])]
             common.WRITE_TOOLS[skill] = argv[0]
             try:
@@ -2481,6 +2782,9 @@ class TestTheExceptionsAreTheseThree(unittest.TestCase):
     def test_a_skill_that_is_not_a_name(self):
         for skill in (None, "", 0, ("gcp_address-remove",), ["gcp_address-remove"]):
             self.assertIsNotNone(common.always_refused(ADDRESS_REMOVE, skill))
+        for skill in (None, "", ("gcp_deploy-remove",), ["gcp_deploy-remove"]):
+            self.assertIsNotNone(common.always_refused(SERVICE_REMOVE, skill))
+            self.assertIsNotNone(common.always_refused(ACCOUNT_REMOVE, skill))
 
     def test_the_context_runs_a_removal_only_as_its_skill_s_write(self):
         class Remover(object):
