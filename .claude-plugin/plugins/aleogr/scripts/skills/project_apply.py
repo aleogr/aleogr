@@ -152,13 +152,6 @@ TENANT_PUBLIC_WARNING = ("The component %s is public: applying this after the me
 PUBLIC_WARNING_SHORT = "Applying this after the merge opens %s to the public."
 PUBLIC_WARNING_GENERIC = "Applying this after the merge opens components to the public."
 TENANT_PUBLIC_SHORT = "Applying this after the merge makes more addresses answer with no login."
-# A component the repository declares public and the change no longer has (the plan's
-# `leftOpen`): nothing closes its service, and the proposal says so.
-LEFT_OPEN_WARNING = ("The repository declares %s public and this change no longer has %s: "
-                     "this tooling does not close %s, and a service that is open stays "
-                     "open to the public until the owner closes it.")
-LEFT_OPEN_SHORT = ("A public component this change takes out stays open: the owner closes "
-                   "its service.")
 NOTE_LIMIT = 300  # the `note` of github_pull-request-open
 NOT_OPENED = "Nothing was opened: opening %s to the public waits for its confirmation."
 # The security pass of a confirmed run whose opening waits for its confirmation: what it
@@ -2031,18 +2024,17 @@ class Apply(object):
             notes.append(ADDRESS_WARNING)
         removal = self.folder_removes_note()
         public = self.public_notes()
-        left = self.left_open_notes()
         paths = PP.proposed_paths(self.tooling_paths(), self.settings_file(plan))
         paths += [x for x in removed_paths if x not in paths]
         title = self.title(plan, ci_written)
         a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(paths),
              "title": title}
-        if notes or public or left or removal:
-            a["note"] = pull_request_note(notes, public, left, removal)
+        if notes or public or removal:
+            a["note"] = pull_request_note(notes, public, removal)
         a["mode"] = "apply"
         r = self.call(GH, "github_pull-request-open", a)
         self.proposal_ending(plan, r, notes + (list(removal[3]) if removal else [])
-                             + [full for full, _short in left + public], after_cloud)
+                             + [full for full, _short in public], after_cloud)
 
     def components_taken_out(self):
         """The plan's `componentsRemoved`: the components the repository's copy has and
@@ -2110,20 +2102,6 @@ class Apply(object):
         full = PP.FOLDER_REMOVES_LINE % PP.addresses_text(hosts)
         return (full, full if len(full) <= FOLDER_REMOVES_LIMIT else FOLDER_REMOVES_SHORT,
                 FOLDER_REMOVES_SHORT, [full])
-
-    def left_open_notes(self):
-        """[(sentence, its short form)] of the components the repository's copy declares
-        public and the folder's declaration no longer has (the plan's `leftOpen`):
-        nothing closes their services, and the owner is told so where the change is
-        proposed."""
-        names = sorted(n for n in (self.first.outputs.get("leftOpen") or [])
-                       if isinstance(n, str) and COMPONENT_RE.fullmatch(n))
-        if not names:
-            return []
-        one = len(names) == 1
-        return [(LEFT_OPEN_WARNING % (_join(names), "it" if one else "them",
-                                      "its service" if one else "their services"),
-                 LEFT_OPEN_SHORT)]
 
     def public_notes(self):
         """[(sentence, its short form)] of what applying this proposal opens: for each
@@ -3624,31 +3602,27 @@ START_FAILURES = (
     "The instance does not exist, so it was not started.",
 )
 
-def pull_request_note(notes, public, left=(), removal=None):
-    """The `note` of the pull request, within its limit: the sentences of the proposal,
-    of what it leaves open and the whole ones of what it opens; when they do not fit,
-    the short ones of what it opens; then the short one of what it leaves open; then
-    without the sentence of the addresses' names, which an opening says more of; then
-    one sentence for every opening; and, when even that does not fit (a change that
-    also creates a project and starts the database), without the sentence of what it
-    leaves open, which the answer and the plan's line always carry. `public`
-    and `left`: [(sentence, short form)]. A short form is said once. `removal`: the
-    (sentence, short form) of what applying the change removes, or None; it is in every
-    note, right after `notes`, in its shortest form when the whole one does not leave
-    room for what the change opens or leaves open."""
+def pull_request_note(notes, public, removal=None):
+    """The `note` of the pull request, within its limit: the sentences of the proposal
+    and the whole ones of what it opens; when they do not fit, the short ones of what it
+    opens; then without the sentence of the addresses' names, which an opening says
+    more of; then one sentence for every opening. `public`: [(sentence, short form)].
+    A short form is said once. `removal`: the (sentence, short form) of what applying
+    the change removes, or None; it is in every note, right after `notes`, in its
+    shortest form when the whole one does not leave room for what the change opens."""
     forms = [None]
     if removal:
         # Its short form (the whole sentence when it is not long), then, when the note
         # still does not fit, the shortest one.
         shortest = removal[2] if len(removal) > 2 else FOLDER_REMOVES_SHORT
         forms = [removal[1]] + ([shortest] if removal[1] != shortest else [])
-    per_form = [_note_tries(list(notes) + ([form] if form else []), public, left)
+    per_form = [_note_tries(list(notes) + ([form] if form else []), public)
                 for form in forms]
     if removal:
-        # What the change opens or leaves open is said whole before the removal is:
-        # first without the sentence of the addresses' names, then with the removal's
-        # shortest form, and only then with shorter sentences of the openings.
-        whole = [s for s, _x in left] + [s for s, _x in public]
+        # What the change opens is said whole before the removal is: first without the
+        # sentence of the addresses' names, then with the removal's shortest form, and
+        # only then with shorter sentences of the openings.
+        whole = [s for s, _x in public]
         for form in forms:
             for base in (list(notes), [n for n in notes if n != ADDRESS_WARNING]):
                 text = " ".join(base + [form] + whole)
@@ -3662,22 +3636,17 @@ def pull_request_note(notes, public, left=(), removal=None):
     return " ".join(per_form[-1][-1])
 
 
-def _note_tries(notes, public, left):
+def _note_tries(notes, public):
     """The notes to try, from the whole one to the shortest (pull_request_note)."""
     full = [f for f, _s in public]
     short = []
     for _f, x in public:
         if x not in short:
             short.append(x)
-    left_full = [f for f, _s in left]
-    left_short = [x for _f, x in left]
     fewer = [n for n in notes if n != ADDRESS_WARNING]
-    tries = [notes + left_full + full, notes + left_full + short,
-             notes + left_short + short, fewer + left_short + short]
+    tries = [notes + full, notes + short, fewer + short]
     if public:
-        tries.append(fewer + left_short + [PUBLIC_WARNING_GENERIC])
-    if left:
-        tries.append(fewer + ([PUBLIC_WARNING_GENERIC] if public else []))
+        tries.append(fewer + [PUBLIC_WARNING_GENERIC])
     return tries
 
 
