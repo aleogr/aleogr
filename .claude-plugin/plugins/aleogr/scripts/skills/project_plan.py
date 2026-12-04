@@ -213,11 +213,40 @@ PUBLIC_LINE = "Public, as declared: %s (%s). Nothing to do."
 OWN_ADDRESS = "Cloud Run's own address"
 CLOSES_LINE = ("The declaration of this folder no longer declares %s public: project-apply "
                "confirm=yes closes %s before anything else, without waiting for the merge.")
-# A component the repository's copy declares public and this folder's declaration no
-# longer has at all: nothing closes its service yet (the removal of a component does).
+# A component the repository's copy declares public and this folder's declaration, which
+# has no environment, no longer has: nothing names the GCP project to close it in.
 LEFT_OPEN_LINE = ("The repository declares %s public and the declaration of this folder no "
                   "longer has %s: this tooling does not close %s, and a service that is "
                   "open stays open to the public until the owner closes it.")
+# Stage 6.1b, the services no longer declared (step 13e). One of the tooling's that is
+# open or in between: an action, the row UNDECLARED_ITEM.
+UNDECLARED_ITEM = "services no longer declared"
+CLOSES_UNDECLARED_LINE = ("The service %s is no longer declared and is open: project-apply "
+                          "closes it at once.")
+# What the plan removes of a component, under the line REMOVES_LINE: an account that stays.
+KEPT_DATABASE_LINE = ("The account, the database user and the roles of %s stay: their "
+                      "removal is part 6.1c.")
+KEPT_LINE = ("The account of %s holds more than the tooling gave it, and stays: it needs "
+             "attention.")
+# A component of the tooling's, no longer declared, that the plan does not remove.
+HELD_UNREAD_LINE = ("The component %s is no longer declared, and its addresses were not "
+                    "read: nothing of it is removed.")
+HELD_LINE = ("The component %s is no longer declared, and nothing of it is removed while %s "
+             "%s not removable.")
+UNDECLARED_UNREAD_LINE = ("The service %s is no longer declared and was not read whole: "
+                          "nothing of it is removed.")
+UNDECLARED_NOT_CLOSED_LINE = ("The service %s is no longer declared and is not closed: it "
+                              "is removed only once it is behind the login.")
+# A service that is not the tooling's: told, never closed or removed.
+NOT_TOOLING_LINE = ("The service %s is not this tooling's: it is never closed or removed by "
+                    "it, and needs attention.")
+LETS_EVERYONE_IN_LINE = "It lets in everyone (allUsers or allAuthenticatedUsers)."
+POLICY_UNREAD_LINE = "Its access policy could not be read."
+# The proposal of a change that takes a component out (stage 6.1b).
+COMPONENT_REMOVES_LINE = ("Applying this after the merge removes the component %s: %s, "
+                          "under confirmRemove.")
+DATABASE_STAYS_LINE = "Its account, its database user and its roles stay for part 6.1c."
+CLOSED_AT_ONCE_LINE = "Its service is closed at once by this run."
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
@@ -262,7 +291,7 @@ PREPARE_PLATFORM = "prepare the platform"
 OWNER_ACTIONS = ("merge it", "fix the folder", "fix by hand", "prepare the login",
                  PREPARE_PLATFORM)
 WRITE_ACTIONS = ("create", "update", "send", "propose", "generate", "repair", "enable",
-                 "configure", "grant", "set", "remove")
+                 "configure", "grant", "set", "remove", "close")
 
 # States of the rows that a case replaces
 FOLLOWS_CREATION = "follows the creation"
@@ -291,6 +320,15 @@ KEY_NOT_READY = ("not stored", "refused")
 # What the two removing skills say of a piece in mode=plan, and the three classes of a
 # host that is no longer declared (stage 6.1a).
 REMOVAL_PIECES = ("absent", "removable", "blocked")
+# What gcp_deploy-remove says in mode=plan of a component, of its service and of its
+# account (stage 6.1b); a component whose addresses were not read.
+COMPONENT_STATES = ("failed", "blocked", "removed", "removable", "unchanged")
+SERVICE_PIECES = ("absent", "removable", "blocked", "removed", "failed", None)
+ACCOUNT_PIECES = ("absent", "removable", "kept", "kept-database", "removed", "failed", None)
+HOSTS_UNREAD = "hosts unread"
+# The words of gcp_deploy-describe's differences that the security pass closes: a
+# service with any of them is open or in between.
+OPEN_WORDS = ("public", "open", "login")
 REMOVABLE, BLOCKED, UNREAD = "removable", "blocked", "unread"
 REMOVAL_BATCH = 5  # the hosts one call of a removing skill takes, at most
 # How the read of the records marked with the project ended (Reads.listed_records_state).
@@ -898,6 +936,9 @@ class Reads(object):
         # The components the repository's copy declares public (None: the copy could
         # not be read).
         self.repository_public = None
+        # The components of the repository's copy, each {name, path, version, database,
+        # public} (None: the copy could not be read).
+        self.repository_components = None
         self.pull_request = None  # step 6
         self.go_setup = []  # step 8: (component, result)
         self.environment = None  # step 9
@@ -929,6 +970,16 @@ class Reads(object):
         # The hosts that the repository's copy declares and the folder's declaration
         # no longer does (None: not known).
         self.folder_removes = None
+        # The domain of those hosts, and {component: [host]} of the repository's copy
+        # (folder_removes), for the components the folder no longer has.
+        self.copy_hosts = {}
+        # Step 13e (stage 6.1b), whenever step 13 ran: every Cloud Run service of the
+        # GCP project of dev (gcp_deploy-list); gcp_deploy-describe of the tooling's
+        # services no longer declared; gcp_deploy-remove mode=plan of those that may be
+        # removed, five a call: [(components, result)].
+        self.services_listed = None
+        self.undeclared_describe = None
+        self.undeclared_removals = []
         # .claude/settings.json in this folder (settings_file_state); as declared until
         # the folder is read.
         self.settings_file = SETTINGS_AS_DECLARED
@@ -1150,12 +1201,14 @@ def note_repository_copy(r):
         r.repository_addresses = d.addresses
         r.repository_tenants = tenants(d, ENVIRONMENT)
         r.repository_public = list(d.public_names)
+        r.repository_components = [_copy_component(c) for c in d.components]
         return
     if state in ("not-sent", "missing"):
         r.repository_environments, r.repository_database_components = [], []
         r.repository_addresses = {}
         r.repository_tenants = []
         r.repository_public = []
+        r.repository_components = []
         return
     data = r.checkout.get("data") if isinstance(r.checkout, dict) else None
     copy = data.get("repositoryCopy") if isinstance(data, dict) else None
@@ -1163,6 +1216,7 @@ def note_repository_copy(r):
         r.repository_environments, r.repository_database_components = None, None
         r.repository_addresses = None
         r.repository_public = None
+        r.repository_components = None
         return
     value = copy.get("value")
     envs = value.get("environments") if isinstance(value, dict) else None
@@ -1184,6 +1238,20 @@ def note_repository_copy(r):
         c["name"] for c in (comps if isinstance(comps, list) else [])
         if isinstance(c, dict) and c.get("public") is True and isinstance(c.get("name"),
                                                                           str))
+    r.repository_components = sorted(
+        (_copy_component(c) for c in (comps if isinstance(comps, list) else [])
+         if isinstance(c, dict) and isinstance(c.get("name"), str)),
+        key=lambda c: c["name"])
+
+
+def _copy_component(c):
+    """What the plan keeps of a component of the repository's copy: its name, path and
+    version as the copy has them (None when one is not a string), and whether it uses
+    the database and is declared public."""
+    return {"name": c["name"],
+            "path": c.get("path") if isinstance(c.get("path"), str) else None,
+            "version": c.get("version") if isinstance(c.get("version"), str) else None,
+            "database": c.get("database") is True, "public": c.get("public") is True}
 
 
 def gather(args, caller, again=None):
@@ -1253,6 +1321,7 @@ def _gather(args, caller, r):
         r.repository_addresses = {}
         r.repository_tenants = []
         r.repository_public = []
+        r.repository_components = []
         return r
 
     # Step 5
@@ -1433,6 +1502,9 @@ def read_environment(r, caller):
     read_not_declared(r, caller)
     # Step 13d (only when 13c found a host no longer declared; it ends no plan)
     read_removals(r, caller)
+    # Step 13e (stage 6.1b): every service of the GCP project of dev, declared or not
+    if not read_undeclared(r, caller, a):
+        return False
 
     # Step 13a
     missing = _out(r.deploy).get("missing") or []
@@ -1592,6 +1664,101 @@ def read_not_declared(r, caller):
         r.listed_records_state = RECORDS_FAILED
 
 
+def read_undeclared(r, caller, deploy_args):
+    """Step 13e (stage 6.1b), whenever step 13 ran, with or without an address:
+    gcp_deploy-list on the GCP project of dev, read-only. A failed list (or one that is
+    not the skill's) ends the plan as a failed read of the services. Every listed
+    service that is not a declared component's is no longer declared; for those that
+    are the tooling's, gcp_deploy-describe with their components (open, closed or in
+    between: step 13's arguments, without `env` and `public`), then gcp_deploy-remove
+    mode=plan with those that may be removed (removal_candidates), five a call, with
+    the shared project's id when step 12a found it. A plan with no such service makes
+    no call after the list. A failed describe ends the plan as step 13's does; a
+    removing call that fails leaves its components not read. False when the plan
+    ended."""
+    d = r.decl
+    result = caller.call(CLOUD, "gcp_deploy-list",
+                         {"projectId": r.project_id, "project": d.name, "region": d.region})
+    r.services_listed = result if isinstance(result, dict) else {"status": "failed"}
+    if listed_services(r) is None:
+        r.failure = _call_failure(r.services_listed, "services")
+        return False
+    names = undeclared_tooling(r)
+    if not names:
+        return True
+    a = dict((k, v) for k, v in deploy_args.items() if k not in ("env", "public"))
+    a["components"] = ",".join(names)
+    r.undeclared_describe = caller.call(CLOUD, "gcp_deploy-describe", a)
+    if _failed(r.undeclared_describe):
+        r.failure = _call_failure(r.undeclared_describe, "services")
+        return False
+    for batch in removal_batches(removal_candidates(r)):
+        a = {"projectId": r.project_id, "project": d.name, "region": d.region,
+             "components": ",".join(batch), "ciAccount": deploy_args["ciAccount"],
+             "mode": "plan"}
+        if r.shared_project_id:
+            a["sharedProjectId"] = r.shared_project_id
+        r.undeclared_removals.append(
+            (batch, caller.call(CLOUD, "gcp_deploy-remove", a)))
+    return True
+
+
+def listed_services(r):
+    """[{name, component, tooling, database, publicMembers}] of gcp_deploy-list, or None
+    when it was not invoked, its read failed or its list is not the skill's (a failed
+    read is never an empty list). A service said to be the tooling's must be named
+    <project>-<its component>."""
+    result = r.services_listed
+    if result is None or _failed(result):
+        return None
+    items = _out(result).get("services")
+    if not isinstance(items, list):
+        return None
+    out, seen = [], set()
+    for x in items:
+        if not isinstance(x, dict) or not isinstance(x.get("name"), str) \
+                or x["name"] in seen or not isinstance(x.get("tooling"), bool):
+            return None
+        if x["tooling"] and (x.get("component") != aleogr_common.component_of_service(
+                x["name"], r.decl.name) or x.get("component") is None):
+            return None
+        seen.add(x["name"])
+        out.append(x)
+    return out
+
+
+def undeclared_services(r):
+    """The listed services that are not a component's of this folder's declaration,
+    sorted by name ([] when the list was not read)."""
+    d = r.decl
+    declared = set("%s-%s" % (d.name, n) for n in d.names)
+    return sorted((x for x in listed_services(r) or [] if x["name"] not in declared),
+                  key=lambda x: x["name"])
+
+
+def undeclared_tooling(r):
+    """The components of the tooling's services no longer declared, sorted."""
+    return sorted(x["component"] for x in undeclared_services(r) if x["tooling"])
+
+
+def repository_names(r):
+    """The components of the repository's copy, or None when it could not be read."""
+    if r.repository_components is None:
+        return None
+    return [c["name"] for c in r.repository_components]
+
+
+def removal_candidates(r):
+    """The tooling's components no longer declared that gcp_deploy-remove reads in
+    mode=plan: those the repository's copy does not declare either. A component that
+    only this folder's change takes out is removed after the merge, never before; when
+    the copy could not be read, none is."""
+    copy = repository_names(r)
+    if copy is None:
+        return []
+    return [n for n in undeclared_tooling(r) if n not in copy]
+
+
 def removal_batches(hosts):
     """The hosts five at a time, in their order: what one call of a removing skill
     takes."""
@@ -1685,8 +1852,144 @@ def removal_classes(r):
 
 
 def removes(r):
-    """The hosts the plan removes, sorted: what confirmRemove must name, exactly."""
+    """The hosts the plan removes, sorted (stage 6.1a). What confirmRemove must name,
+    exactly, is removed_components(r) then these (outputs.removes)."""
     return sorted(h for h, c in removal_classes(r).items() if c == REMOVABLE)
+
+
+def closes_undeclared(r):
+    """The tooling's components no longer declared whose service is open or in between,
+    sorted: project-apply closes them at once, under any confirmation. Open is any of
+    the words of the security pass in gcp_deploy-describe's differences (an access
+    policy that lets everyone in, the invoker check off, the login's list open to
+    everyone, the login off); a service the describe did not name is taken as open,
+    since closing can only close. A component already in `closes` (the repository's
+    copy declares it public) is closed by that path."""
+    if r.failure or r.undeclared_describe is None or _failed(r.undeclared_describe):
+        return []
+    by = {}
+    for x in _out(r.undeclared_describe).get("services") or []:
+        if isinstance(x, dict) and isinstance(x.get("component"), str):
+            by.setdefault(x["component"], x)
+    already = set(closes(r))
+    out = []
+    for n in undeclared_tooling(r):
+        x = by.get(n)
+        if n in already or (x is not None and x.get("exists") is False):
+            continue
+        words = x.get("differences") if x is not None else None
+        if x is None or not isinstance(words, list) \
+                or any(w in OPEN_WORDS for w in words):
+            out.append(n)
+    return out
+
+
+def component_removals(r):
+    """{component: its entry} of gcp_deploy-remove's answers in mode=plan. An entry
+    must be one of the call's components, with words of the skill; a call that failed
+    before its reads (no list) gives none of its components (they are not read)."""
+    out = {}
+    for batch, result in r.undeclared_removals:
+        entries = _out(result).get("components")
+        for x in entries if isinstance(entries, list) else []:
+            if (isinstance(x, dict) and x.get("component") in batch
+                    and x["component"] not in out
+                    and x.get("state") in COMPONENT_STATES
+                    and x.get("service") in SERVICE_PIECES
+                    and x.get("account") in ACCOUNT_PIECES):
+                out[x["component"]] = x
+    return out
+
+
+def mapped_services(r):
+    """{host: service} of the mappings gcp_address-list found (the service None when the
+    mapping names none), or None when they were not read."""
+    if listed_mappings(r) is None:
+        return None
+    out = {}
+    for x in _out(r.listed).get("mappings"):
+        service = x.get("service")
+        out[x["host"]] = service if isinstance(service, str) else None
+    return out
+
+
+def component_hosts(r, component):
+    """The hosts whose mapping serves the component's service, sorted: the addresses
+    step 13c found pointing at it. None when the mappings were not read."""
+    mapped = mapped_services(r)
+    if mapped is None:
+        return None
+    service = "%s-%s" % (r.decl.name, component)
+    return sorted(h for h, s in mapped.items() if s == service)
+
+
+def held_components(r):
+    """{component: why} of the components gcp_deploy-remove calls removable that the plan
+    does not remove: HOSTS_UNREAD when the mappings were not read (the addresses of a
+    component go before it, so they must be known), or the sorted hosts pointing at
+    it that the plan does not remove (a component goes only once every address of it
+    is removed or absent)."""
+    hosts_removed = set(removes(r))
+    out = {}
+    for n, x in component_removals(r).items():
+        if x.get("state") != REMOVABLE or n not in removal_candidates(r):
+            continue
+        hosts = component_hosts(r, n)
+        if hosts is None:
+            out[n] = HOSTS_UNREAD
+        else:
+            left = [h for h in hosts if h not in hosts_removed]
+            if left:
+                out[n] = left
+    return out
+
+
+def removed_components(r):
+    """The components the plan removes, sorted: the tooling's, no longer declared here
+    nor in the repository's copy, that gcp_deploy-remove calls removable, every
+    address of which the plan removes (or that has none). With the hosts of
+    removes(r), what confirmRemove must name, exactly."""
+    if r.failure:
+        return []
+    held = held_components(r)
+    candidates = removal_candidates(r)
+    return sorted(n for n, x in component_removals(r).items()
+                  if x.get("state") == REMOVABLE and n in candidates and n not in held)
+
+
+def removal_entries(r):
+    """outputs.removes: the components the plan removes, then its hosts, each sorted, as
+    confirmRemove names them."""
+    return removed_components(r) + removes(r)
+
+
+def not_tooling(r):
+    """The services no longer declared that are not the tooling's, sorted by name: the
+    list's, and a component's whose service gcp_deploy-remove read as not the
+    tooling's. Never closed or removed: they need attention, for the owner."""
+    names = set(x["name"] for x in undeclared_services(r) if not x["tooling"])
+    for n, x in component_removals(r).items():
+        if x.get("state") == BLOCKED and x.get("reason") == "not-tooling":
+            names.add("%s-%s" % (r.decl.name, n))
+    return sorted(names)
+
+
+def components_removed(r):
+    """The components the repository's copy has and this folder's declaration, a change
+    that is not merged, no longer does, in the copy's order (by name), each as the copy
+    gives it: what applying the change, once merged, removes. Only for a folder whose
+    change project-apply proposes, and only a component whose name, path and version
+    follow the declaration's rules (its files are removed by them)."""
+    d = r.decl
+    if r.failure or d is None or r.repository_components is None:
+        return []
+    if _out(r.checkout).get("state") != "differs" or declaration_row(r)[2] != "propose":
+        return []
+    return [c for c in r.repository_components
+            if c["name"] not in d.names and _COMPONENT.fullmatch(c["name"])
+            and c["name"] not in _RESERVED_COMPONENTS
+            and c["path"] is not None and _path_problem(c["path"]) is None
+            and c["version"] is not None and _VERSION.fullmatch(c["version"])]
 
 
 def listed_mappings(r):
@@ -2037,34 +2340,33 @@ def public_addresses(r, component):
 def closes(r):
     """The components whose service project-apply confirm=yes closes at once, sorted:
     the repository's copy declares them public and this folder's declaration, a change
-    that is not merged, still has them and does not. It needs no read of the cloud. A
-    folder that is only behind the repository is not a change: it is updated, and then
-    declares what the repository does."""
+    that is not merged, no longer does: it still has them and does not declare them
+    public, or (stage 6.1b) no longer has them at all (the component was removed or
+    renamed). It needs no read of the cloud. A folder that is only behind the
+    repository is not a change: it is updated, and then declares what the repository
+    does."""
     d = r.decl
     if r.failure or d is None or not d.environments or not r.repository_public:
         return []
     if r.checkout is None or r.pull_request is None \
             or declaration_row(r)[2] not in ("propose", "merge it", "fix the folder"):
         return []
-    return sorted(n for n in set(r.repository_public)
-                  if n in d.names and n not in d.public_names)
+    return sorted(n for n in set(r.repository_public) if n not in d.public_names)
 
 
 def left_open(r):
     """The components whose service nothing closes, sorted: the repository's copy
-    declares them public and this folder's declaration, a change that is not merged, no
-    longer has them at all (the component was removed or renamed, or the declaration no
-    longer has environments). Closing them is not this tooling's yet: the plan and the
-    proposal say so, and the owner closes them."""
+    declares them public and this folder's declaration, a change that is not merged,
+    has no environment at all, so nothing names the GCP project to close them in. The
+    plan says so, and the owner closes them. (A folder with environments closes them:
+    they are in `closes`.)"""
     d = r.decl
-    if r.failure or d is None or not r.repository_public:
+    if r.failure or d is None or d.environments or not r.repository_public:
         return []
     if r.checkout is None or r.pull_request is None \
             or declaration_row(r)[2] not in ("propose", "merge it", "fix the folder"):
         return []
-    if not d.environments:
-        return sorted(set(r.repository_public))
-    return sorted(n for n in set(r.repository_public) if n not in d.names)
+    return sorted(set(r.repository_public))
 
 
 def too_long_users(r):
@@ -2279,6 +2581,11 @@ def rows(r):
         services = services_row(r)
         env_rows.append(services)
         earlier = list(env_rows)  # the database follows these rows, not the addresses
+        undeclared = undeclared_row(r)
+        if undeclared is not None:
+            # Stage 6.1b: only when a service of the tooling's no longer declared is
+            # open; project-apply closes it at once, before every other stop.
+            env_rows.append(undeclared)
         if d.address_names:
             env_rows.append(addresses_row(r))
         if d.database_components:
@@ -2448,15 +2755,13 @@ def not_declared_lines(r):
         out.append(NOT_DECLARED_UNREAD_LINE % ", and ".join(unread))
     entries = not_declared(r)
     if not entries:
-        return out
+        return out + removes_lines(r)
     not_read = ""
     if r.listed_records_state == RECORDS_KEY:
         not_read = " " + RECORDS_NOT_READ_KEY
     elif r.listed_records_state == RECORDS_PLUGIN:
         not_read = " " + RECORDS_NOT_READ_PLUGIN
-    removing = removes(r)
-    if removing:
-        out.append(REMOVES_LINE % (addresses_text(removing), ",".join(removing)))
+    out += removes_lines(r)
     blocked = [x for x in entries if x["removal"] == BLOCKED]
     if blocked:
         line = NOT_DECLARED_LINE % ", ".join(x["host"] for x in blocked)
@@ -2482,13 +2787,96 @@ def not_declared_lines(r):
     return out
 
 
+def removes_lines(r):
+    """The line of what the plan removes, with the confirmation it needs: the components
+    (stage 6.1b), each with what of it goes, and the hosts, in one sentence; then, for
+    each component, the sentence of an account that stays."""
+    components, hosts = removed_components(r), removes(r)
+    if not components and not hosts:
+        return []
+    what = []
+    entries = component_removals(r)
+    for n in components:
+        x = entries[n]
+        pieces = [p for p, key in (("its service", "service"), ("its account", "account"))
+                  if x.get(key) == REMOVABLE]
+        what.append("the component %s (%s)" % (n, ", ".join(pieces)))
+    if hosts:
+        what.append(addresses_text(hosts))
+    out = [REMOVES_LINE % (_and(what), ",".join(components + hosts))]
+    for n in components:
+        account = entries[n].get("account")
+        if account == "kept-database":
+            out.append(KEPT_DATABASE_LINE % n)
+        elif account == "kept":
+            out.append(KEPT_LINE % n)
+    return out
+
+
+def closes_undeclared_lines(r):
+    return [CLOSES_UNDECLARED_LINE % ("%s-%s" % (r.decl.name, n))
+            for n in closes_undeclared(r)]
+
+
+def undeclared_lines(r):
+    """The lines of the services no longer declared that the plan neither closes nor
+    removes, after what is no longer declared of the addresses: a component of the
+    tooling's held by its addresses or not read whole, then each service that is not
+    the tooling's (and whether it lets everyone in). They change no row and no
+    status: they are for the owner."""
+    d = r.decl
+    out = []
+    entries = component_removals(r)
+    held = held_components(r)
+    closing = closes_undeclared(r)
+    for n in removal_candidates(r):
+        service = "%s-%s" % (d.name, n)
+        x = entries.get(n)
+        if n in held:
+            if held[n] == HOSTS_UNREAD:
+                out.append(HELD_UNREAD_LINE % n)
+            else:
+                out.append(HELD_LINE % (n, addresses_text(held[n]),
+                                        "is" if len(held[n]) == 1 else "are"))
+        elif x is None or x.get("state") == "failed":
+            out.append(UNDECLARED_UNREAD_LINE % service)
+        elif (x.get("state") == BLOCKED and x.get("reason") == "not-closed"
+              and n not in closing):
+            out.append(UNDECLARED_NOT_CLOSED_LINE % service)
+    listed = dict((x["name"], x) for x in undeclared_services(r))
+    for name in not_tooling(r):
+        out.append(NOT_TOOLING_LINE % name)
+        x = listed.get(name)
+        if x is not None and not x["tooling"]:
+            if x.get("publicMembers") is True:
+                out.append(LETS_EVERYONE_IN_LINE)
+            elif x.get("publicMembers") is None:
+                out.append(POLICY_UNREAD_LINE)
+    return out
+
+
 def removals_row(r):
-    """The row of what the plan removes, or None when it removes nothing."""
-    n = len(removes(r))
-    if not n:
+    """The row of what the plan removes, or None when it removes nothing: the
+    components (stage 6.1b), then the addresses."""
+    c, n = len(removed_components(r)), len(removes(r))
+    if not c and not n:
         return None
-    return ("removals", "%d address%s no longer declared" % (n, "" if n == 1 else "es"),
-            "remove")
+    parts = []
+    if c:
+        parts.append("%d component%s" % (c, "" if c == 1 else "s"))
+    if n:
+        parts.append("%d address%s" % (n, "" if n == 1 else "es"))
+    return ("removals", "%s no longer declared" % " and ".join(parts), "remove")
+
+
+def undeclared_row(r):
+    """The row of the tooling's services no longer declared that are open (stage
+    6.1b), or None when there is none: project-apply closes them at once."""
+    names = closes_undeclared(r)
+    if not names:
+        return None
+    return (UNDECLARED_ITEM, "open: %s" % ", ".join("%s-%s" % (r.decl.name, n)
+                                                    for n in names), "close")
 
 
 def folder_removes(r, caller):
@@ -2517,15 +2905,64 @@ def folder_removes(r, caller):
             "environments": {ENVIRONMENT: {"tenants": [
                 t for t in (r.repository_tenants or []) if _TENANT.fullmatch(t)]}}}
     declared = set(h for _c, h, _s in declared_hosts(d, ENVIRONMENT, domain))
-    return sorted(h for _c, h, _s in declared_hosts(copy, ENVIRONMENT, domain)
-                  if h not in declared and _HOST.fullmatch(h))
+    taken = [(c, h) for c, h, _s in declared_hosts(copy, ENVIRONMENT, domain)
+             if h not in declared and _HOST.fullmatch(h)]
+    for c, h in taken:
+        r.copy_hosts.setdefault(c, [])
+        if h not in r.copy_hosts[c]:
+            r.copy_hosts[c].append(h)
+    for c in r.copy_hosts:
+        r.copy_hosts[c].sort()
+    return sorted(set(h for _c, h in taken))
 
 
 def folder_removes_lines(r):
-    hosts = r.folder_removes or []
-    if not hosts or declaration_row(r)[2] != "propose":
+    """The proposal's sentences of what applying the change, once merged, removes: each
+    component it takes out (stage 6.1b), then the addresses it takes away that are not
+    a component's taken out (those are said with their component)."""
+    if declaration_row(r)[2] != "propose":
         return []
-    return [FOLDER_REMOVES_LINE % addresses_text(hosts)]
+    out = component_removes_lines(r)
+    theirs = set(h for c in components_removed(r) for h in r.copy_hosts.get(c["name"], []))
+    hosts = [h for h in r.folder_removes or [] if h not in theirs]
+    if hosts:
+        out.append(FOLDER_REMOVES_LINE % addresses_text(hosts))
+    return out
+
+
+def _and(words):
+    """`a`, `a and b`, `a, b and c`."""
+    words = list(words)
+    if len(words) < 2:
+        return "".join(words)
+    return "%s and %s" % (", ".join(words[:-1]), words[-1])
+
+
+def component_removes_lines(r):
+    """For each component the change takes out, what applying it after the merge
+    removes, under confirmRemove: its service, its account (not a database
+    component's, whose account stays for part 6.1c, said in a sentence of its own) and
+    its addresses; and, when the repository's copy declares it public, that its service
+    is closed at once by this run (it is in `closes`). Only when the repository's copy
+    has environments: without one there is no service."""
+    if not r.repository_environments:
+        return []
+    out = []
+    for c in components_removed(r):
+        n = c["name"]
+        parts = ["its service"]
+        if not c["database"]:
+            parts.append("its account")
+        hosts = r.copy_hosts.get(n, [])
+        if hosts:
+            parts.append("its address%s %s" % ("" if len(hosts) == 1 else "es",
+                                               ", ".join(hosts)))
+        out.append(COMPONENT_REMOVES_LINE % (n, _and(parts)))
+        if c["database"]:
+            out.append(DATABASE_STAYS_LINE)
+        if c["public"] and n in closes(r):
+            out.append(CLOSED_AT_ONCE_LINE)
+    return out
 
 
 def outputs(r, items):
@@ -2553,12 +2990,25 @@ def outputs(r, items):
         entries = not_declared(r)
         if entries:
             out["notDeclared"] = entries
-        if removes(r):
-            # Only when the plan removes something: what confirmRemove must name.
-            out["removes"] = removes(r)
-        if folder_removes_lines(r):
-            # Only for a folder's change, not merged, that takes an address away.
+        if removal_entries(r):
+            # Only when the plan removes something: what confirmRemove must name, the
+            # components (stage 6.1b), then the hosts.
+            out["removes"] = removal_entries(r)
+        if closes_undeclared(r):
+            # Stage 6.1b: the tooling's services no longer declared that are open.
+            out["closesUndeclared"] = closes_undeclared(r)
+        if not_tooling(r):
+            out["notTooling"] = not_tooling(r)
+        if r.folder_removes and declaration_row(r)[2] == "propose":
+            # Only for a folder's change, not merged, that takes an address away (every
+            # such address, those of a component taken out included).
             out["folderRemoves"] = list(r.folder_removes)
+        if components_removed(r):
+            # Stage 6.1b: the components that change takes out, for project-apply,
+            # which removes their generated files in the same proposal.
+            out["componentsRemoved"] = [
+                {"name": c["name"], "path": c["path"], "version": c["version"],
+                 "database": c["database"]} for c in components_removed(r)]
     if d is not None and not failed and r.settings_file != SETTINGS_AS_DECLARED:
         # Only when the settings file of the folder is not as declared: without it the
         # block is what it was.
@@ -2574,10 +3024,6 @@ def outputs(r, items):
         out["opens"] = opens(r)
     if d is not None and not failed and closes(r):
         out["closes"] = closes(r)
-    if d is not None and not failed and left_open(r):
-        # Only when the folder's declaration no longer has a component that the
-        # repository's copy declares public: without one the block is what it was.
-        out["leftOpen"] = left_open(r)
     return out
 
 
@@ -2836,8 +3282,10 @@ def _lines_under(p):
     if services is not None and services[1].startswith("waiting for the first deploy: "):
         out.append(WAITING_LINE % services[1][len("waiting for the first deploy: "):])
     out += public_lines(r)
+    out += closes_undeclared_lines(r)
     out += _address_lines(r, row("addresses"))
     out += not_declared_lines(r)
+    out += undeclared_lines(r)
     for c, res in r.go_setup:
         if c.get("database") is True and _out(res).get("route") == "manual":
             out.append(ROUTE_LINE % c["path"])

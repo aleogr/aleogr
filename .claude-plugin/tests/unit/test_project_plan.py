@@ -111,7 +111,17 @@ def everything(components=True, database=False):
         # Stage 5b: the mappings of the GCP project, read for every declaration with an
         # environment whose services have no action (none here).
         "gcp_address-list": res(mappings=[]),
+        # Stage 6.1b: every service of the GCP project of dev, read whenever step 13
+        # runs; the declared ones are as the plan reads them already.
+        "gcp_deploy-list": res(services=[run_service(n) for n in names], policyUnread=[]),
     }
+
+
+def run_service(component, tooling=True, database=False, name=None, public=None):
+    """An entry of gcp_deploy-list's `services`."""
+    return {"name": name or "demo-%s" % component,
+            "component": component if tooling else None, "tooling": tooling,
+            "database": database, "publicMembers": None if tooling else public}
 
 
 class FakeCaller(object):
@@ -570,6 +580,7 @@ class TestSteps(Base):
             "gcp-artifact-registry_registry-describe", "gcp_ci-identity-setup",
             "gcp_login-describe", "gcp_environment-describe", "gcp_deploy-describe",
             "gcp_address-list",  # stage 5b: one read more, also with no address
+            "gcp_deploy-list",  # stage 6.1b: one read more, and no line
             "gcp-cloud-sql_database-describe", "github_variables-set", "github_ci-setup"])
         deploy = dict(c.calls)["gcp_deploy-describe"]
         self.assertIn("env", deploy)
@@ -690,6 +701,7 @@ class TestSteps(Base):
         name = "w" * 16  # demolongname1-<name> has 30 characters, the most allowed
         comp = {"name": name, "stack": "go", "path": "web", "version": "1.27",
                 "database": True}
+        a["gcp_deploy-list"] = res(services=[], policyUnread=[])
         p, c = self.plan(decl([comp], environments=True, name="demolongname1"), a)
         self.assertEqual(c.skills().count("gcp_environment-describe"), 1)
         self.assertNotIn("env", dict(c.calls)["gcp_deploy-describe"])
@@ -2599,58 +2611,55 @@ class TestPublic(Base):
                       skill.answer_lines(p))
 
     def test_what_is_not_a_change_of_this_folder_closes_nothing(self):
-        # Still public here; removed from the folder; a folder that is only behind.
-        for folder, state in (([API, WEB_PUBLIC], "differs"), ([API], "differs"),
-                              ([API, WEB], "behind")):
+        # Still public here; a folder that is only behind.
+        for folder, state in (([API, WEB_PUBLIC], "differs"), ([API, WEB], "behind")):
             pr = res(folder="other-branch" if state == "behind" else "ready",
                      changed=[], openPullRequest=None)
             p, _c = self.copy_declares([API, WEB_PUBLIC], folder=folder, state=state,
                                        pull_request=pr)
             self.assertNotIn("closes", p.outputs, (folder, state))
             self.assertEqual(skill.closes_lines(p.reads), [])
-            # Only the component the folder no longer has is left open, and is said.
-            self.assertEqual(p.outputs.get("leftOpen"), ["web"] if folder == [API] else None,
-                             (folder, state))
+            self.assertNotIn("leftOpen", p.outputs)
         # Merged: both declare the same, nothing is closed by the plan's word.
         p, _c = self.planned(served(web=True))
         self.assertNotIn("closes", p.outputs)
         self.assertNotIn("leftOpen", p.outputs)
 
-    def test_a_public_component_no_longer_in_the_folder_is_said_left_open(self):
-        # Removed (or renamed) in the folder: nothing closes its service, and the plan
-        # says so, for the owner.
+    def test_a_public_component_no_longer_in_the_folder_is_closed_at_once(self):
+        # Stage 6.1b: removed (or renamed) in the folder, its service is closed at once
+        # as one whose `public` was taken away: it joins `closes`, with its line, and
+        # outputs.leftOpen is no more.
         p, c = self.copy_declares([API, WEB_PUBLIC], folder=[API])
         self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
-        self.assertNotIn("closes", p.outputs)
-        self.assertEqual(p.outputs["leftOpen"], ["web"])
-        line = skill.LEFT_OPEN_LINE % ("web", "it", "its service") + " " + skill.OWNER_ONLY
-        self.assertEqual(line, "The repository declares web public and the declaration of "
-                               "this folder no longer has it: this tooling does not close "
-                               "its service, and a service that is open stays open to the "
-                               "public until the owner closes it. For the owner, in a "
-                               "terminal: nothing here is run or offered by Claude Code.")
-        self.assertEqual(skill.answer_lines(p).count(line), 1)
+        self.assertEqual(p.outputs["closes"], ["web"])
+        self.assertNotIn("leftOpen", p.outputs)
+        lines = skill.answer_lines(p)
+        self.assertEqual(lines.count(skill.CLOSES_LINE % ("web", "its service")), 1)
+        self.assertFalse(any(l.startswith("The repository declares") for l in lines))
         self.assertNotIn("gcp_deploy-describe", c.skills())  # no read of the cloud
-        # One taken away and one removed: each has its line.
+        # One taken away and one removed: one line.
         p, _c = self.copy_declares([dict(API, public=True), WEB_PUBLIC], folder=[API])
-        self.assertEqual((p.outputs["closes"], p.outputs["leftOpen"]), (["api"], ["web"]))
-        # Two removed are one line.
+        self.assertEqual(p.outputs["closes"], ["api", "web"])
         other = dict(API, name="other", path="other")
         p, _c = self.copy_declares([other, dict(API, public=True), WEB_PUBLIC],
                                    folder=[other])
-        self.assertEqual(p.outputs["leftOpen"], ["api", "web"])
-        self.assertIn(skill.LEFT_OPEN_LINE % ("api, web", "them", "their services")
-                      + " " + skill.OWNER_ONLY, skill.answer_lines(p))
+        self.assertEqual(p.outputs["closes"], ["api", "web"])
+        self.assertIn(skill.CLOSES_LINE % ("api, web", "their services"),
+                      skill.answer_lines(p))
 
     def test_environments_removed_leave_every_public_component_open(self):
+        # A declaration with no environment names no GCP project to close in: today's
+        # sentence stays, and nothing is in `closes`.
         plain = [{"name": "api", "stack": "go", "path": "api", "version": "1.27"}, WEB]
         p, _c = self.copy_declares([plain[0], dict(WEB, public=True)], folder=plain,
                                    environments=False)
         self.assertIsNone(p.failure)
         self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
         self.assertNotIn("closes", p.outputs)
-        self.assertEqual(p.outputs["leftOpen"], ["web"])
-        self.assertEqual(len(skill.left_open_lines(p.reads)), 1)
+        self.assertNotIn("leftOpen", p.outputs)
+        self.assertEqual(skill.left_open_lines(p.reads), [
+            skill.LEFT_OPEN_LINE % ("web", "it", "its service") + " " + skill.OWNER_ONLY])
+        self.assertIn(skill.left_open_lines(p.reads)[0], skill.answer_lines(p))
 
     def test_the_line_of_what_is_no_longer_declared_ends_for_the_owner(self):
         self.assertEqual(skill.OWNER_ONLY, OWNER_ONLY.strip())
