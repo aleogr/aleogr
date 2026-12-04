@@ -53,6 +53,10 @@ STORED = res(secret="stored", name="cloudflare-dns")
 KEY_READY = res(answer=["The DNS key is stored and Cloudflare accepts it for the zone "
                         "aleogr.dev."], key="ready")
 DNS_ARGS = {"projectId": PID, "secret": "cloudflare-dns", "domain": "aleogr.dev"}
+COPIES_READY = res(answer=["The copies bucket of the shared project is as declared: the "
+                           "instance aleogr-shared writes a copy in it and reads it back, and "
+                           "a copy is kept 30 days."],
+                   state="as declared", bucketExists=True, missing=[], differs=[])
 
 
 def answers(**over):
@@ -61,7 +65,8 @@ def answers(**over):
          "gcp_services-enable": ALL_ENABLED,
          "gcp_budget-alert-setup": res(compared=True),
          "gcp-cloud-sql_instance-switch-setup": SWITCH_READY,
-         "gcp-cloud-sql_instance-describe": STOPPED}
+         "gcp-cloud-sql_instance-describe": STOPPED,
+         "gcp-cloud-sql_copies-setup": COPIES_READY}
     a.update(over)
     return a
 
@@ -126,7 +131,8 @@ class TestOrderAndArguments(unittest.TestCase):
                                     "gcp_secret-describe", "cloudflare_zone-describe",
                                     "gcp_services-enable", "gcp_budget-alert-setup",
                                     "gcp-cloud-sql_instance-switch-setup",
-                                    "gcp-cloud-sql_instance-describe"])
+                                    "gcp-cloud-sql_instance-describe",
+                                    "gcp-cloud-sql_copies-setup"])
         self.assertEqual([i for i, _s, _a in p.items], list(skill.ITEMS))
         self.assertEqual(p.status, "unchanged")
         self.assertEqual(skill.last_line(p), "nothing to do")
@@ -217,8 +223,9 @@ class TestItems(unittest.TestCase):
                   alreadyEnabled=SERVICES[:1])
         p, c = plan(**{"gcp_services-enable": svc})
         self.assertNotIn("gcp_budget-alert-setup", names(c))
-        self.assertEqual(names(c)[-2:], ["gcp-cloud-sql_instance-switch-setup",
-                                         "gcp-cloud-sql_instance-describe"])
+        self.assertEqual(names(c)[-3:], ["gcp-cloud-sql_instance-switch-setup",
+                                         "gcp-cloud-sql_instance-describe",
+                                         "gcp-cloud-sql_copies-setup"])
         r = rows(p)
         self.assertEqual(r["services"], ("missing: billingbudgets.googleapis.com", "update"))
         self.assertEqual(r["budget alert"], (skill.NOT_CHECKED_SERVICES, "create"))
@@ -329,7 +336,7 @@ class TestItems(unittest.TestCase):
         self.assertEqual(skill.last_line(p), "1 item needs changes: /aleogr:platform-apply "
                          "confirm=yes prepares the login as far as a command can.")
         p, _ = plan(**{"gcp_environment-describe": MISSING})
-        self.assertEqual(skill.last_line(p), "7 items need changes: /aleogr:platform-apply "
+        self.assertEqual(skill.last_line(p), "8 items need changes: /aleogr:platform-apply "
                          "confirm=yes creates them and prepares the login and the DNS key as "
                          "far as a command can.")
 
@@ -403,14 +410,16 @@ class TestServicesTheDatabaseNeeds(unittest.TestCase):
     def test_only_the_secret_api_missing_reads_both_rows(self):
         p, c = plan(**{"gcp_services-enable": missing(SECRET_API),
                        "gcp_secret-describe": res(secret="missing")})
-        self.assertEqual(names(c)[-2:], ["gcp-cloud-sql_instance-switch-setup",
-                                         "gcp-cloud-sql_instance-describe"])
+        self.assertEqual(names(c)[-3:], ["gcp-cloud-sql_instance-switch-setup",
+                                         "gcp-cloud-sql_instance-describe",
+                                         "gcp-cloud-sql_copies-setup"])
         self.assertEqual(rows(p), {
             "shared project": ("ready", "none"),
             "services": ("missing: %s" % SECRET_API, "update"),
             "budget alert": ("exists", "none"),
             "database switch": ("ready", "none"),
             "database instance": ("exists, stopped", "none"),
+            "copies": ("as declared", "none"),
             "login": ("prepared", "none"),
             "dns": ("not prepared", "prepare")})
         under = skill.lines_under(p)
@@ -607,13 +616,13 @@ class TestDns(unittest.TestCase):
                "key."),
             (dict(secret=not_prepared,
                   **{"gcp-cloud-sql_instance-describe": res(exists=False)}),
-             "2 items need changes: " + start
-             + "creates it and prepares the DNS key as far as a command can."),
+             "3 items need changes: " + start
+             + "creates them and prepares the DNS key as far as a command can."),
             (dict(zone=res(key="refused"), **{
                 "gcp_login-describe": res(prepared=False),
                 "gcp-cloud-sql_instance-describe": res(exists=False),
                 "gcp_budget-alert-setup": res("would-create")}),
-             "4 items need changes: " + start
+             "5 items need changes: " + start
              + "creates them, prepares the login as far as a command can and shows how to "
                "store a new DNS key."),
         )
@@ -670,6 +679,127 @@ class TestDns(unittest.TestCase):
         self.assertEqual(d["platform"]["dns"], {"provider": "cloudflare",
                                                 "secret": "cloudflare-dns"})
         self.assertEqual(d["platform"]["shared"]["services"], SERVICES)
+
+
+ATTENTION = ("The copies bucket of the shared project needs attention: its access policy is "
+             "not what this tooling makes. It is never changed by this tooling, and no copy is "
+             "written to it.")
+ATTENTION_HOW = ("look at the copies bucket of the shared project in the Cloud Storage page of "
+                 "the shared project: its access policy is not what this tooling makes, and "
+                 "this tooling never changes it")
+
+
+def copies(state, status=None, answer=(), bucket=True, missing=(), pending=()):
+    st = status or {"as declared": "unchanged", "missing": "would-update",
+                    "needs attention": "blocked"}[state]
+    return res(st, answer=answer, pending=pending, state=state, bucketExists=bucket,
+               missing=list(missing), differs=[])
+
+
+ABSENT = copies("missing", bucket=False,
+                missing=["bucket", "roles/storage.objectCreator", "roles/storage.objectViewer"],
+                answer=["The copies bucket of the shared project does not exist."])
+NEEDS = copies("needs attention", answer=[ATTENTION],
+               pending=[{"item": "copies", "reason": "needs attention", "how": ATTENTION_HOW}])
+
+
+class TestCopies(unittest.TestCase):
+    """Stage 6.1c-1: the row copies, after the instance's, read by
+    gcp-cloud-sql_copies-setup (plan) once the instance exists."""
+
+    def test_read_last_once_the_instance_exists_with_its_arguments(self):
+        p, c = plan()
+        self.assertEqual(names(c)[-2:], ["gcp-cloud-sql_instance-describe",
+                                         "gcp-cloud-sql_copies-setup"])
+        call = [x for x in c.calls if x[1] == "gcp-cloud-sql_copies-setup"][0]
+        self.assertEqual(call[0], "aleogr-db-gcp-cloud-sql")
+        self.assertEqual(call[2], {"sharedProjectId": PID, "instance": "aleogr-shared",
+                                   "region": "us-central1", "mode": "plan"})
+        items = [x[0] for x in p.items]
+        self.assertEqual(items[items.index("database instance") + 1], "copies")
+        self.assertEqual(rows(p)["copies"], ("as declared", "none"))
+        self.assertEqual((p.status, skill.last_line(p)), ("unchanged", "nothing to do"))
+        self.assertNotIn(skill.COPIES_LINE, skill.lines_under(p))
+
+    def test_the_line_of_the_copies(self):
+        self.assertEqual(skill.COPIES_LINE, "Copies of removed databases are kept 30 days in "
+                         "a bucket of the shared project.")
+
+    def test_missing(self):
+        p, _ = plan(**{"gcp-cloud-sql_copies-setup": ABSENT})
+        self.assertEqual(rows(p)["copies"], ("missing", "create"))
+        self.assertEqual(p.status, "would-update")
+        self.assertIn(skill.COPIES_LINE, skill.lines_under(p))
+        self.assertNotIn(skill.COST_LINE, skill.lines_under(p))  # no cost line of its own
+        self.assertEqual(skill.last_line(p), "1 item needs changes: /aleogr:platform-apply "
+                         "confirm=yes creates it.")
+
+    def test_a_role_missing_on_a_bucket_that_exists(self):
+        r = copies("missing", missing=["roles/storage.objectViewer"])
+        p, _ = plan(**{"gcp-cloud-sql_copies-setup": r})
+        self.assertEqual(rows(p)["copies"], ("incomplete: roles/storage.objectViewer",
+                                             "update"))
+        self.assertIn(skill.COPIES_LINE, skill.lines_under(p))
+
+    def test_needs_attention_is_never_made(self):
+        p, _ = plan(**{"gcp-cloud-sql_copies-setup": NEEDS})
+        self.assertEqual(rows(p)["copies"], ("needs attention", "fix by hand"))
+        self.assertIsNone(p.failure)
+        self.assertEqual(p.status, "would-update")
+        under = skill.lines_under(p)
+        self.assertIn(ATTENTION, under)
+        self.assertNotIn(skill.COPIES_LINE, under)
+        self.assertEqual(skill.last_line(p), skill.ONLY_COPIES_ATTENTION)
+        self.assertNotIn("platform-apply confirm=yes", skill.last_line(p))
+        self.assertEqual(skill.copies_pending(p.reads),
+                         [{"item": "copies", "reason": "needs attention",
+                           "how": ATTENTION_HOW}])
+        # Not counted among what platform-apply makes.
+        p, _ = plan(**{"gcp-cloud-sql_copies-setup": NEEDS,
+                       "gcp_budget-alert-setup": res("would-create")})
+        self.assertEqual(skill.last_line(p), "1 item needs changes: /aleogr:platform-apply "
+                         "confirm=yes creates it.")
+        self.assertIn(ATTENTION, skill.lines_under(p))
+
+    def test_a_failed_read_stops_the_plan(self):
+        failed = res("failed", answer=["The copies bucket of the shared project could not be "
+                                       "read; nothing was changed."], state=None)
+        for result in (failed, res("would-create"), res("pending")):
+            with self.subTest(result=result):
+                p, _ = plan(**{"gcp-cloud-sql_copies-setup": result})
+                self.assertEqual(p.status, "failed")
+                self.assertEqual(rows(p)["copies"], ("unknown", "blocked"))
+                self.assertEqual(rows(p)["database instance"], ("exists, stopped", "none"))
+                self.assertEqual(p.pending[0]["item"], "copies")
+                self.assertEqual([x[0] for x in p.items[-2:]], ["login", "dns"])
+
+    def test_not_read_while_the_instance_is_not_there(self):
+        p, c = plan(**{"gcp-cloud-sql_instance-describe": res(exists=False)})
+        self.assertNotIn("gcp-cloud-sql_copies-setup", names(c))
+        self.assertEqual(rows(p)["copies"], (skill.NOT_CHECKED_INSTANCE, "create"))
+        self.assertEqual(skill.NOT_CHECKED_INSTANCE,
+                         "not checked, will be checked after the instance exists")
+        self.assertIn(skill.COPIES_LINE, skill.lines_under(p))
+        p, c = plan(**{"gcp_environment-describe": MISSING})
+        self.assertEqual(rows(p)["copies"], (skill.NOT_CHECKED_PROJECT, "create"))
+        p, c = plan(**{"gcp_services-enable": missing("sqladmin.googleapis.com")})
+        self.assertNotIn("gcp-cloud-sql_copies-setup", names(c))
+        self.assertEqual(rows(p)["copies"], (skill.NOT_CHECKED_SERVICES, "create"))
+        how = {"item": "provider", "reason": "manual", "how": "fix the provider by hand"}
+        sw = res("pending", answer=["x"], pending=[how], ready=False, missing=["provider"])
+        p, c = plan(**{"gcp-cloud-sql_instance-switch-setup": sw})
+        self.assertEqual(rows(p)["copies"], (skill.NOT_CHECKED_SWITCH, "blocked"))
+        p, c = plan(**{"gcp-cloud-sql_instance-describe": res("failed", answer=["x"])})
+        self.assertNotIn("gcp-cloud-sql_copies-setup", names(c))
+        self.assertEqual(rows(p)["copies"], (skill.NOT_CHECKED, "blocked"))
+
+    def test_nothing_of_the_bucket_reaches_the_answer(self):
+        r = copies("needs attention", answer=[ATTENTION], pending=NEEDS["pending"])
+        r["outputs"]["bucket"] = "gs://%s-aleogr-copies" % PID
+        p, _ = plan(**{"gcp-cloud-sql_copies-setup": r})
+        text = repr((p.items, p.outputs, p.pending, skill.answer_lines(p)))
+        self.assertNotIn("aleogr-copies", text)
+        self.assertNotIn("gcp-sa-cloud-sql", text)
 
 
 class TestOnlyReads(unittest.TestCase):

@@ -1,0 +1,19 @@
+# Everything of the platform exists but the copies bucket of the shared project (stage
+# 6.1c-1): its row, after the instance's, is missing / create. It is read once the
+# instance exists, by gcp-cloud-sql_copies-setup in mode=plan; its policy is not read (there
+# is no bucket), nothing is made, and the answer names neither the bucket nor an account.
+CALLED ^sql instances describe aleogr-shared --project=aleogr-shared-zz99 --format=json$
+CALLED ^storage buckets describe gs://aleogr-shared-zz99-aleogr-copies --format=json$
+ORDER ^sql instances describe >> ^storage buckets describe
+NOT_CALLED ^storage buckets get-iam-policy
+NOT_CALLED ^storage buckets (create|add-iam-policy-binding|update|delete)
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| database instance \| exists, stopped \| none \|$
+OUTPUT ^\| copies \| missing \| create \|$
+OUTPUT "item": "copies", "state": "missing", "action": "create"
+OUTPUT ^Copies of removed databases are kept 30 days in a bucket of the shared project\.$
+OUTPUT ^1 item needs changes: /aleogr:platform-apply confirm=yes creates it\.$
+OUTPUT "status": "would-update"
+OUTPUT_NOT ^Cost:
+OUTPUT_NOT aleogr-copies
+OUTPUT_NOT gcp-sa-cloud-sql

@@ -1,0 +1,16 @@
+# The copies bucket of the shared project has a member on its policy that this tooling
+# does not make (stage 6.1c-1): platform-apply confirm=yes never changes it, has nothing
+# else to make, and ends pending with the skill's line and its item. Nothing is written,
+# and the answer names neither the bucket nor a member.
+NOT_CALLED ^storage buckets (create|add-iam-policy-binding|remove-iam-policy-binding|update|delete)
+NOT_CALLED ^(projects create|billing projects link|services enable|billing budgets create|sql instances create|scheduler jobs create)
+OUTPUT ^\| copies \| needs attention \| fix by hand \|$
+OUTPUT ^The copies bucket of the shared project needs attention: its access policy is not what this tooling makes\. It is never changed by this tooling, and no copy is written to it\.$
+OUTPUT "item": "copies", "reason": "needs attention", "how": "look at the copies bucket of the shared project in the Cloud Storage page of the shared project: its access policy is not what this tooling makes, and this tooling never changes it"
+OUTPUT "status": "pending"
+OUTPUT_NOT ^gcp-cloud-sql_copies-setup:
+OUTPUT_NOT "item": "confirm"
+OUTPUT_NOT ^Copies of removed databases
+OUTPUT_NOT aleogr-copies
+OUTPUT_NOT example\.com
+OUTPUT_NOT gcp-sa-cloud-sql
