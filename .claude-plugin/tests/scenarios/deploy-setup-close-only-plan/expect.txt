@@ -1,0 +1,8 @@
+# closeOnly in a plan (no mode): it says what would be closed and changes nothing.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "status": "would-update"
+OUTPUT "mode": "plan"
+OUTPUT "toClose": \[ ?"web" ?\]
+OUTPUT "closed": \[ ?\]
+OUTPUT The service demo-web would be closed: its login would be turned on, its invoker check would be turned back on\.
+OUTPUT This plan changed nothing\.

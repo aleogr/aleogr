@@ -1,0 +1,7 @@
+# Declared public, open, but with allUsers in its access policy: not the open shape.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "asDeclared": false
+OUTPUT "differences": \[ ?"public", ?"login", ?"agent" ?\]
+OUTPUT "open": false
+OUTPUT_NOT open to the public
+OUTPUT_NOT allUsers

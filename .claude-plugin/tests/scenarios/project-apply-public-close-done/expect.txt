@@ -1,0 +1,8 @@
+# Stage 5c: the same run again, after the pass was done: the service is behind the login.
+# The pass reads it, finds nothing to close and changes nothing; the run stops as usual.
+CALLED ^run services describe demo-web
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)
+NOT_CALLED ^gh pr create|^git (switch|add|commit|-c credential)
+OUTPUT "item": "pull request #4 is open"
+OUTPUT "status": "pending"
+OUTPUT_NOT Closed at once|gcp_deploy-setup|may still be open

@@ -1,0 +1,10 @@
+# Stage 5c: the repository's copy declares web public; the folder's declaration, changed
+# and not merged, no longer has the component at all. Nothing closes its service yet (the
+# removal of a component does, in a later stage): the plan says so in one line, for the
+# owner, and names no close that project-apply would make.
+OUTPUT ^\| declaration \| changed here \| propose \|$
+OUTPUT ^The repository declares web public and the declaration of this folder no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
+OUTPUT "leftOpen": \["web"\]
+OUTPUT "repositoryPublic": \["web"\]
+NOT_CALLED ^run services|^projects list|domain-mappings|^curl|^secrets
+OUTPUT_NOT This plan opens|Public, as declared|closes its service before anything else|"closes"

@@ -1,0 +1,9 @@
+# A command of the pass is refused: the run is failed, and says the service is still
+# without the login and to run it again.
+CALLED ^run services update demo-web --iap
+OUTPUT "status": "failed"
+OUTPUT "toClose": \[ ?"web" ?\]
+OUTPUT "item": "web: close"
+OUTPUT The service demo-web is still without the login\.
+OUTPUT Run this same skill again as soon as possible\.
+OUTPUT_NOT PERMISSION_DENIED

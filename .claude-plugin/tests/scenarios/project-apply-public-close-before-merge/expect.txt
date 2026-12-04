@@ -1,0 +1,14 @@
+# Stage 5c, closing at once before every other stop of the run: the change that takes
+# public away from web is already proposed (pull request #4 is open) and the service is
+# still open. The run closes it first, then stops as usual, waiting for the merge.
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+AT_MOST 2 ^run services update
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|all(Authenticated)?Users|set-iam-policy
+NOT_CALLED ^gh pr create|^git (switch|add|commit|-c credential)
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^Closed at once, before the merge: the service of web no longer answers without the login\.$
+OUTPUT "item": "pull request #4 is open"
+OUTPUT merge https://github\.com/example-org/demo/pull/4
+OUTPUT "status": "updated"
+OUTPUT "pullRequest": null

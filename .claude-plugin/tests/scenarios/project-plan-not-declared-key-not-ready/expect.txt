@@ -5,7 +5,7 @@
 # skill is not invoked a second time for a key already known not to be ready.
 OUTPUT ^\| addresses \| waits for the DNS key \| prepare the platform \|$
 OUTPUT ^The addresses wait for the DNS key of the platform: /aleogr:platform-plan shows what preparing it makes\. project-apply makes no address until it is ready\.$
-OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\. The DNS records were not read: the DNS key is not ready\.$
+OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\. The DNS records were not read: the DNS key is not ready\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
 OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": null \}$

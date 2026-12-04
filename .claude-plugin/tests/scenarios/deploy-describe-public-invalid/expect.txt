@@ -1,0 +1,4 @@
+# A name of `public` that is not one of `components`: refused before any read.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT public names api, which is not one of components\.

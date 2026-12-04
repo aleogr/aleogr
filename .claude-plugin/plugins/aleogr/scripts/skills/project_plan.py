@@ -161,6 +161,9 @@ ADDRESS_OWNER_LINE = ("%s. No record is made for it, and the tooling never chang
                       "a DNS record.")
 # What is in the cloud and no longer declared (step 13c): told, never acted on.
 NOT_DECLARED_LINE = "Not declared, still there: %s."
+# The end of that line, after what was not read: the commands under it are text for the
+# owner, and nothing around the answer runs or offers them.
+OWNER_ONLY = "For the owner, in a terminal: nothing here is run or offered by Claude Code."
 RECORDS_NOT_READ_KEY = "The DNS records were not read: the DNS key is not ready."
 RECORDS_NOT_READ_PLUGIN = ("The DNS records were not read: the plugin %s is not installed."
                            % DNS)
@@ -173,6 +176,21 @@ REMOVE_RECORD = "the %s record %s in the DNS zone of %s"
 REMOVE_RECORDS = "the %s records %s in the DNS zone of %s"
 REMOVE_LINE = "To remove %s: %s."
 NOTHING_REMOVED_LINE = "The owner removes these by hand: the tooling removes nothing yet."
+# A component declared public (stage 5c). The addresses that answer with no login are
+# the declared hosts of the component (its own and, when it holds the project's address,
+# each tenant's) and the address Cloud Run gives its service.
+OPENS_LINE = ("This plan opens %s to the public: project-apply runs it only with "
+              "confirmPublic=%s.")
+OPENS_AT_LINE = "With no login, %s would answer at: %s."
+PUBLIC_LINE = "Public, as declared: %s (%s). Nothing to do."
+OWN_ADDRESS = "Cloud Run's own address"
+CLOSES_LINE = ("The declaration of this folder no longer declares %s public: project-apply "
+               "confirm=yes closes %s before anything else, without waiting for the merge.")
+# A component the repository's copy declares public and this folder's declaration no
+# longer has at all: nothing closes its service yet (the removal of a component does).
+LEFT_OPEN_LINE = ("The repository declares %s public and the declaration of this folder no "
+                  "longer has %s: this tooling does not close %s, and a service that is "
+                  "open stays open to the public until the owner closes it.")
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
@@ -278,7 +296,7 @@ _TOP_KEYS = ("$schema", "version", "name", "repo", "components", "cloud", "envir
 _REPO_KEYS = ("provider", "owner", "name", "visibility", "description", "topics", "settings")
 SETTINGS_KEYS = ("mergeCommit", "squash", "rebase", "deleteBranchOnMerge", "issues", "wiki",
                  "projects")
-_COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address")
+_COMPONENT_KEYS = ("name", "stack", "path", "version", "database", "address", "public")
 # The values of a component's `address`: the project's own address, or one of its own.
 ADDRESS_VALUES = ("project", "component")
 _CLOUD_KEYS = ("provider", "region", "root")
@@ -483,6 +501,12 @@ def check_declaration(data, min_version=None):
                     raise Invalid("the components %s and %s both have the address project: "
                                   "at most one component has it" % (project_address, cname))
                 project_address = cname
+        if "public" in c:
+            if not _is_bool(c["public"]):
+                raise Invalid("the key public of the component %s is not a JSON boolean" % cname)
+            if c["public"] and ("cloud" not in data or "environments" not in data):
+                raise Invalid("the component %s is public, which needs cloud and "
+                              "environments" % cname)
 
     if "cloud" in data:
         cloud = data["cloud"]
@@ -703,6 +727,11 @@ class Declaration(object):
         return [c["name"] for c in self.components if c.get("address") in ADDRESS_VALUES]
 
     @property
+    def public_names(self):
+        """The components declared public (`"public": true`), sorted by name."""
+        return [c["name"] for c in self.components if c.get("public") is True]
+
+    @property
     def addresses(self):
         """{component: its declared `address`}."""
         return dict((c["name"], c["address"]) for c in self.components
@@ -834,6 +863,9 @@ class Reads(object):
         self.repository_database_components = None
         self.repository_addresses = None  # {component: address} of the repository's copy
         self.repository_tenants = None  # the tenants of dev in the repository's copy
+        # The components the repository's copy declares public (None: the copy could
+        # not be read).
+        self.repository_public = None
         self.pull_request = None  # step 6
         self.go_setup = []  # step 8: (component, result)
         self.environment = None  # step 9
@@ -1043,17 +1075,20 @@ def note_repository_copy(r):
         r.repository_database_components = list(d.database_names)
         r.repository_addresses = d.addresses
         r.repository_tenants = tenants(d, ENVIRONMENT)
+        r.repository_public = list(d.public_names)
         return
     if state in ("not-sent", "missing"):
         r.repository_environments, r.repository_database_components = [], []
         r.repository_addresses = {}
         r.repository_tenants = []
+        r.repository_public = []
         return
     data = r.checkout.get("data") if isinstance(r.checkout, dict) else None
     copy = data.get("repositoryCopy") if isinstance(data, dict) else None
     if not isinstance(copy, dict) or not copy.get("json"):
         r.repository_environments, r.repository_database_components = None, None
         r.repository_addresses = None
+        r.repository_public = None
         return
     value = copy.get("value")
     envs = value.get("environments") if isinstance(value, dict) else None
@@ -1071,6 +1106,10 @@ def note_repository_copy(r):
     listed = env.get("tenants") if isinstance(env, dict) else None
     r.repository_tenants = [t for t in (listed if isinstance(listed, list) else [])
                             if isinstance(t, str)]
+    r.repository_public = sorted(
+        c["name"] for c in (comps if isinstance(comps, list) else [])
+        if isinstance(c, dict) and c.get("public") is True and isinstance(c.get("name"),
+                                                                          str))
 
 
 def gather(args, caller, again=None):
@@ -1138,6 +1177,7 @@ def _gather(args, caller, r):
         r.repository_environments, r.repository_database_components = [], []
         r.repository_addresses = {}
         r.repository_tenants = []
+        r.repository_public = []
         return r
 
     # Step 5
@@ -1300,6 +1340,10 @@ def read_environment(r, caller):
         a["env"] = database_settings(d.name, d.database_names, r.shared_project_id,
                                      d.region, r.values["instance"], project_id)
         r.deploy_env = True
+    if d.public_names:
+        # Only for a declaration with a public component: for those the open shape is
+        # the declared one, and the result says of each service whether it is open.
+        a["public"] = ",".join(d.public_names)
     r.deploy = caller.call(CLOUD, "gcp_deploy-describe", a)
     if _failed(r.deploy):
         r.failure = _call_failure(r.deploy, "services")
@@ -1763,6 +1807,85 @@ def services_row(r):
     return ("services", "as declared", NONE)
 
 
+def _services_read(r):
+    """{component: its item} of step 13's result, or None when the services were not
+    read (the plan failed, the login is not prepared, the cloud is not checked)."""
+    if r.failure or r.decl is None or r.deploy is None or _failed(r.deploy):
+        return None
+    return dict((s.get("component"), s) for s in (_out(r.deploy).get("services") or [])
+                if isinstance(s, dict))
+
+
+def public_states(r):
+    """{component: "open", "closed" or "missing"} of the components declared public
+    whose service step 13 read: `open` is the one shape of an open service (the skill
+    says so of each service), `missing` a service that does not exist, and `closed`
+    everything else: closed as every other service, or in between, which the security
+    pass closes whole before anything opens it."""
+    by = _services_read(r)
+    if by is None:
+        return {}
+    out = {}
+    for n in r.decl.public_names:
+        s = by.get(n)
+        if s is None:
+            continue
+        if s.get("exists") is not True:
+            out[n] = "missing"
+        else:
+            out[n] = "open" if s.get("open") is True else "closed"
+    return out
+
+
+def opens(r):
+    """The components this plan would open to the public, sorted: declared public, and
+    their service is missing (it is created closed and opened in the same run) or is
+    not open. project-apply opens them only with confirmPublic naming exactly these."""
+    states = public_states(r)
+    return [n for n in sorted(states) if states[n] in ("closed", "missing")]
+
+
+def public_addresses(r, component):
+    """Every address at which a public component answers with no login, as text: its
+    declared hosts (its own and, when it holds the project's address, each tenant's:
+    the mappings are not read while the row services has an action, so these are the
+    declared ones), then the address Cloud Run gives its service."""
+    return [h for c, h, _s in r.hosts if c == component] + [OWN_ADDRESS]
+
+
+def closes(r):
+    """The components whose service project-apply confirm=yes closes at once, sorted:
+    the repository's copy declares them public and this folder's declaration, a change
+    that is not merged, still has them and does not. It needs no read of the cloud. A
+    folder that is only behind the repository is not a change: it is updated, and then
+    declares what the repository does."""
+    d = r.decl
+    if r.failure or d is None or not d.environments or not r.repository_public:
+        return []
+    if r.checkout is None or r.pull_request is None \
+            or declaration_row(r)[2] not in ("propose", "merge it", "fix the folder"):
+        return []
+    return sorted(n for n in set(r.repository_public)
+                  if n in d.names and n not in d.public_names)
+
+
+def left_open(r):
+    """The components whose service nothing closes, sorted: the repository's copy
+    declares them public and this folder's declaration, a change that is not merged, no
+    longer has them at all (the component was removed or renamed, or the declaration no
+    longer has environments). Closing them is not this tooling's yet: the plan and the
+    proposal say so, and the owner closes them."""
+    d = r.decl
+    if r.failure or d is None or not r.repository_public:
+        return []
+    if r.checkout is None or r.pull_request is None \
+            or declaration_row(r)[2] not in ("propose", "merge it", "fix the folder"):
+        return []
+    if not d.environments:
+        return sorted(set(r.repository_public))
+    return sorted(n for n in set(r.repository_public) if n not in d.names)
+
+
 def too_long_users(r):
     """[(component, length)] of the database components whose user has more than 63
     characters, with projectId of step 9."""
@@ -2132,7 +2255,7 @@ def not_declared_lines(r):
         line += " " + RECORDS_NOT_READ_KEY
     elif r.listed_records_state == RECORDS_PLUGIN:
         line += " " + RECORDS_NOT_READ_PLUGIN
-    out.append(line)
+    out.append(line + " " + OWNER_ONLY)
     for x in entries:
         parts = []
         if x["mapping"]:
@@ -2170,7 +2293,57 @@ def outputs(r, items):
         entries = not_declared(r)
         if entries:
             out["notDeclared"] = entries
+    if d is not None and not failed and (d.public_names or r.repository_public):
+        # Only for a declaration with a public component, or one whose repository's
+        # copy has one: without either the block is what it was.
+        out["repositoryPublic"] = r.repository_public
+    if d is not None and not failed and d.public_names:
+        states = public_states(r)
+        out["public"] = [{"component": n, "state": states.get(n),
+                          "addresses": public_addresses(r, n)} for n in d.public_names]
+        out["opens"] = opens(r)
+    if d is not None and not failed and closes(r):
+        out["closes"] = closes(r)
+    if d is not None and not failed and left_open(r):
+        # Only when the folder's declaration no longer has a component that the
+        # repository's copy declares public: without one the block is what it was.
+        out["leftOpen"] = left_open(r)
     return out
+
+
+def public_lines(r):
+    """The lines of the components declared public, after the services' own: what the
+    plan would open, with the confirmation it needs and every address that would answer
+    with no login, then what is open as declared, with nothing to do."""
+    states = public_states(r)
+    out = []
+    opening = opens(r)
+    if opening:
+        out.append(OPENS_LINE % (", ".join(opening), ",".join(opening)))
+        for n in opening:
+            out.append(OPENS_AT_LINE % (n, ", ".join(public_addresses(r, n))))
+    for n in r.decl.public_names:
+        if states.get(n) == "open":
+            out.append(PUBLIC_LINE % (n, ", ".join(public_addresses(r, n))))
+    return out
+
+
+def closes_lines(r):
+    names = closes(r)
+    if not names:
+        return []
+    return [CLOSES_LINE % (", ".join(names),
+                           "its service" if len(names) == 1 else "their services")]
+
+
+def left_open_lines(r):
+    names = left_open(r)
+    if not names:
+        return []
+    one = len(names) == 1
+    line = LEFT_OPEN_LINE % (", ".join(names), "it" if one else "them",
+                             "its service" if one else "their services")
+    return [line + " " + OWNER_ONLY]
 
 
 def _outputs(r, items, d, environment, ci_ran):
@@ -2342,6 +2515,8 @@ def _lines_under(p):
         if how:
             out.append("%s: %s; project-apply stops until it is done."
                        % (_capital(how[0]["item"]), how[0]["how"]))
+    out += closes_lines(r)
+    out += left_open_lines(r)
     components = row("components")
     if components is not None and components[2] == "fix the folder":
         for _, res in r.go_setup:
@@ -2375,6 +2550,7 @@ def _lines_under(p):
         out.append(LOGIN_LINE)
     if services is not None and services[1].startswith("waiting for the first deploy: "):
         out.append(WAITING_LINE % services[1][len("waiting for the first deploy: "):])
+    out += public_lines(r)
     out += _address_lines(r, row("addresses"))
     out += not_declared_lines(r)
     for c, res in r.go_setup:

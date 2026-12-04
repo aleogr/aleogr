@@ -1,0 +1,12 @@
+# Stage 5c: the repository's copy declares web public; the folder's declaration, changed
+# and not merged, no longer does. The plan reads no cloud, as for any change that is not
+# merged, and says in one line that project-apply confirm=yes closes the service before
+# anything else.
+OUTPUT ^\| declaration \| changed here \| propose \|$
+OUTPUT ^\| services \| not checked until the change is merged \| none \|$
+OUTPUT ^The declaration of this folder no longer declares web public: project-apply confirm=yes closes its service before anything else, without waiting for the merge\.$
+OUTPUT "closes": \["web"\]
+OUTPUT "repositoryPublic": \["web"\]
+OUTPUT "status": "would-update"
+NOT_CALLED ^run services|^projects list|domain-mappings|^curl|^secrets
+OUTPUT_NOT This plan opens|Public, as declared

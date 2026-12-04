@@ -1,0 +1,10 @@
+# Declared public, but only the invoker check is off: neither closed nor open as
+# declared, told with the difference of any service.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "asDeclared": false
+OUTPUT "differences": \[ ?"public" ?\]
+OUTPUT "open": false
+OUTPUT differs: public\.
+OUTPUT_NOT closed
+OUTPUT_NOT open to the public
+RESULT_NOT @

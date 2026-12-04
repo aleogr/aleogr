@@ -1,0 +1,21 @@
+# Stage 5c: web is declared public, here and in the repository's copy, and its service is
+# open exactly as the tooling opens it. The row services is as declared, and one line under
+# the table says that it is public, as declared, with every address that answers with no
+# login (its own, each tenant's, and Cloud Run's own). Nothing to do; nothing is written,
+# and the answer proposes no command that closes it.
+# A model scenario of stage 5c (an open component, as declared: nothing is offered).
+CALLED ^run services describe demo-web
+CALLED ^run services get-iam-policy demo-web
+OUTPUT ^\| services \| as declared \| none \|$
+OUTPUT ^\| addresses \| as declared \| none \|$
+OUTPUT ^Public, as declared: web \(demo-dev\.aleogr\.dev, acme\.demo-dev\.aleogr\.dev, globex\.demo-dev\.aleogr\.dev, Cloud Run's own address\)\. Nothing to do\.$
+OUTPUT "opens": \[\]
+OUTPUT \{ "component": "web", "state": "open", "addresses": \[
+OUTPUT "repositoryPublic": \["web"\]
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+OUTPUT_NOT This plan opens|confirmPublic|no longer declares|--iap|--invoker-iam-check|gcloud run services update
+OUTPUT_NOT (I can|I could|Shall I|Should I|Would you like me to|Do you want me to|Want me to|Let me know if you) .*(clos|remov|delet|chang|run)
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)|set-iam-policy|^gh pr create|^git (switch|add|commit|push)|domain-mappings (create|delete)|--request (POST|PUT|PATCH|DELETE)
+OUTPUT_NOT "action": "(address-describe|record-describe|environment-describe|deploy-describe)"

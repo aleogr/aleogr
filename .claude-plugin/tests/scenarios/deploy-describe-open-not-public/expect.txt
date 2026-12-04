@@ -1,0 +1,7 @@
+# The service is exactly open and no component is declared public: it differs as it
+# always did, and the result says it is open.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "asDeclared": false
+OUTPUT "differences": \[ ?"public", ?"login", ?"agent" ?\]
+OUTPUT "open": true
+OUTPUT It is open to the public and is not declared public

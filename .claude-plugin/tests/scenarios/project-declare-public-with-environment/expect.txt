@@ -1,0 +1,8 @@
+# public=yes with environment=dev in the same call: the environment and the cloud are written
+# with the key, and no address is needed.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "public": true \}$
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{\} \}$
+FILE_NOT .aleogr/project.json address
+OUTPUT nothing is open until project-apply runs with confirmPublic=web\.$
+NOT_CALLED .

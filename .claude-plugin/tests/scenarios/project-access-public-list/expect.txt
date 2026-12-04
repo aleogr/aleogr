@@ -1,0 +1,12 @@
+# Stage 5c: list=yes with web declared public and open, as declared: api's people are
+# listed as before, and web is shown as public, in one line. Nothing is granted or changed.
+CALLED ^run services get-iam-policy demo-web
+CALLED ^iap web get-iam-policy --resource-type=cloud-run --service=demo-api
+NOT_CALLED add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^run services (update|delete)
+OUTPUT ^The service demo-web in dev is public, as declared: anyone on the internet reaches it with no login\.$
+OUTPUT ^The service demo-api lets in 1 person\.$
+OUTPUT "people": \{ "api": 1 \}, "open": \[\], "public": \["web"\] \}
+OUTPUT "status": "unchanged"
+OUTPUT_NOT The service demo-web lets in
+RESULT_NOT @
+OUTPUT_NOT "action": "(environment-describe|access-grant|deploy-setup)"

@@ -1,0 +1,7 @@
+# public=no takes the key away and keeps the address; the answer has no line about opening.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "address": "project" \}$
+FILE_NOT .aleogr/project.json public
+OUTPUT "changes": \["components\.web"\]
+OUTPUT_NOT confirmPublic
+NOT_CALLED .

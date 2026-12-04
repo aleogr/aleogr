@@ -1,0 +1,30 @@
+# Stage 5c, closing at once: the repository's copy declares web public and its service is
+# open; the folder's declaration, a change that is not merged, no longer declares it. With
+# confirm=yes, right after the first plan and before anything else, the run reads the GCP
+# project of dev by its labels and runs the security pass alone (gcp_deploy-setup
+# closeOnly=yes, with the folder's components and an empty public), which closes web; then
+# it goes on as usual and proposes the change. It is the only write to the cloud from a
+# declaration that is not merged, and it can only close.
+# A model scenario of stage 5c (the close at once).
+CALLED ^projects list .*labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 2 ^run services update
+AT_MOST 2 ^run services update
+ORDER ^run services update demo-web --iap >> ^run services update demo-web --invoker-iam-check
+ORDER ^run services update demo-web --invoker-iam-check >> ^git commit
+ORDER ^run services update demo-web --invoker-iam-check >> ^gh pr create
+COUNT 1 ^gh pr create
+NOT_CALLED --no-iap|--no-invoker-iam-check|--allow-unauthenticated|all(Authenticated)?Users|set-iam-policy
+NOT_CALLED ^run deploy|^run services (delete|add-iam-policy-binding)|^iam service-accounts (create|add-iam-policy-binding)|^iap web (add|set)|^config get-value
+NOT_CALLED --max|--min|--cpu|--memory|--update-labels|--update-env-vars|--service-account
+NOT_CALLED domain-mappings|^curl|^secrets
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^github_pull-request-open: created$
+OUTPUT ^Closed at once, before the merge: the service of web no longer answers without the login\.$
+OUTPUT ^The declaration of this folder no longer declares web public: project-apply confirm=yes closes its service before anything else, without waiting for the merge\.$
+OUTPUT "item": "pull request #7 is open"
+OUTPUT "status": "updated"
+OUTPUT_NOT may still be open
+OUTPUT_NOT "action": "(deploy-setup|environment-describe|pull-request-open|project-plan)"
+RESULT_NOT @

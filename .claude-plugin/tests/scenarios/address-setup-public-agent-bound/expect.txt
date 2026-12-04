@@ -1,0 +1,11 @@
+# Named in `public`, the login and the invoker check off, but the login's agent is still
+# bound: not the exact open shape, so blocked (in a plan too).
+NOT_CALLED domain-mappings create
+OUTPUT "status": "unchanged"
+OUTPUT "state": "blocked"
+OUTPUT declared public, is neither behind the login nor open as declared
+NOT_CALLED domain-mappings (delete|update|replace)
+NOT_CALLED --force-override
+NOT_CALLED ^sleep
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete|set-iam-policy)|iap web (add|remove|set))
+OUTPUT_NOT ghs\.googlehosted|CertificatePending|RECORD TYPE|123456789012|ERROR:

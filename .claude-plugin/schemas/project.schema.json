@@ -99,8 +99,12 @@
             "type": "boolean"
           },
           "address": {
-            "description": "Optional: the component answers at an address under the owner's domain, in each environment. project gives <project>-<environment>.<domain>, the project's own address, which at most one component has; component gives <project>-<component>-<environment>.<domain>. Absent, the component answers only at the address the cloud gives its service. The host is never declared: it is derived (the domain is domain of the owner's defaults). A component with an address needs cloud and environments. Written last in the component's line, after database.",
+            "description": "Optional: the component answers at an address under the owner's domain, in each environment. project gives <project>-<environment>.<domain>, the project's own address, which at most one component has; component gives <project>-<component>-<environment>.<domain>. Absent, the component answers only at the address the cloud gives its service. The host is never declared: it is derived (the domain is domain of the owner's defaults). A component with an address needs cloud and environments. Written in the component's line after database.",
             "enum": ["project", "component"]
+          },
+          "public": {
+            "description": "Optional: true when the component answers with no login, in each environment; absent or false, its service is behind the login, as every other (written only when true, last in the component's line, after address). A component with public true needs cloud and environments. It needs no address: without one it is open at the address the cloud gives its service. The declaration only states it: nothing is open until project-apply runs with confirmPublic=<component>.",
+            "type": "boolean"
           }
         }
       }
@@ -162,6 +166,13 @@
       "if": {
         "required": ["components"],
         "properties": { "components": { "contains": { "required": ["address"] } } }
+      },
+      "then": { "required": ["cloud", "environments"] }
+    },
+    {
+      "if": {
+        "required": ["components"],
+        "properties": { "components": { "contains": { "required": ["public"], "properties": { "public": { "const": true } } } } }
       },
       "then": { "required": ["cloud", "environments"] }
     },

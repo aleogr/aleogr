@@ -1,0 +1,12 @@
+# Stage 5c: the repository's copy declares web public and the folder's declaration, a
+# change that is not merged, no longer has the component. Nothing closes its service: the
+# run closes nothing and reads no cloud, proposes the change, and says in the answer and
+# in the pull request that the service stays open until the owner closes it.
+COUNT 1 ^gh pr create
+CALLED ^gh pr create .*--body "?Proposed by aleogr\. The repository declares web public and this change no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\."?$
+OUTPUT ^The repository declares web public and this change no longer has it: this tooling does not close its service, and a service that is open stays open to the public until the owner closes it\.$
+OUTPUT ^The repository declares web public and the declaration of this folder no longer has it: .* For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
+OUTPUT "item": "pull request #7 is open"
+OUTPUT "status": "updated"
+NOT_CALLED ^run services|^projects list|domain-mappings|^curl|^secrets
+OUTPUT_NOT Closed at once|gcp_deploy-setup|may still be open

@@ -1,0 +1,6 @@
+# The key is last in the component's line, after the database and the address, which are kept.
+OUTPUT "status": "updated"
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27", "database": true, "address": "project", "public": true \}$
+OUTPUT "changes": \["components\.web"\]
+OUTPUT nothing is open until project-apply runs with confirmPublic=web\.$
+NOT_CALLED .

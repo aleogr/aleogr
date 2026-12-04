@@ -1375,6 +1375,11 @@ WRITE_SHAPES.update({
         ("run", "services", "update", SERVICE_ARG, "--iap", REGION_FLAG, PROJECT_FLAG, "--quiet"),
         ("run", "services", "update", SERVICE_ARG, "--invoker-iam-check", REGION_FLAG,
          PROJECT_FLAG, "--quiet"),
+        # The one write that opens a service, for a component declared public: the two
+        # flags together, never one alone, never with another flag. The allowlist sees a
+        # command, not the run's arguments: the skill builds it only for such a component.
+        ("run", "services", "update", SERVICE_ARG, "--no-iap", "--no-invoker-iam-check",
+         REGION_FLAG, PROJECT_FLAG, "--quiet"),
         # 6a: the service's account.
         _Shape("iam", "service-accounts", "create", SERVICE_ARG, PROJECT_FLAG,
                _F("--display-name", _PROJECT_NAME + " " + _COMPONENT, "project> <name"),

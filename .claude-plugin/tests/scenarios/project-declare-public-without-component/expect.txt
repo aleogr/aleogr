@@ -1,0 +1,5 @@
+# public describes a component: given without component, the run fails.
+OUTPUT "status": "failed"
+OUTPUT .public. given without .component.
+FILE_NOT .aleogr/project.json public
+NOT_CALLED .

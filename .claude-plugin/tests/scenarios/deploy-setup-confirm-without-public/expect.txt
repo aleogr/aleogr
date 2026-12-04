@@ -1,0 +1,4 @@
+# A confirmation for a component that is not declared public opens nothing: refused.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT confirmPublic names web, which is not one of public\.

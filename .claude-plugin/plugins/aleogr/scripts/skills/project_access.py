@@ -48,6 +48,10 @@ CLOUD = "aleogr-cloud-gcp"
 SUITE_COMMANDS = (CLOUD,)
 DESCRIBE = "gcp_environment-describe"
 GRANT = "gcp_access-grant"
+# The read of which services are open (stage 5c): gcp_deploy-setup closeOnly=yes in
+# mode=plan, called with --read-only, reads each service and its access and says of
+# each whether it is exactly open. Only for a declaration with a public component.
+SERVICES = "gcp_deploy-setup"
 
 
 def _plan_module():
@@ -128,6 +132,13 @@ OPEN_WARNING = ("Anyone on the internet who signs in with any Google account get
 OPEN_REMOVE = "To close it, the owner runs:"
 OPEN_ALSO = "/aleogr:project-apply confirm=yes also closes it."
 UNDO_LEAD = "To undo a grant, the owner runs by hand:"
+# A component declared public whose service is open (stage 5c).
+SERVICES_NOT_READ = ("The services of %s could not be read; nothing was changed. Run "
+                     "/aleogr:project-plan to see why.")
+PUBLIC_LEFT_OUT = ("The service %s in %s is open to the public, as declared: it was left "
+                   "out, there is no login to get through.")
+PUBLIC_LISTED = ("The service %s in %s is public, as declared: anyone on the internet reaches "
+                 "it with no login.")
 
 ARGUMENTS = ("person", "list")
 
@@ -229,6 +240,20 @@ def read_declaration(cwd="."):
     return name, region, components, sorted(envs)
 
 
+def declared_public(cwd="."):
+    """The components the declaration declares public, sorted ([] when it has none, or
+    could not be read: read_declaration says why)."""
+    text, _exists = PP._read_text(os.path.join(cwd, PP.DECLARATION))
+    try:
+        data = PP.parse_json(text) if text is not None else None
+    except ValueError:
+        return []
+    comps = data.get("components") if isinstance(data, dict) else None
+    return sorted(c["name"] for c in (comps if isinstance(comps, list) else [])
+                  if isinstance(c, dict) and isinstance(c.get("name"), str)
+                  and c.get("public") is True)
+
+
 # ---------------------------------------------------------------------------
 # The invocations
 
@@ -242,6 +267,14 @@ class Calls(object):
     def describe(self, args):
         """Step 2, a read: called with --read-only."""
         r = common.call_plugin(CLOUD, DESCRIBE, args, read_only=True, caller=self.ctx.plugin)
+        if isinstance(r, dict) and r.get("callError") == "version":
+            raise common.PluginVersion(r)
+        return r
+
+    def services(self, args):
+        """The read of which services are open: the plan of the security pass alone,
+        called with --read-only."""
+        r = common.call_plugin(CLOUD, SERVICES, args, read_only=True, caller=self.ctx.plugin)
         if isinstance(r, dict) and r.get("callError") == "version":
             raise common.PluginVersion(r)
         return r
@@ -286,13 +319,40 @@ def grant_args(project_id, project, region, components, person):
     return a
 
 
-class Environment(object):
-    """One environment's gcp_access-grant: what the answer and the block need."""
+def services_args(project_id, project, environment, region, components, public):
+    """The arguments of the read of which services are open: what closeOnly=yes reads,
+    in mode=plan."""
+    return {"projectId": project_id, "project": project, "environment": environment,
+            "region": region, "components": ",".join(components),
+            "public": ",".join(public), "closeOnly": "yes", "mode": "plan"}
 
-    def __init__(self, name, project_id, result):
+
+def open_as_declared(result, public):
+    """The components declared public whose service is exactly open, sorted, or None
+    when the result is not that read's: one item per service, saying whether it is
+    open."""
+    listed = _out(result).get("services")
+    if _status(result) in (None, "failed") or not isinstance(listed, list):
+        return None
+    out = []
+    for x in listed:
+        if not isinstance(x, dict) or not isinstance(x.get("open"), bool):
+            return None
+        if x["open"] and x.get("component") in public:
+            out.append(x["component"])
+    return sorted(out)
+
+
+class Environment(object):
+    """One environment's gcp_access-grant: what the answer and the block need.
+    `public`: the components left out of it, declared public and open (None: the
+    declaration has no public component, and the block is what it was)."""
+
+    def __init__(self, name, project_id, result, public=None):
         self.name = name
         self.project_id = project_id
         self.result = result
+        self.public = public
         o = _out(result)
         self.status = _status(result) or "failed"
         self.granted = _names(o.get("granted"))
@@ -307,8 +367,11 @@ class Environment(object):
                 self.missing.append(m.group(1))
 
     def output(self):
-        return {"name": self.name, "status": self.status, "granted": self.granted,
-                "already": self.already, "people": self.people, "open": self.open}
+        o = {"name": self.name, "status": self.status, "granted": self.granted,
+             "already": self.already, "people": self.people, "open": self.open}
+        if self.public is not None:
+            o["public"] = list(self.public)
+        return o
 
     def causes(self, person):
         """The sentences of a failed gcp_access-grant other than a missing service: its
@@ -365,6 +428,7 @@ def run(args, ctx, calls=None, cwd="."):
         project, region, components, environments = read_declaration(cwd)
     except Stop as stop:
         return stop_result(ctx, stop, [])
+    public = [c for c in declared_public(cwd) if c in components]
 
     envs = []
     for name in environments:
@@ -381,10 +445,26 @@ def run(args, ctx, calls=None, cwd="."):
         if not isinstance(project_id, str) or not project_id:
             return stop_result(ctx, Stop(NOT_READ % name, "environment %s" % name,
                                          NOT_READ_HOW, project), envs)
+        # Step 2a, only for a declaration with a public component: which of them are
+        # open. An open service has no login to get through, so it is left out of step
+        # 3 and said to be public.
+        left_out = None
+        if public:
+            r = calls.services(services_args(project_id, project, name, region, components,
+                                             public))
+            left_out = open_as_declared(r, public)
+            if left_out is None:
+                return stop_result(ctx, Stop(SERVICES_NOT_READ % name,
+                                             "environment %s" % name, NOT_READ_HOW,
+                                             project), envs)
+        asked = [c for c in components if c not in (left_out or [])]
         # Step 3
-        e = Environment(name, project_id,
-                        calls.grant(grant_args(project_id, project, region, components,
-                                               person)))
+        if asked:
+            result = calls.grant(grant_args(project_id, project, region, asked, person))
+        else:
+            # Every service is open as declared: nothing to grant or to list.
+            result = {"status": "unchanged", "outputs": {}, "answer": [], "pending": []}
+        e = Environment(name, project_id, result, left_out)
         envs.append(e)
         # What this run made so far, for an aborted run (no e-mail).
         ctx.on_abort(["%s: %s" % (x.name, x.status) for x in envs
@@ -444,7 +524,9 @@ def answer_lines(envs, st, project, region, components, person):
         for e in ok:
             for c in components:
                 service = "%s-%s" % (project, c)
-                if c in e.already:
+                if c in (e.public or []):
+                    lines.append(PUBLIC_LEFT_OUT % (service, e.name))
+                elif c in e.already:
                     lines.append(ALREADY % (person, service, e.name))
                 elif c in e.granted:
                     lines.append(GRANTED % (person, service, e.name))
@@ -457,6 +539,8 @@ def answer_lines(envs, st, project, region, components, person):
         # 3. How many people each service lets in, and who, as gcp_access-grant listed.
         for e in ok:
             lines.extend(listed_lines(e))
+            for c in e.public or []:
+                lines.append(PUBLIC_LISTED % ("%s-%s" % (project, c), e.name))
     # 4. Open services.
     for e in ok:
         for c in e.open:

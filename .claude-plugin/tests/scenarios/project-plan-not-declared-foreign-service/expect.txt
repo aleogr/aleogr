@@ -5,7 +5,7 @@
 # leftovers, each with the command that removes it; the name "hello" is never shown. (The
 # line says "Not declared, still there": the hand-made one was never declared.)
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev, handmade\.aleogr\.dev\.$
+OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev, handmade\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
 OUTPUT ^To remove handmade\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=handmade\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
 OUTPUT ^\s*\{ "host": "handmade\.aleogr\.dev", "mapping": true, "record": null \}$

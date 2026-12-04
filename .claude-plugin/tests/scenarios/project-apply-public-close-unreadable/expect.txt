@@ -1,0 +1,9 @@
+# Stage 5c: the GCP project of dev cannot be read (the search by labels is refused). Nothing
+# is closed and nothing is proposed: the run stops there and says that the service may still
+# be open.
+CALLED ^projects list .*labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+NOT_CALLED ^run services|^gh pr create|^git (switch|add|commit|-c credential)
+OUTPUT ^The service of web may still be open: it could not be closed at once\. Nothing was proposed\.
+OUTPUT "status": "failed"
+OUTPUT \{ "item": "close", "reason": "manual", "how": "/aleogr:project-apply confirm=yes" \}
+OUTPUT_NOT Closed at once|PERMISSION_DENIED

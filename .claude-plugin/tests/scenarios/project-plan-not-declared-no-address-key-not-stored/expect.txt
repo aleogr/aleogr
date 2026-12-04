@@ -6,7 +6,7 @@ CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-
 AT_MOST 1 domain-mappings
 CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-ab12$
 NOT_CALLED ^curl
-OUTPUT ^Not declared, still there: demo-dev\.aleogr\.dev\. The DNS records were not read: the DNS key is not ready\.$
+OUTPUT ^Not declared, still there: demo-dev\.aleogr\.dev\. The DNS records were not read: the DNS key is not ready\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
 OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": true, "record": null \}$

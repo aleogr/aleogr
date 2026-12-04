@@ -1,0 +1,11 @@
+# The component is declared public and its service is closed as every other service: the
+# one difference `closed`.
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+OUTPUT "status": "unchanged"
+OUTPUT "asDeclared": false
+OUTPUT "differences": \[ ?"closed" ?\]
+OUTPUT "differing": \[ ?"web" ?\]
+OUTPUT "open": false
+OUTPUT differs: closed\.
+OUTPUT It is declared public and is closed\.
+RESULT_NOT @

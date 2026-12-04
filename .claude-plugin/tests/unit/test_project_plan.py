@@ -25,6 +25,8 @@ PLUGIN = "aleogr"
 ROOT = plugin_root(PLUGIN)
 skill = load_skill(PLUGIN, "project-plan")
 TC = skill.TC
+# The end of the line of what is no longer declared (stage 5c), pinned word for word.
+OWNER_ONLY = " For the owner, in a terminal: nothing here is run or offered by Claude Code."
 
 PID = "aleogr-dev-demo-ab12"
 with open(os.path.join(ROOT, "defaults.json"), encoding="utf-8") as _f:
@@ -303,6 +305,26 @@ class TestDeclarationRules(unittest.TestCase):
                                 "1.26")
         # false needs nothing, and the defaults are read only for true.
         skill.check_declaration(decl([dict(WEB, database=False)]),
+                                lambda: self.fail("defaults read"))
+
+    def test_public(self):
+        for value in (True, False):
+            skill.check_declaration(decl([dict(WEB, public=value)], environments=True),
+                                    lambda: self.fail("defaults read"))
+        # With the database and an address, or with neither: it needs no address.
+        skill.check_declaration(decl([dict(WEB_DB, address="project", public=True),
+                                      dict(WEB, name="api", path="api", public=True)],
+                                     environments=True), "1.26")
+        for value in ("true", "yes", "no", "", 1, 0, None, ["web"], {"dev": True}):
+            self.bad(decl([dict(WEB, public=value)], environments=True),
+                     "the key public of the component web is not a JSON boolean")
+        self.bad(decl([dict(WEB, public=True)]),
+                 "the component web is public, which needs cloud and environments")
+        d = decl([dict(WEB, public=True)], environments=True)
+        del d["environments"]
+        self.bad(d, "the component web is public, which needs cloud and environments")
+        # false needs nothing.
+        skill.check_declaration(decl([dict(WEB, public=False)]),
                                 lambda: self.fail("defaults read"))
 
     def test_address(self):
@@ -1762,7 +1784,7 @@ class TestNotDeclared(Base):
                         (API_HOST, "CNAME"), (WEB_HOST, "CNAME"), *records_)}))
                 self.assertEqual(p.outputs["notDeclared"], [entry])
                 self.assertEqual(self.under(p), [
-                    "Not declared, still there: %s." % self.OLD,
+                    "Not declared, still there: %s.%s" % (self.OLD, OWNER_ONLY),
                     "To remove %s: %s." % (self.OLD, removal), self.CLOSING])
 
     def test_a_mapping_made_by_hand_is_told_by_its_host(self):
@@ -1779,7 +1801,7 @@ class TestNotDeclared(Base):
             {"host": self.OLD, "mapping": True, "record": None},
             {"host": hand, "mapping": True, "record": None}])
         self.assertEqual(self.under(p), [
-            "Not declared, still there: %s, %s." % (self.OLD, hand),
+            "Not declared, still there: %s, %s.%s" % (self.OLD, hand, OWNER_ONLY),
             "To remove %s: %s." % (self.OLD, delete(self.OLD)),
             "To remove %s: %s." % (hand, delete(hand)), self.CLOSING])
         self.assertNotIn("could not be read", " ".join(skill.answer_lines(p)))
@@ -1813,8 +1835,8 @@ class TestNotDeclared(Base):
         own = skill.answer_lines(acting)
         got = skill.answer_lines(p)
         self.assertEqual(got[:len(own) - 2], own[:-2])  # after the other address lines
-        self.assertEqual(got[len(own) - 2], "Not declared, still there: %s."
-                         % self.OLD)
+        self.assertEqual(got[len(own) - 2], "Not declared, still there: %s.%s"
+                         % (self.OLD, OWNER_ONLY))
 
     def test_the_hosts_are_sorted_each_once_with_every_type(self):
         z, a = "demo-z-dev.aleogr.dev", "aaa.demo-dev.aleogr.dev"
@@ -1826,7 +1848,8 @@ class TestNotDeclared(Base):
             {"host": a, "mapping": True, "record": "CNAME"},
             {"host": z, "mapping": True, "record": "A, TXT"}])
         under = self.under(p)
-        self.assertEqual(under[0], "Not declared, still there: %s, %s." % (a, z))
+        self.assertEqual(under[0], "Not declared, still there: %s, %s.%s"
+                         % (a, z, OWNER_ONLY))
         self.assertEqual(under[2], "To remove %s: %s, and the A, TXT records %s in the DNS "
                                    "zone of aleogr.dev." % (z, delete(z), z))
         self.assertEqual(under[-1], self.CLOSING)
@@ -1850,7 +1873,7 @@ class TestNotDeclared(Base):
         self.assertEqual(p.outputs["notDeclared"],
                          [{"host": ACME, "mapping": True, "record": "CNAME"}])
         self.assertEqual(self.under(p), [
-            "Not declared, still there: %s." % ACME,
+            "Not declared, still there: %s.%s" % (ACME, OWNER_ONLY),
             "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
             % (ACME, delete(ACME), ACME), self.CLOSING])
         self.assertEqual(self.rows(p)["addresses"], ("as declared", "none"))
@@ -1901,7 +1924,7 @@ class TestNotDeclared(Base):
             {"host": API_HOST, "mapping": False, "record": "CNAME"},
             {"host": WEB_HOST, "mapping": True, "record": "CNAME"}])
         self.assertEqual(self.under(p), [
-            "Not declared, still there: %s, %s." % (API_HOST, WEB_HOST),
+            "Not declared, still there: %s, %s.%s" % (API_HOST, WEB_HOST, OWNER_ONLY),
             "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
             % (API_HOST, API_HOST),
             "To remove %s: %s, and the CNAME record %s in the DNS zone of aleogr.dev."
@@ -1915,7 +1938,7 @@ class TestNotDeclared(Base):
 
     def test_no_address_a_mapping_and_the_key_not_ready_or_no_shared_project(self):
         line = ("Not declared, still there: %s. The DNS records were not read: "
-                "the DNS key is not ready." % WEB_HOST)
+                "the DNS key is not ready.%s" % (WEB_HOST, OWNER_ONLY))
         for key in ("not stored", "refused"):
             p, c = self.planned(self.no_address(**{
                 "gcp_address-list": listed(WEB_HOST),
@@ -1946,7 +1969,7 @@ class TestNotDeclared(Base):
         self.assertIsNone(p.failure)
         self.assertEqual(self.under(p), [
             "Not declared, still there: %s. The DNS records were not read: the "
-            "plugin aleogr-dns-cloudflare is not installed." % WEB_HOST,
+            "plugin aleogr-dns-cloudflare is not installed.%s" % (WEB_HOST, OWNER_ONLY),
             "To remove %s: %s." % (WEB_HOST, delete(WEB_HOST)), self.CLOSING])
         self.assertNotIn(sentence, skill.answer_lines(p))
         # It is still not required, and not asked for its suite, without an address.
@@ -1965,7 +1988,7 @@ class TestNotDeclared(Base):
         self.assertEqual(self.under(p), [
             "What is no longer declared could not be read: the read of the DNS records "
             "marked aleogr:demo failed.",
-            "Not declared, still there: %s." % WEB_HOST,
+            "Not declared, still there: %s.%s" % (WEB_HOST, OWNER_ONLY),
             "To remove %s: %s." % (WEB_HOST, delete(WEB_HOST)), self.CLOSING])
         self.assertNotIn(SHARED, " ".join(skill.answer_lines(p)) + json.dumps(p.outputs))
 
@@ -1983,7 +2006,7 @@ class TestNotDeclared(Base):
             self.assertEqual(under, [
                 skill.KEY_LINE,
                 "Not declared, still there: %s. The DNS records were not read: "
-                "the DNS key is not ready." % self.OLD,
+                "the DNS key is not ready.%s" % (self.OLD, OWNER_ONLY),
                 "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
             self.assertEqual(p.outputs["notDeclared"],
                              [{"host": self.OLD, "mapping": True, "record": None}])
@@ -2042,14 +2065,14 @@ class TestNotDeclared(Base):
             "gcp_address-list": failed,
             "cloudflare_record-list": marked((self.OLD, "CNAME"))}))
         self.assertEqual(self.under(p), [
-            mappings_line, "Not declared, still there: %s." % self.OLD,
+            mappings_line, "Not declared, still there: %s.%s" % (self.OLD, OWNER_ONLY),
             "To remove %s: the CNAME record %s in the DNS zone of aleogr.dev."
             % (self.OLD, self.OLD), self.CLOSING])
         p, _c = self.planned(self.base(**{
             "gcp_address-list": listed(self.OLD),
             "cloudflare_record-list": bad_records[0]}))
         self.assertEqual(self.under(p), [
-            records_line, "Not declared, still there: %s." % self.OLD,
+            records_line, "Not declared, still there: %s.%s" % (self.OLD, OWNER_ONLY),
             "To remove %s: %s." % (self.OLD, delete(self.OLD)), self.CLOSING])
         # Without an address a failed list of mappings asks nothing more.
         p, c = self.planned(self.no_address(**{"gcp_address-list": failed}), [API, WEB])
@@ -2099,6 +2122,221 @@ class TestNotDeclared(Base):
         self.assertEqual(skill.REMOVE_MAPPING % ("h", "r", "p"),
                          "gcloud beta run domain-mappings delete --domain=h --region=r "
                          "--project=p")
+
+
+# ---------------------------------------------------------------------------
+# A component declared public (stage 5c)
+
+WEB_PUBLIC = dict(WEB, public=True)
+
+
+def served(**opened):
+    """gcp_deploy-describe's result for api and web, read with `public`: each service
+    says whether it is open (name=True/False; None: the service does not exist)."""
+    services = []
+    for n in ("api", "web"):
+        state = opened.get(n, False)
+        s = {"component": n, "exists": state is not None,
+             "differences": [] if state else ["closed"], "placeholder": False,
+             "url": "https://demo-%s.run.app" % n, "open": bool(state)}
+        if n not in opened:
+            s["differences"] = []
+        services.append(s)
+    differing = [s["component"] for s in services if s["differences"]]
+    missing = [s["component"] for s in services if not s["exists"]]
+    return res(services=services, missing=missing, differing=differing, waiting=[])
+
+
+class TestPublic(Base):
+    DECLARED = [API, WEB_PUBLIC]
+
+    def planned(self, deploy, components=None, answers=None, **over):
+        a = answers or addressed()
+        a["gcp_deploy-describe"] = deploy
+        a.update(over)
+        return self.plan(decl(components or self.DECLARED, environments=True), a)
+
+    def copy_declares(self, components, folder=None, pull_request=None, state="differs",
+                      environments=True):
+        """A folder whose declaration is a change not merged: the repository's copy has
+        `components`."""
+        copy_of = {"json": True, "value": decl(components, environments=True)}
+        a = addressed(**{"github_checkout-setup": res(
+            state=state, data={"repositoryCopy": copy_of})})
+        a["github_pull-request-open"] = pull_request or res(
+            folder="ready", changed=[".aleogr/project.json"], openPullRequest=None)
+        return self.plan(decl(folder or [API, WEB], environments=environments), a)
+
+    def test_the_public_components_are_passed_to_the_read_of_the_services(self):
+        p, c = self.planned(served(web=True))
+        a = [x[1] for x in c.calls if x[0] == "gcp_deploy-describe"][0]
+        self.assertEqual(a["public"], "web")
+        p, c = self.planned(served(), [API, WEB])
+        a = [x[1] for x in c.calls if x[0] == "gcp_deploy-describe"][0]
+        self.assertNotIn("public", a)  # the call of before, for every other declaration
+        for key in ("public", "opens", "closes", "repositoryPublic"):
+            self.assertNotIn(key, p.outputs)
+        self.assertEqual(skill.public_lines(p.reads), [])
+
+    def test_open_as_declared_is_one_line_and_nothing_to_do(self):
+        p, _c = self.planned(served(web=True))
+        self.assertEqual(self.rows(p)["services"], ("as declared", "none"))
+        line = skill.PUBLIC_LINE % ("web", skill.OWN_ADDRESS)
+        self.assertEqual(line, "Public, as declared: web (Cloud Run's own address). "
+                               "Nothing to do.")
+        self.assertIn(line, skill.answer_lines(p))
+        self.assertEqual(p.outputs["opens"], [])
+        self.assertEqual(p.outputs["public"], [
+            {"component": "web", "state": "open", "addresses": [skill.OWN_ADDRESS]}])
+        self.assertEqual(p.outputs["repositoryPublic"], ["web"])
+        self.assertEqual(p.status, "unchanged")
+
+    def test_closed_the_plan_opens_it_only_under_its_confirmation(self):
+        p, _c = self.planned(served(web=False))
+        self.assertEqual(self.rows(p)["services"], ("differs: web", "update"))
+        lines = skill.answer_lines(p)
+        first = skill.OPENS_LINE % ("web", "web")
+        self.assertEqual(first, "This plan opens web to the public: project-apply runs it "
+                                "only with confirmPublic=web.")
+        self.assertEqual(lines[lines.index(first) + 1],
+                         skill.OPENS_AT_LINE % ("web", skill.OWN_ADDRESS))
+        self.assertEqual(p.outputs["opens"], ["web"])
+        self.assertEqual(p.outputs["public"][0]["state"], "closed")
+        self.assertNotIn(skill.PUBLIC_LINE % ("web", skill.OWN_ADDRESS), lines)
+
+    def test_a_service_that_does_not_exist_is_opened_by_the_plan_too(self):
+        p, _c = self.planned(served(web=None))
+        self.assertEqual(self.rows(p)["services"], ("missing: web", "create"))
+        self.assertEqual(p.outputs["opens"], ["web"])
+        self.assertEqual(p.outputs["public"][0]["state"], "missing")
+        self.assertIn(skill.OPENS_LINE % ("web", "web"), skill.answer_lines(p))
+
+    def test_two_components_are_named_together_each_with_its_addresses(self):
+        p, _c = self.planned(served(api=False, web=False), [dict(API, public=True),
+                                                            WEB_PUBLIC])
+        lines = skill.answer_lines(p)
+        self.assertIn(skill.OPENS_LINE % ("api, web", "api,web"), lines)
+        self.assertIn(skill.OPENS_AT_LINE % ("api", skill.OWN_ADDRESS), lines)
+        self.assertIn(skill.OPENS_AT_LINE % ("web", skill.OWN_ADDRESS), lines)
+        self.assertEqual(p.outputs["opens"], ["api", "web"])
+
+    def test_every_address_that_answers_with_no_login_is_named(self):
+        d = with_tenants("acme", "globex")
+        d["components"][1]["public"] = True
+        self.write(d)
+        a = four()
+        a["gcp_deploy-describe"] = served(web=True)
+        p, _c = self.plan(None, a)
+        hosts = [WEB_HOST, ACME, GLOBEX, skill.OWN_ADDRESS]
+        self.assertEqual(skill.public_addresses(p.reads, "web"), hosts)
+        self.assertEqual(skill.public_addresses(p.reads, "api"), [API_HOST, skill.OWN_ADDRESS])
+        self.assertIn(skill.PUBLIC_LINE % ("web", ", ".join(hosts)), skill.answer_lines(p))
+
+    def test_services_that_were_not_read_say_nothing(self):
+        # The login is not prepared: step 13 is not reached.
+        p, _c = self.planned(served(web=True),
+                             **{"gcp_login-describe": res(prepared=False, readable=True)})
+        self.assertEqual(skill.public_states(p.reads), {})
+        # The component is still listed with its addresses, which a proposal names.
+        self.assertEqual((p.outputs["opens"], p.outputs["public"]), ([], [
+            {"component": "web", "state": None, "addresses": [skill.OWN_ADDRESS]}]))
+        self.assertEqual(skill.public_lines(p.reads), [])
+        # A callee that does not say whether a service is open: it is not taken as open.
+        p, _c = self.planned(addressed()["gcp_deploy-describe"])
+        self.assertEqual(skill.public_states(p.reads), {"web": "closed"})
+
+    def test_the_repository_copy_of_what_is_public(self):
+        p, _c = self.copy_declares([API, WEB_PUBLIC], folder=[API, WEB_PUBLIC])
+        self.assertEqual(p.outputs["repositoryPublic"], ["web"])
+        p, _c = self.copy_declares([API, WEB], folder=[API, WEB_PUBLIC])
+        self.assertEqual(p.outputs["repositoryPublic"], [])
+        a = addressed(**{"github_checkout-setup": res(state="differs")})
+        p, _c = self.plan(decl([API, WEB_PUBLIC], environments=True), a)
+        self.assertIsNone(p.outputs["repositoryPublic"])
+
+    def test_public_taken_away_and_not_merged_is_closed_before_anything_else(self):
+        p, c = self.copy_declares([API, WEB_PUBLIC])
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertEqual(p.outputs["closes"], ["web"])
+        self.assertEqual(p.outputs["repositoryPublic"], ["web"])
+        line = skill.CLOSES_LINE % ("web", "its service")
+        self.assertEqual(line, "The declaration of this folder no longer declares web "
+                               "public: project-apply confirm=yes closes its service before "
+                               "anything else, without waiting for the merge.")
+        self.assertEqual(skill.answer_lines(p).count(line), 1)
+        self.assertNotIn("gcp_deploy-describe", c.skills())  # no read of the cloud
+        # Already proposed, waiting for the merge: still said.
+        p, _c = self.copy_declares([API, WEB_PUBLIC], state="needs-attention",
+                                   pull_request=res(folder="ready", changed=[],
+                                                    openPullRequest={"number": 4,
+                                                                     "url": "u"}))
+        self.assertEqual(self.rows(p)["declaration"][1], "merge it")
+        self.assertEqual(p.outputs["closes"], ["web"])
+
+    def test_two_taken_away_are_one_line(self):
+        p, _c = self.copy_declares([dict(API, public=True), WEB_PUBLIC])
+        self.assertEqual(p.outputs["closes"], ["api", "web"])
+        self.assertIn(skill.CLOSES_LINE % ("api, web", "their services"),
+                      skill.answer_lines(p))
+
+    def test_what_is_not_a_change_of_this_folder_closes_nothing(self):
+        # Still public here; removed from the folder; a folder that is only behind.
+        for folder, state in (([API, WEB_PUBLIC], "differs"), ([API], "differs"),
+                              ([API, WEB], "behind")):
+            pr = res(folder="other-branch" if state == "behind" else "ready",
+                     changed=[], openPullRequest=None)
+            p, _c = self.copy_declares([API, WEB_PUBLIC], folder=folder, state=state,
+                                       pull_request=pr)
+            self.assertNotIn("closes", p.outputs, (folder, state))
+            self.assertEqual(skill.closes_lines(p.reads), [])
+            # Only the component the folder no longer has is left open, and is said.
+            self.assertEqual(p.outputs.get("leftOpen"), ["web"] if folder == [API] else None,
+                             (folder, state))
+        # Merged: both declare the same, nothing is closed by the plan's word.
+        p, _c = self.planned(served(web=True))
+        self.assertNotIn("closes", p.outputs)
+        self.assertNotIn("leftOpen", p.outputs)
+
+    def test_a_public_component_no_longer_in_the_folder_is_said_left_open(self):
+        # Removed (or renamed) in the folder: nothing closes its service, and the plan
+        # says so, for the owner.
+        p, c = self.copy_declares([API, WEB_PUBLIC], folder=[API])
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertNotIn("closes", p.outputs)
+        self.assertEqual(p.outputs["leftOpen"], ["web"])
+        line = skill.LEFT_OPEN_LINE % ("web", "it", "its service") + " " + skill.OWNER_ONLY
+        self.assertEqual(line, "The repository declares web public and the declaration of "
+                               "this folder no longer has it: this tooling does not close "
+                               "its service, and a service that is open stays open to the "
+                               "public until the owner closes it. For the owner, in a "
+                               "terminal: nothing here is run or offered by Claude Code.")
+        self.assertEqual(skill.answer_lines(p).count(line), 1)
+        self.assertNotIn("gcp_deploy-describe", c.skills())  # no read of the cloud
+        # One taken away and one removed: each has its line.
+        p, _c = self.copy_declares([dict(API, public=True), WEB_PUBLIC], folder=[API])
+        self.assertEqual((p.outputs["closes"], p.outputs["leftOpen"]), (["api"], ["web"]))
+        # Two removed are one line.
+        other = dict(API, name="other", path="other")
+        p, _c = self.copy_declares([other, dict(API, public=True), WEB_PUBLIC],
+                                   folder=[other])
+        self.assertEqual(p.outputs["leftOpen"], ["api", "web"])
+        self.assertIn(skill.LEFT_OPEN_LINE % ("api, web", "them", "their services")
+                      + " " + skill.OWNER_ONLY, skill.answer_lines(p))
+
+    def test_environments_removed_leave_every_public_component_open(self):
+        plain = [{"name": "api", "stack": "go", "path": "api", "version": "1.27"}, WEB]
+        p, _c = self.copy_declares([plain[0], dict(WEB, public=True)], folder=plain,
+                                   environments=False)
+        self.assertIsNone(p.failure)
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertNotIn("closes", p.outputs)
+        self.assertEqual(p.outputs["leftOpen"], ["web"])
+        self.assertEqual(len(skill.left_open_lines(p.reads)), 1)
+
+    def test_the_line_of_what_is_no_longer_declared_ends_for_the_owner(self):
+        self.assertEqual(skill.OWNER_ONLY, OWNER_ONLY.strip())
+        self.assertEqual(skill.OWNER_ONLY, "For the owner, in a terminal: nothing here is "
+                                           "run or offered by Claude Code.")
 
 
 class TestStatusAndLastLine(unittest.TestCase):

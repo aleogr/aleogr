@@ -1,0 +1,6 @@
+# `public` names something that is not a component, and `confirmPublic` something that
+# is not public: refused before any read.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT public names api, which is not one of components\.
+OUTPUT confirmPublic names api, which is not one of public\.

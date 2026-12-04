@@ -1,0 +1,17 @@
+# Declared public and exactly open: nothing is changed. The agent is not bound again and
+# the person running is not put on the allowed list (the login's policy is empty).
+CALLED ^run services describe demo-web
+NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding|delete)|iam service-accounts (create|add-iam-policy-binding)|iap web (add|remove|set)|projects add-iam-policy-binding)
+NOT_CALLED --no-iap|--no-invoker-iam-check
+OUTPUT "status": "unchanged"
+OUTPUT "asDeclared": true
+OUTPUT "open": true
+OUTPUT "opened": \[ ?\]
+OUTPUT "closed": \[ ?\]
+OUTPUT "unconfirmed": \[ ?\]
+OUTPUT "pending": \[\]
+OUTPUT The service demo-web is open to the public, as declared
+OUTPUT This run changed nothing\.
+# Every setup scenario: CI never gets a role on the project, and the block holds no e-mail at all.
+NOT_CALLED ^projects add-iam-policy-binding
+RESULT_NOT @

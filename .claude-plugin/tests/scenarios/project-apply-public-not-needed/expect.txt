@@ -1,0 +1,7 @@
+# Stage 5c: web is already open, as declared: the plan opens nothing, so a run with
+# confirmPublic=web names a change the plan does not have. It fails; nothing was changed.
+OUTPUT ^Public, as declared: web \(demo-dev\.aleogr\.dev, acme\.demo-dev\.aleogr\.dev, globex\.demo-dev\.aleogr\.dev, Cloud Run's own address\)\. Nothing to do\.$
+OUTPUT ^confirmPublic=web names a change this plan does not have: nothing was changed\.$
+OUTPUT "status": "failed"
+OUTPUT \{ "item": "confirm public", "reason": "manual", "how": "/aleogr:project-apply" \}
+NOT_CALLED ^run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|^run deploy|^iap web (add|remove|set)|set-iam-policy|^gh pr create|^git (switch|add|commit|push)|domain-mappings (create|delete)|--request (POST|PUT|PATCH|DELETE)
