@@ -15,9 +15,10 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # Two jobs, side by side: the check takes as long as the scenarios, not their sum.
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -28,6 +29,17 @@ jobs:
 
       - name: Unit tests
         run: python3 -m unittest discover -s .claude-plugin/tests/unit -v
+
+  scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Scenarios in the direct mode
         run: bash .claude-plugin/tests/run-direct.sh

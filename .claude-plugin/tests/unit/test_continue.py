@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 
@@ -808,7 +809,7 @@ class TestTheHarnessLoop(unittest.TestCase):
         shutil.rmtree(self.top)
 
     def scenario(self, name, prompt, expect, clock=None, step_limit=None, after=None,
-                 files=None, random=None):
+                 files=None, random=None, wait=None):
         d = os.path.join(self.tests, "scenarios", name)
         os.makedirs(os.path.join(d, "responses"))
         if random is not None:
@@ -817,6 +818,9 @@ class TestTheHarnessLoop(unittest.TestCase):
         if step_limit is not None:
             with open(os.path.join(d, "step-limit"), "w") as f:
                 f.write(step_limit)
+        if wait is not None:
+            with open(os.path.join(d, "wait"), "w") as f:
+                f.write(wait)
         for top, tree in (("after", after), ("files", {"": files} if files else None)):
             for folder, content in (tree or {}).items():
                 for path, text in content.items():
@@ -923,6 +927,23 @@ class TestTheHarnessLoop(unittest.TestCase):
                                           ["CALLED ."], step_limit=bad)
                 self.assertEqual(code, 2)
                 self.assertIn("bad step-limit file", out)
+
+    def test_the_wait_file(self):
+        # A call whose name starts as the file says really waits before it is answered.
+        began = time.monotonic()
+        code, out = self.scenario("waits", "/demo:demo_rewrite", [
+            "CALLED ^git status --porcelain$", "NOT_CALLED ^sleep"], wait="0.4 git_status\n",
+            files={"notes/a.txt": "old\n"})
+        self.assertEqual((code, out), (0, "PASS waits\n"))
+        self.assertGreaterEqual(time.monotonic() - began, 0.4)
+        for i, bad in enumerate(("0 git_status\n", "0.0 git_status\n", "10 git_status\n",
+                                 "1.25 git_status\n", "1.2\n", "1.2 git status\n",
+                                 "fast git_status\n", "")):
+            with self.subTest(wait=bad):
+                code, out = self.scenario("bad-wait-%d" % i, "/demo:demo_rewrite",
+                                          ["CALLED ."], wait=bad)
+                self.assertEqual(code, 2)
+                self.assertIn("bad wait file", out)
 
     def test_a_folder_rewrite_on_a_call(self):
         # after/<call prefix>/ is copied over the working folder when a matching call is

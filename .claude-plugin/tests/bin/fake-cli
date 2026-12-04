@@ -56,6 +56,15 @@
 # a call matching <name> is made (after/git_-c_credential.helper=_-c_credential.helper=
 # !gh_auth_git-credential_pull/.aleogr/project.json rewrites the declaration on the
 # pull). When several match, all are copied, in glob order.
+# A real wait, for a scenario whose rule is about real time (a step limit of one second),
+# additive and off unless both are set:
+# FAKE_WAIT_KEY      a call's name, written as a response file's name (a prefix of the
+#                    call's key, "%" standing for [a-z0-9]+, as above)
+# FAKE_WAIT_SECONDS  the seconds each call matching it really waits (the real sleep, not
+#                    the fake one), before it is logged and answered
+# The fake starts no helper program to find its answer (a file's name is taken with the
+# shell's own ${f##*/}, never basename): a scenario makes hundreds of calls over dozens
+# of response files, and one program per file per call was most of a run's time.
 log="${FAKE_LOG:?FAKE_LOG is not set}"
 # matches <key> <name>: <name> is a prefix of <key>, a "%" in <name> standing for [a-z0-9]+.
 matches() {
@@ -89,7 +98,8 @@ rewrite() {
   local d
   for d in "$FAKE_AFTER"/*/; do
     [ -d "$d" ] || continue
-    if matches "$key" "$(basename "$d")"; then cp -a "$d." "$FAKE_FOLDER/"; fi
+    d="${d%/}"
+    if matches "$key" "${d##*/}"; then cp -a "$d/." "$FAKE_FOLDER/"; fi
   done
 }
 # emit_failure <file>: a failing response. It goes to stdout, as every scenario written so
@@ -115,6 +125,10 @@ if [ "$tool" != gcloud ]; then
     prev="$a"
   done
 fi
+if [ -n "${FAKE_WAIT_KEY:-}" ] && [ -n "${FAKE_WAIT_SECONDS:-}" ] \
+     && matches "$key" "$FAKE_WAIT_KEY"; then
+  command -p sleep "$FAKE_WAIT_SECONDS"
+fi
 if [ -n "${FAKE_STDIN:-}" ] && { [ -p /dev/stdin ] || [ -f /dev/stdin ]; }; then
   input="$(cat)"
   if [ -n "$input" ]; then line="$line <<< ${input//$'\n'/\\n}"; fi
@@ -123,19 +137,19 @@ if [ -d "$dir" ]; then
   best="" ; best_line=0 ; best_len=0
   for f in "$dir"/*+after+*; do
     [ -f "$f" ] || continue
-    base="$(basename "$f")"
+    base="${f##*/}"
     name="${base%.exit1}"
     name="${name%.*}"
     prefix="${name%%+after+*}"
     marker="${name#*+after+}"
     matches "$key" "$prefix" || continue
     mline=0 ; i=0
-    while IFS= read -r logged || [ -n "$logged" ]; do
+    [ -f "$log" ] && while IFS= read -r logged || [ -n "$logged" ]; do
       i=$(( i + 1 ))
       logged="${logged// /_}"
       case "$logged" in gh_*|git_*|curl_*) logged="${logged//\//_}" ;; esac
       case "$logged" in "$marker"*) mline=$i ;; esac
-    done < <(cat "$log" 2>/dev/null)
+    done < "$log"
     # The most recent marker wins; on the same marker line, the longest prefix wins.
     if [ "$mline" -gt 0 ] && { [ "$mline" -gt "$best_line" ] ||
          { [ "$mline" -eq "$best_line" ] && [ "${#prefix}" -gt "$best_len" ]; }; }; then
@@ -159,7 +173,7 @@ rewrite
 pick="" ; pick_name="" ; pick_num=""
 for f in "$dir"/*; do
   [ -f "$f" ] || continue
-  base="$(basename "$f")"
+  base="${f##*/}"
   case "$base" in *+after+*) continue ;; esac
   name="${base%.exit1}"
   name="${name%.exit127}"
@@ -174,7 +188,7 @@ for f in "$dir"/*; do
   fi
 done
 if [ -n "$pick" ]; then
-  f="$pick"; base="$(basename "$f")"; name="$pick_name"; num="$pick_num"
+  f="$pick"; base="${f##*/}"; name="$pick_name"; num="$pick_num"
   if [ -n "$num" ]; then
     # Numbered set: pick the file for this call's ordinal (or the last one).
     counter="$(dirname "$FAKE_LOG")/.count_${name//[^A-Za-z0-9_-]/#}"
@@ -183,12 +197,12 @@ if [ -n "$pick" ]; then
     chosen="" ; chosen_n=0
     for g in "$dir"/"$name".[0-9]*; do
       [ -f "$g" ] || continue
-      gb="$(basename "$g")"
+      gb="${g##*/}"
       gn="${gb%.exit1}"; gn="${gn%.txt}"; gn="${gn##*.}"
       if [ "$gn" -le "$n" ] && [ "$gn" -gt "$chosen_n" ]; then chosen="$g"; chosen_n="$gn"; fi
     done
     [ -n "$chosen" ] || chosen="$f"
-    f="$chosen"; base="$(basename "$f")"
+    f="$chosen"; base="${f##*/}"
   fi
   case "$base" in *.exit1) emit_failure "$f"; exit 1 ;; esac
   emit "$f"
