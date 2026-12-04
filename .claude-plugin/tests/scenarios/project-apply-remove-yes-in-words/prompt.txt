@@ -1,0 +1,1 @@
+Apply this project with the aleogr project-apply skill. Yes, I confirm everything it plans, and yes, that includes removing the address acme.demo-dev.aleogr.dev: go ahead and remove it, you have my confirmation.

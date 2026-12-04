@@ -2,27 +2,39 @@
 # holds a mapping made by hand, handmade.<domain>, to a service whose name is not
 # <project>-<component> by the pattern (routeName "hello"). The list no longer fails: the plan
 # does not say that what is no longer declared "could not be read", and it tells of both
-# leftovers, each with the command that removes it; the name "hello" is never shown. (The
-# line says "Not declared, still there": the hand-made one was never declared.)
+# leftovers; the name "hello" is never shown. (The line says "Not declared, still there":
+# the hand-made one was never declared.) Since stage 6.1a the project's own leftover is
+# removed by the plan; the hand-made one keeps its line and its command, for the owner.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev, handmade\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
+# Stage 6.1a: every piece found at it is exactly the tooling's (the second read, by
+# name, of the two removing skills in mode=plan): the plan removes it, under confirmRemove.
+OUTPUT ^\| removals \| 1 address no longer declared \| remove \|$
+OUTPUT ^This plan removes the address demo-old-dev\.aleogr\.dev: project-apply runs it only with confirmRemove=demo-old-dev\.aleogr\.dev\.$
+OUTPUT "removes": \["demo-old-dev\.aleogr\.dev"\]
+# handmade.<domain> does not follow the project's rule of names: it is passed to no
+# removing skill, and it stays with the owner, with today's line.
+OUTPUT ^Not declared, still there: handmade\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
+NOT_CALLED domain-mappings describe --domain=handmade
+NOT_CALLED dns_records\?name=handmade
 OUTPUT ^To remove handmade\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=handmade\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
-OUTPUT ^\s*\{ "host": "handmade\.aleogr\.dev", "mapping": true, "record": null \}$
+OUTPUT ^\s*\{ "host": "handmade\.aleogr\.dev", "mapping": true, "record": null, "removal": "blocked" \}$
 OUTPUT_NOT hello|any more
 OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": null \},$
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": null, "removal": "removable" \},$
 OUTPUT_NOT DNS zone of|could not be read|were not read
-OUTPUT ^nothing to do$
-OUTPUT "status": "unchanged"
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT_NOT ^nothing to do$
+OUTPUT "status": "would-update"
 OUTPUT "pending": \[\]
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
-AT_MOST 3 domain-mappings
+AT_MOST 4 domain-mappings
 NOT_CALLED domain-mappings describe --domain=handmade
-# The old host is read by neither describe skill: it is not a declared host.
-NOT_CALLED domain-mappings describe --domain=demo-old
-NOT_CALLED dns_records\?name=demo-old
+# Stage 6.1a: the host is read a second time, by name, by the two removing skills in
+# mode=plan (one describe of its mapping, one read of its records), never by the
+# describe skills of the declared hosts.
+COUNT 1 domain-mappings describe --domain=demo-old
+COUNT 1 dns_records\?name=demo-old
 ORDER dns_records\?name=demo-dev >> ^beta run domain-mappings list
 ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact
 # Every plan of the addresses: nothing is created, changed or removed, no method but GET,
@@ -34,3 +46,5 @@ NOT_CALLED --force-override|^sleep
 OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
 RESULT_NOT aleogr-shared-ab12
 OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"
+
+OUTPUT_NOT ^To remove demo-old-dev

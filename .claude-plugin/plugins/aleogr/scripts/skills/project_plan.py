@@ -176,6 +176,17 @@ REMOVE_RECORD = "the %s record %s in the DNS zone of %s"
 REMOVE_RECORDS = "the %s records %s in the DNS zone of %s"
 REMOVE_LINE = "To remove %s: %s."
 NOTHING_REMOVED_LINE = "The owner removes these by hand: the tooling removes nothing yet."
+# What is no longer declared and is the tooling's (stage 6.1a): an action of the plan,
+# under a confirmation of its own that names the hosts.
+REMOVES_LINE = ("This plan removes %s: project-apply runs it only with confirmRemove=%s.")
+# A host one of whose pieces was not read: nothing of it is removed, so a mapping is
+# never removed while its record is unknown. The reason follows, as the list gives it.
+NOT_READ_WHOLE_LINE = ("Not declared, still there, and not read whole: %s. Nothing of them is "
+                       "removed.")
+REMOVAL_READ_FAILED = "The read of their pieces failed."
+# A declaration of the folder, not merged, that takes away an address the repository's
+# copy has.
+FOLDER_REMOVES_LINE = "Applying this after the merge removes %s, under confirmRemove."
 # A component declared public (stage 5c). The addresses that answer with no login are
 # the declared hosts of the component (its own and, when it holds the project's address,
 # each tenant's) and the address Cloud Run gives its service.
@@ -235,7 +246,7 @@ PREPARE_PLATFORM = "prepare the platform"
 OWNER_ACTIONS = ("merge it", "fix the folder", "fix by hand", "prepare the login",
                  PREPARE_PLATFORM)
 WRITE_ACTIONS = ("create", "update", "send", "propose", "generate", "repair", "enable",
-                 "configure", "grant", "set")
+                 "configure", "grant", "set", "remove")
 
 # States of the rows that a case replaces
 FOLLOWS_CREATION = "follows the creation"
@@ -261,6 +272,11 @@ MAPPING_STATES = ("missing", "ready", "waiting", "refused", "other")
 RECORD_STATES = ("missing", "ready", "other")
 RECORD_DIFFERENCES = ("several", "name", "type", "content", "proxied", "comment", "owner")
 KEY_NOT_READY = ("not stored", "refused")
+# What the two removing skills say of a piece in mode=plan, and the three classes of a
+# host that is no longer declared (stage 6.1a).
+REMOVAL_PIECES = ("absent", "removable", "blocked")
+REMOVABLE, BLOCKED, UNREAD = "removable", "blocked", "unread"
+REMOVAL_BATCH = 5  # the hosts one call of a removing skill takes, at most
 # How the read of the records marked with the project ended (Reads.listed_records_state).
 RECORDS_READ, RECORDS_KEY, RECORDS_PLUGIN, RECORDS_FAILED = "read", "key", "plugin", "failed"
 _HOST = re.compile(aleogr_common.HOST_RE)
@@ -886,6 +902,17 @@ class Reads(object):
         self.listed_records = None  # step 13c: cloudflare_record-list, when invoked
         self.listed_records_state = None  # RECORDS_READ, _KEY, _PLUGIN, _FAILED or None
         self.listed_domain = None  # step 13c: the domain of the records' zone
+        # Step 13d (stage 6.1a), only when step 13c found a host no longer declared:
+        # what the records' removal needs (the shared project's id, never printed, and
+        # the secret's name), the domain of the hosts, and each removing skill's
+        # answer in mode=plan, by batch: [(hosts, result)].
+        self.listed_dns = None
+        self.removal_domain = None
+        self.removal_mappings = []
+        self.removal_records = []
+        # The hosts that the repository's copy declares and the folder's declaration
+        # no longer does (None: not known).
+        self.folder_removes = None
         self.database = None  # step 13a
         self.instance = None  # step 13a, after a failed read of the instance
         self.secrets = None  # step 14
@@ -1189,6 +1216,7 @@ def _gather(args, caller, r):
         r.failure = _call_failure(r.checkout, "declaration")
         return r
     note_repository_copy(r)
+    r.folder_removes = folder_removes(r, caller)
 
     # Step 6
     paths = d.tooling_paths() if d.components else [DECLARATION]
@@ -1354,6 +1382,8 @@ def read_environment(r, caller):
         return False
     # Step 13c (after the row's reads; it ends no plan)
     read_not_declared(r, caller)
+    # Step 13d (only when 13c found a host no longer declared; it ends no plan)
+    read_removals(r, caller)
 
     # Step 13a
     missing = _out(r.deploy).get("missing") or []
@@ -1485,6 +1515,7 @@ def read_not_declared(r, caller):
         except Invalid:
             r.listed_records_state = RECORDS_FAILED
             return
+        r.listed_domain = domain
         shared = r.shared
         if shared is None:
             shared = caller.call(CLOUD, "gcp_environment-describe",
@@ -1497,6 +1528,7 @@ def read_not_declared(r, caller):
     if _out(shared).get("exists") is not True or not shared_id:
         r.listed_records_state = RECORDS_KEY  # no shared project: no secret holds the key
         return
+    r.listed_dns = {"projectId": shared_id, "secret": secret}
     r.listed_records = caller.call(DNS, "cloudflare_record-list", {
         "projectId": shared_id, "secret": secret, "domain": domain, "project": d.name})
     result = r.listed_records
@@ -1509,6 +1541,103 @@ def read_not_declared(r, caller):
         r.listed_records_state = RECORDS_READ
     else:
         r.listed_records_state = RECORDS_FAILED
+
+
+def removal_batches(hosts):
+    """The hosts five at a time, in their order: what one call of a removing skill
+    takes."""
+    hosts = list(hosts)
+    return [hosts[i:i + REMOVAL_BATCH] for i in range(0, len(hosts), REMOVAL_BATCH)]
+
+
+def removal_hosts(r):
+    """The hosts no longer declared that may be named to a removing skill: those that
+    follow the project's rule of names, under the domain, for the environment that the
+    GCP project's id names. Each skill refuses its whole call for one host outside the
+    rule, so such a host is never passed (it is `blocked`, for the owner). [] when the
+    domain or the environment is not known."""
+    d = r.decl
+    domain = r.removal_domain
+    environment = aleogr_common.environment_of(r.project_id, d.name)
+    if not domain or environment is None:
+        return []
+    return [x["host"] for x in not_declared_found(r)
+            if aleogr_common.address_problem(x["host"], d.name, domain, environment) is None]
+
+
+def read_removals(r, caller):
+    """Step 13d (stage 6.1a): only when step 13c found a host that is no longer
+    declared, the two removing skills in mode=plan, which read each piece of each such
+    host and say whether it is the tooling's (`removable`), gone (`absent`) or not the
+    tooling's (`blocked`): gcp_address-remove, and cloudflare_record-remove only when
+    the list of records was read. Five hosts a call. A plan with no such host makes no
+    call here. It never ends the plan: a call that fails leaves its hosts not read."""
+    if not not_declared_found(r):
+        return
+    d = r.decl
+    r.removal_domain = r.listed_domain or r.values.get("domain")
+    hosts = removal_hosts(r)
+    for batch in removal_batches(hosts):
+        result = caller.call(CLOUD, "gcp_address-remove", {
+            "projectId": r.project_id, "region": d.region, "project": d.name,
+            "domain": r.removal_domain, "hosts": ",".join(batch), "mode": "plan"})
+        r.removal_mappings.append((batch, result))
+    if r.listed_records_state != RECORDS_READ or not r.listed_dns:
+        return
+    for batch in removal_batches(hosts):
+        result = caller.call(DNS, "cloudflare_record-remove", {
+            "projectId": r.listed_dns["projectId"], "secret": r.listed_dns["secret"],
+            "domain": r.removal_domain, "project": d.name, "hosts": ",".join(batch),
+            "mode": "plan"})
+        r.removal_records.append((batch, result))
+
+
+def _removal_pieces(calls, key, field, ready=False):
+    """{host: its piece's state} of the answers of one removing skill in mode=plan. A
+    call that failed, or whose list is not exactly its hosts with a state of the skill,
+    gives none of its hosts (they are not read)."""
+    out = {}
+    for batch, result in calls:
+        if _failed(result) or (ready and _out(result).get("key") != "ready"):
+            continue
+        states = _host_states(_out(result).get(key), batch, field, REMOVAL_PIECES)
+        for h, x in (states or {}).items():
+            out[h] = x[field]
+    return out
+
+
+def removal_classes(r):
+    """{host: REMOVABLE, BLOCKED or UNREAD} of every host that is no longer declared.
+
+    - BLOCKED: the host does not follow the project's rule of names (it was passed to
+      no skill), or a piece of it that was read is not the tooling's;
+    - UNREAD: no piece is blocked and one could not be read (the list of records was
+      not read, a call in mode=plan failed or did not name the host), or nothing was
+      found at it by the second read;
+    - REMOVABLE: both pieces were read, each `removable` or `absent`, one at least
+      `removable`."""
+    passed = removal_hosts(r)
+    mappings = _removal_pieces(r.removal_mappings, "addresses", "state")
+    records = _removal_pieces(r.removal_records, "hosts", "record", ready=True)
+    out = {}
+    for x in not_declared_found(r):
+        h = x["host"]
+        pieces = (mappings.get(h), records.get(h))
+        if h not in passed and r.removal_domain and aleogr_common.environment_of(
+                r.project_id, r.decl.name) is not None:
+            out[h] = BLOCKED
+        elif "blocked" in pieces:
+            out[h] = BLOCKED
+        elif None in pieces or "removable" not in pieces:
+            out[h] = UNREAD
+        else:
+            out[h] = REMOVABLE
+    return out
+
+
+def removes(r):
+    """The hosts the plan removes, sorted: what confirmRemove must name, exactly."""
+    return sorted(h for h, c in removal_classes(r).items() if c == REMOVABLE)
 
 
 def listed_mappings(r):
@@ -2103,6 +2232,10 @@ def rows(r):
         if d.database_components:
             env_rows.append(database_row(r, earlier))
         env_rows.append(secrets_row(r))
+        removals = removals_row(r)
+        if removals is not None:
+            # Only when the plan removes something: the last row, as it is made last.
+            env_rows.append(removals)
     return out + env_rows
 
 
@@ -2210,7 +2343,7 @@ def addresses_output(r):
     return out
 
 
-def not_declared(r):
+def not_declared_found(r):
     """[{host, mapping, record}], sorted by host, each host once: a mapping of the GCP
     project of dev whose host is not a declared host (`mapping` true), and a DNS record
     marked with the project, of any type, whose name is not a declared host (`record`
@@ -2233,10 +2366,24 @@ def not_declared(r):
             for h in sorted(found)]
 
 
+def not_declared(r):
+    """not_declared_found, each entry with its `removal` (stage 6.1a): `removable` (the
+    plan removes it, under confirmRemove), `blocked` (a piece is not the tooling's: for
+    the owner) or `unread` (a piece could not be read: nothing of it is removed)."""
+    classes = removal_classes(r)
+    return [dict(x, removal=classes[x["host"]]) for x in not_declared_found(r)]
+
+
+def addresses_text(hosts):
+    """`the address <host>`, or `the addresses <host>, <host>`."""
+    return "the address%s %s" % ("" if len(hosts) == 1 else "es", ", ".join(hosts))
+
+
 def not_declared_lines(r):
     """The lines of what is no longer declared, after the other address lines: a failed
-    read of either list, then the hosts, what removes each, and that nothing is removed
-    by the tooling."""
+    read of either list; then the hosts the plan removes, with the confirmation it
+    needs; then the hosts with a piece that is not the tooling's, what removes each,
+    for the owner; then the hosts one of whose pieces was not read."""
     if r.listed is None:
         return []
     out = []
@@ -2250,22 +2397,83 @@ def not_declared_lines(r):
     entries = not_declared(r)
     if not entries:
         return out
-    line = NOT_DECLARED_LINE % ", ".join(x["host"] for x in entries)
+    not_read = ""
     if r.listed_records_state == RECORDS_KEY:
-        line += " " + RECORDS_NOT_READ_KEY
+        not_read = " " + RECORDS_NOT_READ_KEY
     elif r.listed_records_state == RECORDS_PLUGIN:
-        line += " " + RECORDS_NOT_READ_PLUGIN
-    out.append(line + " " + OWNER_ONLY)
-    for x in entries:
-        parts = []
-        if x["mapping"]:
-            parts.append(REMOVE_MAPPING % (x["host"], r.decl.region, r.project_id))
-        if x["record"]:
-            parts.append((REMOVE_RECORDS if ", " in x["record"] else REMOVE_RECORD)
-                         % (x["record"], x["host"], r.listed_domain))
-        out.append(REMOVE_LINE % (x["host"], ", and ".join(parts)))
-    out.append(NOTHING_REMOVED_LINE)
+        not_read = " " + RECORDS_NOT_READ_PLUGIN
+    removing = removes(r)
+    if removing:
+        out.append(REMOVES_LINE % (addresses_text(removing), ",".join(removing)))
+    blocked = [x for x in entries if x["removal"] == BLOCKED]
+    if blocked:
+        line = NOT_DECLARED_LINE % ", ".join(x["host"] for x in blocked)
+        out.append(line + not_read + " " + OWNER_ONLY)
+        for x in blocked:
+            parts = []
+            if x["mapping"]:
+                parts.append(REMOVE_MAPPING % (x["host"], r.decl.region, r.project_id))
+            if x["record"]:
+                parts.append((REMOVE_RECORDS if ", " in x["record"] else REMOVE_RECORD)
+                             % (x["record"], x["host"], r.listed_domain))
+            out.append(REMOVE_LINE % (x["host"], ", and ".join(parts)))
+        out.append(NOTHING_REMOVED_LINE)
+    left = [x["host"] for x in entries if x["removal"] == UNREAD]
+    if left:
+        line = NOT_READ_WHOLE_LINE % ", ".join(left)
+        if not_read:
+            line += not_read
+        elif r.listed_records_state == RECORDS_READ:
+            # Both lists were read: a call in mode=plan failed, or did not name them.
+            line += " " + REMOVAL_READ_FAILED
+        out.append(line)
     return out
+
+
+def removals_row(r):
+    """The row of what the plan removes, or None when it removes nothing."""
+    n = len(removes(r))
+    if not n:
+        return None
+    return ("removals", "%d address%s no longer declared" % (n, "" if n == 1 else "es"),
+            "remove")
+
+
+def folder_removes(r, caller):
+    """The hosts that the repository's copy of the declaration declares (a component's
+    address, a tenant's) and the folder's declaration no longer does, sorted: what
+    applying the folder's change, once merged, removes. [] when there is none; None
+    when the copy or the domain could not be read. Only for a folder whose declaration
+    differs from the copy."""
+    d = r.decl
+    if _out(r.checkout).get("state") != "differs":
+        return []
+    if r.repository_addresses is None:
+        return None
+    if not r.repository_addresses:
+        return []
+    domain = r.values.get("domain")
+    if not domain:
+        try:
+            domain = Defaults(caller.defaults_path()).get("domain", "str")
+        except Invalid:
+            return None
+    copy = {"name": d.name,
+            "components": [{"name": n, "address": a}
+                           for n, a in sorted(r.repository_addresses.items())
+                           if a in ADDRESS_VALUES],
+            "environments": {ENVIRONMENT: {"tenants": [
+                t for t in (r.repository_tenants or []) if _TENANT.fullmatch(t)]}}}
+    declared = set(h for _c, h, _s in declared_hosts(d, ENVIRONMENT, domain))
+    return sorted(h for _c, h, _s in declared_hosts(copy, ENVIRONMENT, domain)
+                  if h not in declared and _HOST.fullmatch(h))
+
+
+def folder_removes_lines(r):
+    hosts = r.folder_removes or []
+    if not hosts or declaration_row(r)[2] != "propose":
+        return []
+    return [FOLDER_REMOVES_LINE % addresses_text(hosts)]
 
 
 def outputs(r, items):
@@ -2293,6 +2501,12 @@ def outputs(r, items):
         entries = not_declared(r)
         if entries:
             out["notDeclared"] = entries
+        if removes(r):
+            # Only when the plan removes something: what confirmRemove must name.
+            out["removes"] = removes(r)
+        if folder_removes_lines(r):
+            # Only for a folder's change, not merged, that takes an address away.
+            out["folderRemoves"] = list(r.folder_removes)
     if d is not None and not failed and (d.public_names or r.repository_public):
         # Only for a declaration with a public component, or one whose repository's
         # copy has one: without either the block is what it was.
@@ -2517,6 +2731,7 @@ def _lines_under(p):
                        % (_capital(how[0]["item"]), how[0]["how"]))
     out += closes_lines(r)
     out += left_open_lines(r)
+    out += folder_removes_lines(r)
     components = row("components")
     if components is not None and components[2] == "fix the folder":
         for _, res in r.go_setup:

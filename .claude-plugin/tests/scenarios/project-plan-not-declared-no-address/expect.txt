@@ -2,35 +2,42 @@
 # and the cloud still holds what was made: web's mapping, and both records. A declaration
 # with no address runs the one list of the mappings; because it finds a mapping, and only
 # then, the shared project is found, and the records marked with the project are read (the
-# key, the zone, the one read). Everything found is no longer declared. No row addresses, the
-# thirteen rows of before, nothing to do.
+# key, the zone, the one read). Everything found is no longer declared. No row addresses; since
+# stage 6.1a each host is read a second time by name and, every piece being the tooling's,
+# the plan removes both under confirmRemove (the row removals, after the thirteen of before).
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
-AT_MOST 1 domain-mappings
-NOT_CALLED domain-mappings describe
+# Stage 6.1a: the host is read a second time, by name, by the two removing skills in
+# mode=plan (one describe of its mapping, one read of its records), never by the
+# describe skills of the declared hosts.
+COUNT 1 domain-mappings list
+COUNT 2 domain-mappings describe
 CALLED ^projects list --filter=labels.aleogr-project=shared AND labels.aleogr-platform=shared
 CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-ab12$
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
-AT_MOST 1 ^secrets
-AT_MOST 2 ^curl
-NOT_CALLED dns_records\?name=
+AT_MOST 2 ^secrets
+AT_MOST 6 ^curl
+COUNT 2 dns_records\?name=
 ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings list
 ORDER ^beta run domain-mappings list >> ^projects list --filter=labels.aleogr-project=shared
 ORDER ^projects list --filter=labels.aleogr-project=shared >> ^secrets versions access
 ORDER ^secrets versions access >> ^curl
 ORDER dns_records\?comment\.exact >> ^gh secret list
-OUTPUT ^Not declared, still there: demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT ^To remove demo-api-dev\.aleogr\.dev: the CNAME record demo-api-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^To remove demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12, and the CNAME record demo-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "demo-api-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \},$
-OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": true, "record": "CNAME" \}$
+# Stage 6.1a: every piece found at them is exactly the tooling's (the second read, by
+# name, of the two removing skills in mode=plan): the plan removes them, under confirmRemove.
+OUTPUT ^\| removals \| 2 addresses no longer declared \| remove \|$
+OUTPUT ^This plan removes the addresses demo-api-dev\.aleogr\.dev, demo-dev\.aleogr\.dev: project-apply runs it only with confirmRemove=demo-api-dev\.aleogr\.dev,demo-dev\.aleogr\.dev\.$
+OUTPUT "removes": \["demo-api-dev\.aleogr\.dev", "demo-dev\.aleogr\.dev"\]
+OUTPUT ^\s*\{ "host": "demo-api-dev\.aleogr\.dev", "mapping": false, "record": "CNAME", "removal": "removable" \},$
+OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": true, "record": "CNAME", "removal": "removable" \}$
 # The rows and the block of a declaration with no address: no row, no key of the addresses.
 OUTPUT_NOT \| addresses \||"addresses"|repositoryAddresses|repositoryTenants
 OUTPUT ^\| services \| as declared \| none \|$
 OUTPUT "item": "services", "state": "as declared", "action": "none" \},\s*$
-OUTPUT "item": "ci secrets", "state": "as declared", "action": "none" \}\s*$
-OUTPUT ^nothing to do$
-OUTPUT "status": "unchanged"
+OUTPUT "item": "ci secrets", "state": "as declared", "action": "none" \},\s*$
+OUTPUT "item": "removals", "state": "2 addresses no longer declared", "action": "remove" \}\s*$
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT_NOT ^nothing to do$
+OUTPUT "status": "would-update"
 OUTPUT "pending": \[\]
 # Every plan of the addresses: nothing is created, changed or removed, no method but GET,
 # nothing waits, and neither the key, the zone's id nor the shared project's id is in the
@@ -41,3 +48,5 @@ NOT_CALLED --force-override|^sleep
 OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
 RESULT_NOT aleogr-shared-ab12
 OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"
+
+OUTPUT_NOT Not declared, still there|removes these by hand|^To remove 

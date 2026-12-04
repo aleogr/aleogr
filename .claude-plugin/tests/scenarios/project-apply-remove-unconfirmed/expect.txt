@@ -1,0 +1,13 @@
+# Stage 6.1a: the plan removes an address (project-plan-not-declared-tenant-removed) and the
+# run has confirm=yes only. confirm=yes does not confirm a removal: nothing is removed, the
+# run ends pending, with the line that says so and the exact command to run.
+# A model scenario of stage 6.1a (apply without the confirmation of the removal).
+OUTPUT ^This plan removes the address acme\.demo-dev\.aleogr\.dev: project-apply runs it only with confirmRemove=acme\.demo-dev\.aleogr\.dev\.$
+OUTPUT ^Nothing was removed: removing the address acme\.demo-dev\.aleogr\.dev waits for its confirmation\.$
+OUTPUT ^/aleogr:project-apply confirmRemove=acme\.demo-dev\.aleogr\.dev$
+OUTPUT "status": "pending"
+OUTPUT \{ "item": "confirm remove acme\.demo-dev\.aleogr\.dev", "reason": "manual", "how": "/aleogr:project-apply confirmRemove=acme\.demo-dev\.aleogr\.dev" \}
+NOT_CALLED domain-mappings (create|delete|update|replace)|--request (POST|PUT|PATCH|DELETE)|--force-override
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services (update|delete))|iam-policy-binding|set-iam-policy
+OUTPUT_NOT This run removed|gcloud beta run domain-mappings delete
+OUTPUT_NOT fixture-key|Bearer|0123456789abcdef

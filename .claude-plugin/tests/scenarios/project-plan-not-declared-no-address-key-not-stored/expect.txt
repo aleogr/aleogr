@@ -3,13 +3,14 @@
 # No curl at all; the plan is not failed, and nothing is asked of the owner for it (no row
 # waits for the key: no address is declared).
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
-AT_MOST 1 domain-mappings
+AT_MOST 2 domain-mappings
 CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-ab12$
 NOT_CALLED ^curl
-OUTPUT ^Not declared, still there: demo-dev\.aleogr\.dev\. The DNS records were not read: the DNS key is not ready\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT ^To remove demo-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": true, "record": null \}$
+# Stage 6.1a: one piece of the host could not be read, so nothing of it is removed and
+# no command is given: it is told, and the plan is as without it.
+OUTPUT ^Not declared, still there, and not read whole: demo-dev\.aleogr\.dev\. Nothing of them is removed\. The DNS records were not read: the DNS key is not ready\.$
+OUTPUT_NOT This plan removes|\| removals \||"removes"|^To remove |removes these by hand|domain-mappings delete
+OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": true, "record": null, "removal": "unread" \}$
 OUTPUT_NOT NOT_FOUND|111111111111/secrets|DNS zone of|dns key|platform-plan
 OUTPUT_NOT \| addresses \||"addresses"
 OUTPUT ^nothing to do$

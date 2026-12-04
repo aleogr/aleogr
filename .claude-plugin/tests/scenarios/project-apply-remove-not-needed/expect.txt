@@ -1,0 +1,7 @@
+# Stage 6.1a: confirmRemove with a plan that removes nothing (project-apply-nothing-to-do):
+# failed, nothing changed.
+OUTPUT ^confirmRemove=demo-old-dev\.example\.dev names a change this plan does not have: nothing was changed\.$
+OUTPUT "status": "failed"
+NOT_CALLED domain-mappings (create|delete|update|replace)|--request (POST|PUT|PATCH|DELETE)|--force-override
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services (update|delete))|iam-policy-binding|set-iam-policy
+OUTPUT_NOT This run removed

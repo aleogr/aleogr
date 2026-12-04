@@ -1,0 +1,9 @@
+# Stage 6.1a: confirmRemove names a host that is not what the plan removes (a declared
+# address, here): judged against the run's first plan before any write, the run ends
+# failed, nothing is changed and nothing is removed; the exact command is given.
+OUTPUT ^confirmRemove=demo-dev\.aleogr\.dev does not name exactly what this plan removes \(acme\.demo-dev\.aleogr\.dev\): nothing was changed\.$
+OUTPUT ^/aleogr:project-apply confirmRemove=acme\.demo-dev\.aleogr\.dev$
+OUTPUT "status": "failed"
+NOT_CALLED domain-mappings (create|delete|update|replace)|--request (POST|PUT|PATCH|DELETE)|--force-override
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services (update|delete))|iam-policy-binding|set-iam-policy
+OUTPUT_NOT This run removed

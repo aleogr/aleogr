@@ -215,11 +215,13 @@ def open_remove_command(service, args, member, role):
             % (service, args["region"], args["projectId"], member, role))
 
 
-def person_remove_command(service, args):
-    return ('gcloud iap web remove-iam-policy-binding --resource-type=cloud-run --service=%s '
-            '--region=%s --project=%s --member="user:<e-mail>" '
-            '--role="roles/iap.httpsResourceAccessor" --condition=None'
-            % (service, args["region"], args["projectId"]))
+def person_remove_command(names, args):
+    """What takes a person off the services of the components `names`: the removing
+    skill of this plugin, the placeholder as written. Never a `gcloud` command: a
+    person is removed by the tooling, which reads the policy first (stage 6.1a)."""
+    return ("/aleogr-cloud-gcp:gcp_access-remove projectId=%s project=%s region=%s "
+            "components=%s person=<e-mail> mode=apply"
+            % (args["projectId"], args["project"], args["region"], ",".join(names)))
 
 
 def grant_command(service, args):
@@ -418,10 +420,11 @@ def listing(ctx, services, access, args, resources, pending, open_lines):
             lines.append("Members of conditional bindings, not counted: %s." % ", ".join(
                 "%s (%s)" % (m, t) if t else m for m, t in a.conditional_members))
         if users:
-            any_user.append(service)
-    for service in any_user:
-        lines.append("To remove a person from the service %s, the owner runs by hand:" % service)
-        lines.append(person_remove_command(service, args))
+            any_user.append(name)
+    if any_user:
+        lines.append("To remove a person from the service%s of %s: %s"
+                     % ("" if len(any_user) == 1 else "s", ", ".join(any_user),
+                        person_remove_command(any_user, args)))
     lines.append("This run changed nothing.")
     outputs = {"granted": [], "already": [],
                "people": {name: access[name].people for name, _ in services},

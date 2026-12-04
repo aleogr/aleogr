@@ -1,0 +1,1 @@
+/aleogr:project-apply confirmRemove=demo-api-dev.aleogr.dev,demo-dev.aleogr.dev

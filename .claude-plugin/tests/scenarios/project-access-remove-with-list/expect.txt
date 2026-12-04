@@ -1,0 +1,4 @@
+# remove with list=yes: failed before any skill, no command.
+NOT_CALLED ^([a-fi-z-]|g[^hi])
+OUTPUT remove goes with person=<e-mail>, not with list=yes\.
+OUTPUT "status": "failed"

@@ -93,6 +93,28 @@ CONFIRM_PUBLIC_NOT_NEEDED = ("confirmPublic=%s names a change this plan does not
                              "nothing was changed.")
 CONFIRM_PUBLIC_NOT_EXACT = ("confirmPublic=%s does not name exactly what this plan opens to the "
                             "public (%s): nothing was changed.")
+# confirmRemove (stage 6.1a): the addresses the plan removes, named exactly.
+CONFIRM_REMOVE_NOT_NEEDED = ("confirmRemove=%s names a change this plan does not have: "
+                             "nothing was changed.")
+CONFIRM_REMOVE_NOT_EXACT = ("confirmRemove=%s does not name exactly what this plan removes "
+                            "(%s): nothing was changed.")
+NOT_REMOVED = "Nothing was removed: removing %s waits for its confirmation."
+REMOVED_SENTENCE = "This run removed %s."
+REMOVALS_NOT_ALL = ("The addresses were not all removed: /aleogr:project-plan shows what is "
+                    "left.")
+REMOVALS_NOT_READ = ("The addresses could not be read or removed; nothing after them was "
+                     "removed.")
+REMOVE_KEY_NOT_READY = ("The DNS key of the platform is not ready, so nothing was removed: "
+                        "/aleogr:platform-plan shows it.")
+REMOVE_SHARED_NOT_READY = ("The shared platform, which keeps the DNS key, was not found: "
+                           "/aleogr:platform-plan shows what it makes. Nothing was removed.")
+REMOVAL_HOW = ("the address %s was not removed: run /aleogr:project-plan, which shows what "
+               "is left of it")
+REMOVALS_HOW = ("the addresses were not all removed: run /aleogr:project-plan, which shows "
+                "what is left")
+# The pull request's note, when the whole sentence of what the merge removes is long.
+FOLDER_REMOVES_SHORT = "Applying this removes addresses, under confirmRemove."
+FOLDER_REMOVES_LIMIT = 140
 CREATION_NOTICE = ("The next run creates a Google Cloud project, the GCP project of dev, whose "
                    "id is permanent, with its APIs, the image repository %s with its cleanup "
                    "policy, and the CI identity %s-ci with push access to it.")
@@ -188,7 +210,7 @@ CREATION_NOT_VISIBLE = ("The GCP project %s was %s in this run, but the search b
 CONFIRM_HOW = "/aleogr:project-apply confirm=yes"
 CONFIRM_PUBLIC_HOW = "/aleogr:project-apply confirmVisibility=public"
 CONFIRM_PRIVATE_HOW = "/aleogr:project-apply confirmVisibility=private"
-CONFIRM_START_HOW = "/aleogr:project-apply confirmVisibility=%s confirm=yes"
+CONFIRM_START_HOW = "/aleogr:project-apply confirmVisibility=%s confirm=yes"  # start_how
 CONFIRM_ALONE = "/aleogr:project-apply"
 PR_HOW = "merge %s, then run /aleogr:project-apply confirm=yes"
 AFTER_MERGE_HOW = ("%s wait for the run after the merge: merge the pull request, then run "
@@ -257,13 +279,17 @@ START_UNKNOWN_COST = {"fixed": False,
 # Sentences the SKILL.md leaves to this skill's own words (fixed here)
 
 ARGUMENT_UNKNOWN = ("%s is not an argument of project-apply: its arguments are confirm=yes, "
-                    "confirmVisibility=public or private, and confirmPublic=<components>.")
+                    "confirmVisibility=public or private, confirmPublic=<components> and "
+                    "confirmRemove=<addresses>.")
 CONFIRM_INVALID = "confirm is not valid: it must be yes."
 VISIBILITY_INVALID = "confirmVisibility is not valid: it must be public or private."
 PUBLIC_INVALID = ("confirmPublic is not valid: it must be the names of components, each once, "
                   "separated by commas.")
-ARGUMENTS_HOW = ("give only confirm=yes, confirmVisibility=public, confirmVisibility=private or "
-                 "confirmPublic=<component>[,<component>]")
+REMOVE_INVALID = ("confirmRemove is not valid: it must be the addresses the plan removes, "
+                  "each once, separated by commas.")
+ARGUMENTS_HOW = ("give only confirm=yes, confirmVisibility=public, confirmVisibility=private, "
+                 "confirmPublic=<component>[,<component>] or "
+                 "confirmRemove=<address>[,<address>]")
 WOULD_BE_PUBLIC = ("The repository would be public, its whole history visible, and its branch "
                    "protection is created once it is public.")
 WOULD_BE_PRIVATE = ("The repository would become private, and its branch protection would stop "
@@ -311,6 +337,10 @@ MAPPED = ("ready", "waiting", "created")
 # elsewhere). It is not mapped, so no record is ever made for it.
 SETUP_STATES = MAPPED + ("blocked", "other", "refused", "failed")
 RECORD_MADE = ("ready", "created")
+# What the two removing skills say of a host in mode=apply; a host's mapping is removed
+# only when its record ended `removed` or was `absent`.
+REMOVE_STATES = ("absent", "removed", "blocked", "failed")
+GONE = ("absent", "removed")
 RECORD_APPLY_STATES = RECORD_MADE + ("other", "failed")
 # The end of gcp_address-setup's `how`s, which name the skill itself: here the way on
 # is this skill.
@@ -466,6 +496,11 @@ def new_carry():
         "closeDone": False,  # the close at once ran to its end in this run
         "closedAtOnce": [],  # the components whose service that pass closed
         "closeNoProject": [],  # the environments whose GCP project that pass did not find
+        # The confirmRemove this run was confirmed with, sorted: what its first
+        # command's plan removed (a later command's plan no longer lists a host that
+        # is already gone).
+        "removeConfirmed": None,
+        "removed": [],  # the addresses this run removed
     }
 
 
@@ -473,7 +508,7 @@ def new_carry():
 LOST_SENTENCES = tuple(common.CARRY_LOST_SENTENCE.format(why=why)
                        for why in common.CARRY_REFUSALS.values())
 PROJECT_ID_RE = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")  # as the skills require it
-LINE_STATUSES = ("created", "updated", "pending", "failed")
+LINE_STATUSES = ("created", "updated", "pending", "failed", "removed")
 # Every skill this module calls, by the name its line gives it.
 CALLED_SKILLS = (
     "github_checkout-setup", "github_repo-create", "github_repo-configure",
@@ -486,6 +521,7 @@ CALLED_SKILLS = (
     "gcp-cloud-sql_instance-start", "gcp-cloud-sql_database-describe",
     "gcp-cloud-sql_database-create", "gcp-cloud-sql_access-grant",
     "gcp_address-setup", "cloudflare_record-add",
+    "cloudflare_record-remove", "gcp_address-remove",
 )
 # The one key=value a line may name, by skill.
 LINE_QUALIFIERS = {"go_setup": re.compile(r"component=[a-z][a-z0-9-]{0,62}"),
@@ -500,6 +536,7 @@ ROUTE_HOW_RE = re.compile(
     r"expect the route, fail")
 MAX_CARRIED_LINES = 64
 COMPONENT_RE = re.compile(r"[a-z][a-z0-9-]{0,19}")  # a component's name, as declared
+HOST_RE = re.compile(common.HOST_RE)  # an address, as the address skills take it
 
 
 def _component_names(v):
@@ -507,6 +544,13 @@ def _component_names(v):
     return (isinstance(v, list) and len(v) <= MAX_CARRIED_LINES and len(set(
         x for x in v if isinstance(x, str))) == len(v)
         and all(isinstance(x, str) and COMPONENT_RE.fullmatch(x) for x in v))
+
+
+def _host_names(v):
+    """True for a list of addresses, each once (what a carry may hold)."""
+    return (isinstance(v, list) and len(v) <= MAX_CARRIED_LINES
+            and all(isinstance(x, str) and HOST_RE.fullmatch(x) for x in v)
+            and len(set(v)) == len(v))
 
 
 def valid_line(line):
@@ -571,6 +615,12 @@ def _valid_carry(c):
     if confirmed is not None and not (_component_names(confirmed) and confirmed
                                       and confirmed == sorted(confirmed)):
         return None
+    if not _host_names(c["removed"]):
+        return None
+    confirmed = c["removeConfirmed"]
+    if confirmed is not None and not (_host_names(confirmed) and confirmed
+                                      and confirmed == sorted(confirmed)):
+        return None
     route = c["route"]
     if not isinstance(route, list) or len(route) > MAX_CARRIED_LINES or not all(
             isinstance(x, dict) and set(x) == {"item", "reason", "how"}
@@ -588,7 +638,7 @@ def _valid_carry(c):
 def validate_args(args):
     """None, or the one sentence of the first argument that breaks a rule."""
     for k in args:
-        if k not in ("confirm", "confirmVisibility", "confirmPublic"):
+        if k not in ("confirm", "confirmVisibility", "confirmPublic", "confirmRemove"):
             return ARGUMENT_UNKNOWN % k
     if "confirm" in args and args["confirm"] != "yes":
         return CONFIRM_INVALID
@@ -596,7 +646,19 @@ def validate_args(args):
         return VISIBILITY_INVALID
     if "confirmPublic" in args and public_argument(args["confirmPublic"]) is None:
         return PUBLIC_INVALID
+    if "confirmRemove" in args and remove_argument(args["confirmRemove"]) is None:
+        return REMOVE_INVALID
     return None
+
+
+def remove_argument(value):
+    """The addresses `confirmRemove` names, sorted, or None when it is not one or more
+    host names, each once, separated by commas."""
+    names = value.split(",") if isinstance(value, str) else []
+    if not names or len(names) > MAX_CARRIED_LINES or len(set(names)) != len(names) \
+            or not all(HOST_RE.fullmatch(n) for n in names):
+        return None
+    return sorted(names)
 
 
 def public_argument(value):
@@ -638,6 +700,9 @@ class Apply(object):
         # confirmPublic: the components named, sorted (None: not given).
         self.public_arg = (public_argument(args["confirmPublic"])
                            if "confirmPublic" in args else None)
+        # confirmRemove: the addresses named, sorted (None: not given).
+        self.remove_arg = (remove_argument(args["confirmRemove"])
+                           if "confirmRemove" in args else None)
         # A carry refused by this command, or by an earlier one of the run (carried in
         # `lost`): the sentence is in the run's last answer, once, whichever command
         # gives it.
@@ -669,6 +734,7 @@ class Apply(object):
         # What an earlier command of this run closed or opened: said in the last answer.
         self.say_closed()
         self.say_opened()
+        self.say_removed()
         self.register_abort()
 
     # -- small helpers --------------------------------------------------------
@@ -742,6 +808,20 @@ class Apply(object):
         return self.public_arg is not None \
             and self.carry["publicConfirmed"] == self.public_arg
 
+    def remove_applied_earlier(self):
+        """confirmRemove names what the first command of this run was confirmed to
+        remove (its first plan listed exactly these): its check against the plan of a
+        later command, which no longer lists a host already removed, is then skipped,
+        as public_applied_earlier. It removes nothing by itself: each command removes
+        only what its own first plan still lists, among these."""
+        return self.remove_arg is not None \
+            and self.carry["removeConfirmed"] == self.remove_arg
+
+    def say_removed(self):
+        hosts = self.carry["removed"]
+        if hosts:
+            self.say(REMOVED_SENTENCE, REMOVED_SENTENCE % PP.addresses_text(sorted(hosts)))
+
     def say_closed(self):
         names = self.carry["closedAtOnce"]
         if names:
@@ -773,8 +853,8 @@ class Apply(object):
 
     def again(self):
         """This skill as the owner ran it: `/aleogr:project-apply` and the arguments it
-        was given, in their order (validated: confirm, confirmVisibility and confirmPublic
-        only)."""
+        was given, in their order (validated: confirm, confirmVisibility, confirmPublic
+        and confirmRemove only)."""
         return " ".join(["/aleogr:project-apply"]
                         + ["%s=%s" % (k, v) for k, v in self.args.items()])
 
@@ -1038,6 +1118,13 @@ class Apply(object):
             self.end("failed", p.pending)
         # Closing at once: before every other stop of the run.
         self.close_at_once(p)
+        # confirmRemove names exactly the addresses this first plan removes, or the run
+        # ends here, before any other write.
+        cr = self.remove_arg
+        if cr is not None and not self.remove_applied_earlier():
+            if cr != self.removes(p):
+                self.remove_not_needed(p)
+            self.carry["removeConfirmed"] = list(cr)
         if state(p, "components") == PP.NEEDS_GO:
             self.end("pending", p.pending)
         database = _row(p, "database")
@@ -1064,8 +1151,10 @@ class Apply(object):
 
     def confirmed(self):
         """Any confirmation that lets a run go past its first stop: confirm=yes, or a
-        confirmVisibility or a confirmPublic, which confirm the whole plan in its place."""
-        return self.confirm or bool(self.visibility_arg) or self.public_arg is not None
+        confirmVisibility, a confirmPublic or a confirmRemove, which confirm the whole
+        plan in its place."""
+        return self.confirm or bool(self.visibility_arg) or self.public_arg is not None \
+            or self.remove_arg is not None
 
     def close_at_once(self, p):
         """The folder's declaration, a change that is not merged, no longer declares
@@ -1207,10 +1296,15 @@ class Apply(object):
         `opens`): what confirmPublic must name, exactly."""
         return sorted(n for n in (plan.outputs.get("opens") or []) if isinstance(n, str))
 
+    def removes(self, plan):
+        """The addresses the plan removes, sorted (the plan's `removes`): what
+        confirmRemove must name, exactly."""
+        return sorted(h for h in (plan.outputs.get("removes") or []) if isinstance(h, str))
+
     def needed_confirmation(self, plan):
         """The exact command that confirms the plan: the confirmVisibility it needs, the
-        confirmPublic it needs, both when it needs both; confirm=yes when it needs
-        neither."""
+        confirmPublic it needs, the confirmRemove it needs, each one it needs;
+        confirm=yes when it needs none."""
         parts = []
         if self.exposes(plan):
             parts.append("confirmVisibility=public")
@@ -1219,6 +1313,9 @@ class Apply(object):
         opening = self.opens(plan)
         if opening:
             parts.append("confirmPublic=%s" % ",".join(opening))
+        removing = self.removes(plan)
+        if removing:
+            parts.append("confirmRemove=%s" % ",".join(removing))
         if parts:
             return " ".join([CONFIRM_ALONE] + parts)
         if all(row[2] == NONE for row in plan.items):
@@ -1246,6 +1343,20 @@ class Apply(object):
         self.end("failed", [item("confirm public", self.needed_confirmation(plan))],
                  sentences=[self.nothing_changed(sentence)])
 
+    def remove_not_needed(self, plan):
+        """confirmRemove does not name exactly what the plan removes: nothing is run."""
+        given = ",".join(self.remove_arg)
+        removing = self.removes(plan)
+        sentence = (CONFIRM_REMOVE_NOT_EXACT % (given, ", ".join(removing)) if removing
+                    else CONFIRM_REMOVE_NOT_NEEDED % given)
+        self.end("failed", [item("confirm remove", self.needed_confirmation(plan))],
+                 sentences=[self.nothing_changed(sentence)])
+
+    def remove_item(self, plan):
+        """The item of a removal that waits for its confirmation: the exact command."""
+        return item("confirm remove %s" % ", ".join(self.removes(plan)),
+                    self.needed_confirmation(plan))
+
     def public_item(self, plan):
         """The item of an opening that waits for its confirmation: the exact command."""
         return item("confirm public %s" % ", ".join(self.opens(plan)),
@@ -1255,9 +1366,13 @@ class Apply(object):
         """The command of a start that needs confirm=yes itself: with the
         confirmVisibility this run was given, when it was given one. A confirmPublic is
         not repeated: once its component is open, the plan no longer has that change."""
+        parts = []
         if self.visibility_arg:
-            return CONFIRM_START_HOW % self.visibility_arg
-        return CONFIRM_HOW
+            parts.append("confirmVisibility=%s" % self.visibility_arg)
+        if self.remove_arg is not None:
+            # Nothing was removed yet: the removal is the run's last step.
+            parts.append("confirmRemove=%s" % ",".join(self.remove_arg))
+        return " ".join([CONFIRM_ALONE] + parts + ["confirm=yes"])
 
     def creation_notice(self, plan):
         if action(plan, "environment dev") == "create":
@@ -1299,12 +1414,20 @@ class Apply(object):
             self.end("pending", public_items, sentences=not_opened + said)
         reaches = self.declaration_action(p) == NONE
         start = bool((p.outputs.get("database") or {}).get("start")) and reaches
-        if (cv or cp is not None) and start and not self.confirm:
+        cr = self.remove_arg
+        if (cv or cp is not None or cr is not None) and start and not self.confirm:
             self.end("pending", [item("confirm", self.start_how())],
                      sentences=[START_NEEDS_CONFIRM])
-        if not cv and cp is None and not self.confirm:
-            self.end("pending", [item("confirm", CONFIRM_HOW)],
-                     sentences=self.unconfirmed_sentences(p))
+        if not cv and cp is None and cr is None and not self.confirm:
+            # A removal the plan lists has its own item, with the exact command; the
+            # item confirm stays for whatever else the plan makes.
+            removing = self.removes(p)
+            others = [row for row in p.items if row[2] != NONE and row[0] != "removals"
+                      and not owner_row(p, row)]
+            items = [item("confirm", CONFIRM_HOW)] if (others or not removing) else []
+            if removing:
+                items.append(self.remove_item(p))
+            self.end("pending", items, sentences=self.unconfirmed_sentences(p))
 
     def unconfirmed_sentences(self, p):
         """The sentences of a missing confirm=yes: what the confirmed run makes in Google
@@ -1667,17 +1790,30 @@ class Apply(object):
             notes.append(DATABASE_WARNING)
         if self.adds_address():
             notes.append(ADDRESS_WARNING)
+        removal = self.folder_removes_note()
         public = self.public_notes()
         left = self.left_open_notes()
         title = self.title(plan, ci_written)
         a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(self.tooling_paths()),
              "title": title}
-        if notes or public or left:
-            a["note"] = pull_request_note(notes, public, left)
+        if notes or public or left or removal:
+            a["note"] = pull_request_note(notes, public, left, removal)
         a["mode"] = "apply"
         r = self.call(GH, "github_pull-request-open", a)
-        self.proposal_ending(plan, r, notes + [full for full, _short in left + public],
-                             after_cloud)
+        self.proposal_ending(plan, r, notes + ([removal[0]] if removal else [])
+                             + [full for full, _short in left + public], after_cloud)
+
+    def folder_removes_note(self):
+        """(sentence, its short form) of the addresses that the repository's copy
+        declares and the folder's declaration no longer does (the plan's
+        `folderRemoves`): applying the change, once merged, removes them, under
+        confirmRemove. None when the change takes no address away."""
+        hosts = sorted(h for h in (self.first.outputs.get("folderRemoves") or [])
+                       if isinstance(h, str) and HOST_RE.fullmatch(h))
+        if not hosts:
+            return None
+        full = PP.FOLDER_REMOVES_LINE % PP.addresses_text(hosts)
+        return (full, full if len(full) <= FOLDER_REMOVES_LIMIT else FOLDER_REMOVES_SHORT)
 
     def left_open_notes(self):
         """[(sentence, its short form)] of the components the repository's copy declares
@@ -2752,6 +2888,154 @@ class Apply(object):
                         items=[item("ci secrets", SECRETS_HOW)], sentences=[])
 
     # ======================================================================
+    # The removal (stage 6.1a): the run's last step before the closing plan
+
+    def removal_step(self):
+        """The addresses that this command's first plan removes and confirmRemove names:
+        five hosts a call, and per batch the DNS records first (cloudflare_record-remove),
+        then the mappings (gcp_address-remove) of the hosts whose record ended `removed`
+        or was `absent`, so that no record of ours points at a name Google no longer
+        holds for us. Each skill reads a piece again and removes it only when it is
+        exactly the tooling's. Each host by itself: one that fails or is blocked holds
+        no other. Without confirmRemove nothing is removed, and the run says so.
+
+        Only from this command's first plan (never from a plan made after an update of
+        the folder), and only its hosts that confirmRemove names: in a later command of
+        a run, a host already removed is no longer listed, and is not asked for."""
+        p = self.first
+        removing = self.removes(p)
+        if not removing:
+            return
+        if self.remove_arg is None:
+            self.sentences.append(NOT_REMOVED % PP.addresses_text(removing))
+            return
+        classes = dict((x.get("host"), x.get("removal")) for x in
+                       p.outputs.get("notDeclared") or [] if isinstance(x, dict))
+        hosts = [h for h in removing if h in self.remove_arg
+                 and classes.get(h) == PP.REMOVABLE and HOST_RE.fullmatch(h)]
+        if not hosts:
+            return
+        v = self.source.reads.values
+        try:
+            domain = v.get("domain") or self.defaults("domain")
+            secret = v.get("dnsSecret") or self.defaults("platform.dns.secret")
+            shared_name = v.get("sharedProject") or self.defaults("platform.shared.project")
+        except PP.Invalid:
+            self.removal_stop([REMOVALS_NOT_READ], [item("removals", REMOVALS_HOW)], True)
+        r = self.call(CLOUD, "gcp_environment-describe",
+                      {"project": shared_name, "platform": "shared"}, read_only=True,
+                      what="the shared project", step=False)
+        shared = _out(r).get("projectId")
+        if _status(r) != "unchanged" or _out(r).get("exists") is not True or not shared:
+            if _status(r) == "unchanged":
+                sentence = REMOVE_SHARED_NOT_READY
+            elif first_sentence(r).startswith("More than one GCP project"):
+                sentence = SHARED_AMBIGUOUS
+            else:
+                sentence = SHARED_UNREADABLE
+            self.removal_stop([sentence], [item("removals", REMOVALS_HOW)])
+        sentences, items = [], []
+        failed = False
+        for batch in PP.removal_batches(hosts):
+            failed, stop = self.removal_batch(batch, removing, shared, secret, domain,
+                                              sentences, items, failed)
+            if stop:
+                break
+        if items:
+            self.removal_stop(sentences + [REMOVALS_NOT_ALL], items, failed)
+
+    def only_removable(self, removing, hosts):
+        """Right before each removing skill is invoked in mode=apply: every host it is
+        given is one this command's first plan removes and confirmRemove names. Anything
+        else reaching this point is a bug of this module, and nothing is invoked then."""
+        refused = [h for h in hosts if h not in removing or h not in (self.remove_arg or [])]
+        if not hosts or refused or len(hosts) > PP.REMOVAL_BATCH:
+            raise AssertionError("a host that is not to remove would be removed: %s"
+                                 % ", ".join(refused))
+
+    def note_removed(self, hosts):
+        for h in hosts:
+            if h not in self.carry["removed"]:
+                self.carry["removed"].append(h)
+        self.say_removed()
+
+    def removal_batch(self, hosts, removing, shared, secret, domain, sentences, items,
+                      failed):
+        """One batch: its records, then the mappings of the hosts whose record is gone.
+        Adds to `sentences` and `items` what was not removed; returns (failed, stop):
+        `stop` when nothing of a later batch may be removed (the DNS key is not ready,
+        or a skill's answer is not one state per host)."""
+        d = self.decl()
+
+        def left(h, r, state):
+            sentences.extend(x for x in host_lines(r, h) if x not in sentences)
+            items.append(item("removal: %s" % h, REMOVAL_HOW % h))
+            return state == "failed"
+
+        # 1. the DNS records
+        self.only_removable(removing, hosts)
+        r = self.call(DNS, "cloudflare_record-remove",
+                      {"projectId": shared, "secret": secret, "domain": domain,
+                       "project": d.name, "hosts": ",".join(hosts), "mode": "apply"},
+                      what="the removal of the DNS records")
+        o = _out(r)
+        took = [h for h in (o.get("removed") if isinstance(o.get("removed"), list) else [])
+                if h in hosts]
+        if took or _status(r) == "removed":
+            self.add_line("cloudflare_record-remove: removed")
+            self.mark_changed(cloud=True)
+        elif o.get("deleted"):
+            self.mark_changed(cloud=True)  # a DELETE that ran may have removed
+        if o.get("key") in PP.KEY_NOT_READY:
+            sentences.append(REMOVE_KEY_NOT_READY)
+            items.append(item("dns key", KEY_NOT_READY_HOW))
+            return failed, True
+        records = PP._host_states(o.get("hosts"), hosts, "record", REMOVE_STATES)
+        if o.get("key") != "ready" or records is None:
+            sentences.extend(_answer(r)[:1] + [REMOVALS_NOT_READ])
+            items.append(item("removals", REMOVALS_HOW))
+            return True, True
+        self.note_removed(took)
+        gone = [h for h in hosts if records[h]["record"] in GONE]
+        for h in hosts:
+            if h not in gone:
+                failed = left(h, r, records[h]["record"]) or failed
+        if not gone:
+            return failed, False
+        # 2. the mappings, of the hosts whose record is gone
+        self.only_removable(removing, gone)
+        r = self.call(CLOUD, "gcp_address-remove",
+                      {"projectId": self.current_project_id(), "region": d.region,
+                       "project": d.name, "domain": domain, "hosts": ",".join(gone),
+                       "mode": "apply"},
+                      what="the removal of the mappings")
+        o = _out(r)
+        took = [h for h in (o.get("removed") if isinstance(o.get("removed"), list) else [])
+                if h in gone]
+        if took or _status(r) == "removed":
+            self.add_line("gcp_address-remove: removed")
+            self.mark_changed(cloud=True)
+        elif o.get("deleteRan"):
+            self.mark_changed(cloud=True)  # a delete that ran may have removed
+        states = PP._host_states(o.get("addresses"), gone, "state", REMOVE_STATES)
+        if states is None:
+            sentences.extend(_answer(r)[:1] + [REMOVALS_NOT_READ])
+            items.append(item("removals", REMOVALS_HOW))
+            return True, True
+        self.note_removed(took)
+        for h in gone:
+            if states[h]["state"] not in GONE:
+                failed = left(h, r, states[h]["state"]) or failed
+        return failed, False
+
+    def removal_stop(self, sentences, items, failed=False):
+        """A stop of the removal: the sentences of what was not removed and its items,
+        and only those; step 5 runs when something was changed in this run."""
+        if self.changed:
+            raise _ToStep5(items, sentences, own_items=True)
+        self.end("failed" if failed else "pending", items, sentences=sentences)
+
+    # ======================================================================
     # Step 5: the plan again, its own reads the proof
 
     def step_5(self, stop_items=None, stop_sentences=(), own_items=False):
@@ -2796,6 +3080,9 @@ class Apply(object):
                 if holds:
                     continue
                 how = self.creation_wait() if self.project else GENERATE_HOW
+            elif name == "removals":
+                out.append(self.remove_item(p))
+                continue
             elif name == "environment dev" and act == "create" and not self.project:
                 how = BIRTH_ENVIRONMENT_HOW
             elif self.project:
@@ -2833,6 +3120,7 @@ class Apply(object):
             self.step_3()
             try:
                 self.step_4()
+                self.removal_step()
             except _ToStep5 as stop:
                 self.step_5(stop.items, stop.sentences, stop.own_items)
             except _Final as final:
@@ -2909,7 +3197,7 @@ START_FAILURES = (
     "The instance does not exist, so it was not started.",
 )
 
-def pull_request_note(notes, public, left=()):
+def pull_request_note(notes, public, left=(), removal=None):
     """The `note` of the pull request, within its limit: the sentences of the proposal,
     of what it leaves open and the whole ones of what it opens; when they do not fit,
     the short ones of what it opens; then the short one of what it leaves open; then
@@ -2917,7 +3205,38 @@ def pull_request_note(notes, public, left=()):
     one sentence for every opening; and, when even that does not fit (a change that
     also creates a project and starts the database), without the sentence of what it
     leaves open, which the answer and the plan's line always carry. `public`
-    and `left`: [(sentence, short form)]. A short form is said once."""
+    and `left`: [(sentence, short form)]. A short form is said once. `removal`: the
+    (sentence, short form) of what applying the change removes, or None; it is in every
+    note, right after `notes`, in its shortest form when the whole one does not leave
+    room for what the change opens or leaves open."""
+    forms = [None]
+    if removal:
+        # Its short form (the whole sentence when it is not long), then, when the note
+        # still does not fit, the shortest one.
+        forms = [removal[1]] + ([FOLDER_REMOVES_SHORT] if removal[1] != FOLDER_REMOVES_SHORT
+                                else [])
+    per_form = [_note_tries(list(notes) + ([form] if form else []), public, left)
+                for form in forms]
+    if removal:
+        # What the change opens or leaves open is said whole before the removal is:
+        # first without the sentence of the addresses' names, then with the removal's
+        # shortest form, and only then with shorter sentences of the openings.
+        whole = [s for s, _x in left] + [s for s, _x in public]
+        for form in forms:
+            for base in (list(notes), [n for n in notes if n != ADDRESS_WARNING]):
+                text = " ".join(base + [form] + whole)
+                if len(text) <= NOTE_LIMIT:
+                    return text
+    for i in range(len(per_form[0])):
+        for tries in per_form:
+            text = " ".join(tries[i])
+            if len(text) <= NOTE_LIMIT:
+                return text
+    return " ".join(per_form[-1][-1])
+
+
+def _note_tries(notes, public, left):
+    """The notes to try, from the whole one to the shortest (pull_request_note)."""
     full = [f for f, _s in public]
     short = []
     for _f, x in public:
@@ -2932,11 +3251,7 @@ def pull_request_note(notes, public, left=()):
         tries.append(fewer + left_short + [PUBLIC_WARNING_GENERIC])
     if left:
         tries.append(fewer + ([PUBLIC_WARNING_GENERIC] if public else []))
-    for sentences in tries:
-        text = " ".join(sentences)
-        if len(text) <= NOTE_LIMIT:
-            return text
-    return " ".join(tries[-1])
+    return tries
 
 
 def said_in(lines, how):

@@ -1,0 +1,4 @@
+# Stage 6.1a: confirmRemove names a host twice: failed in "Validate first", before any read.
+OUTPUT ^confirmRemove is not valid: it must be the addresses the plan removes, each once, separated by commas\.$
+OUTPUT "status": "failed"
+NOT_CALLED ^([a-fi-z-]|g[^hi])

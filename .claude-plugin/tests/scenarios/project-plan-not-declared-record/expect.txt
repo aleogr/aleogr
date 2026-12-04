@@ -1,14 +1,17 @@
 # Stage 5b: as project-plan-not-declared-mapping, but what is left of demo-old-dev.<domain> is
-# its DNS record (marked aleogr:demo), its mapping already removed: the line names the record
-# and its zone, and the block says which of the two is there.
+# its DNS record (marked aleogr:demo), its mapping already removed: the block says which of
+# the two is there. Since stage 6.1a the plan removes it under confirmRemove.
 OUTPUT ^\| addresses \| as declared \| none \|$
-OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
-OUTPUT ^To remove demo-old-dev\.aleogr\.dev: the CNAME record demo-old-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
-OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME" \}$
+# Stage 6.1a: every piece found at it is exactly the tooling's (the second read, by
+# name, of the two removing skills in mode=plan): the plan removes it, under confirmRemove.
+OUTPUT ^\| removals \| 1 address no longer declared \| remove \|$
+OUTPUT ^This plan removes the address demo-old-dev\.aleogr\.dev: project-apply runs it only with confirmRemove=demo-old-dev\.aleogr\.dev\.$
+OUTPUT "removes": \["demo-old-dev\.aleogr\.dev"\]
+OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": false, "record": "CNAME", "removal": "removable" \}$
 OUTPUT_NOT domain-mappings delete|could not be read|were not read
-OUTPUT ^nothing to do$
-OUTPUT "status": "unchanged"
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT_NOT ^nothing to do$
+OUTPUT "status": "would-update"
 OUTPUT "pending": \[\]
 CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request GET https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records\?comment\.exact=aleogr:demo&per_page=100 <<< header = "Authorization: Bearer fixture-key-000000000000000000000000"$
@@ -21,3 +24,5 @@ NOT_CALLED --force-override|^sleep
 OUTPUT_NOT fixture-key|Bearer|0123456789abcdef
 RESULT_NOT aleogr-shared-ab12
 OUTPUT_NOT "action": "(address-describe|record-describe|address-list|record-list|environment-describe|deploy-describe)"
+
+OUTPUT_NOT Not declared, still there|removes these by hand|^To remove 

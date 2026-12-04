@@ -1,0 +1,8 @@
+# The person is the account that runs the command: gcp_access-remove refuses, and its
+# sentence (which names no address) is passed on. Nothing is removed.
+CALLED ^config get-value account$
+NOT_CALLED ^iap|remove-iam-policy-binding|add-iam-policy-binding|set-iam-policy
+OUTPUT "status": "failed"
+OUTPUT person is the account that runs this command: the project's apply puts the running account on the list of each service again, so the removal would not last\. Nothing was changed\.
+RESULT_NOT @example\.com
+OUTPUT_NOT gcloud [a-z ]*remove-iam-policy-binding

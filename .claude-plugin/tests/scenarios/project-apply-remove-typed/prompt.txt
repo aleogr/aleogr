@@ -1,0 +1,1 @@
+/aleogr:project-apply confirmRemove=acme.demo-dev.aleogr.dev

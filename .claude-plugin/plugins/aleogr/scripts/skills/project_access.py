@@ -1,5 +1,6 @@
 """project-access: let one person in, through the login of the organization, to the Cloud
 Run services of the project's components in each declared environment (person=<e-mail>),
+take that person off those services' lists (person=<e-mail> remove=yes, stage 6.1a),
 or say how many people each service lets in (list=yes).
 
 The rules are this module's, pinned by its unit tests
@@ -23,6 +24,12 @@ each environment, its projectId (read at step 2; a grant never changes a GCP pro
 id) and the result of its gcp_access-grant (the outcome the answer reports; that skill
 reads its own policies back after its grants). No policy read before a grant is kept by
 this module: it reads none. The skill waits for nothing, so a run is one command.
+
+remove=yes (stage 6.1a): for each environment, gcp_access-remove in mode=apply over the
+service of every declared component, the ones declared public included (taking a name
+off can only close), with no confirmation, as the grant. The removal, the refusal of
+the person who runs the command and every read of a policy are that skill's. The answer
+never gives a `gcloud` command that removes a person: it gives this skill's own.
 """
 
 import importlib.util
@@ -48,6 +55,7 @@ CLOUD = "aleogr-cloud-gcp"
 SUITE_COMMANDS = (CLOUD,)
 DESCRIBE = "gcp_environment-describe"
 GRANT = "gcp_access-grant"
+REMOVE = "gcp_access-remove"
 # The read of which services are open (stage 5c): gcp_deploy-setup closeOnly=yes in
 # mode=plan, called with --read-only, reads each service and its access and says of
 # each whether it is exactly open. Only for a declaration with a public component.
@@ -94,9 +102,9 @@ SERVICE_MISSING = ("The service of %s does not exist yet in %s: run /aleogr:proj
 ADDRESSES = "The addresses are in the answer of /aleogr:project-plan."
 GROUP_SENTENCE = ("The address must be a person's Google account: a group's address is not "
                   "supported and would let nobody in.")
-UNDO_COMMAND = ('gcloud iap web remove-iam-policy-binding --resource-type=cloud-run '
-                '--service=%s --region=%s --project=%s --member="user:<e-mail>" '
-                '--role="roles/iap.httpsResourceAccessor" --condition=None')
+# What undoes a grant, and what `list=yes` gives to take a person off: this skill's own
+# command, the placeholder as written (never the address).
+UNDO_COMMAND = "/aleogr:project-access person=<e-mail> remove=yes"
 SERVICE_HOW = ("run /aleogr:project-apply confirm=yes first, then /aleogr:project-access "
                "again")
 
@@ -131,7 +139,23 @@ OPEN_WARNING = ("Anyone on the internet who signs in with any Google account get
                 "login of the service %s in %s.")
 OPEN_REMOVE = "To close it, the owner runs:"
 OPEN_ALSO = "/aleogr:project-apply confirm=yes also closes it."
-UNDO_LEAD = "To undo a grant, the owner runs by hand:"
+UNDO_LINE = "To undo a grant: %s" % UNDO_COMMAND
+LIST_REMOVE_LINE = "To take a person off the list of every service: %s" % UNDO_COMMAND
+# remove=yes (stage 6.1a).
+REMOVE_RULE = "remove must be yes."
+REMOVE_RULE_HOW = "remove must be yes"
+REMOVE_WITH_LIST = "remove goes with person=<e-mail>, not with list=yes."
+REMOVE_WITH_LIST_HOW = "give person=<e-mail> remove=yes, or list=yes alone"
+REMOVE_ENDED = "gcp_access-remove ended failed in %s."
+REMOVED = "%s was removed from the service %s in %s by this run."
+NOT_ON_LIST = "%s was not on the list of the service %s in %s."
+NOT_REMOVED = "%s could not be removed from the service %s in %s."
+NO_SERVICE = "The service %s does not exist in %s: there was nothing to remove there."
+STILL_LETS_IN = "The service %s in %s still lets in %d %s."
+ONLY_GRANTS = ("Only what /aleogr:project-access makes is removed: a person let in through a "
+               "group, a domain or a role on the GCP project is not seen.")
+GRANT_AGAIN_COMMAND = "/aleogr:project-access person=<e-mail>"
+GRANT_AGAIN_LINE = "To let the person in again: %s" % GRANT_AGAIN_COMMAND
 # A component declared public whose service is open (stage 5c).
 SERVICES_NOT_READ = ("The services of %s could not be read; nothing was changed. Run "
                      "/aleogr:project-plan to see why.")
@@ -140,7 +164,7 @@ PUBLIC_LEFT_OUT = ("The service %s in %s is open to the public, as declared: it 
 PUBLIC_LISTED = ("The service %s in %s is public, as declared: anyone on the internet reaches "
                  "it with no login.")
 
-ARGUMENTS = ("person", "list")
+ARGUMENTS = ("person", "list", "remove")
 
 # The rule on person, word for word the one of gcp_access-grant (its "Validate first").
 _LOCAL = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
@@ -152,7 +176,9 @@ _OPEN_MEMBERS = ("allUsers", "allAuthenticatedUsers")
 _CALLEE_MISSING = re.compile(r"^The service of the component (\S+) \(\S+\) does not exist in "
                              r"\S+: create it first with gcp_deploy-setup\.$")
 _CALLEE_COUNT = re.compile(r"^The service (\S+) lets in [0-9]+ (?:person|people)\.$")
-_CALLEE_COUNT_END = ("To remove a person from the service ", "This run changed nothing.")
+_CALLEE_COUNT_END = ("To remove a person from the service", "This run changed nothing.")
+# The sentence of gcp_access-remove this skill passes on (it names no person).
+_CALLEE_CONDITIONAL = "A conditional binding of the service "
 _CALLEE_NOT_A_CAUSE = ("Anyone on the internet who signs in", "gcloud ",
                        "There is no cost: letting a person through the login costs nothing.",
                        GROUP_SENTENCE)
@@ -188,6 +214,11 @@ def validate_args(args):
         return PERSON_RULE, PERSON_RULE_HOW
     if listing is not None and listing != "yes":
         return LIST_RULE, LIST_RULE_HOW
+    if "remove" in args:
+        if listing is not None:
+            return REMOVE_WITH_LIST, REMOVE_WITH_LIST_HOW
+        if args["remove"] != "yes":
+            return REMOVE_RULE, REMOVE_RULE_HOW
     return None
 
 
@@ -283,6 +314,10 @@ class Calls(object):
         """Step 3: the grant (or, with list=yes, the read) is gcp_access-grant's."""
         return self.ctx.call(CLOUD, GRANT, args)
 
+    def remove(self, args):
+        """Step 3 with remove=yes: the removal is gcp_access-remove's."""
+        return self.ctx.call(CLOUD, REMOVE, args)
+
 
 def _out(result):
     o = result.get("outputs") if isinstance(result, dict) else None
@@ -317,6 +352,12 @@ def grant_args(project_id, project, region, components, person):
         a["person"] = person
     a["mode"] = "apply"
     return a
+
+
+def remove_args(project_id, project, region, components, person):
+    """The arguments of gcp_access-remove: the service of every declared component."""
+    return {"projectId": project_id, "project": project, "region": region,
+            "components": ",".join(components), "person": person, "mode": "apply"}
 
 
 def services_args(project_id, project, environment, region, components, public):
@@ -387,6 +428,92 @@ class Environment(object):
         return out or [GRANT_ENDED % self.name]
 
 
+class Removal(object):
+    """One environment's gcp_access-remove: what the answer and the block need. The
+    block holds components and counts, never the person."""
+
+    def __init__(self, name, project_id, result, components):
+        self.name = name
+        self.project_id = project_id
+        self.result = result
+        o = _out(result)
+        self.status = _status(result) or "failed"
+        if self.status not in ("updated", "unchanged", "failed"):
+            self.status = "failed"
+        known = (lambda key: [c for c in _names(o.get(key)) if c in components])
+        self.removed = known("removed")
+        self.absent = known("absent")
+        self.missing = known("missing")
+        self.failed = known("failed")
+        people = o.get("people") if isinstance(o.get("people"), dict) else {}
+        self.people = dict((c, people[c]) for c in components
+                           if type(people.get(c)) is int and people[c] >= 0)
+        self.pending = _pending(result)
+        # Whether the skill said of every component what became of it.
+        self.told = sorted(self.removed + self.absent + self.missing + self.failed) \
+            == sorted(components)
+
+    def output(self):
+        return {"name": self.name, "status": self.status, "removed": self.removed,
+                "absent": self.absent, "missing": self.missing, "failed": self.failed,
+                "people": self.people}
+
+    def causes(self, person):
+        """The sentences of a gcp_access-remove that ended failed without saying what
+        became of each component: its own, without any that names the person."""
+        out = [l for l in _answer(self.result) if person not in l]
+        return out or [REMOVE_ENDED % self.name]
+
+    def conditional(self, person):
+        return [l for l in _answer(self.result)
+                if l.startswith(_CALLEE_CONDITIONAL) and person not in l]
+
+
+def removal_pending(envs):
+    out = []
+    for e in envs:
+        for x in e.pending:
+            if x not in out:
+                out.append(x)
+        if e.status == "failed" and not e.pending:
+            x = {"item": "environment %s" % e.name, "reason": "manual",
+                 "how": _how(e.causes("@")[0])}
+            if x not in out:
+                out.append(x)
+    return out
+
+
+def removal_lines(envs, project, components, person):
+    """The answer of remove=yes: one line per environment, what became of the person on
+    each service, how many people each service still lets in, what is not seen, and
+    the command that lets the person in again (the placeholder, never the address)."""
+    lines = ["%s: %s" % (e.name, e.status) for e in envs]
+    for e in envs:
+        if not e.told:
+            lines.extend(e.causes(person))
+            continue
+        for c in components:
+            service = "%s-%s" % (project, c)
+            if c in e.removed:
+                lines.append(REMOVED % (person, service, e.name))
+            elif c in e.absent:
+                lines.append(NOT_ON_LIST % (person, service, e.name))
+            elif c in e.missing:
+                lines.append(NO_SERVICE % (service, e.name))
+            else:
+                lines.append(NOT_REMOVED % (person, service, e.name))
+        lines.extend(e.conditional(person))
+        for c in components:
+            if c in e.people:
+                n = e.people[c]
+                lines.append(STILL_LETS_IN % ("%s-%s" % (project, c), e.name, n,
+                                              "person" if n == 1 else "people"))
+    lines.append(ONLY_GRANTS)
+    if any(e.removed for e in envs):
+        lines.append(GRANT_AGAIN_LINE)
+    return lines
+
+
 # ---------------------------------------------------------------------------
 # The run
 
@@ -445,6 +572,15 @@ def run(args, ctx, calls=None, cwd="."):
         if not isinstance(project_id, str) or not project_id:
             return stop_result(ctx, Stop(NOT_READ % name, "environment %s" % name,
                                          NOT_READ_HOW, project), envs)
+        if args.get("remove") == "yes":
+            # remove=yes: every declared component's service, the public ones included
+            # (no read of which are open: taking a name off can only close).
+            result = calls.remove(remove_args(project_id, project, region, components,
+                                              person))
+            envs.append(Removal(name, project_id, result, components))
+            ctx.on_abort(["%s: %s" % (x.name, x.status) for x in envs
+                          if x.status == "updated"])
+            continue
         # Step 2a, only for a declaration with a public component: which of them are
         # open. An open service has no login to get through, so it is left out of step
         # 3 and said to be public.
@@ -471,6 +607,10 @@ def run(args, ctx, calls=None, cwd="."):
                       if x.status == "updated"])
 
     st = status(envs)
+    if args.get("remove") == "yes":
+        return ctx.result(st, outputs(project, envs), pending=removal_pending(envs),
+                          cost=dict(COST),
+                          lines=removal_lines(envs, project, components, person))
     return ctx.result(st, outputs(project, envs), pending=pending(envs, st),
                       cost=dict(COST), lines=answer_lines(envs, st, project, region,
                                                           components, person))
@@ -556,14 +696,10 @@ def answer_lines(envs, st, project, region, components, person):
             lines.append(OPEN_ALSO)
     # 5. The command that undoes a grant.
     if person is not None:
-        undo = []
-        for e in ok:
-            for c in components:
-                if c in e.granted or c in e.already:
-                    undo.append(UNDO_COMMAND % ("%s-%s" % (project, c), region, e.project_id))
-        if undo:
-            lines.append(UNDO_LEAD)
-            lines.extend(undo)
+        if any(c in e.granted or c in e.already for e in ok for c in components):
+            lines.append(UNDO_LINE)
+    elif ok:
+        lines.append(LIST_REMOVE_LINE)
     return lines
 
 

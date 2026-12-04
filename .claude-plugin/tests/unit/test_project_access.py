@@ -56,13 +56,25 @@ def granted(names=("api", "web"), already=(), open_=(), pending=()):
                already=list(already), people=None, open=list(open_))
 
 
+def removed(names=("api", "web"), absent=(), missing=(), failed=(), people=None,
+            answer=(), pending=(), status=None):
+    if people is None:
+        people = dict((c, 1) for c in list(names) + list(absent))
+    if status is None:
+        status = "failed" if failed else ("updated" if names else "unchanged")
+    return res(status, answer=answer, pending=pending, removed=list(names),
+               absent=list(absent), missing=list(missing), failed=list(failed),
+               people=people)
+
+
 class FakeCalls(object):
     """Answers describe and grant from canned results, per environment, and records
     every invocation as (skill, args)."""
 
-    def __init__(self, describe=None, grant=None):
+    def __init__(self, describe=None, grant=None, remove=None):
         self.describe_answers = describe or {}
         self.grant_answers = grant or {}
+        self.remove_answers = remove or {}
         self.made = []
 
     def describe(self, args):
@@ -73,6 +85,11 @@ class FakeCalls(object):
         self.made.append(("grant", dict(args)))
         env = [a for s, a in self.made if s == "describe"][-1]["environment"]
         return self.grant_answers.get(env, granted())
+
+    def remove(self, args):
+        self.made.append(("remove", dict(args)))
+        env = [a for s, a in self.made if s == "describe"][-1]["environment"]
+        return self.remove_answers.get(env, removed())
 
     def skills(self):
         return [s for s, _ in self.made]
@@ -183,7 +200,19 @@ class TestValidateFirst(Base):
         for v in samples:
             self.assertEqual(skill.person_ok(v), grant_module.person_ok(v), v)
 
+    def test_remove_rule(self):
+        for value in ("no", "", "YES", "true"):
+            self.check({"person": PERSON, "remove": value}, "remove must be yes.")
+
+    def test_remove_does_not_go_with_list(self):
+        for args in ({"list": "yes", "remove": "yes"}, {"list": "yes", "remove": "no"}):
+            self.check(args, "remove goes with person=<e-mail>, not with list=yes.")
+
+    def test_remove_alone_is_the_first_rule(self):
+        self.check({"remove": "yes"}, skill.validate_args({})[0])
+
     def test_valid_arguments_pass(self):
+        self.assertIsNone(skill.validate_args({"person": PERSON, "remove": "yes"}))
         self.assertIsNone(skill.validate_args({"person": PERSON}))
         self.assertIsNone(skill.validate_args({"list": "yes"}))
 
@@ -405,9 +434,7 @@ class TestAnswer(Base):
             "To close it, the owner runs:",
             remove,
             "/aleogr:project-apply confirm=yes also closes it.",
-            "To undo a grant, the owner runs by hand:",
-            skill.UNDO_COMMAND % ("demo-api", "us-central1", PID),
-            skill.UNDO_COMMAND % ("demo-web", "us-central1", PID)])
+            "To undo a grant: /aleogr:project-access person=<e-mail> remove=yes"])
         self.assertEqual(result.block["outputs"]["environments"], [
             {"name": "dev", "status": "updated", "granted": ["web"], "already": ["api"],
              "people": None, "open": ["web"]}])
@@ -419,11 +446,12 @@ class TestAnswer(Base):
         self.assertNotIn(PERSON, self.block_text(result))
 
     def test_undo_command_as_the_skill_writes_it(self):
-        self.assertEqual(skill.UNDO_COMMAND % ("demo-api", "us-central1", PID),
-                         'gcloud iap web remove-iam-policy-binding --resource-type=cloud-run '
-                         '--service=demo-api --region=us-central1 --project=%s '
-                         '--member="user:<e-mail>" --role="roles/iap.httpsResourceAccessor" '
-                         '--condition=None' % PID)
+        self.assertEqual(skill.UNDO_COMMAND,
+                         "/aleogr:project-access person=<e-mail> remove=yes")
+
+    def test_no_answer_gives_a_command_that_removes_a_person_by_hand(self):
+        with open(skill.__file__, encoding="utf-8") as f:
+            self.assertNotIn('--member="user:', f.read())
 
     def test_already_everywhere_is_unchanged(self):
         calls = FakeCalls(grant={"dev": granted([], already=["api", "web"])})
@@ -482,8 +510,8 @@ class TestAnswer(Base):
                   "The service demo-api lets in 1 person.", "user:owner@example.com",
                   "The service demo-web lets in 2 people.", "user:owner@example.com",
                   "Other members: allAuthenticatedUsers.",
-                  "To remove a person from the service demo-api, the owner runs by hand:",
-                  "gcloud iap web remove-iam-policy-binding x", "This run changed nothing."]
+                  "To remove a person from the service of api: /aleogr-cloud-gcp:x",
+                  "This run changed nothing."]
         calls = FakeCalls(grant={"dev": res("unchanged", answer=answer, granted=[],
                                             already=[], people={"api": 1, "web": 2},
                                             open=["web"])})
@@ -495,7 +523,11 @@ class TestAnswer(Base):
             "user:owner@example.com", "Other members: allAuthenticatedUsers.",
             "Anyone on the internet who signs in with any Google account gets through the "
             "login of the service demo-web in dev."])
-        self.assertNotIn(skill.UNDO_LEAD, result.lines)
+        self.assertEqual(result.lines[-1], "To take a person off the list of every "
+                         "service: /aleogr:project-access person=<e-mail> remove=yes")
+        self.assertFalse([l for l in result.lines if "gcp_access-remove" in l
+                          or "aleogr-cloud-gcp" in l])
+        self.assertNotIn(skill.UNDO_LINE, result.lines)
         self.assertNotIn(skill.ADDRESSES, result.lines)
         self.assertEqual(result.block["outputs"]["environments"][0]["people"],
                          {"api": 1, "web": 2})
@@ -655,6 +687,125 @@ class TestSuites(unittest.TestCase):
         self.assertEqual(result.lines, [common.VERSION_SENTENCE.format(
             callee=skill.CLOUD, caller="aleogr")])
         self.assertEqual((logs, ran), ({skill.CLOUD: ["--suite"]}, []))
+
+
+class TestRemove(Base):
+    """person=<e-mail> remove=yes (stage 6.1a)."""
+
+    ARGS = {"person": PERSON, "remove": "yes"}
+
+    def block_text(self, result):
+        return json.dumps(result.block)
+
+    def test_describe_then_remove_with_exactly_the_arguments(self):
+        calls = FakeCalls()
+        self.run_skill(self.ARGS, calls)
+        self.assertEqual(calls.made, [
+            ("describe", {"project": "demo", "environment": "dev"}),
+            ("remove", {"projectId": PID, "project": "demo", "region": "us-central1",
+                        "components": "api,web", "person": PERSON, "mode": "apply"})])
+
+    def test_public_components_are_included_and_nothing_else_is_read(self):
+        calls = FakeCalls()
+        data = dict(DECL, components=[dict(DECL["components"][0], public=True),
+                                      DECL["components"][1]])
+        self.run_skill(self.ARGS, calls, data=data)
+        self.assertEqual(calls.skills(), ["describe", "remove"])
+        self.assertEqual(calls.made[1][1]["components"], "api,web")
+
+    def test_remove_goes_through_ctx_call(self):
+        made = []
+
+        class Ctx(object):
+            def call(self, command, skill_name, args=None, timeout=None):
+                made.append((command, skill_name, args))
+                return {}
+        skill.Calls(Ctx()).remove({"a": "b"})
+        self.assertEqual(made, [("aleogr-cloud-gcp", "gcp_access-remove", {"a": "b"})])
+
+    def test_answer_and_block(self):
+        calls = FakeCalls(remove={"dev": removed(["api"], absent=["web"],
+                                                 people={"api": 0, "web": 2})})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertEqual(result.status, "updated")
+        self.assertEqual(result.lines, [
+            "dev: updated",
+            "%s was removed from the service demo-api in dev by this run." % PERSON,
+            "%s was not on the list of the service demo-web in dev." % PERSON,
+            "The service demo-api in dev still lets in 0 people.",
+            "The service demo-web in dev still lets in 2 people.",
+            "Only what /aleogr:project-access makes is removed: a person let in through a "
+            "group, a domain or a role on the GCP project is not seen.",
+            "To let the person in again: /aleogr:project-access person=<e-mail>"])
+        self.assertEqual(result.block["outputs"]["environments"], [
+            {"name": "dev", "status": "updated", "removed": ["api"], "absent": ["web"],
+             "missing": [], "failed": [], "people": {"api": 0, "web": 2}}])
+        self.assertEqual(result.block["pending"], [])
+        self.assertNotIn(PERSON, self.block_text(result))
+
+    def test_a_service_that_does_not_exist(self):
+        calls = FakeCalls(remove={"dev": removed([], absent=["api"], missing=["web"],
+                                                 people={"api": 1})})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertEqual(result.status, "unchanged")
+        self.assertEqual(result.lines[1:4], [
+            "%s was not on the list of the service demo-api in dev." % PERSON,
+            "The service demo-web does not exist in dev: there was nothing to remove "
+            "there.",
+            "The service demo-api in dev still lets in 1 person."])
+        self.assertNotIn(skill.GRANT_AGAIN_LINE, result.lines)
+
+    def test_one_service_failed(self):
+        how = {"item": "service demo-web", "reason": "manual", "how": "read it again"}
+        calls = FakeCalls(remove={"dev": removed(["api"], failed=["web"],
+                                                 people={"api": 1}, pending=[how],
+                                                 answer=["x %s y" % PERSON])})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("%s could not be removed from the service demo-web in dev."
+                      % PERSON, result.lines)
+        self.assertIn("%s was removed from the service demo-api in dev by this run."
+                      % PERSON, result.lines)
+        self.assertEqual(result.block["pending"], [how])
+        self.assertNotIn(PERSON, self.block_text(result))
+
+    def test_the_refusal_of_the_person_who_runs_it_is_passed_on(self):
+        remove_module = load_skill("aleogr-cloud-gcp", "gcp_access-remove")
+        calls = FakeCalls(remove={"dev": res("failed",
+                                             answer=[remove_module.SELF_REFUSED])})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(result.lines[:2], ["dev: failed", remove_module.SELF_REFUSED])
+        self.assertNotIn(PERSON, self.block_text(result))
+
+    def test_a_failed_removal_with_no_answer(self):
+        calls = FakeCalls(remove={"dev": {"status": "failed"}})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertEqual(result.lines[:2],
+                         ["dev: failed", "gcp_access-remove ended failed in dev."])
+
+    def test_a_sentence_that_names_the_person_never_reaches_the_block(self):
+        calls = FakeCalls(remove={"dev": res("failed", answer=["no %s" % PERSON])})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertNotIn(PERSON, self.block_text(result))
+
+    def test_every_environment_is_done(self):
+        data = dict(DECL, environments={"dev": {}, "prod": {}})
+        calls = FakeCalls(describe={"prod": exists("aleogr-prod-demo-cd34")},
+                          remove={"dev": res("failed", answer=["It failed."])})
+        result, _ = self.run_skill(self.ARGS, calls, data=data)
+        self.assertEqual(calls.skills(), ["describe", "remove", "describe", "remove"])
+        self.assertEqual(result.status, "updated")
+        self.assertEqual(result.lines[:3], ["dev: failed", "prod: updated", "It failed."])
+        self.assertEqual(result.block["pending"],
+                         [{"item": "environment dev", "reason": "manual",
+                           "how": skill._how("It failed.")}])
+
+    def test_the_gates_of_the_grant_hold(self):
+        calls = FakeCalls(describe={"dev": res("unchanged", exists=False)})
+        result, _ = self.run_skill(self.ARGS, calls)
+        self.assertNotIn("remove", calls.skills())
+        self.assertEqual(result.status, "failed")
 
 
 if __name__ == "__main__":
