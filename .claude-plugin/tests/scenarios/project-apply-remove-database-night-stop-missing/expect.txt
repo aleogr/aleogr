@@ -1,0 +1,16 @@
+# As project-apply-remove-database-typed, but the weekend job of the night stop does not exist:
+# the night stop is read right before the start and is not ready, so the instance is NOT
+# started. The service and the roles of old go (they need no instance); the database, the
+# user, the account and the image are held, and the run stops with the item naming
+# /aleogr:platform-plan. A direct scenario of stage 6.1c-1.
+CALLED ^run services delete demo-old --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+COUNT 2 ^projects remove-iam-policy-binding
+CALLED ^scheduler jobs describe aleogr-shared-stop-weekend --project=aleogr-shared-ab12
+ORDER ^projects remove-iam-policy-binding >> ^scheduler jobs describe aleogr-shared-stop-weekend
+NOT_CALLED ^sql instances patch|^sleep|^sql export|^sql databases delete|^sql users delete|^iam service-accounts delete|^artifacts packages delete
+NOT_CALLED activation-policy=NEVER|^sql (import|instances (restart|create|delete))|^storage (buckets|objects) (delete|update|create)|set-iam-policy|add-iam-policy-binding
+OUTPUT The night stop of the shared instance could not be confirmed, so the instance was not started\.
+OUTPUT the night stop of the shared instance is not confirmed: run /aleogr:platform-plan
+OUTPUT_NOT This run started the shared database instance|Removed the database demo_dev|kept until
+OUTPUT_NOT aleogr-shared-ab12|demo-old@|gserviceaccount|p123456789012|@example\.com
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-old@|p123456789012|@example\.com

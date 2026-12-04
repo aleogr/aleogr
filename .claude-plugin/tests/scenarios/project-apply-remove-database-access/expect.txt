@@ -1,0 +1,27 @@
+# Stage 6.1c-1: web, still declared, no longer declares the database (merged), and no
+# component uses it any more (project-plan-database-off: the instance running, web's two
+# roles and its database user still there, the database demo_dev). The owner typed
+# confirmRemove=web,demo_dev: web loses only its database access (its roles, then, after the
+# database and its copy, its database user); its service, its account and its image stay.
+# Nothing is started: the instance runs.
+CALLED ^projects remove-iam-policy-binding aleogr-shared-ab12 --member=serviceAccount:demo-web@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --role=roles/cloudsql\.client --condition=None --format=none$
+CALLED ^sql users delete demo-web@aleogr-dev-demo-ab12\.iam --instance=aleogr-shared --project=aleogr-shared-ab12 --quiet$
+CALLED ^sql databases delete demo_dev --instance=aleogr-shared --project=aleogr-shared-ab12 --quiet$
+ORDER ^projects remove-iam-policy-binding >> ^sql export sql
+ORDER ^storage objects describe >> ^sql databases delete
+ORDER ^sql databases delete >> ^sql users delete
+COUNT 2 ^projects remove-iam-policy-binding
+COUNT 1 ^sql users delete
+NOT_CALLED ^run services delete|^iam service-accounts delete|^artifacts packages delete|(remove-iam-policy-binding|users delete) .*(other-web|demo-api|postgres)|databases delete (postgres|other)
+NOT_CALLED ^sql instances patch|^scheduler|^sleep|^sql import|set-iam-policy|add-iam-policy-binding
+OUTPUT ^gcp-cloud-sql_access-remove: removed$
+OUTPUT ^gcp-cloud-sql_database-remove: removed$
+OUTPUT ^The database access of web was removed: its roles and its database user\.$
+OUTPUT ^Removed the database demo_dev\.$
+OUTPUT ^gcloud sql import sql aleogr-shared gs://<shared project id>-aleogr-copies/demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz --database=demo_dev --project=<shared project id>$
+OUTPUT ^nothing to do$
+OUTPUT "status": "updated"
+OUTPUT "pending": \[\]
+OUTPUT "notes": "no cost"
+OUTPUT_NOT gcp_deploy-remove|images-remove|This run started|The component web was removed
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|p123456789012|@example\.com

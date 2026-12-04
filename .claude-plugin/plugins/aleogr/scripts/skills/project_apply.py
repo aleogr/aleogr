@@ -144,9 +144,6 @@ REMOVAL_START_FAILED_HOW = ("the shared instance could not be started: run "
 REMOVAL_WAIT_HOW = ("the shared instance was started in this run and does not accept calls "
                     "yet: wait some minutes, then run /aleogr:project-plan, which shows what is "
                     "left to remove")
-REMOVAL_STATE_HOW = ("the state of the shared instance is not known: run "
-                     "/aleogr:platform-plan, then /aleogr:project-plan, which shows what is "
-                     "left to remove")
 # The database's removal, as gcp-cloud-sql_database-remove says it (its own sentences, word
 # for word: a unit test compares them), said again in every later command of the run.
 DATABASE_REMOVED_LINE = "Removed the database %s."
@@ -3879,7 +3876,7 @@ class Apply(object):
             return False
         # Nothing after the database: its sentences, then the item of each piece left.
         self.halt(list(_answer(r) or [first_sentence(r) or COMPONENTS_NOT_READ])
-                  + [DATABASE_STOPS])
+                  + ([DATABASE_STOPS] if R["pieces"] else []))
         return st != "blocked"
 
     def phase_users(self, shared):
