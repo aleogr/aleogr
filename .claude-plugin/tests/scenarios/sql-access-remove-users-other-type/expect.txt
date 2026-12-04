@@ -1,0 +1,10 @@
+# A user named as the account of old but of another type: never removed, needs attention.
+NOT_CALLED ^sql users delete
+OUTPUT "status": "blocked"
+OUTPUT \{ "component": "old", "state": "needs attention" \}
+OUTPUT ^A database user named as the account of old is not of the IAM service-account type: it is never removed by this tooling, and needs attention\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects add-iam-policy-binding|sql users (create|set-password|patch)|sql databases|iam service-accounts|run |artifacts|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|aleogr-dev-demo-ab12|gserviceaccount|@|ERROR:|example\.com
+RESULT_NOT aleogr-shared-ab12|@

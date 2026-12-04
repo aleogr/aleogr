@@ -1,0 +1,10 @@
+# The plan: the roles held are named, nothing is removed.
+NOT_CALLED ^projects remove-iam-policy-binding
+OUTPUT "status": "would-remove"
+OUTPUT "removable": \["old"\]
+OUTPUT ^A run with mode=apply would remove the roles of old on the shared project \(roles/cloudsql\.client and roles/cloudsql\.instanceUser\)\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects add-iam-policy-binding|sql users (create|set-password|patch)|sql databases|iam service-accounts|run |artifacts|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|aleogr-dev-demo-ab12|gserviceaccount|@|ERROR:|example\.com
+RESULT_NOT aleogr-shared-ab12|@

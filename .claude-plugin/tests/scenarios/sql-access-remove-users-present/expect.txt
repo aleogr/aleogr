@@ -1,0 +1,14 @@
+# The user of old, of the IAM service-account type, is deleted and the users listed
+# again; the user of web and postgres are not touched.
+CALLED ^sql users delete demo-old@aleogr-dev-demo-ab12\.iam --instance=aleogr-shared --project=aleogr-shared-ab12 --quiet$
+AT_MOST 1 ^sql users delete
+COUNT 2 ^sql users list --instance=aleogr-shared --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^sql users delete (postgres|demo-web)
+OUTPUT "status": "removed"
+OUTPUT \{ "component": "old", "state": "removed" \}
+OUTPUT ^Removed the database user of old\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects add-iam-policy-binding|sql users (create|set-password|patch)|sql databases|iam service-accounts|run |artifacts|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|aleogr-dev-demo-ab12|gserviceaccount|@|ERROR:|example\.com
+RESULT_NOT aleogr-shared-ab12|@
