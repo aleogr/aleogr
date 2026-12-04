@@ -64,6 +64,8 @@ Read in the documentation, never seen. The owner runs them in Cloud Shell, one a
 
 If a row fails, the design changes before the plan, and the owner sees the change. The facts go to [PROVIDER-FACTS.md](../PROVIDER-FACTS.md).
 
+**Proven on 2026-12-04**, by the owner in Cloud Shell, at no cost, everything made for the proof removed in the same sitting: the first three rows as expected, with nothing to change in the design (the facts are in `PROVIDER-FACTS.md`, Cloud Run, Cloudflare and Claude Code). The fourth is a sign only: no suggestion appeared, after two short answers; the real run sees it after a plan. The fifth is the build's first step.
+
 ## Removing an address
 
 **What is removable.** A host the plan lists today as no longer declared (section 12; found by the two reads of stage 5b) is removable when every piece found at it is the tooling's for this project, in the exact shape the tooling makes:
