@@ -22,7 +22,9 @@ for them).
    removed. A conditional binding that names the person is said and left; a person let
    in through a group, a domain or a role on the GCP project is not seen.
 4. The one write, `gcloud iap web remove-iam-policy-binding ... --member=user:<person>
-   --role=roles/iap.httpsResourceAccessor --quiet`, never with `--all`, runs only with
+   --role=roles/iap.httpsResourceAccessor --condition=None --quiet`, never with `--all`
+   (`--condition=None` so gcloud asks nothing on a policy that holds a conditional
+   binding: only the unconditional binding is removed), runs only with
    mode=apply, through ctx.write, after the command passed this skill's allowlist of
    writes (checked in both modes). The member is written as the policy spells it. Each
    service by itself: one that fails does not hold the others, since a removal only
@@ -122,11 +124,12 @@ def validate(args):
 
 def remove_command(service, args, member):
     """The one write: `member` (`user:<person>`, as the policy spells it) off the role
-    that passes the login, on one service. Never `--all`."""
+    that passes the login, on one service: the unconditional binding only
+    (`--condition=None`, as the grant writes its add). Never `--all`."""
     return ["gcloud", "iap", "web", "remove-iam-policy-binding", "--resource-type=cloud-run",
             "--service=%s" % service, "--region=%s" % args["region"],
             "--project=%s" % args["projectId"], "--member=%s" % member,
-            "--role=%s" % ACCESSOR, "--quiet"]
+            "--role=%s" % ACCESSOR, "--condition=None", "--quiet"]
 
 
 def spellings(access, member):

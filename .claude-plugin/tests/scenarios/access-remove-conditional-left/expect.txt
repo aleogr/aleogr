@@ -1,6 +1,6 @@
 # A conditional binding also names the person on both services: only the unconditional
 # binding of web is removed; the conditional ones are said and left.
-CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --quiet$
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
 COUNT 1 remove-iam-policy-binding
 OUTPUT "status": "updated"
 OUTPUT "removed": \["web"\]
@@ -8,7 +8,7 @@ OUTPUT "absent": \["api"\]
 OUTPUT ^A conditional binding of the service demo-web also names the person: it is not removed here\.$
 OUTPUT ^A conditional binding of the service demo-api also names the person: it is not removed here\.$
 OUTPUT_NOT until-june|request\.time
-NOT_CALLED --all|--condition
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
 NOT_CALLED add-iam-policy-binding|set-iam-policy
 NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
 NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers

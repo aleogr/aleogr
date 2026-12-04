@@ -1999,10 +1999,12 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 #   `--project` names (_address_remove_check);
 # - gcp_access-remove: `gcloud iap web remove-iam-policy-binding
 #   --resource-type=cloud-run --service=<service> --region=... --project=...
-#   --member=user:<person> --role=roles/iap.httpsResourceAccessor --quiet`: one person
-#   (never a service account, a group, a domain or everyone), that one role, on a
-#   service's login. `--all` is not in the shape: only the unconditional binding that
-#   gcp_access-grant makes is removed.
+#   --member=user:<person> --role=roles/iap.httpsResourceAccessor --condition=None
+#   --quiet`: one person (never a service account, a group, a domain or everyone), that
+#   one role, on a service's login. `--condition=None`, as gcp_access-grant writes its
+#   add, so the command asks nothing on a policy that holds a conditional binding;
+#   `--all` is not in the shape: only the unconditional binding that gcp_access-grant
+#   makes is removed.
 #
 # REMOVALS is the whole exception: always_refused(argv, skill) lets a command through
 # only when `skill` is a key of it and the command matches that skill's shape in full.
@@ -2047,7 +2049,7 @@ REMOVALS = {
         "iap", "web", "remove-iam-policy-binding", "--resource-type=cloud-run",
         _F("--service", _SERVICE, "service"), REGION_FLAG, PROJECT_FLAG,
         _F("--member", "user:" + _PERSON, "person"), "--role=roles/iap.httpsResourceAccessor",
-        "--quiet")),
+        "--condition=None", "--quiet")),
 }
 for _skill, (_tool, _shape) in REMOVALS.items():
     WRITE_SHAPES[_skill] = [_shape]

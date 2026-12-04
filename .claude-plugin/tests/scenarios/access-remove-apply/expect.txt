@@ -1,6 +1,6 @@
 # The person is on the list of web only: one removal, in its exact shape, then the policy of
 # web is read again and the read decides. api is not touched.
-CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --quiet$
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
 COUNT 1 remove-iam-policy-binding
 NOT_CALLED remove-iam-policy-binding .*--service=demo-api
 COUNT 2 ^iap web get-iam-policy --resource-type=cloud-run --service=demo-web
@@ -16,7 +16,7 @@ OUTPUT "pending": \[\]
 OUTPUT ^demo-user@example\.com was removed from the service demo-web by this run\.$
 OUTPUT ^The service demo-web still lets in 1 person\.$
 OUTPUT ^To let the person in again, run gcp_access-grant
-NOT_CALLED --all|--condition
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
 NOT_CALLED add-iam-policy-binding|set-iam-policy
 NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
 NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers

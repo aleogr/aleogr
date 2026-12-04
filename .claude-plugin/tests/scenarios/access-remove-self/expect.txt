@@ -7,7 +7,7 @@ OUTPUT "status": "failed"
 OUTPUT "people": null
 OUTPUT ^person is the account that runs this command: the project's apply puts the running account on the list of each service again, so the removal would not last\. Nothing was changed\.$
 OUTPUT_NOT Demo-User
-NOT_CALLED --all|--condition
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
 NOT_CALLED add-iam-policy-binding|set-iam-policy
 NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
 NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers

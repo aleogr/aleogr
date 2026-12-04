@@ -1,6 +1,6 @@
 # The removal ran and the person is still on the list when it is read back: the read
 # decides, the service failed.
-CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --quiet$
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --condition=None --quiet$
 COUNT 1 remove-iam-policy-binding
 OUTPUT "status": "failed"
 OUTPUT "removed": \[\]
@@ -8,7 +8,7 @@ OUTPUT "failed": \["web"\]
 OUTPUT "reason": "The person was still on the list when the access was read back\."
 OUTPUT ^The removal on the service demo-web ran, but the person is still on its list when it is read back\.$
 OUTPUT_NOT was removed from
-NOT_CALLED --all|--condition
+NOT_CALLED --all|--condition([^=]|=[^N]|$)
 NOT_CALLED add-iam-policy-binding|set-iam-policy
 NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
 NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers

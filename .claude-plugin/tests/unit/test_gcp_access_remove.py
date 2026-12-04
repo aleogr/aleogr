@@ -35,8 +35,8 @@ ARGS = {"projectId": PID, "project": "demo", "region": "us-central1", "component
 # The one write, word for word, as the plan of stage 6.1a gives it.
 GOLDEN_REMOVE = ("gcloud iap web remove-iam-policy-binding --resource-type=cloud-run "
                  "--service=demo-web --region=us-central1 --project=%s "
-                 "--member=user:%s --role=roles/iap.httpsResourceAccessor --quiet"
-                 % (PID, PERSON))
+                 "--member=user:%s --role=roles/iap.httpsResourceAccessor "
+                 "--condition=None --quiet" % (PID, PERSON))
 ACCOUNT = "config get-value account"
 DENIED = common.Completed(1, "", "ERROR: PERMISSION_DENIED: secret-text")
 MISSING = common.Completed(1, "", "ERROR: (gcloud.run.services.describe) Cannot find service "
@@ -133,7 +133,7 @@ class TestGolden(unittest.TestCase):
             "gcloud", "iap", "web", "remove-iam-policy-binding", "--resource-type=cloud-run",
             "--service=demo-web", "--region=us-central1", "--project=aleogr-dev-demo-ab12",
             "--member=user:demo-user@example.com", "--role=roles/iap.httpsResourceAccessor",
-            "--quiet"])
+            "--condition=None", "--quiet"])
         self.assertEqual(r.status, "updated")
         self.assertEqual(ctx.writes_run, [GOLDEN_REMOVE])
 
@@ -148,7 +148,7 @@ class TestGolden(unittest.TestCase):
         with open(skill.__file__, encoding="utf-8") as f:
             code = f.read().split('"""', 2)[2]
         self.assertEqual(code.count("ctx.write("), 1)
-        for word in ('"--all"', "--condition", "add-iam-policy-binding", "set-iam-policy",
+        for word in ('"--all"', "add-iam-policy-binding", "set-iam-policy",
                      "ctx.run(", "subprocess", "os.environ", "print(", "c.err"):
             self.assertNotIn(word, code, word)
 
