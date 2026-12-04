@@ -1,0 +1,12 @@
+# With accounts=yes: the account demo-old has no service, so it is left from the component
+# old; the services' own accounts, the CI's and Google's are not named.
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT "status": "unchanged"
+OUTPUT ^ *"accounts": \[$
+OUTPUT ^ *\{ "name": "demo-old", "component": "old" \}$
+OUTPUT ^The account demo-old has no service: it is left from the component old\.$
+OUTPUT_NOT demo-ci|compute|123456789012
+NOT_CALLED ^(run deploy|run services (update|delete|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|delete|add-iam-policy-binding)|iap web|projects)
+NOT_CALLED ^sleep
+OUTPUT_NOT serviceAccount|gserviceaccount|@|ERROR:|PERMISSION_DENIED|cloud\.googleapis

@@ -240,5 +240,63 @@ class TestNothingPrivateIsPrinted(unittest.TestCase):
         self.assertEqual(services, before)
 
 
+
+ACCOUNTS = "gcloud iam service-accounts list --project=%s --format=json" % P
+
+
+def account(name, project_id=P):
+    return {"email": "%s@%s.iam.gserviceaccount.com" % (name, project_id),
+            "name": "projects/%s/serviceAccounts/%s@%s.iam.gserviceaccount.com"
+                    % (project_id, name, project_id),
+            "projectId": project_id, "disabled": False}
+
+
+class TestTheAccounts(unittest.TestCase):
+    def test_left_accounts_without_a_service(self):
+        accounts = [account("demo-web"), account("demo-old"), account("demo-ci"),
+                    account("demo-zeta"), account("other-x"), account("demo-Bad"),
+                    account("demo-deploy-x"), account("123456789012-compute"),
+                    {"email": "demo-far@elsewhere-ab12.iam.gserviceaccount.com"}]
+        r, ctx = run({LIST: ok([svc("demo-web")]), ACCOUNTS: ok(accounts)}, accounts="yes")
+        self.assertEqual(ctx.ran, [LIST, ACCOUNTS])
+        self.assertIsNone(common.read_refusal(ACCOUNTS.split(" "), PLUGIN))
+        self.assertEqual(r.status, "unchanged")
+        self.assertEqual(out(r)["accounts"], [{"name": "demo-old", "component": "old"},
+                                              {"name": "demo-zeta", "component": "zeta"}])
+        self.assertEqual(r.lines[-2:], [skill.ACCOUNT_LINE % ("demo-old", "old"),
+                                        skill.ACCOUNT_LINE % ("demo-zeta", "zeta")])
+        text = text_of(r)
+        for word in ("@", "gserviceaccount", "123456789012", "other-x", "demo-ci"):
+            self.assertNotIn(word, text)
+
+    def test_none_left(self):
+        r, ctx = run({LIST: ok([]), ACCOUNTS: ok([])}, accounts="yes")
+        self.assertEqual((r.status, out(r)["accounts"]), ("unchanged", []))
+        r, ctx = run({LIST: ok([]), ACCOUNTS: ok("")}, accounts="yes")
+        self.assertEqual((r.status, out(r)["accounts"]), ("unchanged", []))
+
+    def test_a_list_that_fails_is_failed(self):
+        for answer in (err("PERMISSION_DENIED: x"), ok("not json"), ok({}), ok([1])):
+            with self.subTest(answer=answer):
+                r, ctx = run({LIST: ok([svc("demo-web")]), ACCOUNTS: answer}, accounts="yes")
+                self.assertEqual(r.status, "failed")
+                self.assertIsNone(out(r)["accounts"])
+                self.assertEqual(len(out(r)["services"]), 1)
+                self.assertIn(skill.ACCOUNTS_FAILED % P, r.lines)
+                self.assertNotIn("PERMISSION_DENIED", text_of(r))
+
+    def test_not_asked_not_read(self):
+        r, ctx = run({LIST: ok([])})
+        self.assertEqual(ctx.ran, [LIST])
+        self.assertNotIn("accounts", out(r))
+
+    def test_the_argument(self):
+        for value in ("no", "", "YES"):
+            with self.subTest(value=value):
+                r, ctx = run({LIST: ok([])}, accounts=value)
+                self.assertEqual((r.status, ctx.ran), ("failed", []))
+                self.assertIn("accounts must be yes.", r.lines)
+
+
 if __name__ == "__main__":
     unittest.main()
