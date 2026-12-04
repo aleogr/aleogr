@@ -1,6 +1,6 @@
 # Stage 6, item 1, part b: removing a component: design
 
-Status: drafted on 2026-12-04, for the owner's approval. Second of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
+Status: approved by the owner on 2026-12-04; the proofs by hand, the plan and the build come next. Second of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
 
 | Part | What it removes | If it goes wrong |
 |---|---|---|
