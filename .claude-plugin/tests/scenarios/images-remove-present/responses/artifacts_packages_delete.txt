@@ -1,0 +1,3 @@
+Delete request issued for: [old]
+Waiting for operation [projects/aleogr-dev-demo-ab12/locations/us-central1/operations/x] to complete...done.
+Deleted package [old].

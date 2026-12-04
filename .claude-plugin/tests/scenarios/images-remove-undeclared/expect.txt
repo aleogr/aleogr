@@ -1,0 +1,10 @@
+# The list for the plan: the images no declared component has, sorted; nothing deleted.
+NOT_CALLED ^artifacts packages delete
+OUTPUT "status": "unchanged"
+OUTPUT "undeclaredPackages": \["old", "zeta"\]
+OUTPUT ^The image old is in the repository demo, and no declared component has it\.$
+OUTPUT_NOT ^The image (web|api) 
+NOT_CALLED ^artifacts (repositories|versions|tags|docker)
+NOT_CALLED ^(projects|iam|run |sql|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT ERROR:
