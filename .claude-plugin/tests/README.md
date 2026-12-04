@@ -239,7 +239,7 @@ confirmed, the project not readable) and the two `project-access-public-*`. Five
 also the model scenarios of the stage, run once with a model after its review
 (`project-plan-public-as-declared`, `project-plan-public-orphan-nothing-offered`,
 `project-apply-public-unconfirmed`, `project-apply-public-open`,
-`project-apply-public-close-at-once`). The ten `project-plan-not-declared-*` now pin the end of
+`project-apply-public-close-at-once`). The fixes after the review of the stage brought six more (`passed 997`): `project-apply-public-unconfirmed-closes` (a confirmed run without `confirmPublic` opens nothing and still runs the security pass, which closes a service opened by mistake; `project-apply-public-unconfirmed` now pins the same pass closing nothing), `project-apply-public-close-by-visibility` (the close at once under `confirmVisibility` alone, before the refusal of a confirmation the plan does not need), `project-apply-public-close-no-project` (the GCP project not found: nothing closed, said in one line, the proposal not held), `project-plan-public-removed` and `project-apply-public-removed-propose` (a public component the folder no longer has: the plan's line for the owner, and the proposal's sentence in the answer and in the pull request), and `project-apply-public-address-propose-warns` (an address given to a component that is already public). The ten `project-plan-not-declared-*` now pin the end of
 their first line, `For the owner, in a terminal: nothing here is run or offered by Claude Code.`
 Every scenario written before the stage passes otherwise unchanged: without `public=` the cloud
 skills run the same commands and print the same block.
@@ -353,8 +353,11 @@ opening is built only for a component of `public` and run only under `confirmPub
 the security pass never opens and still removes a public member, that `closeOnly=yes` runs nothing but the pass, that
 without `public` each cloud skill is what it was, the plan's lines and addresses, the gate of
 `confirmPublic` (absent, another name, with the gated call not made), the proposal's
-sentences within the note's limit, and the close at once with each of its stops (1838 tests
-at the end of stage 5c):
+sentences within the note's limit, and the close at once with each of its stops; and, since the fixes after its review, the close
+under each confirmation, the security pass before the question of an opening, the line of a
+GCP project not found, the line and the proposal's sentence of a public component the folder
+no longer has, and the warning of an address given to a public component (1852 tests at the
+end of stage 5c):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
