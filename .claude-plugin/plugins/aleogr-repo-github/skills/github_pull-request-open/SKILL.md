@@ -17,7 +17,7 @@ Free text after the skill name, as `key=value` pairs. A value with spaces is wri
 |---|---|
 | `owner=<owner>` | The user or organization that owns the repository. Required. |
 | `name=<name>` | The repository name. Required. |
-| `paths=<path>[,<path>...]` | The files to propose, comma-separated, relative to the current folder. Files only, never a folder. Required. |
+| `paths=<path>[,<path>...]` | The files to propose, comma-separated, relative to the current folder. Files only, never a folder; a file the folder deleted is proposed as its deletion. Required. |
 | `title=<text>` | The commit message and the pull request's title. Required with `mode=apply`. |
 | `body=<text>` | The pull request's body. Default `Proposed by aleogr.` |
 | `note=<text>` | One sentence appended to the pull request's body, after `<body>` and a space (`Proposed by aleogr. <note>` by default). Optional: without it the body is `<body>` alone. |

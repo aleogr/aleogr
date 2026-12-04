@@ -185,6 +185,19 @@ class TestPlan(unittest.TestCase):
                 self.assertEqual((r.status, r.block["outputs"]["changed"]), ("failed", []))
                 self.assertIn("paths must be files", r.lines[0])
 
+    def test_a_deleted_file_is_proposed(self):
+        # A path the folder deleted (go_setup remove=yes) is listed " D <path>": it is a
+        # file, it is changed, and git add -- stages its deletion.
+        r, _ = run(ready(**{"git status --porcelain --": ok(" D b/c.json\n M a.json\n")}))
+        self.assertEqual((r.status, r.block["outputs"]["changed"]),
+                         ("would-create", ["a.json", "b/c.json"]))
+        self.assertFalse(any("paths must be files" in line for line in r.lines))
+        r, ctx = apply_run(changed_answers(**{"git status --porcelain --":
+                                               ok(" D b/c.json\n M a.json\n")}))
+        self.assertEqual(r.status, "created")
+        self.assertIn(["git", "add", "--", "a.json", "b/c.json"],
+                      [plain(w) for w in ctx.writes])
+
     def test_local_commits(self):
         r, _ = run(ready(**{REPO + "/commits/" + SHA1: fail("gh: No commit (HTTP 422)")}))
         self.assertEqual((r.status, r.block["outputs"]["folder"]),

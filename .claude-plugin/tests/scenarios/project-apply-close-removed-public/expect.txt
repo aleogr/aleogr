@@ -1,0 +1,29 @@
+# Stage 5c, then 6.1b: the repository's copy declares web public and the folder's
+# declaration, a change that is not merged, no longer has the component. The plan puts
+# web in `closes` (no more `leftOpen`): under confirm=yes its service is closed at once,
+# before the proposal, by the security pass with web among its components and not in
+# `public` (no other service is opened or closed). The proposal removes the files go_setup
+# generated for web that nobody changed (here all four), names their deletion to the pull
+# request, and says what applying the change after the merge removes.
+# A model scenario of stage 6.1b (a component taken out while declared public, closed at
+# once).
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+ORDER run services update demo-web --invoker-iam-check >> ^gh pr create
+NOT_CALLED ^run services update demo-api|--no-invoker-iam-check|--no-iap|add-iam-policy-binding
+COUNT 1 ^gh pr create
+CALLED ^git add -- \.aleogr/project\.json web/go\.mod web/main\.go web/main_test\.go web/Dockerfile$
+CALLED ^gh pr create .*--title "?Remove the component web"? 
+CALLED ^gh pr create .*--body "?Proposed by aleogr\. Applying this after the merge removes the component web: its service, its account and its addresses acme\.demo-dev\.aleogr\.dev, demo-dev\.aleogr\.dev, under confirmRemove\. Its service is closed at once by this run\."?$
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^go_setup component=web: removed$
+OUTPUT ^The declaration of this folder no longer declares web public: project-apply confirm=yes closes its service before anything else, without waiting for the merge\.$
+OUTPUT ^Applying this after the merge removes the component web: its service, its account and its addresses acme\.demo-dev\.aleogr\.dev, demo-dev\.aleogr\.dev, under confirmRemove\.$
+OUTPUT ^Its service is closed at once by this run\.$
+OUTPUT ^Closed at once, before the merge: the service of web no longer answers without the login\.$
+OUTPUT "item": "pull request #7 is open"
+OUTPUT "status": "updated"
+NOT_CALLED domain-mappings|^curl|^secrets|^run services delete|service-accounts delete
+OUTPUT_NOT The repository declares web public|stays open to the public|may still be open|stays and is no longer built
+# Every address the change takes away is said once, with its component.
+OUTPUT_NOT ^Applying this after the merge removes the addresses

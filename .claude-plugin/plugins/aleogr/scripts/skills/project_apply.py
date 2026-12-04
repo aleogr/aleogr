@@ -1063,9 +1063,21 @@ class Apply(object):
         makes the ending `pending`, whatever else the run made (stage 6.1b): it is
         never `updated`."""
         st = self.changed_status(base)
-        if self.waiting_removal and st in ("updated", "unchanged", "created"):
+        if self.removal_waiting() and st in ("updated", "unchanged", "created"):
             return "pending"
         return st
+
+    def removal_waiting(self):
+        """What a confirmed run with no confirmRemove leaves to remove: what this
+        command's first plan removes, or else what the last plan of the run removes (a
+        service the run closed may be removable once closed). [] when nothing waits."""
+        if not self.confirmed() or self.remove_arg is not None:
+            return []
+        if self.waiting_removal:
+            return list(self.waiting_removal)
+        if self.last is not None and self.last.failure is None:
+            return self.removes(self.last)
+        return []
 
     def changed_status(self, base):
         if self.carry["repositoryCreated"]:
@@ -1169,11 +1181,13 @@ class Apply(object):
         the `how` of each pending item, the addresses, the block."""
         pending = self.final_pending(pending)
         waiting = []
-        if self.waiting_removal:
+        names = self.removal_waiting()
+        if names:
             # Nothing was removed: what waits, and the exact command, in every ending.
-            waiting = [NOT_REMOVED % removal_text(self.waiting_removal)]
+            waiting = [NOT_REMOVED % removal_text(names)]
             if not any(str(x.get("item")).startswith("confirm remove") for x in pending):
-                pending.append(self.remove_item(self.first))
+                plan = self.first if self.waiting_removal else self.last
+                pending.append(self.remove_item(plan))
         lines = list(self.made)
         if self.project and self.project["how"] == "created":
             lines.append(CREATES_LINE)
