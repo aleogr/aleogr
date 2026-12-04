@@ -2994,7 +2994,8 @@ class TestComponentsRemoved(Base):
         old = {"name": "old", "stack": "go", "path": "services/old", "version": "1.26"}
         p, c = self.copy_declares([API, WEB, old], [API, WEB])
         self.assertEqual(p.outputs["componentsRemoved"], [
-            {"name": "old", "path": "services/old", "version": "1.26", "database": False}])
+            {"name": "old", "path": "services/old", "version": "1.26", "database": False,
+             "files": True}])
         lines = skill.answer_lines(p)
         self.assertIn("Applying this after the merge removes the component old: its service "
                       "and its account, under confirmRemove.", lines)
@@ -3019,6 +3020,25 @@ class TestComponentsRemoved(Base):
         self.assertFalse(any(l.startswith("Applying this after the merge removes the "
                                           "address") for l in lines))
         self.assertEqual(p.outputs["folderRemoves"], ["demo-old-dev.aleogr.dev"])
+
+    def test_a_component_renamed_in_place_keeps_its_files(self):
+        # old at the path of a component the folder still declares (renamed in place),
+        # inside it, or holding it: removed from the cloud, never its files.
+        for path in (API["path"], API["path"] + "/old"):
+            old = {"name": "old", "stack": "go", "path": path, "version": "1.27"}
+            p, _c = self.copy_declares([API, WEB, old], [API, WEB])
+            self.assertEqual(p.outputs["componentsRemoved"][0]["files"], False, path)
+            self.assertIn("Applying this after the merge removes the component old: its "
+                          "service and its account, under confirmRemove.",
+                          skill.answer_lines(p))
+        new = dict(API, path="svc/api")
+        old = {"name": "old", "stack": "go", "path": "svc", "version": "1.27"}
+        p, _c = self.copy_declares([new, WEB, old], [new, WEB])
+        self.assertEqual(p.outputs["componentsRemoved"][0]["files"], False)
+        # A path that only begins with the same letters is another folder.
+        old = {"name": "old", "stack": "go", "path": API["path"] + "x", "version": "1.27"}
+        p, _c = self.copy_declares([API, WEB, old], [API, WEB])
+        self.assertEqual(p.outputs["componentsRemoved"][0]["files"], True)
 
     def test_nothing_without_a_change_that_takes_a_component_out(self):
         p, _c = self.copy_declares([API, WEB], [API, WEB])

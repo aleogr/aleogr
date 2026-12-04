@@ -3,6 +3,9 @@
 CALLED ^run services delete demo-old --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
 CALLED ^iam service-accounts delete demo-old@aleogr-dev-demo-ab12\.iam\.gserviceaccount\.com --project=aleogr-dev-demo-ab12 --quiet$
 COUNT 1 ^run services delete
+# No other service of the project runs as the account: read once, before the deletes.
+COUNT 1 ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+ORDER ^run services list >> ^run services delete
 COUNT 1 ^iam service-accounts delete
 COUNT 2 ^run services describe demo-old
 COUNT 2 ^iam service-accounts list

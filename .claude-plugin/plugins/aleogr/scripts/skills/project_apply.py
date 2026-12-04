@@ -118,6 +118,10 @@ COMPONENT_HELD = ("The component %s was not removed: its addresses were not all 
                   "first.")
 COMPONENT_HOW = ("the component %s was not removed: run /aleogr:project-plan, which shows "
                  "what is left of it")
+# The service gone and its account's delete failed: no plan reads the account again (a
+# plan reaches an account only through its service), so it is said as left.
+COMPONENT_ACCOUNT_HOW = ("the account %s of %s was not removed: remove it in the Service "
+                         "accounts page of IAM of %s, or leave it (it costs nothing)")
 COMPONENTS_NOT_READ = "The components could not be read or removed."
 # The pull request's note, when the whole sentence of what the merge removes is long.
 FOLDER_REMOVES_SHORT = "Applying this removes addresses, under confirmRemove."
@@ -1250,21 +1254,22 @@ class Apply(object):
                 # lines, once; the item's `how` is this skill as the owner ran it.
                 self.end("failed", [item(p.failure.item, self.again())])
             self.end("failed", p.pending)
-        # confirmRemove names exactly the components and the addresses this first plan
-        # removes, or the run ends here, before any write (the close at once included).
-        cr = self.remove_arg
-        if cr is not None and not self.remove_applied_earlier():
-            if cr != self.removes(p):
-                self.remove_not_needed(p)
-            self.carry["removeConfirmed"] = list(cr)
         # A confirmed run whose plan removes something and that has no confirmRemove
         # removes nothing and ends `pending`, whatever else it made (stage 6.1b, fault 1
         # of the 6.1a run): every answer of this command says so (answer()).
         if self.confirmed() and self.remove_arg is None and self.removes(p):
             self.waiting_removal = self.removes(p)
-        # Closing at once: before every other stop of the run.
+        # Closing at once: before every other stop of the run, a wrong confirmRemove
+        # included (closing can only close).
         self.close_at_once(p)
         self.close_undeclared(p)
+        # confirmRemove names exactly the components and the addresses this first plan
+        # removes, or the run ends here, before any removal and any other write.
+        cr = self.remove_arg
+        if cr is not None and not self.remove_applied_earlier():
+            if cr != self.removes(p):
+                self.remove_not_needed(p)
+            self.carry["removeConfirmed"] = list(cr)
         self.say_components_removed()  # what an earlier command of this run removed
         if state(p, "components") == PP.NEEDS_GO:
             self.end("pending", p.pending)
@@ -1519,7 +1524,7 @@ class Apply(object):
     def nothing_changed(self, sentence):
         """The sentence of a confirmation that is refused, which ends `nothing was
         changed`: after a close at once that closed something, `nothing else`."""
-        if self.carry["closedAtOnce"]:
+        if self.carry["closedAtOnce"] or self.carry["undeclaredClosed"]:
             return sentence.replace(": nothing was changed.", ": nothing else was changed.")
         return sentence
 
@@ -2051,6 +2056,17 @@ class Apply(object):
             out.append(x)
         return out
 
+    def files_removable(self, x):
+        """A component taken out whose files may be removed: never one whose path is,
+        is inside or holds the path of a component the folder still declares (its
+        folder stays), nor one the plan says so of (`files`: false)."""
+        if x.get("files") is False:
+            return False
+        p = x["path"]
+        return not any(p == q or p.startswith(q + "/") or q.startswith(p + "/")
+                       for q in (c.get("path") for c in self.decl().components)
+                       if isinstance(q, str))
+
     def remove_generated_files(self, plan):
         """For each component the change takes out: go_setup remove=yes mode=apply, which
         removes from this folder each file it generated for the component that is still
@@ -2060,6 +2076,10 @@ class Apply(object):
         out = []
         for x in self.components_taken_out():
             c = x["name"]
+            if not self.files_removable(x):
+                # Its folder is still a declared component's (a component renamed in
+                # place, say): the folder stays, and nothing of it is removed.
+                continue
             line = "go_setup component=%s" % c
             r = self.call(GO, "go_setup", {"component": c, "path": x["path"],
                                            "version": x["version"], "remove": "yes",
@@ -3299,7 +3319,12 @@ class Apply(object):
                     continue
                 lines = component_lines(r, d.name, c)
                 sentences.extend(l for l in lines if l not in sentences)
-                items.append(item("removal: %s" % c, COMPONENT_HOW % c))
+                if service in GONE and account == "failed":
+                    pid = a["projectId"]
+                    items.append(item("removal: %s" % c, COMPONENT_ACCOUNT_HOW % (
+                        "%s-%s" % (d.name, c), pid, pid)))
+                else:
+                    items.append(item("removal: %s" % c, COMPONENT_HOW % c))
                 failed = failed or x is None or x.get("state") == "failed"
             if took:
                 self.add_line("gcp_deploy-remove: removed")

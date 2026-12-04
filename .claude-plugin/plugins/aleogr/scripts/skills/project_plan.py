@@ -1994,6 +1994,18 @@ def components_removed(r):
             and c["version"] is not None and _VERSION.fullmatch(c["version"])]
 
 
+def paths_overlap(a, b):
+    """Two paths of components that are the same folder, or one inside the other."""
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def keeps_folder(r, c):
+    """A component taken out whose path is, is inside or holds the path of a component
+    the folder still declares (a component renamed in place, say): its folder stays,
+    and none of its files is removed (they may be the declared component's)."""
+    return any(paths_overlap(c["path"], x["path"]) for x in r.decl.components)
+
+
 def listed_mappings(r):
     """[host] of the mappings gcp_address-list found, or None when it was not invoked
     or its read failed (a failed read is never an empty list). A list that is not the
@@ -3008,9 +3020,12 @@ def outputs(r, items):
         if components_removed(r):
             # Stage 6.1b: the components that change takes out, for project-apply,
             # which removes their generated files in the same proposal.
+            # `files`: false when its folder is still a declared component's, whose
+            # files are never removed.
             out["componentsRemoved"] = [
                 {"name": c["name"], "path": c["path"], "version": c["version"],
-                 "database": c["database"]} for c in components_removed(r)]
+                 "database": c["database"], "files": not keeps_folder(r, c)}
+                for c in components_removed(r)]
     if d is not None and not failed and r.settings_file != SETTINGS_AS_DECLARED:
         # Only when the settings file of the folder is not as declared: without it the
         # block is what it was.

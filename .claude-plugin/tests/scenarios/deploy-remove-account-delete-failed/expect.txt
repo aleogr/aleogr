@@ -1,7 +1,11 @@
 # The service is removed; the account's delete fails and the account is still listed: failed.
+# The service is gone, so no plan reads the account again: it is said as left, for the owner.
 OUTPUT "status": "failed"
 OUTPUT \{ "component": "old", "service": "removed", "account": "failed", "state": "failed" \}
 OUTPUT ^The account of old could not be removed, and it is still there\. Check that the active gcloud account may delete service accounts in aleogr-dev-demo-ab12\.$
+OUTPUT ^The service of old is gone, so no plan reads its account again: the account demo-old of aleogr-dev-demo-ab12 was not removed and needs attention\. Remove it, or leave it: it costs nothing\.$
+OUTPUT "how": "the account demo-old of aleogr-dev-demo-ab12 was not removed: remove it in the Service accounts page of IAM of aleogr-dev-demo-ab12, or leave it \(it costs nothing\)"
+OUTPUT_NOT A plan shows
 NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
 NOT_CALLED ^sleep
 OUTPUT_NOT @|123456789012|ERROR:|PERMISSION_DENIED|demo-shared-1|Deleting \[|deleted service account

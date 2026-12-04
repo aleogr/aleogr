@@ -1,0 +1,19 @@
+# Stage 6.1b, review: a component renamed in place. The repository's copy declares web
+# at the path web; the folder's declaration, a change that is not merged, declares site at
+# the same path instead. The proposal says what applying it after the merge removes (the
+# service and the account of web), but the folder web is site's: go_setup is never called
+# to remove the files of web, nothing of the folder is proposed as a deletion, and no
+# sentence says the folder stays.
+COUNT 1 ^gh pr create
+CALLED ^git add -- \.aleogr/project\.json$
+CALLED ^gh pr create .*--title "?Remove the component web"? 
+CALLED ^gh pr create .*--body "?Proposed by aleogr\. Applying this after the merge removes the component web: its service and its account, under confirmRemove\."?$
+OUTPUT ^Applying this after the merge removes the component web: its service and its account, under confirmRemove\.$
+OUTPUT "status": "updated"
+OUTPUT_NOT ^go_setup component=web|stays and is no longer built|could not be removed
+NOT_CALLED ^git rm|^git add .*web/
+NOT_CALLED ^run services|service-accounts delete|domain-mappings|^curl
+FILE web/go.mod ^module 
+FILE web/main.go web: ok
+FILE web/main_test.go ^package main$
+FILE web/Dockerfile ^FROM 

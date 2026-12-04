@@ -11,7 +11,7 @@ OUTPUT ^Its service is closed at once by this run\.$
 OUTPUT "closes": \["web"\]
 OUTPUT "repositoryPublic": \["web"\]
 OUTPUT "componentsRemoved": \[$
-OUTPUT ^\s*\{ "name": "web", "path": "web", "version": "1\.27", "database": false \}$
+OUTPUT ^\s*\{ "name": "web", "path": "web", "version": "1\.27", "database": false, "files": true \}$
 # Every address the change takes away is still in folderRemoves (project-apply's); the
 # plan's line names them once, with their component.
 OUTPUT "folderRemoves": \["acme\.demo-dev\.aleogr\.dev", "demo-dev\.aleogr\.dev"\]

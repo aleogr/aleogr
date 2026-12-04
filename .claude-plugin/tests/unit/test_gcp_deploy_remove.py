@@ -29,8 +29,9 @@ skill = load_skill(PLUGIN, SKILL)
 P, R = L.P, L.R
 SHARED = "demo-shared-1"
 CI = "demo-ci@%s.iam.gserviceaccount.com" % P
+# With mode=apply an account is removed only with the shared project given (M3).
 ARGS = {"projectId": P, "project": "demo", "region": R, "components": "old",
-        "ciAccount": CI, "mode": "apply"}
+        "ciAccount": CI, "sharedProjectId": SHARED, "mode": "apply"}
 ok, err, svc = L.ok, L.err, L.svc
 NOT_FOUND = err("(gcloud.run.services.describe) Cannot find service [demo-old]")
 DENIED = err("(gcloud.x) PERMISSION_DENIED: secret-text")
@@ -64,6 +65,7 @@ def account_policy(c="old"):
 
 
 SHARED_POLICY = "gcloud projects get-iam-policy %s --format=json" % SHARED
+SERVICES = "gcloud run services list --region=%s --project=%s --format=json" % (R, P)
 
 
 def delete_service(c="old"):
@@ -109,6 +111,10 @@ def component(c="old", service=None, gone=True, acc=True, acc_policy=None, delet
         a[describe(c)] = [ok(service), NOT_FOUND if gone else ok(service)]
         a[service_policy(c)] = [ok(SERVICE_POLICY)]
         a[delete_service(c)] = [ok("") if delete_ok else DENIED]
+    # The shared project's policy, holding no role of the account, and the project's
+    # services, none other running as it: a test that needs others sets its own.
+    a[SHARED_POLICY] = [ok({"bindings": []})]
+    a[SERVICES] = [ok([service or svc("demo-" + c)])]
     if acc:
         a[listing(c)] = [listed(c), ok([]) if acc_gone else listed(c)]
         a[account_policy(c)] = [ok(acc_policy if acc_policy is not None else ACCOUNT_POLICY)]
@@ -141,7 +147,8 @@ class TestTheGoldenDeletes(unittest.TestCase):
         r, ctx = run(component(service=svc("demo-old")))
         self.assertEqual(ctx.writes, [delete_service(), delete_account()])
         self.assertEqual(ctx.ran, [describe(), service_policy(), listing(), account_policy(),
-                                   delete_service(), describe(), delete_account(), listing()])
+                                   SHARED_POLICY, SERVICES, delete_service(), describe(),
+                                   delete_account(), listing()])
         self.assertEqual(skill.service_delete_command(P, R, "demo-old"),
                          delete_service().split(" "))
         self.assertEqual(skill.account_delete_command(P, account()),
@@ -261,7 +268,7 @@ class TestTheAccount(unittest.TestCase):
         # never removes a database component's account.
         for mode in ("plan", "apply"):
             with self.subTest(mode=mode):
-                r, ctx = run(component(service=None), mode=mode)
+                r, ctx = run(component(service=None), mode=mode, sharedProjectId=None)
                 self.assertEqual(ctx.writes, [])
                 self.assertEqual(entry(r), {
                     "component": "old", "service": "absent", "account": "kept-database",
@@ -347,10 +354,84 @@ class TestTheAccount(unittest.TestCase):
         r, ctx = run(a, sharedProjectId=SHARED)
         self.assertNotIn(SHARED_POLICY, ctx.ran)
 
-    def test_without_shared_project_judged_by_its_own_policy(self):
-        r, ctx = run(component(service=svc("demo-old")))
+    def test_without_shared_project_judged_by_its_own_policy_in_a_plan_only(self):
+        # mode=plan (project-plan's read of a project with no database component).
+        r, ctx = run(component(service=svc("demo-old")), sharedProjectId=None, mode="plan")
         self.assertNotIn(SHARED_POLICY, ctx.ran)
+        self.assertEqual(entry(r)["account"], "removable")
+        self.assertIn(skill.ACCOUNT_WOULD % "old", r.lines)
+
+    def test_without_shared_project_apply_never_removes_an_account(self):
+        # Whatever DB_USER says: the service with no DB_USER, absent, or with one.
+        for service in (svc("demo-old"), None, svc("demo-old", env=[("DB_USER", "u")])):
+            with self.subTest(service=service is not None):
+                r, ctx = run(component(service=service), sharedProjectId=None)
+                self.assertNotIn(delete_account(), ctx.writes)
+                self.assertNotIn(SHARED_POLICY, ctx.ran)
+                self.assertNotIn(SERVICES, ctx.ran)
+                self.assertEqual(entry(r)["account"], "kept-database")
+                self.assertEqual(entry(r)["note"], skill.KEPT_DATABASE_LINE % "old")
+
+
+class TestAnotherServiceRunsAsIt(unittest.TestCase):
+    def other(self, account_=None):
+        x = svc("demo-other")
+        x["spec"]["template"]["spec"]["serviceAccountName"] = account_ or account()
+        return x
+
+    def test_an_account_another_service_runs_as_is_kept(self):
+        for mode in ("plan", "apply"):
+            with self.subTest(mode=mode):
+                a = component(service=svc("demo-old"))
+                a[SERVICES] = [ok([svc("demo-old"), self.other()])]
+                r, ctx = run(a, mode=mode)
+                self.assertNotIn(delete_account(), ctx.writes)
+                self.assertEqual(entry(r)["account"], "kept")
+                self.assertEqual(entry(r)["note"], skill.KEPT_LINE % "old")
+                self.assertEqual(ctx.ran.count(SERVICES), 1)
+
+    def test_its_own_service_and_another_account_do_not_hold_it(self):
+        a = component(service=svc("demo-old"))
+        a[SERVICES] = [ok([svc("demo-old"), self.other(account("web"))])]
+        r, ctx = run(a)
         self.assertEqual(entry(r)["account"], "removed")
+        # The service absent: the list holds no other running as it.
+        a = component(service=None)
+        a[SERVICES] = [ok([])]
+        r, ctx = run(a)
+        self.assertEqual(entry(r)["account"], "removed")
+
+    def test_a_list_that_cannot_be_read_keeps_it(self):
+        for answer in (DENIED, ok("not json"), ok({"a": 1}), ok(""), ok([1])):
+            with self.subTest(answer=answer):
+                a = component(service=svc("demo-old"))
+                a[SERVICES] = [answer]
+                r, ctx = run(a)
+                self.assertEqual(ctx.writes, [delete_service()])
+                self.assertEqual((entry(r)["account"], entry(r)["state"]),
+                                 ("kept", "removed"))
+                self.assertIn(skill.SERVICES_UNREAD % (P, "old"), r.lines)
+                self.assertNotIn("secret-text", text_of(r))
+
+    def test_read_once_a_call_and_only_for_an_account_that_would_be_removable(self):
+        a = component(service=svc("demo-old"))
+        a.update(component("new", service=svc("demo-new")))
+        a[SERVICES] = [ok([svc("demo-old"), svc("demo-new")])]
+        r, ctx = run(a, components="old,new")
+        self.assertEqual(ctx.ran.count(SERVICES), 1)
+        self.assertEqual([entry(r, c)["account"] for c in ("old", "new")],
+                         ["removed", "removed"])
+        # A kept account (its own policy), a database's, an absent one: no list read.
+        a = component(service=svc("demo-old"), acc_policy={"bindings": [
+            {"role": "roles/owner", "members": ["user:a@example.com"]}]})
+        r, ctx = run(a)
+        self.assertNotIn(SERVICES, ctx.ran)
+        r, ctx = run(component(service=svc("demo-old", env=[("DB_USER", "u")])))
+        self.assertNotIn(SERVICES, ctx.ran)
+        r, ctx = run(component(service=svc("demo-old"), acc=False))
+        self.assertNotIn(SERVICES, ctx.ran)
+        # The list is an allowed read.
+        self.assertIsNone(common.read_refusal(SERVICES.split(" "), PLUGIN))
 
     def test_a_list_that_fails_or_is_not_the_account(self):
         for answer in (DENIED, ok("not json"), ok({"a": 1}), ok(""), ok("{}"),
@@ -401,6 +482,34 @@ class TestAfterTheDeletes(unittest.TestCase):
         a[listing()] = [listed(), DENIED]
         r, ctx = run(a)
         self.assertIn(skill.ACCOUNT_NOT_CONFIRMED % "old", r.lines)
+
+    def test_an_account_left_once_its_service_is_gone_needs_attention(self):
+        # No plan reads it again (a plan reaches an account only through its service):
+        # it is said as left, never "a plan shows what is left".
+        failing = component(service=svc("demo-old"))
+        failing[delete_account()] = [DENIED]
+        failing[listing()] = [listed(), listed()]
+        unread = component(service=svc("demo-old"))
+        unread[listing()] = [listed(), DENIED]
+        for a, first in ((component(service=svc("demo-old"), acc_gone=False),
+                          skill.ACCOUNT_STILL % "old"),
+                         (failing, skill.ACCOUNT_DELETE_FAILED % ("old", P)),
+                         (unread, skill.ACCOUNT_NOT_CONFIRMED % "old")):
+            with self.subTest(first=first):
+                r, ctx = run(a)
+                self.assertEqual((entry(r)["service"], entry(r)["account"]),
+                                 ("removed", "failed"))
+                left = skill.ACCOUNT_LEFT % ("old", "demo-old", P)
+                self.assertEqual(r.lines[-2:], [first, left])
+                self.assertEqual(left, "The service of old is gone, so no plan reads its "
+                                 "account again: the account demo-old of %s was not removed "
+                                 "and needs attention. Remove it, or leave it: it costs "
+                                 "nothing." % P)
+                self.assertEqual(r.block["pending"], [{
+                    "item": "old", "reason": "failed",
+                    "how": skill.HOW_ACCOUNT_LEFT % ("demo-old", P, P)}])
+                self.assertNotIn("plan shows", text_of(r))
+                self.assertNotIn("gserviceaccount", text_of(r))
 
     def test_the_status_of_several(self):
         a = component("old", service=svc("demo-old"), gone=False)

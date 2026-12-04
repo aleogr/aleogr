@@ -102,14 +102,21 @@ class TestConfirmRemoveOfComponents(unittest.TestCase):
             self.assertEqual(h.block["pending"][0]["how"],
                              "/aleogr:project-apply confirmRemove=old,%s" % OLD)
 
-    def test_a_wrong_confirmation_fails_before_the_close_at_once(self):
-        # The close of an undeclared service is a write: a confirmRemove that is not the
-        # plan's ends the run before it.
+    def test_a_wrong_confirmation_fails_after_the_close_at_once(self):
+        # The close at once runs before every other stop (it can only close); a
+        # confirmRemove that is not the plan's then ends the run before any removal and
+        # any other write, and says that nothing else was changed.
         p = cplan(closesUndeclared=["gone"])
-        h = Harness([p], component_answers(**{"gcp_deploy-setup": CLOSED_OLD}),
+        closed = res("updated", closeOnly=True, closed=["gone"], toClose=[], missing=[],
+                     services=[{"component": "gone", "exists": True, "open": False}])
+        h = Harness([p], component_answers(**{"gcp_deploy-setup": closed}),
                     args={"confirmRemove": "web"}).run()
-        self.assertEqual(h.calls, [])
-        self.assertEqual(h.block["status"], "failed")
+        self.assertEqual([c[0] for c in h.calls], ["gcp_deploy-setup"])
+        self.assertEqual(h.calls[0][1]["closeOnly"], "yes")
+        # A run that closed something ends `updated`, as after any close at once.
+        self.assertEqual(h.block["status"], "updated")
+        self.assertIn((skill.CONFIRM_REMOVE_NOT_EXACT % ("web", "old")).replace(
+            ": nothing was changed.", ": nothing else was changed."), h.lines)
 
     def test_the_command_the_plan_needs_names_components_first(self):
         p = cplan(hosts=(OLD,))
@@ -331,6 +338,27 @@ class TestRemovalOfComponents(unittest.TestCase):
         self.assertEqual(h.block["status"], "failed")
         self.assertIn("The service demo-old could not be read in x.", h.lines)
 
+    def test_an_account_left_once_its_service_is_gone_needs_attention(self):
+        # No plan reads that account again (a plan reaches an account only through its
+        # service): the item says so, never "run project-plan".
+        left = ("The service of old is gone, so no plan reads its account again: the "
+                "account demo-old of %s was not removed and needs attention. Remove it, "
+                "or leave it: it costs nothing." % PID)
+        deploy = res("failed", answer=["Removed the service demo-old.", "The account of "
+                                       "old could not be removed, and it is still there.",
+                                       left],
+                     components=[{"component": "old", "service": "removed",
+                                  "account": "failed", "state": "failed"}])
+        h = self.run_(cplan(), component_answers(deploy=deploy),
+                      args={"confirmRemove": "old"})
+        how = skill.COMPONENT_ACCOUNT_HOW % ("demo-old", PID, PID)
+        self.assertEqual(h.block["pending"], [skill.item("removal: old", how)])
+        self.assertEqual(how, "the account demo-old of %s was not removed: remove it in "
+                         "the Service accounts page of IAM of %s, or leave it (it costs "
+                         "nothing)" % (PID, PID))
+        self.assertIn(left, h.lines)
+        self.assertNotIn("project-plan", str(h.block["pending"]))
+
     def test_no_shared_project_removes_nothing(self):
         h = self.run_(cplan(), component_answers(**{
             "gcp_environment-describe": res(exists=False)}), args={"confirmRemove": "old"})
@@ -407,9 +435,9 @@ class TestRemovalWaiting(unittest.TestCase):
 
 
 class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
-    def proposed(self, go, **outputs):
-        d = dict(DECL, components=[{"name": "api", "stack": "go", "path": "api",
-                                    "version": "1.27"}])
+    def proposed(self, go, decl_components=None, **outputs):
+        d = dict(DECL, components=decl_components or [
+            {"name": "api", "stack": "go", "path": "api", "version": "1.27"}])
         o = dict(changed=[".aleogr/project.json"], componentsRemoved=[
             {"name": "web", "path": "web", "version": "1.27", "database": True}])
         o.update(outputs)
@@ -463,6 +491,33 @@ class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
         go = res("removed", removed=["api/main.go"], stays=False)
         h = self.proposed(go, componentsRemoved=[
             {"name": "api", "path": "api", "version": "1.27", "database": False}])
+        self.assertEqual(h.called("go_setup"), [])
+
+    def test_a_component_renamed_in_place_keeps_its_folder(self):
+        # old, at the path api, taken out; api, still declared, at the same path (or
+        # inside it, or holding it): the folder stays, nothing of it is removed, and
+        # the proposal still says what applying it removes.
+        go = res("removed", removed=["api/go.mod", "api/Dockerfile"], stays=True)
+        for path in ("api", "api/old", "x", "ap"):
+            entry = {"name": "old", "path": path if path != "x" else "api",
+                     "version": "1.27", "database": False}
+            if path == "x":
+                entry["files"] = False  # the plan says so
+            h = self.proposed(go, componentsRemoved=[entry])
+            if path == "ap":
+                # Only a prefix of the name, not of the path: removed as any other.
+                self.assertEqual(len(h.called("go_setup")), 1)
+                continue
+            self.assertEqual(h.called("go_setup"), [], path)
+            a = h.called("github_pull-request-open")[0][1]
+            self.assertNotIn("go_setup component=old: removed", h.lines)
+            self.assertFalse(any(l.startswith("The folder ") for l in h.lines))
+            self.assertEqual(a["title"], "Remove the component old")
+        # A declared component inside the path of the one taken out: kept too.
+        h = self.proposed(go, decl_components=[{"name": "api", "stack": "go",
+                                                "path": "svc/api", "version": "1.27"}],
+                          componentsRemoved=[{"name": "old", "path": "svc",
+                                              "version": "1.27", "database": False}])
         self.assertEqual(h.called("go_setup"), [])
 
 

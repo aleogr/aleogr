@@ -28,9 +28,17 @@ The rules are this module's, pinned by its unit tests
      setting DB_USER, or the account holds a role on the shared project, or
      `sharedProjectId` was given and its policy cannot be read; `removable` when its
      bindings are exactly the CI account with `roles/iam.serviceAccountUser`, or none;
-     `kept` for anything else. Without `sharedProjectId`, an account whose service has
-     no DB_USER is judged by its own policy only, and an account whose service is
-     `absent` (its DB_USER can no longer be seen) is `kept-database`, never `removable`.
+     `kept` for anything else. Without `sharedProjectId`, an account is never removed:
+     with mode=apply it is `kept-database`, whatever its service's DB_USER says; with
+     mode=plan (project-plan's read of a project with no database component) an
+     account whose service has no DB_USER is judged by its own policy only, and one
+     whose service is `absent` (its DB_USER can no longer be seen) is `kept-database`.
+   - an account that would be `removable` is `kept` when a Cloud Run service of
+     `projectId` other than the component's runs as it
+     (`spec.template.spec.serviceAccountName`), read by
+     `gcloud run services list --region=<region> --project=<projectId> --format=json`,
+     once a call, only when an account would otherwise be removable; a list that
+     cannot be read keeps it too.
    - a read that fails: the component is `failed`, nothing of it is removed; the others
      go on.
 3. The two writes run only with mode=apply, through ctx.write, after each command passed
@@ -38,7 +46,10 @@ The rules are this module's, pinned by its unit tests
    the service is read again (`removed` when it is gone and the delete exited 0,
    `absent` when gone though the delete failed, `failed` otherwise); then, only when the
    service is gone (or was absent) and the account `removable`, the account's delete,
-   then the filtered list again (`removed`, `absent` or `failed` by the same rule).
+   then the filtered list again (`removed`, `absent` or `failed` by the same rule). An
+   account whose delete fails once its service is gone is said as left: no plan reads
+   it again (a plan reaches an account only through its service), so it needs
+   attention, for the owner.
 4. The status: plan `failed`, `blocked`, `would-remove` or `unchanged` (nothing of any
    component); apply `failed`, `blocked`, `removed` or `unchanged`, in that order of
    precedence.
@@ -121,6 +132,11 @@ KEPT_DATABASE_LINE = ("The account, the database user and the roles of %s stay: 
                       "removal is part 6.1c.")
 KEPT_LINE = ("The account of %s holds more than the tooling gave it, and stays: it needs "
              "attention.")
+SERVICES_UNREAD = ("The Cloud Run services of %s could not be read: an account another "
+                   "service may run as is never removed, so the account of %s stays.")
+ACCOUNT_LEFT = ("The service of %s is gone, so no plan reads its account again: the account "
+                "%s of %s was not removed and needs attention. Remove it, or leave it: it "
+                "costs nothing.")
 SERVICE_UNREAD = ("The service %s could not be read in %s; nothing of %s was changed. Check "
                   "that the Cloud Run API is enabled there and that the active gcloud account "
                   "may read its services.")
@@ -139,10 +155,9 @@ ACCOUNT_GONE = ("The account of %s is gone, though the delete of this run did no
 ACCOUNT_DELETE_FAILED = ("The account of %s could not be removed, and it is still there. "
                          "Check that the active gcloud account may delete service accounts "
                          "in %s.")
-ACCOUNT_STILL = ("The delete of the account of %s ended well, but the account is still read. "
-                 "A plan shows whether it is gone.")
+ACCOUNT_STILL = "The delete of the account of %s ended well, but the account is still read."
 ACCOUNT_NOT_CONFIRMED = ("The delete of the account of %s ran, but the account could not be "
-                         "read again. A plan shows whether it is gone.")
+                         "read again.")
 
 AGAIN = "then run gcp_deploy-remove again with the same arguments"
 HOW_FAILED = ("read the state (gcp_deploy-remove with the same arguments and mode=plan), fix "
@@ -150,6 +165,8 @@ HOW_FAILED = ("read the state (gcp_deploy-remove with the same arguments and mod
 HOW_NOT_TOOLING = ("look at the service %s in the Cloud Run page of %s: it is not this "
                    "tooling's, and this tooling never removes it")
 HOW_NOT_CLOSED = ("close it (gcp_deploy-setup with closeOnly=yes and mode=apply), " + AGAIN)
+HOW_ACCOUNT_LEFT = ("the account %s of %s was not removed: remove it in the Service accounts "
+                    "page of IAM of %s, or leave it (it costs nothing)")
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +258,11 @@ def account_list_command(project_id, account):
 def account_policy_command(project_id, account):
     return ["gcloud", "iam", "service-accounts", "get-iam-policy", account,
             "--project=%s" % project_id, "--format=json"]
+
+
+def services_list_command(project_id, region):
+    """The read of every Cloud Run service of the project (gcp_deploy-list's)."""
+    return L.list_command(project_id, region)
 
 
 def shared_policy_command(shared):
@@ -364,9 +386,42 @@ class Shared(object):
         return self.policy
 
 
-def judge_account(ctx, args, component, svc, shared):
+class Others(object):
+    """The Cloud Run services of the project, read once a call, only when an account
+    would otherwise be removable: whether another service runs as an account."""
+
+    def __init__(self, ctx, project_id, region):
+        self.ctx = ctx
+        self.project_id = project_id
+        self.region = region
+        self.read = False
+        self.services = None  # None: not read yet, or not readable
+        self.unread = False  # the component being judged was kept for a failed read
+
+    def get(self):
+        if not self.read:
+            self.read = True
+            c = self.ctx.read(services_list_command(self.project_id, self.region))
+            data = _json(c.out) if c.ok else None
+            if isinstance(data, list) and all(isinstance(x, dict) for x in data):
+                self.services = data
+        return self.services
+
+    def runs_as(self, account, service):
+        """True when a service other than `service` runs as `account`, or the list
+        cannot be read (None); False otherwise."""
+        services = self.get()
+        if services is None:
+            return None
+        return any(L._get(x, "metadata", "name") != service
+                   and L._get(x, "spec", "template", "spec", "serviceAccountName") == account
+                   for x in services)
+
+
+def judge_account(ctx, args, component, svc, shared, others=None, mode="plan"):
     """The account's state: ABSENT, REMOVABLE, KEPT, KEPT_DATABASE, or None for a read
-    that failed."""
+    that failed. With `others`, (state, unread): unread is True when an account kept
+    for another service was kept because the services could not be read."""
     project_id = args["projectId"]
     account = account_of(args["project"], component, project_id)
     exists = account_exists(ctx, project_id, account)
@@ -385,13 +440,28 @@ def judge_account(ctx, args, component, svc, shared):
         # account, so it is kept (a second run that lacks the shared project never
         # removes it).
         database = True
+    if shared.shared is None and mode == "apply":
+        # Without the shared project, nothing tells that this is not a database
+        # component's account, whatever its service's DB_USER says: it is never removed.
+        database = True
     if shared.shared is not None:
         shared_policy = shared.get()
         if shared_policy is None or holds_a_role(shared_policy, account):
             database = True
     if database:
         return KEPT_DATABASE
-    return REMOVABLE if own_policy_only(policy, args["ciAccount"]) else KEPT
+    if not own_policy_only(policy, args["ciAccount"]):
+        return KEPT
+    if others is not None:
+        # Never an account another Cloud Run service of the project runs as; a list that
+        # cannot be read keeps it too.
+        used = others.runs_as(account, service_of(args["project"], component))
+        if used is None:
+            others.unread = True
+            return KEPT
+        if used:
+            return KEPT
+    return REMOVABLE
 
 
 # ---------------------------------------------------------------------------
@@ -461,16 +531,17 @@ def run(args, ctx):
                               lines=[UNUSABLE % component], mode=shown_mode)
 
     shared = Shared(ctx, args.get("sharedProjectId"))
+    others = Others(ctx, project_id, region)
     items, resources, pending, lines = [], [], [], []
     for component in components:
         i = Item(component, service_of(project, component))
         items.append(i)
         account = account_of(project, component, project_id)
 
-        def failed(sentence, i=i):
+        def failed(sentence, i=i, how=HOW_FAILED):
             i.failed = True
             lines.append(sentence)
-            pending.append(item(i.component, FAILED, HOW_FAILED))
+            pending.append(item(i.component, FAILED, how))
 
         # The service.
         state, svc, why = read_service(ctx, args, component)
@@ -492,11 +563,14 @@ def run(args, ctx):
                 pending.append(item(component, BLOCKED, HOW_NOT_CLOSED))
             continue
         # The account.
-        account_state = judge_account(ctx, args, component, svc, shared)
+        others.unread = False
+        account_state = judge_account(ctx, args, component, svc, shared, others, mode)
         if account_state is None:
             failed(ACCOUNT_UNREAD % (component, project_id, component))
             continue
         i.account_state = account_state
+        if others.unread:
+            lines.append(SERVICES_UNREAD % (project_id, component))
 
         if mode != "apply":
             if state == ABSENT:
@@ -538,9 +612,14 @@ def run(args, ctx):
             continue
         c = ctx.write(account_delete_command(project_id, account))
         exists = account_exists(ctx, project_id, account)
+        # The service is gone: no plan reads this account again (a plan reaches an
+        # account only through its service), so one left is said as left.
+        left = [ACCOUNT_LEFT % (component, i.service, project_id),
+                HOW_ACCOUNT_LEFT % (i.service, project_id, project_id)]
         if exists is None:
             i.account_state = FAILED
-            failed(ACCOUNT_NOT_CONFIRMED % component)
+            failed(ACCOUNT_NOT_CONFIRMED % component, how=left[1])
+            lines.append(left[0])
         elif not exists and c.ok:
             i.account_state = REMOVED
             lines.append(ACCOUNT_REMOVED % component)
@@ -549,10 +628,12 @@ def run(args, ctx):
             lines.append(ACCOUNT_GONE % component)
         elif c.ok:
             i.account_state = FAILED
-            failed(ACCOUNT_STILL % component)
+            failed(ACCOUNT_STILL % component, how=left[1])
+            lines.append(left[0])
         else:
             i.account_state = FAILED
-            failed(ACCOUNT_DELETE_FAILED % (component, project_id))
+            failed(ACCOUNT_DELETE_FAILED % (component, project_id), how=left[1])
+            lines.append(left[0])
 
     words = [i.state(shown_mode) for i in items]
     if FAILED in words:

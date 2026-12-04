@@ -279,12 +279,12 @@ command, not the guard nor the shell, and the two whose prompt is in plain words
 only a model runs them, with the guard live. Proven by unit tests only, with no scenario: a removal that continues in a `next:`
 command, and one of more than five hosts.
 
-**The scenarios of stage 6.1b** (the removal of a component; `passed 1151, failed 0, not converted 8`: the eight of before). The two new skills of
+**The scenarios of stage 6.1b** (the removal of a component; `passed 1154, failed 0, not converted 8`: the eight of before). The two new skills of
 `aleogr-cloud-gcp`: the `deploy-list-*` (8: the tooling's services, one labelled for another
 environment or without its component's label, one that is not the tooling's and open, its policy unread, an empty project, a failed read,
-an answer that is not a list, a bad argument) and the `deploy-remove-*` (18: each state of a
+an answer that is not a list, a bad argument) and the `deploy-remove-*` (20: each state of a
 service and of an account in both modes, an account kept with a database setting, with a role on
-the shared project, with that project's policy unread or not given, an account with another member,
+the shared project, with that project's policy unread or not given (in `mode=apply`, never removed without it), an account with another member or that another service runs as,
 a delete that fails, a read that fails, a service open, not the tooling's or with a public member,
 an account left by an earlier run (removed with the shared project's policy, kept without it), a
 second run with nothing left, and the refusals of an argument). The `go-setup-remove-*` (9) of `go_setup remove=yes`: every file
@@ -305,7 +305,12 @@ lines: `project-plan-public-removed` and `project-apply-public-removed-propose` 
 taken out is now closed at once), `project-apply-remove-invalid` (`confirmRemove` may name
 components), `project-access-remove` (the list read first),
 `project-declare-tenant-remove-no` and `project-declare-tenant-remove-without-tenant` (the
-sentences of `remove`, which now also takes a component out).
+sentences of `remove`, which now also takes a component out). The final review of the stage added
+`deploy-remove-no-shared`, `deploy-remove-account-in-use` and
+`project-apply-component-renamed-in-place` (a component renamed in place keeps its folder: none of
+its files is removed); the `deploy-remove-*` that remove an account gained the shared project and
+the list of the services (`run_services_list.txt`), and `project-plan-public-removed` the field
+`files` of `componentsRemoved`.
 
 **The guard is not run by the direct mode.** The plugin `aleogr` has three hooks
 (`hooks/hooks.json`, over `scripts/guard.py`; `docs/DESIGN.md` section 13.1), which Claude
@@ -452,7 +457,7 @@ two deletes of `gcp_deploy-remove` and the removal of a file, their golden comma
 refusals under another skill or in another shape, in `test_writes.py` and `test_refusals.py`; the
 step 13e of `test_project_plan.py`; the close of the undeclared in `test_project_apply.py` and
 `test_gcp_deploy_setup.py`; `test_project_access.py`, `test_tenants.py` and
-`test_github_pull_request_open.py`), 2255 tests at the end of the build of stage 6.1b:
+`test_github_pull_request_open.py`), 2264 tests at the end of the build of stage 6.1b:
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
