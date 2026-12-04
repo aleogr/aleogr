@@ -1,0 +1,5 @@
+# A service account as person: refused before any command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT "people": null
+OUTPUT person

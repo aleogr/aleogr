@@ -1,0 +1,14 @@
+# The policy spells the address in another case of letters: the member is removed as the
+# policy spells it.
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:Demo-User@Example\.com --role=roles/iap\.httpsResourceAccessor --quiet$
+NOT_CALLED --member=user:demo-user@example.com
+OUTPUT "status": "updated"
+OUTPUT "removed": \["web"\]
+RESULT_NOT @Example
+NOT_CALLED --all|--condition
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

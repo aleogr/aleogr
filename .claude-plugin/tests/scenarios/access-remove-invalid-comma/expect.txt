@@ -1,0 +1,7 @@
+# Two people in one argument: refused before any command.
+NOT_CALLED .
+OUTPUT "status": "failed"
+OUTPUT "people": null
+OUTPUT person
+OUTPUT e-mail address of one person
+RESULT_NOT @example\.com

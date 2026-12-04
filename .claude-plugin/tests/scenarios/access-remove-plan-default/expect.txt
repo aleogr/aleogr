@@ -1,0 +1,27 @@
+# No mode: a plan. The person is on the list of web and not of api; nothing is removed.
+CALLED ^config get-value account$
+CALLED ^run services describe demo-web 
+CALLED ^run services describe demo-api 
+COUNT 1 ^iap web get-iam-policy --resource-type=cloud-run --service=demo-web
+COUNT 1 ^iap web get-iam-policy --resource-type=cloud-run --service=demo-api
+NOT_CALLED remove-iam-policy-binding
+ORDER ^config get-value account >> ^run services describe
+ORDER ^run services describe >> ^iap web get-iam-policy
+OUTPUT "mode": "plan"
+OUTPUT "status": "would-update"
+OUTPUT "removed": \["web"\]
+OUTPUT "absent": \["api"\]
+OUTPUT "missing": \[\]
+OUTPUT "failed": \[\]
+OUTPUT "people": \{ ?"web": 2, "api": 1 ?\}
+OUTPUT "pending": \[\]
+OUTPUT ^demo-user@example\.com would be removed from the service demo-web\.$
+OUTPUT ^demo-user@example\.com is not on the list of the service demo-api\.$
+OUTPUT ^This plan changed nothing\.$
+NOT_CALLED --all|--condition
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

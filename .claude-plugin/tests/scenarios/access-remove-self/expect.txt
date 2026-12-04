@@ -1,0 +1,16 @@
+# person is the account that runs the command, in another case of letters: refused after
+# the one read of the account, before any service or policy is read.
+CALLED ^config get-value account$
+COUNT 1 .
+NOT_CALLED ^(run|iap)
+OUTPUT "status": "failed"
+OUTPUT "people": null
+OUTPUT ^person is the account that runs this command: the project's apply puts the running account on the list of each service again, so the removal would not last\. Nothing was changed\.$
+OUTPUT_NOT Demo-User
+NOT_CALLED --all|--condition
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx

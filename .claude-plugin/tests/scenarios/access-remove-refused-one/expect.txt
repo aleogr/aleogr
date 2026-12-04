@@ -1,0 +1,21 @@
+# The removal on web is refused and the person is still there: web failed, with its pending
+# item, and it does not hold api, which is closed.
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-web --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --quiet$
+CALLED ^iap web remove-iam-policy-binding --resource-type=cloud-run --service=demo-api --region=us-central1 --project=aleogr-dev-demo-ab12 --member=user:demo-user@example\.com --role=roles/iap\.httpsResourceAccessor --quiet$
+ORDER remove-iam-policy-binding .*--service=demo-web >> remove-iam-policy-binding .*--service=demo-api
+OUTPUT "status": "failed"
+OUTPUT "removed": \["api"\]
+OUTPUT "failed": \["web"\]
+OUTPUT "people": \{ ?"web": 2, "api": 1 ?\}
+OUTPUT "item": "web: access"
+OUTPUT "reason": "The removal was refused\."
+OUTPUT "how": "/aleogr-cloud-gcp:gcp_access-remove projectId=aleogr-dev-demo-ab12 project=demo region=us-central1 components=web person=<e-mail> mode=apply"
+OUTPUT ^The person could not be removed from the service demo-web\.
+OUTPUT ^demo-user@example\.com was removed from the service demo-api by this run\.$
+NOT_CALLED --all|--condition
+NOT_CALLED add-iam-policy-binding|set-iam-policy
+NOT_CALLED ^(projects|run services|iam service-accounts) remove-iam-policy-binding
+NOT_CALLED --member=(group|domain|serviceAccount):|allUsers|allAuthenticatedUsers
+NOT_CALLED ^(run deploy|run services (delete|update)|beta run|curl)
+RESULT_NOT @example\.com
+OUTPUT_NOT ERROR:|PERMISSION_DENIED|BwYxxxxxxxx
