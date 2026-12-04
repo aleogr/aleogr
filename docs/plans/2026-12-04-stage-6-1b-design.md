@@ -1,6 +1,6 @@
 # Stage 6, item 1, part b: removing a component: design
 
-Status: approved by the owner on 2026-12-04; the proofs by hand made on 2026-12-04 (all four held, with two corrections below: the labels compared, and the account read by a list); the plan and the build come next. Second of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
+Status: approved by the owner on 2026-12-04; the proofs by hand made on 2026-12-04 (all four held, with two corrections below: the labels compared, and the account read by a list); built on 2026-12-04 ([plan](2026-12-04-stage-6-1b.md)); its real run is open in [DESIGN.md](../DESIGN.md) section 18. Second of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
 
 | Part | What it removes | If it goes wrong |
 |---|---|---|
