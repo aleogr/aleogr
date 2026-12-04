@@ -19,6 +19,8 @@ as a function and get the same object:
   declaration with an address and only once the services are as declared; step 13c
   (read_not_declared, stage 5b) lists the mappings of the GCP project and the DNS
   records marked with the project, to tell of what is there and no longer declared;
+  step 13e (read_undeclared, stage 6.1b) lists every Cloud Run service of the GCP
+  project, whenever step 13 ran, and reads the tooling's that are no longer declared;
 - deciding: the row functions (declaration_row, ..., addresses_row, secrets_row),
   rows(), status(),
   outputs() and pending() are pure functions of a Reads; decide() returns a Plan;
@@ -2943,9 +2945,9 @@ def component_removes_lines(r):
     removes, under confirmRemove: its service, its account (not a database
     component's, whose account stays for part 6.1c, said in a sentence of its own) and
     its addresses; and, when the repository's copy declares it public, that its service
-    is closed at once by this run (it is in `closes`). Only when the repository's copy
-    has environments: without one there is no service."""
-    if not r.repository_environments:
+    is closed at once by this run (it is in `closes`). Only when both declarations
+    have environments: without one there is no service, or nothing removes it."""
+    if not r.repository_environments or not r.decl.environments:
         return []
     out = []
     for c in components_removed(r):
