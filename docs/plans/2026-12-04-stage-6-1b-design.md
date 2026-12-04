@@ -1,6 +1,6 @@
 # Stage 6, item 1, part b: removing a component: design
 
-Status: approved by the owner on 2026-12-04; the proofs by hand, the plan and the build come next. Second of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
+Status: approved by the owner on 2026-12-04; the proofs by hand made on 2026-12-04 (all four held, with two corrections below: the labels compared, and the account read by a list); the plan and the build come next. Second of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), agreed with the owner on 2026-12-04:
 
 | Part | What it removes | If it goes wrong |
 |---|---|---|
@@ -64,6 +64,8 @@ Read in the documentation, never seen. The owner runs them in Cloud Shell, one a
 
 If a row fails, the design changes before the plan, and the owner sees the change. The facts go to [PROVIDER-FACTS.md](../PROVIDER-FACTS.md).
 
+**Made by the owner on 2026-12-04** ([PROVIDER-FACTS.md](../PROVIDER-FACTS.md), Cloud Run and IAM). Each row held: the list gives whole service objects; the service's delete returns in seconds and the service then reads as missing; the account's delete returns in a second; the policy of a component's account holds the CI account alone, as `roles/iam.serviceAccountUser`. Two facts change the design: Google adds a label of its own to every service, so the labels are compared as `gcp_deploy-describe` compares them, not as an exact set; and a deleted account's `describe` answers `PERMISSION_DENIED`, like an unreadable one, so the account is read by a filtered list, which answers `[]` when it is gone. The proof also showed that both components of the reference project use the database (`DB_USER` is set on both).
+
 ## Removing a component from the declaration
 
 `project-declare component=<name> remove=yes` takes the component's entry out of the declaration. It refuses, with the declaration unchanged:
@@ -83,7 +85,7 @@ If a row fails, the design changes before the plan, and the owner sees the chang
 
 A new read skill, `gcp_deploy-list` (plugin `aleogr-cloud-gcp`), lists every Cloud Run service of the GCP project of `dev` in its region: one `gcloud run services list`. The plan runs it in step 13 with the services' read, whenever environments and the login are ready, also when the declaration has no component left in an environment. Each service not declared is one of:
 
-- **the tooling's**: its name is `<project>-<c>` by the rule of names, its labels are exactly `aleogr-project=<project>`, `aleogr-environment=dev` and `aleogr-component=<c>`, and it runs as the account `<project>-<c>@<project id>.iam.gserviceaccount.com`. The plan then reads it as a declared one, with `gcp_deploy-describe` (open, closed or in between), and judges its account (below);
+- **the tooling's**: its name is `<project>-<c>` by the rule of names, its labels `aleogr-project`, `aleogr-environment` and `aleogr-component` are `<project>`, `dev` and `<c>` (as `gcp_deploy-describe` compares them; the other labels are not looked at, since Google adds `cloud.googleapis.com/location` to every service: proof of 2026-12-04), and it runs as the account `<project>-<c>@<project id>.iam.gserviceaccount.com`. The plan then reads it as a declared one, with `gcp_deploy-describe` (open, closed or in between), and judges its account (below);
 - **not the tooling's**: anything else. It is `needs attention` with its name, never closed and never removed. The plan reads its access policy, read-only, and when it lets in `allUsers` or `allAuthenticatedUsers` says so in one line, for the owner: the tooling never changes what it did not make.
 
 A failed list ends the plan as a failed read of the services does today.
@@ -101,7 +103,7 @@ A service of the tooling's that is no longer declared is **removable** when it i
 
 The plan's row `removals` (stage 6.1a) then lists the component with its addresses: `This plan removes the component <c> (its service<, its account>) and the addresses <hosts>: project-apply runs it only with confirmRemove=<c>,<hosts>.`
 
-A new skill, `gcp_deploy-remove` (plugin `aleogr-cloud-gcp`), with `mode=plan` and `mode=apply`, takes the project, its GCP project, the region and at most five components; for each it reads the service and its account again and removes, in that order:
+A new skill, `gcp_deploy-remove` (plugin `aleogr-cloud-gcp`), with `mode=plan` and `mode=apply`, takes the project, its GCP project, the region and at most five components; for each it reads the service and its account again and removes, in that order. The account is read by `gcloud iam service-accounts list --project=… --filter="email=<account>" --format=json`, never by its `describe`: a deleted account's `describe` answers `PERMISSION_DENIED`, the same as an account that cannot be read, while the list answers `[]` (proof of 2026-12-04). An account that the list does not have is `absent`; a list that fails is a failed read, and nothing of that component is removed:
 
 - the service: `gcloud run services delete <project>-<c> --region=… --project=… --quiet`, the one accepted shape of a `run services delete`. The CI identity's binding on the service goes with it;
 - then the account, when removable: `gcloud iam service-accounts delete <project>-<c>@<project id>.iam.gserviceaccount.com --project=… --quiet`, the one accepted shape of a `service-accounts delete`. The CI identity's binding on the account goes with it.
