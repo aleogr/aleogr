@@ -500,6 +500,7 @@ Create `scenarios/<name>/` with:
 
 - `prompt.txt`: what the user types, for example `/aleogr-cloud-gcp:gcp_environment-describe project=demo environment=dev`.
 - `files/` (optional): copied, dotfiles included, into the working folder before Claude starts (`files/.aleogr/project.json` becomes `<cwd>/.aleogr/project.json`).
+- `no-settings` (optional, any content): a project's folder, one that starts with `.aleogr/project.json`, is given `.claude/settings.json` holding `{"promptSuggestionEnabled": false}` and a line break, the settings file of Claude Code that the tooling gives a project (stage 6.1a), as a project already set up has it, so the scenarios written before it stay as they were. A scenario that brings its own `files/.claude/` keeps it; one with a file `no-settings` gets none: the scenarios of a folder without the file (`project-plan-settings-missing`, `project-apply-settings-propose`, `project-apply-settings-birth`).
 - `after/` (optional): `after/<name>/` holds files copied over the working folder each time a call matching `<name>` is made (the pull that brings a merged declaration; see "The folder `after/`" above).
 - `clock` and `step-limit` (optional): one line each, `sleep-counts` and a whole number of seconds from 1 to 240 (see above).
 - `wait` (optional, and always beside a `step-limit`): one line, `<seconds> <call's name>`, such as `1.2 gh_--version` (see above).

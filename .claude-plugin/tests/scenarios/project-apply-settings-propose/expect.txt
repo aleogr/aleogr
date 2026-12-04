@@ -1,0 +1,16 @@
+# Stage 6.1a: an existing project, everything as declared (project-apply-nothing-to-do), whose
+# folder has no .claude/settings.json (the file `no-settings`). The plan shows it as a
+# difference of the folder; the confirmed run writes the file, with its one key, and
+# proposes it alone in a pull request. Nothing else is written and nothing is merged.
+OUTPUT ^\| declaration \| changed here \| propose \|$
+OUTPUT ^This folder has no \.claude/settings\.json: project-apply writes it and sends it with the declaration\. It turns off the prompt suggestions of Claude Code in this project\.$
+OUTPUT ^This run wrote \.claude/settings\.json in this folder: it turns off the prompt suggestions of Claude Code in this project\.$
+CALLED ^git status --porcelain -- \.aleogr/project\.json \.claude/settings\.json$
+CALLED ^git add -- \.claude/settings\.json$
+CALLED ^git commit -m "?Add the settings of Claude Code"? -- \.claude/settings\.json$
+CALLED ^gh pr create --repo example-org/demo --base main --head aleogr/change-[a-z0-9]{6} --title "?Add the settings of Claude Code"? --body "?Proposed by aleogr\."?$
+COUNT 1 ^git add
+NOT_CALLED ^gh repo|--method|^git .*push .*origin main|^gh pr merge
+OUTPUT "status": "updated"
+OUTPUT merge https://github\.com/example-org/demo/pull/7
+FILE .claude/settings.json ^\{"promptSuggestionEnabled": false\}$

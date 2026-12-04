@@ -14,3 +14,7 @@ OUTPUT "number": 7
 # warning about a GCP project, and the answer has none.
 CALLED ^gh pr create .* --body "?Proposed by aleogr\."?$
 OUTPUT_NOT permanent
+# Stage 6.1a: the settings file of Claude Code is among the paths whose status is read; it
+# is unchanged here, so it is not in the proposal.
+CALLED ^git status --porcelain -- \.aleogr/project\.json \.claude/settings\.json$
+NOT_CALLED ^git add -- \.claude

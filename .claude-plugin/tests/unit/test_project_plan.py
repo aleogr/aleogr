@@ -162,6 +162,11 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.dir, ".aleogr"))
+        # The settings file of Claude Code, as the tooling writes it: a folder without
+        # it is TestSettingsFile's.
+        os.makedirs(os.path.join(self.dir, ".claude"))
+        with open(os.path.join(self.dir, skill.SETTINGS_FILE), "w") as f:
+            f.write(skill.SETTINGS_CONTENT)
 
     def tearDown(self):
         shutil.rmtree(self.dir)
@@ -547,7 +552,7 @@ class TestSteps(Base):
                                       "github_checkout-setup", "github_pull-request-open"])
         self.assertNotIn("checks", c.calls[1][1])
         self.assertNotIn("head", c.calls[2][1])
-        self.assertEqual(c.calls[3][1]["paths"], ".aleogr/project.json")
+        self.assertEqual(c.calls[3][1]["paths"], ".aleogr/project.json,.claude/settings.json")
         self.assertEqual([i for i, _, _ in p.items],
                          ["repository", "settings", "visibility", "declaration", "protection"])
         self.assertEqual(p.status, "unchanged")
@@ -2850,6 +2855,108 @@ class TestSuites(unittest.TestCase):
         # Each command asked once for its suite, and nothing invoked or run.
         self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
         self.assertEqual(ran, [])
+
+
+class TestSettingsFile(Base):
+    """.claude/settings.json (stage 6.1a): judged in the folder, written only by
+    project-apply and only when the folder has none."""
+
+    def put(self, text):
+        with open(os.path.join(self.dir, skill.SETTINGS_FILE), "w") as f:
+            f.write(text)
+
+    def remove(self):
+        shutil.rmtree(os.path.join(self.dir, ".claude"))
+
+    def test_content_is_exactly_the_one_key_and_a_line_break(self):
+        self.assertEqual(skill.SETTINGS_CONTENT, '{"promptSuggestionEnabled": false}\n')
+        self.assertEqual(skill.SETTINGS_FILE, ".claude/settings.json")
+        self.assertEqual(common.CLAUDE_SETTINGS_PATH, skill.SETTINGS_FILE)
+
+    def test_states(self):
+        state = lambda: skill.settings_file_state(self.dir)
+        self.assertEqual(state(), "as-declared")
+        self.put('{"model": "x", "promptSuggestionEnabled": false}')
+        self.assertEqual(state(), "as-declared")
+        for text in ("", "not json", "[]", "null", "{}", '{"promptSuggestionEnabled": true}',
+                     '{"promptSuggestionEnabled": 0}', '{"promptSuggestionEnabled": null}',
+                     '{"promptSuggestionEnabled": "false"}', '{"model": "x"}'):
+            with self.subTest(text=text):
+                self.put(text)
+                self.assertEqual(state(), "other")
+        self.remove()
+        self.assertEqual(state(), "missing")
+        os.makedirs(os.path.join(self.dir, ".claude"))
+        self.assertEqual(state(), "missing")
+        os.makedirs(os.path.join(self.dir, skill.SETTINGS_FILE))
+        self.assertEqual(state(), "other")
+
+    def test_a_link_is_never_the_toolings(self):
+        target = os.path.join(self.dir, "elsewhere.json")
+        with open(target, "w") as f:
+            f.write(skill.SETTINGS_CONTENT)
+        os.remove(os.path.join(self.dir, skill.SETTINGS_FILE))
+        os.symlink(target, os.path.join(self.dir, skill.SETTINGS_FILE))
+        self.assertEqual(skill.settings_file_state(self.dir), "other")
+        os.remove(target)  # a link that leads nowhere is not a missing file
+        self.assertEqual(skill.settings_file_state(self.dir), "other")
+
+    def test_proposed_paths(self):
+        self.assertEqual(skill.proposed_paths(["a"], "as-declared"), ["a", ".claude/settings.json"])
+        self.assertEqual(skill.proposed_paths(["a"], "missing"), ["a", ".claude/settings.json"])
+        self.assertEqual(skill.proposed_paths(["a"], "other"), ["a"])
+
+    def test_as_declared_changes_nothing(self):
+        p, c = self.plan(decl(), everything())
+        self.assertEqual(dict((i, (s, a)) for i, s, a in p.items)["declaration"],
+                         ("in the repository", "none"))
+        self.assertNotIn("settingsFile", p.outputs)
+        self.assertFalse([l for l in skill.answer_lines(p) if "settings.json" in l])
+
+    def test_missing_is_a_difference_of_the_folder(self):
+        self.remove()
+        p, c = self.plan(decl(), everything())
+        self.assertEqual(dict((i, (s, a)) for i, s, a in p.items)["declaration"],
+                         ("changed here", "propose"))
+        self.assertEqual(p.outputs["settingsFile"], "missing")
+        self.assertIn(skill.SETTINGS_MISSING_LINE, skill.answer_lines(p))
+        self.assertEqual(dict(c.calls)["github_pull-request-open"]["paths"],
+                         ".aleogr/project.json,.claude/settings.json")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, ".claude")))  # a plan writes nothing
+
+    def test_missing_at_a_birth_is_sent_with_the_declaration(self):
+        r = reads(checkout=res(state="not-sent"),
+                  pull_request=res(folder="ready", changed=[], openPullRequest=None),
+                  describe=describe(protection={"state": "unprotected", "matches": True}))
+        r.settings_file = "missing"
+        row = skill.declaration_row(r)
+        self.assertEqual(row[1:], ("not sent yet", "send"))
+        self.assertEqual(skill.settings_file_lines(r, row), [skill.SETTINGS_MISSING_LINE])
+
+    def test_missing_does_not_hide_an_open_proposal_or_a_folder_to_fix(self):
+        r = reads(checkout=res(state="equal"),
+                  pull_request=res(folder="ready", changed=[],
+                                   openPullRequest={"number": 7, "url": "u"}))
+        r.settings_file = "missing"
+        self.assertEqual(skill.declaration_row(r)[2], "merge it")
+        self.assertEqual(skill.settings_file_lines(r, skill.declaration_row(r)), [])
+        r = reads(checkout=res(state="behind"), pull_request=res(folder="ready", changed=[]))
+        r.settings_file = "missing"
+        self.assertEqual(skill.declaration_row(r)[2], "update")
+
+    def test_other_is_told_never_proposed_and_holds_nothing(self):
+        self.put('{"model": "x"}')
+        p, c = self.plan(decl(), everything())
+        self.assertEqual(dict((i, (s, a)) for i, s, a in p.items)["declaration"],
+                         ("in the repository", "none"))
+        self.assertEqual(p.outputs["settingsFile"], "other")
+        self.assertIn(skill.SETTINGS_OTHER_LINE, skill.answer_lines(p))
+        self.assertIn('add "promptSuggestionEnabled": false', skill.SETTINGS_OTHER_LINE)
+        self.assertEqual(dict(c.calls)["github_pull-request-open"]["paths"],
+                         ".aleogr/project.json")
+        self.assertEqual(p.status, "unchanged")
+        with open(os.path.join(self.dir, skill.SETTINGS_FILE)) as f:
+            self.assertEqual(f.read(), '{"model": "x"}')
 
 
 if __name__ == "__main__":

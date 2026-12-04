@@ -1,0 +1,11 @@
+# Stage 6.1a: an existing project, everything as declared, whose folder has no
+# .claude/settings.json (the file `no-settings`): the plan shows it as a difference of the
+# folder, to propose, in one line under the table and in the block. The plan writes nothing.
+OUTPUT ^\| declaration \| changed here \| propose \|$
+OUTPUT ^This folder has no \.claude/settings\.json: project-apply writes it and sends it with the declaration\. It turns off the prompt suggestions of Claude Code in this project\.$
+OUTPUT "settingsFile": "missing"
+OUTPUT "status": "would-update"
+CALLED ^git status --porcelain -- \.aleogr/project\.json \.claude/settings\.json$
+NOT_CALLED ^git (add|commit|switch|push)|^gh pr create|--method
+OUTPUT_NOT This run wrote
+NO_FILE .claude/settings.json

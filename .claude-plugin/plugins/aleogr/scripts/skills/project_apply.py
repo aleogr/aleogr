@@ -40,7 +40,7 @@ PROVIDER = "aleogr"
 ACTION = "project-apply"
 DEFAULT_MODE = "apply"  # no mode argument: the skill acts
 RESULT_MODE = "apply"  # "mode is always apply"
-WRITES = False  # the orchestrator writes nothing itself
+WRITES = False  # the orchestrator runs no provider command itself
 CONTINUES = True  # a run may take more than one command
 
 DECLARATION = ".aleogr/project.json"
@@ -339,6 +339,13 @@ SETUP_STATES = MAPPED + ("blocked", "other", "refused", "failed")
 RECORD_MADE = ("ready", "created")
 # What the two removing skills say of a host in mode=apply; a host's mapping is removed
 # only when its record ended `removed` or was `absent`.
+# .claude/settings.json (stage 6.1a): the one file this module writes itself, and only
+# when the folder has none.
+SETTINGS_WRITTEN = ("This run wrote .claude/settings.json in this folder: it turns off the "
+                    "prompt suggestions of Claude Code in this project.")
+SETTINGS_TITLE = "Add the settings of Claude Code"
+SETTINGS_NOT_WRITTEN = ("The file .claude/settings.json could not be written in this folder: "
+                        "it is not sent.")
 REMOVE_STATES = ("absent", "removed", "blocked", "failed")
 GONE = ("absent", "removed")
 RECORD_APPLY_STATES = RECORD_MADE + ("other", "failed")
@@ -1660,6 +1667,27 @@ class Apply(object):
             self.stop_line(line, r)
         return r, ok
 
+    def settings_file(self, plan):
+        """The settings file of Claude Code, right before the declaration is sent or
+        proposed: written when `plan` says the folder has none and it still has none
+        (this module's one write, through the allowlist of file writes); never changed
+        when one is there. Its state: only one that is as declared is sent."""
+        told = plan.outputs.get("settingsFile")
+        if told == PP.SETTINGS_OTHER:
+            return PP.SETTINGS_OTHER
+        if told != PP.SETTINGS_MISSING:
+            return PP.SETTINGS_AS_DECLARED
+        now = PP.settings_file_state(os.getcwd())
+        if now != PP.SETTINGS_MISSING:
+            return now
+        if not common.write_file("project-apply", PP.SETTINGS_FILE, PP.SETTINGS_CONTENT):
+            self.sentences.append(SETTINGS_NOT_WRITTEN)
+            return PP.SETTINGS_OTHER
+        self.written.append(PP.SETTINGS_FILE)
+        self.mark_changed()
+        self.sentences.append(SETTINGS_WRITTEN)
+        return PP.SETTINGS_AS_DECLARED
+
     def tooling_paths(self):
         """<tooling paths>, in the SKILL.md's order."""
         d = self.decl()
@@ -1677,6 +1705,10 @@ class Apply(object):
 
     def title(self, plan, ci_written):
         d = self.decl()
+        only = set(list(plan.outputs.get("changed") or []) + list(self.written))
+        if only == {PP.SETTINGS_FILE} and not ci_written:
+            # Nothing but the settings file of Claude Code is proposed.
+            return SETTINGS_TITLE
         if not d.components:
             return "Change the project declaration"
         among = list(plan.outputs.get("changed") or []) + list(self.written)
@@ -1793,8 +1825,9 @@ class Apply(object):
         removal = self.folder_removes_note()
         public = self.public_notes()
         left = self.left_open_notes()
+        paths = PP.proposed_paths(self.tooling_paths(), self.settings_file(plan))
         title = self.title(plan, ci_written)
-        a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(self.tooling_paths()),
+        a = {"owner": d.owner, "name": d.repo_name, "paths": ",".join(paths),
              "title": title}
         if notes or public or left or removal:
             a["note"] = pull_request_note(notes, public, left, removal)
@@ -2018,8 +2051,12 @@ class Apply(object):
                     made_public = True
         # 3. the declaration, sent as the first content
         if action(p, "declaration") == "send" or created:
-            r = self.call(GH, "github_checkout-setup",
-                          {"owner": d.owner, "name": d.repo_name, "mode": "apply"})
+            a = {"owner": d.owner, "name": d.repo_name}
+            if self.settings_file(p) == PP.SETTINGS_AS_DECLARED:
+                # The birth's first content: the declaration and the settings file.
+                a["with"] = PP.SETTINGS_FILE
+            a["mode"] = "apply"
+            r = self.call(GH, "github_checkout-setup", a)
             if _status(r) not in ("created", "unchanged") or _pending(r):
                 self.repository_stop("declaration", "github_checkout-setup", r)
             self.note("github_checkout-setup", r)

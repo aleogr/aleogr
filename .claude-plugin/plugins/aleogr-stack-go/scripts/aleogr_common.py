@@ -747,6 +747,19 @@ def _one_file_path(rest, env):
     return _file_paths(rest, env)
 
 
+# The settings of Claude Code that a project's repository carries (stage 6.1a).
+CLAUDE_SETTINGS_PATH = ".claude/settings.json"
+
+
+def _birth_paths(rest, env):
+    """The paths of the birth's commit (after `--`): one relative file path, by the rule
+    of _file_paths, alone or followed by the settings file of Claude Code, and nothing
+    else."""
+    if len(rest) == 2 and rest[1] == CLAUDE_SETTINGS_PATH and rest[0] != rest[1]:
+        return _file_paths(rest[:1], env)
+    return _one_file_path(rest, env)
+
+
 def _flag_sequence(single, repeated):
     """A guard for `gh repo edit <repo> <flags>`: `single` is the ordered list of
     (flag, value pattern or None for `--flag=<true|false>`) given at most once each, in
@@ -840,7 +853,7 @@ WRITE_SHAPES = {
     ] + _GIT_IDENTITY + [
         GIT_CREDENTIAL + ("pull", "origin", BRANCH_ARG),
         ("add", "--", _one_file_path),
-        ("commit", "-m", TEXT_ARG, "--", _one_file_path),
+        ("commit", "-m", TEXT_ARG, "--", _birth_paths),
         # The birth: the only push to the default branch of any skill.
         GIT_CREDENTIAL + ("push", "-u", "origin", DEFAULT_BRANCH_ARG),
         GIT_CREDENTIAL + ("pull", "--ff-only", "origin", BRANCH_ARG),
@@ -1491,6 +1504,8 @@ def _shape_tool(skill, shape):
 FILE_WRITES = {
     "github_ci-setup": [r"\.github/workflows/ci\.yml"],
     "project-declare": [r"\.aleogr/project\.json"],
+    # The settings of Claude Code of a project, only when the folder has none.
+    "project-apply": [r"\.claude/settings\.json"],
     "go_setup": [GO_PATH_RE + r"/(?:go\.mod|go\.sum|main\.go|main_test\.go|db\.go|db_test\.go"
                  r"|Dockerfile)"],
 }

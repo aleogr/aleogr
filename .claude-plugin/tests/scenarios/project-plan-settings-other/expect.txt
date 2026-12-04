@@ -1,0 +1,14 @@
+# Stage 6.1a: the folder has a .claude/settings.json of the owner's, without the key
+# (files/.claude/settings.json). It is never changed and never proposed: one line says what
+# to add, and it holds nothing: the rows, the status and "nothing to do" are as without it.
+# The file is not among the paths the folder's status is read for.
+OUTPUT ^The \.claude/settings\.json of this folder does not turn off the prompt suggestions of Claude Code, and this tooling does not change it: to turn them off in this project, add "promptSuggestionEnabled": false to it\.$
+OUTPUT ^\| declaration \| in the repository \| none \|$
+OUTPUT ^nothing to do$
+OUTPUT "settingsFile": "other"
+OUTPUT "status": "unchanged"
+OUTPUT "pending": \[\]
+CALLED ^git status --porcelain -- \.aleogr/project\.json$
+NOT_CALLED settings\.json
+FILE .claude/settings.json ^\{"model": "sonnet"\}$
+FILE_NOT .claude/settings.json promptSuggestionEnabled

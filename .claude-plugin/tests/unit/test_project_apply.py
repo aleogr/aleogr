@@ -1639,6 +1639,7 @@ class TestAddresses(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # The review of part 3a: a run that takes more than one command
 
+import contextlib  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import shlex  # noqa: E402
@@ -3653,6 +3654,129 @@ class TestSuites(unittest.TestCase):
         # Each command asked once for its suite, and nothing invoked or run.
         self.assertEqual(logs, dict((c, ["--suite"]) for c in skill.SUITE_COMMANDS))
         self.assertEqual(ran, [])
+
+
+class TestSettingsFile(unittest.TestCase):
+    """.claude/settings.json (stage 6.1a): the one file this module writes, only when the
+    folder has none, right before the declaration is sent or proposed."""
+
+    def setUp(self):
+        self.old = os.getcwd()
+        self.dir = tempfile.mkdtemp()
+        os.chdir(self.dir)
+
+    def tearDown(self):
+        os.chdir(self.old)
+        shutil.rmtree(self.dir)
+
+    def run_apply(self, plan, answers=None):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            h = Harness([plan, FakePlan(rows=REPO_ROWS, decl=PRIV_DECL)], answers or {}).run()
+        return h, err.getvalue()
+
+    def proposal(self, **outputs):
+        return FakePlan(rows=repo_rows(declaration=("changed here", "propose")),
+                        decl=PRIV_DECL, **outputs)
+
+    def read(self):
+        with open(".claude/settings.json", "rb") as f:
+            return f.read()
+
+    def test_missing_is_written_and_proposed(self):
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, err = self.run_apply(self.proposal(settingsFile="missing"),
+                                {"github_pull-request-open": pr})
+        self.assertEqual(self.read(), b'{"promptSuggestionEnabled": false}\n')
+        self.assertEqual(err, "+ write .claude/settings.json\n")
+        a = h.called("github_pull-request-open")[0][1]
+        self.assertEqual(a["paths"], ".aleogr/project.json,.claude/settings.json")
+        self.assertEqual(a["title"], "Add the settings of Claude Code")
+        self.assertIn(skill.SETTINGS_WRITTEN, h.lines)
+        self.assertEqual(h.block["status"], "updated")
+
+    def test_a_changed_declaration_keeps_its_title(self):
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, _ = self.run_apply(self.proposal(settingsFile="missing",
+                                            changed=[".aleogr/project.json"]),
+                              {"github_pull-request-open": pr})
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["title"],
+                         "Change the project declaration")
+
+    def test_as_declared_is_proposed_and_not_written(self):
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, err = self.run_apply(self.proposal(changed=[".aleogr/project.json"]),
+                                {"github_pull-request-open": pr})
+        self.assertFalse(os.path.exists(".claude"))
+        self.assertEqual(err, "")
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["paths"],
+                         ".aleogr/project.json,.claude/settings.json")
+        self.assertNotIn(skill.SETTINGS_WRITTEN, h.lines)
+
+    def test_other_is_never_written_and_never_proposed(self):
+        os.makedirs(".claude")
+        with open(".claude/settings.json", "w") as f:
+            f.write('{"model": "x"}')
+        pr = res("created", pullRequest={"number": 7, "url": "u"})
+        h, err = self.run_apply(self.proposal(settingsFile="other",
+                                              changed=[".aleogr/project.json"]),
+                                {"github_pull-request-open": pr})
+        self.assertEqual(self.read(), b'{"model": "x"}')
+        self.assertEqual(err, "")
+        self.assertEqual(h.called("github_pull-request-open")[0][1]["paths"],
+                         ".aleogr/project.json")
+
+    def test_a_file_that_came_since_the_plan_is_never_overwritten(self):
+        for text, sent in (('{"model": "x"}', False),
+                           ('{"promptSuggestionEnabled": false, "model": "x"}', True)):
+            with self.subTest(text=text):
+                os.makedirs(".claude", exist_ok=True)
+                with open(".claude/settings.json", "w") as f:
+                    f.write(text)
+                pr = res("created", pullRequest={"number": 7, "url": "u"})
+                h, err = self.run_apply(self.proposal(settingsFile="missing"),
+                                        {"github_pull-request-open": pr})
+                self.assertEqual(self.read(), text.encode())
+                self.assertEqual(err, "")
+                self.assertEqual(
+                    ".claude/settings.json" in
+                    h.called("github_pull-request-open")[0][1]["paths"], sent)
+
+    def test_the_birth_sends_it_with_the_declaration(self):
+        birth = FakePlan(rows=repo_rows(declaration=("not sent yet", "send")),
+                         decl=PRIV_DECL, settingsFile="missing")
+        h, err = self.run_apply(birth, {"github_checkout-setup": res("created")})
+        self.assertEqual(self.read(), b'{"promptSuggestionEnabled": false}\n')
+        self.assertEqual(h.called("github_checkout-setup")[0][1],
+                         {"owner": "example-org", "name": "demo",
+                          "with": ".claude/settings.json", "mode": "apply"})
+        self.assertIn(skill.SETTINGS_WRITTEN, h.lines)
+
+    def test_the_birth_of_a_folder_that_has_it(self):
+        birth = FakePlan(rows=repo_rows(declaration=("not sent yet", "send")),
+                         decl=PRIV_DECL)
+        h, err = self.run_apply(birth, {"github_checkout-setup": res("created")})
+        self.assertEqual(h.called("github_checkout-setup")[0][1]["with"],
+                         ".claude/settings.json")
+        self.assertFalse(os.path.exists(".claude"))
+
+    def test_the_birth_never_sends_one_that_is_not_the_toolings(self):
+        birth = FakePlan(rows=repo_rows(declaration=("not sent yet", "send")),
+                         decl=PRIV_DECL, settingsFile="other")
+        h, err = self.run_apply(birth, {"github_checkout-setup": res("created")})
+        self.assertNotIn("with", h.called("github_checkout-setup")[0][1])
+        self.assertFalse(os.path.exists(".claude"))
+
+    def test_the_module_writes_this_file_and_no_other(self):
+        self.assertEqual(common.FILE_WRITES["project-apply"], [r"\.claude/settings\.json"])
+        with open(skill.__file__, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("write_file("), 1)
+        self.assertIn('common.write_file("project-apply", PP.SETTINGS_FILE, '
+                      'PP.SETTINGS_CONTENT)', text)
+        for path in (".aleogr/project.json", ".claude/settings.local.json", "x/settings.json",
+                     ".claude/settings.json.bak"):
+            with self.assertRaises(common.WriteRefused):
+                common.write_file("project-apply", path, "{}")
 
 
 if __name__ == "__main__":

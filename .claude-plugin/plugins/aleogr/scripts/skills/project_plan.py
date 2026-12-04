@@ -43,6 +43,22 @@ COST = {"fixed": False, "notes": "read-only plan"}
 
 DECLARATION = ".aleogr/project.json"
 LOCAL_CI = ".github/workflows/ci.yml"
+# The settings of Claude Code that a project's repository carries (stage 6.1a): one key,
+# which turns the prompt suggestions off in the project. project-apply writes the file
+# when the folder has none, and it is sent or proposed with the declaration.
+SETTINGS_FILE = ".claude/settings.json"
+SETTINGS_KEY = "promptSuggestionEnabled"
+SETTINGS_CONTENT = '{"promptSuggestionEnabled": false}\n'
+# The file in this folder: missing; as declared (a JSON object whose key is false,
+# whatever else it holds); or anything else, which is never changed.
+SETTINGS_MISSING, SETTINGS_AS_DECLARED, SETTINGS_OTHER = "missing", "as-declared", "other"
+SETTINGS_MISSING_LINE = ("This folder has no .claude/settings.json: project-apply writes it "
+                         "and sends it with the declaration. It turns off the prompt "
+                         "suggestions of Claude Code in this project.")
+SETTINGS_OTHER_LINE = ('The .claude/settings.json of this folder does not turn off the prompt '
+                       'suggestions of Claude Code, and this tooling does not change it: to '
+                       'turn them off in this project, add "promptSuggestionEnabled": false '
+                       'to it.')
 SCHEMA = ("https://raw.githubusercontent.com/aleogr/aleogr/main/.claude-plugin/schemas/"
           "project.schema.json")
 
@@ -913,6 +929,9 @@ class Reads(object):
         # The hosts that the repository's copy declares and the folder's declaration
         # no longer does (None: not known).
         self.folder_removes = None
+        # .claude/settings.json in this folder (settings_file_state); as declared until
+        # the folder is read.
+        self.settings_file = SETTINGS_AS_DECLARED
         self.database = None  # step 13a
         self.instance = None  # step 13a, after a failed read of the instance
         self.secrets = None  # step 14
@@ -991,6 +1010,34 @@ def _read_text(path):
         return None, False
     except (OSError, UnicodeDecodeError):
         return None, None
+
+
+def settings_file_state(cwd):
+    """The state of .claude/settings.json in the folder `cwd`: SETTINGS_MISSING (nothing
+    is there), SETTINGS_AS_DECLARED (a JSON object whose key promptSuggestionEnabled is
+    false), or SETTINGS_OTHER (anything else: not a file, not read, not JSON, not an
+    object, the key absent or not false). Only a missing file is ever written."""
+    path = os.path.join(cwd, SETTINGS_FILE)
+    if not os.path.lexists(path):
+        return SETTINGS_MISSING
+    if os.path.islink(path) or not os.path.isfile(path):
+        return SETTINGS_OTHER
+    text, exists = _read_text(path)
+    if text is None:
+        return SETTINGS_MISSING if exists is False else SETTINGS_OTHER
+    try:
+        data = parse_json(text)
+    except ValueError:
+        return SETTINGS_OTHER
+    if isinstance(data, dict) and data.get(SETTINGS_KEY) is False:
+        return SETTINGS_AS_DECLARED
+    return SETTINGS_OTHER
+
+
+def proposed_paths(paths, settings_file):
+    """The paths of a proposal: the tooling's, and the settings file unless the one in
+    the folder is not the tooling's (it is then never sent by this tooling)."""
+    return list(paths) + ([] if settings_file == SETTINGS_OTHER else [SETTINGS_FILE])
 
 
 def validate_args(args):
@@ -1159,6 +1206,7 @@ def _gather(args, caller, r):
     read_declaration(r, caller)
     if r.failure:
         return r
+    r.settings_file = settings_file_state(caller.cwd())
     problem = validate_args(args)
     if problem:
         r.failure = Failure(problem, "arguments", _how(problem))
@@ -1219,7 +1267,8 @@ def _gather(args, caller, r):
     r.folder_removes = folder_removes(r, caller)
 
     # Step 6
-    paths = d.tooling_paths() if d.components else [DECLARATION]
+    paths = proposed_paths(d.tooling_paths() if d.components else [DECLARATION],
+                           r.settings_file)
     r.pull_request = caller.call(GH, "github_pull-request-open",
                                  {"owner": d.owner, "name": d.repo_name,
                                   "paths": ",".join(paths), "mode": "plan"})
@@ -1767,7 +1816,10 @@ def declaration_row(r):
     changed = pr.get("changed") or []
     protected = _out(r.describe).get("protection", {}) or {}
     protected = protected.get("state") == "protected"
-    generated = any(p != DECLARATION for p in changed)
+    # A file the tooling generates changed in this folder, or the settings file is
+    # still to write: both are a difference of the folder, proposed with the declaration.
+    generated = any(p != DECLARATION for p in changed) \
+        or r.settings_file == SETTINGS_MISSING
     if open_pr:
         return ("declaration", "proposed in pull request #%s" % open_pr.get("number"),
                 "merge it")
@@ -2507,6 +2559,10 @@ def outputs(r, items):
         if folder_removes_lines(r):
             # Only for a folder's change, not merged, that takes an address away.
             out["folderRemoves"] = list(r.folder_removes)
+    if d is not None and not failed and r.settings_file != SETTINGS_AS_DECLARED:
+        # Only when the settings file of the folder is not as declared: without it the
+        # block is what it was.
+        out["settingsFile"] = r.settings_file
     if d is not None and not failed and (d.public_names or r.repository_public):
         # Only for a declaration with a public component, or one whose repository's
         # copy has one: without either the block is what it was.
@@ -2548,6 +2604,19 @@ def closes_lines(r):
         return []
     return [CLOSES_LINE % (", ".join(names),
                            "its service" if len(names) == 1 else "their services")]
+
+
+def settings_file_lines(r, declaration):
+    """The line of .claude/settings.json: a missing one, when the declaration is sent or
+    proposed (project-apply then writes it and sends it with it); one that is not the
+    tooling's, always, with what to add. It holds nothing and changes no row but the
+    declaration's own (a missing file is a difference of the folder)."""
+    if r.settings_file == SETTINGS_OTHER:
+        return [SETTINGS_OTHER_LINE]
+    if r.settings_file == SETTINGS_MISSING and declaration is not None \
+            and declaration[2] in ("send", "propose"):
+        return [SETTINGS_MISSING_LINE]
+    return []
 
 
 def left_open_lines(r):
@@ -2732,6 +2801,7 @@ def _lines_under(p):
     out += closes_lines(r)
     out += left_open_lines(r)
     out += folder_removes_lines(r)
+    out += settings_file_lines(r, decl)
     components = row("components")
     if components is not None and components[2] == "fix the folder":
         for _, res in r.go_setup:

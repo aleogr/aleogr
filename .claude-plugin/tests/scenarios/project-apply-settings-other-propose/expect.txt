@@ -1,0 +1,11 @@
+# Stage 6.1a: project-apply-propose in a folder whose .claude/settings.json is the owner's
+# and turns the suggestions on (files/.claude/settings.json). The confirmed run proposes the
+# declaration alone: the file is never changed, never added and never among the paths, and
+# the plan's line says what to add.
+OUTPUT ^The \.claude/settings\.json of this folder does not turn off the prompt suggestions of Claude Code, and this tooling does not change it: to turn them off in this project, add "promptSuggestionEnabled": false to it\.$
+CALLED ^git commit -m "?Change the project declaration"? -- \.aleogr/project\.json$
+CALLED ^gh pr create --repo example-org/demo --base main --head aleogr/change-[a-z0-9]{6}
+NOT_CALLED settings\.json
+OUTPUT "status": "updated"
+OUTPUT_NOT This run wrote
+FILE .claude/settings.json ^\{"promptSuggestionEnabled": true\}$

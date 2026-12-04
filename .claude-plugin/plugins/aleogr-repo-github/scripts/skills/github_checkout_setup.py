@@ -44,6 +44,11 @@ common = G.common
 DEFAULT_PATH = ".aleogr/project.json"
 DEFAULT_MESSAGE = "Add the project declaration"
 _PATH = re.compile(r"^[A-Za-z0-9._/-]+$")
+# `with`: the one other file a birth may send with the declaration (stage 6.1a).
+WITH_PATH = common.CLAUDE_SETTINGS_PATH
+WITH_RULE = "with is not valid: it must be %s." % WITH_PATH
+WITH_MISSING = "The file %s is not in this folder; nothing was changed." % WITH_PATH
+WITH_SENT = "The file %s was sent with it." % WITH_PATH
 
 ITEM_DIFFERS = "declaration changed in this folder"
 ITEM_ATTENTION = "this folder needs attention"
@@ -78,6 +83,9 @@ def _validate(args):
             return problem
     if "head" in args and args["head"] != "check":
         return "head is not valid: it must be check."
+    if "with" in args and (args["with"] != WITH_PATH
+                           or args.get("path", DEFAULT_PATH) == WITH_PATH):
+        return WITH_RULE
     return G.mode_problem(args)
 
 
@@ -244,6 +252,7 @@ def _birth_commands(args, owner, name, branch):
     path = args.get("path", DEFAULT_PATH)
     message = args.get("message", DEFAULT_MESSAGE)
     b = branch or "<branch>"
+    files = birth_files(args)
     return [
         "gh api user",
         "git rev-parse --is-inside-work-tree",
@@ -256,10 +265,15 @@ def _birth_commands(args, owner, name, branch):
         "git config --local user.email <id>+<login>@users.noreply.github.com",
         "%s pull origin %s" % (G.CREDENTIAL_SHOWN, b),
         "git rev-list --count origin/%s..HEAD" % b,
-        "git add -- %s" % path,
-        "git commit -m \"%s\" -- %s" % (message, path),
+    ] + ["git add -- %s" % f for f in files] + [
+        "git commit -m \"%s\" -- %s" % (message, " ".join(files)),
         "%s push -u origin %s" % (G.CREDENTIAL_SHOWN, b),
     ]
+
+
+def birth_files(args):
+    """The files of the birth's commit: the declaration, and the file of `with`."""
+    return [args.get("path", DEFAULT_PATH)] + ([args["with"]] if "with" in args else [])
 
 
 # ---------------------------------------------------------------------------
@@ -302,8 +316,8 @@ def add_command(path):
     return ["git", "add", "--", path]
 
 
-def commit_command(message, path):
-    return ["git", "commit", "-m", message, "--", path]
+def commit_command(message, path, also=None):
+    return ["git", "commit", "-m", message, "--", path] + ([also] if also else [])
 
 
 def push_command(branch):
@@ -372,6 +386,11 @@ def birth(args, ctx, reader, found):
             "Nothing was changed on GitHub.", _changes_line(changes)]
         return ctx.result("failed", outputs("not-sent", branch, path), resources=resources,
                           cost=G.NO_COST, lines=lines + reader.notes)
+
+    # `with`: the file must be in this folder, a plain file, before anything is done.
+    also = args.get("with")
+    if also is not None and (os.path.islink(also) or not os.path.isfile(also)):
+        return failed(WITH_MISSING)
 
     # Step 7: the account, for the commit identity only.
     c = reader.gh(["gh", "api", "user"])
@@ -449,7 +468,7 @@ def birth(args, ctx, reader, found):
     if count == "1":
         c = reader.git(["git", "diff", "--name-only", "origin/%s" % branch, "HEAD"])
         listed = [l.rstrip("\r") for l in c.out.strip().splitlines()] if c.ok else None
-        if listed != [path]:
+        if listed is None or sorted(listed) != sorted(birth_files(args)):
             return failed(local_commits)
         c = reader.git(["git", "log", "-1", "--format=%ae", "HEAD"])
         email = "%s+%s@users.noreply.github.com" % (user_id, login)
@@ -461,9 +480,10 @@ def birth(args, ctx, reader, found):
 
     # Step 14: commit the file, and only the file.
     if not resume:
-        if not reader.write(add_command(path)).ok:
-            return failed("The file %s could not be added: git refused it." % path)
-        if not reader.write(commit_command(message, path)).ok:
+        for f in birth_files(args):
+            if not reader.write(add_command(f)).ok:
+                return failed("The file %s could not be added: git refused it." % f)
+        if not reader.write(commit_command(message, path, also)).ok:
             return failed("The file %s could not be committed: git refused it." % path)
         changes.append("a local commit")
 
@@ -489,7 +509,7 @@ def birth(args, ctx, reader, found):
     # Step 16: verify, once.
     state = _verify(reader, full, path, found.local)
     lines = ["The file %s was sent to %s as its first content after its README, on %s."
-             % (path, full, branch),
+             % (path, full, branch)] + ([WITH_SENT] if also else []) + [
              "Local changes made in this folder: %s." % ", ".join(changes)]
     pending = []
     if state == "equal":
