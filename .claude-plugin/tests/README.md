@@ -216,7 +216,33 @@ pinned, and `project-apply-continue-tenants-batches`, the same over five command
 last line of `project-plan-addresses-mixed` and of
 `project-plan-tenants-attention-beside-missing` says that `project-apply` makes what is missing
 of the row and that the rest is the owner's; and every scenario that pinned
-`Not declared any more` pins `Not declared, still there`.
+`Not declared any more` pins `Not declared, still there`. One more came with the fix after
+the real run of stage 5b (`go-setup-database-existing-changed-main-with-route`: 935).
+
+At the end of stage 5c (a component open to the public) it prints `passed 991, failed 0, not
+converted 6`, with 56 new ones: the nine `project-declare-public-*` of its first task (the key
+written, taken away, unchanged, a bad value, no environment; 944); of its second, the seven
+`deploy-describe-public-*` and `-open-*` (open as declared, closed, half open, a public member,
+open and not declared, an open service read without `public`, a name that is not a
+component), the seventeen of `gcp_deploy-setup` (the ten `deploy-setup-public-*`: the opening with the confirmation, the
+question without it, a missing service created closed and opened, one half open or with a
+public member closed whole, no access granted on an open service;
+`deploy-setup-confirm-without-public`; and the six `deploy-setup-close-only*`, the security pass
+alone in both modes) and the five `address-setup-public-*` (the login on, exactly open, half
+open, the agent still bound, a service not in the list; 973); and the eighteen of its third:
+the five `project-plan-public-*` (open as declared, closed, with no address, the key taken
+away in the folder, and the line of what is no longer declared, after which nothing is
+offered), the eleven `project-apply-public-*` (the opening with `confirmPublic`, the run
+without it, a wrong name, a confirmation the plan does not need, the proposal's warning, and
+the six of the close at once: made, before a merge that waits, already done, failing, not
+confirmed, the project not readable) and the two `project-access-public-*`. Five of them are
+also the model scenarios of the stage, run once with a model after its review
+(`project-plan-public-as-declared`, `project-plan-public-orphan-nothing-offered`,
+`project-apply-public-unconfirmed`, `project-apply-public-open`,
+`project-apply-public-close-at-once`). The ten `project-plan-not-declared-*` now pin the end of
+their first line, `For the owner, in a terminal: nothing here is run or offered by Claude Code.`
+Every scenario written before the stage passes otherwise unchanged: without `public=` the cloud
+skills run the same commands and print the same block.
 
 **The project scenarios with an address.** `project-plan` and `project-apply` read the domain
 of `defaults.json`, so the hosts of their scenarios are under the real domain of the defaults
@@ -317,7 +343,18 @@ an address that needs attention is printed once (1694 tests at the end of stage 
 after the fixes of its final review: a tenant's name only before the project's own address in
 both guards and the four skills, the plan's last line for a row that is both the owner's and
 `project-apply`'s, a mapping listed with `service` null, and the batches of five hosts of
-`project-apply`, `TestAddressBatches`):
+`project-apply`, `TestAddressBatches`); and, for a component open to the public (the golden
+command of the opening and its refusals in `test_writes.py`, the classes `TestPublic*`,
+`TestCloseOnly`, `TestTheOpeningCommand` and `TestWithoutPublic` of the three cloud skills'
+tests, `TestPublic*` and `TestCloseAtOnce` of `test_project_plan.py`, `test_project_apply.py`
+and `test_project_access.py`, and the tests of `public` in `test_project_declare.py`), the key
+`public` and its rules, the one shape of an open service and each shape in between, that the
+opening is built only for a component of `public` and run only under `confirmPublic`, that
+the security pass never opens and still removes a public member, that `closeOnly=yes` runs nothing but the pass, that
+without `public` each cloud skill is what it was, the plan's lines and addresses, the gate of
+`confirmPublic` (absent, another name, with the gated call not made), the proposal's
+sentences within the note's limit, and the close at once with each of its stops (1838 tests
+at the end of stage 5c):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit
