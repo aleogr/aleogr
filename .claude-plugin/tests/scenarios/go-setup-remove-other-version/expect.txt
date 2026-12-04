@@ -1,0 +1,10 @@
+# go.mod and the Dockerfile were written for another Go version, and go.mod names a module of
+# another folder: they are not this component's files as written now, and stay.
+FILE web/go.mod ^go 1\.26$
+FILE web/Dockerfile ^FROM golang:1\.26
+NO_FILE web/main.go
+OUTPUT \{ "path": "web/go\.mod", "state": "changed" \}
+OUTPUT \{ "path": "web/Dockerfile", "state": "changed" \}
+OUTPUT "stays": true
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

@@ -1,0 +1,10 @@
+# Plan by default: what would be removed, and nothing removed.
+FILE web/main.go ^package main$
+FILE web/go.mod ^module github\.com/example-org/example-repo/web$
+OUTPUT "mode": "plan"
+OUTPUT "status": "would-remove"
+OUTPUT "toRemove": \["web/go\.mod", "web/main\.go", "web/main_test\.go", "web/Dockerfile"\]
+OUTPUT "removed": \[\]
+OUTPUT ^web/go\.mod, web/main\.go, web/main_test\.go and web/Dockerfile would be removed: each is still what go_setup wrote; nothing was removed\.$
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

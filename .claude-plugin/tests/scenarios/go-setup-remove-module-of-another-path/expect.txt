@@ -1,0 +1,5 @@
+# go.mod names the module of another folder: changed, it stays.
+FILE web/go.mod ^module github\.com/example-org/example-repo/api$
+OUTPUT \{ "path": "web/go\.mod", "state": "changed" \}
+NOT_CALLED ^go 
+NOT_CALLED ^(git|gh) 

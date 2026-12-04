@@ -31,7 +31,9 @@ WRITES = True
 COST = {"fixed": False, "notes": "writes local files only"}
 
 ARGUMENTS = ("component", "path", "version", "module", "dockerfile", "database", "modules",
-             "minVersion", "mode")
+             "minVersion", "mode", "remove")
+# remove=yes (stage 6.1b) takes only these.
+REMOVE_ARGUMENTS = ("component", "path", "version", "remove", "mode")
 DB_MODULES = ("cloud.google.com/go/cloudsqlconn", "github.com/jackc/pgx/v5")
 EARLIEST_GO = (1, 22)
 
@@ -885,7 +887,177 @@ def apply(args, ctx, s):
     return a.done()
 
 
+# ---------------------------------------------------------------------------
+# remove=yes: the component's generated files that nobody changed (stage 6.1b)
+#
+# For each of go.mod, main.go, main_test.go, Dockerfile, db.go and db_test.go under
+# <path>: `same` when it is a regular file (not a link) byte for byte what this skill
+# writes (the templates filled with the component's name, its version and, for go.mod, a
+# module github.com/<owner>/<repository>/<path>; main.go with or without the route of the
+# database), `changed` when it is anything else, `absent` when there is none. mode=apply
+# removes the `same` ones through ctx.remove_file (FILE_REMOVES); go.sum and every other
+# file are never named. `stays`: anything else is left in the folder.
+
+REMOVE_FILES = ("go.mod", "main.go", "main_test.go", "Dockerfile", "db.go", "db_test.go")
+STAYS = "The folder %s stays and is no longer built or deployed: it is the owner's to remove."
+REMOVE_NOT_WITH = ("remove=yes takes only component, path, version and mode: %s is not "
+                   "allowed with it.")
+
+
+def validate_remove(args):
+    """Every broken rule's sentence of a call with remove=yes."""
+    problems = []
+    for key in args:
+        if key not in ARGUMENTS:
+            problems.append("%s is not an argument of go_setup." % key)
+        elif key not in REMOVE_ARGUMENTS:
+            problems.append(REMOVE_NOT_WITH % key)
+    if args.get("remove") != "yes":
+        problems.append("remove must be yes.")
+    missing = [k for k in ("component", "version") if not args.get(k)]
+    if missing:
+        problems.append("Missing required argument%s: %s; nothing was read or removed."
+                        % ("" if len(missing) == 1 else "s", ", ".join(missing)))
+    component = args.get("component")
+    if component and not _COMPONENT.match(component):
+        problems.append("component must have 1 to 20 characters of a-z, 0-9 and -, "
+                        "starting with a letter.")
+    path = _path(args)
+    if "path" in args and not (path and _path_ok(path)):
+        problems.append("path must be a folder relative to the current folder: parts of a-z, "
+                        "0-9, -, _ and . separated by /, none of them starting with - or . "
+                        "and none ending with .")
+    version = args.get("version")
+    if version and not _VERSION.match(version):
+        problems.append("version must be <major>.<minor>, such as 1.27.")
+    if "mode" in args and args["mode"] not in ("plan", "apply"):
+        problems.append("mode must be plan or apply.")
+    return problems
+
+
+def _read_bytes(name):
+    with open(name, "rb") as f:
+        return f.read()
+
+
+def generated(name, file_name, args, ctx, path):
+    """Whether the file `name` (a regular file, not a link) is byte for byte what this
+    skill writes as `file_name` for the component. Raises OSError when a template of the
+    plugin cannot be read."""
+    if os.path.islink(name) or not os.path.isfile(name):
+        return False
+    try:
+        have = _read_bytes(name)
+    except OSError:
+        return False
+    component, version = args["component"], args["version"]
+
+    def template(tmpl):
+        return _read_bytes(ctx.plugin_path("files", tmpl))
+
+    if file_name == "go.mod":
+        # The module is not an argument here: any module go_setup accepts for this
+        # path, github.com/<owner>/<repository>/<path>, on the template's own line.
+        data = template("go.mod.tmpl").replace(b"{{GO_VERSION}}", version.encode("utf-8"))
+        before, marker, after = data.partition(b"{{MODULE}}")
+        if not marker or not (have.startswith(before) and have.endswith(after)):
+            return False
+        module = have[len(before):len(have) - len(after)]
+        try:
+            module = module.decode("ascii")
+        except UnicodeDecodeError:
+            return False
+        return "\n" not in module and _module_ok(module, path)
+    if file_name == "Dockerfile":
+        return have == DOCKERFILE.replace("{{GO_VERSION}}", version).encode("utf-8")
+    tmpls = {"main.go": ("main.go.tmpl", "main-database.go.tmpl"),
+             "main_test.go": ("main_test.go.tmpl",), "db.go": ("db.go.tmpl",),
+             "db_test.go": ("db_test.go.tmpl",)}[file_name]
+    return any(have == template(t).replace(b"{{COMPONENT}}", component.encode("utf-8"))
+               for t in tmpls)
+
+
+def remove_outputs(args, path, states=(), removed=(), stays=False, to_remove=()):
+    return {"component": args.get("component"), "path": path,
+            "files": [{"path": p, "state": st} for p, st in states],
+            "toRemove": list(to_remove), "removed": list(removed), "stays": stays}
+
+
+def remove(args, ctx):
+    """remove=yes: plan or remove the component's generated files that nobody changed."""
+    mode = args.get("mode") if args.get("mode") in ("plan", "apply") else "plan"
+    path = _path(args)
+    problems = validate_remove(args)
+    if problems:
+        component = args.get("component")
+        shown = path if path and _path_ok(path) else None
+        o = remove_outputs(dict(args, component=component if component and
+                                _COMPONENT.match(component) else None), shown)
+        return ctx.result("failed", o, cost=COST, lines=problems, mode=mode)
+    try:
+        listing = list_folder(path)
+    except OSError as e:
+        sentence = ("%s is not a folder; nothing was removed." % path
+                    if e.errno == errno.ENOTDIR else
+                    "%s could not be listed; nothing was removed." % path)
+        return ctx.result("failed", remove_outputs(args, path), cost=COST, lines=[sentence],
+                          mode=mode)
+    states = []
+    for name in REMOVE_FILES:
+        full = os.path.join(path, name)
+        if listing is None or not os.path.lexists(full):
+            states.append(("%s/%s" % (path, name), "absent"))
+            continue
+        try:
+            same = generated(full, name, args, ctx, path)
+        except OSError:
+            return ctx.result("failed", remove_outputs(args, path), cost=COST, lines=[
+                "A template of the plugin could not be read; nothing was removed."], mode=mode)
+        states.append(("%s/%s" % (path, name), "same" if same else "changed"))
+    to_remove = [p for p, st in states if st == "same"]
+    changed = [p for p, st in states if st == "changed"]
+    left = [n for n in (listing or []) if "%s/%s" % (path, n.rstrip("/")) not in to_remove]
+    lines = []
+    removed = []
+    if mode == "apply":
+        for p in to_remove:
+            if not ctx.remove_file(p):
+                if removed:
+                    line = "%s %s removed; %s could not be removed." % (
+                        _join(removed), "was" if len(removed) == 1 else "were", p)
+                else:
+                    line = "%s could not be removed; nothing was removed." % p
+                return ctx.result("failed", remove_outputs(args, path, states, removed, True,
+                                                           to_remove),
+                                  cost=COST, lines=[line, STAYS % path], mode=mode)
+            removed.append(p)
+    if to_remove:
+        if mode == "apply":
+            lines.append("%s %s removed: each was still what go_setup wrote."
+                         % (_join(removed), "was" if len(removed) == 1 else "were"))
+        else:
+            lines.append("%s would be removed: each is still what go_setup wrote; nothing "
+                         "was removed." % _join(to_remove))
+    else:
+        lines.append("No file of %s is still what go_setup wrote: nothing is removed." % path)
+    if changed:
+        lines.append("%s %s changed since go_setup wrote %s, and %s." % (
+            _join(changed), "was" if len(changed) == 1 else "were",
+            "it" if len(changed) == 1 else "them", "stays" if len(changed) == 1 else "stay"))
+    stays = bool(left)
+    if stays:
+        lines.append(STAYS % path)
+    if mode == "apply":
+        status = "removed" if removed else "unchanged"
+    else:
+        status = "would-remove" if to_remove else "unchanged"
+    return ctx.result(status, remove_outputs(args, path, states, removed, stays, to_remove),
+                      cost=COST, lines=lines, mode=mode)
+
+
 def run(args, ctx):
+    if "remove" in args:
+        return remove(args, ctx)
     problems = validate(args)
     if problems:
         mode = args.get("mode") if args.get("mode") in ("plan", "apply") else "plan"
