@@ -62,9 +62,10 @@
 #                    call's key, "%" standing for [a-z0-9]+, as above)
 # FAKE_WAIT_SECONDS  the seconds each call matching it really waits (the real sleep, not
 #                    the fake one), before it is logged and answered
-# The fake starts no helper program to find its answer (a file's name is taken with the
-# shell's own ${f##*/}, never basename): a scenario makes hundreds of calls over dozens
-# of response files, and one program per file per call was most of a run's time.
+# The fake starts no basename to find its answer (a file's name is taken with the
+# shell's own ${f##*/}): a scenario makes hundreds of calls over dozens of response
+# files, and one program per file per call was most of a run's time. Only a name with
+# "%" still costs a program (matches), and there are few.
 log="${FAKE_LOG:?FAKE_LOG is not set}"
 # matches <key> <name>: <name> is a prefix of <key>, a "%" in <name> standing for [a-z0-9]+.
 matches() {

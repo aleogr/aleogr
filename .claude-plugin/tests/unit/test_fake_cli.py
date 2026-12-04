@@ -122,5 +122,17 @@ class TestTheRealWait(FakeCase):
                 self.assertEqual(self.call(*argv, **env), (0, "ok\n", ""))
 
 
+class TestTheScenarios(unittest.TestCase):
+    def test_every_scenario_with_a_step_limit_has_a_wait(self):
+        # A step limit is real time: without a real wait on the call that opens every
+        # plan, the scenario passes only while the fakes are slow.
+        scenarios = os.path.join(os.path.dirname(HERE), "scenarios")
+        limited = sorted(n for n in os.listdir(scenarios)
+                         if os.path.exists(os.path.join(scenarios, n, "step-limit")))
+        self.assertTrue(limited)
+        self.assertEqual([n for n in limited
+                          if not os.path.exists(os.path.join(scenarios, n, "wait"))], [])
+
+
 if __name__ == "__main__":
     unittest.main()

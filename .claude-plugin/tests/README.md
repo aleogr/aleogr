@@ -101,21 +101,10 @@ by the step limit and every later one is (`docs/DESIGN.md` section 10.4), so a l
 second, shorter than any plan, makes every
 command of a run make exactly one step: that is how a real run proves the loop without a
 wait. A plan of the fakes may take less than a second, so every scenario with a `step-limit`
-file has a `wait` file too.
-
-**The `wait` file.** A scenario that has a file `wait` holding one line `<seconds> <name>`
-(seconds from 0.1 to 9.9 with at most one decimal, then a call's name written as a response
-file's: `gh_--version`, or `--version` for `gcloud --version`) runs with `FAKE_WAIT_SECONDS`
-and `FAKE_WAIT_KEY` set, in both modes (any other content is a bad scenario, exit 2): each
-call whose name starts so really waits that long (the real `sleep`, not the fake one, and
-nothing is logged for it) before it is logged and answered. It is for a rule about real
-time, and only for that: `1.2` on the call that opens every plan puts every command past a
-step limit of one second, however fast the fakes are. The file is tested on a copy of the
-harness (`unit/test_continue.py`) and the wait on the fake itself (`unit/test_fake_cli.py`,
-which also pins that the fake finds its answer without starting a helper program such as
-`basename`: one program per response file per call was once most of a run's time). `project-apply-continue-step-limit` (as `project-apply-update-then-apply`: the
+file has a `wait` file too (below).
+`project-apply-continue-step-limit` (as `project-apply-update-then-apply`: the
 folder's update, the configure, the last plan, in three commands) and
-`project-apply-continue-pull-rewrites` (below) have one, and pin `COMMANDS 3` and a final
+`project-apply-continue-pull-rewrites` (below) have a `step-limit` file, and pin `COMMANDS 3` and a final
 answer that is the one-command run's. `project-apply-continue-addresses` has one too (as
 `project-apply-addresses-create`: the mappings, the DNS records, the last plan, in three
 commands; the second command's plan reads the mappings as made, so `gcp_address-setup` runs
@@ -126,6 +115,18 @@ five commands; nothing is made twice and each skill's line is printed once).
 `platform-apply-continue-dns` has one too: the login's step,
 the DNS step (`gcp_secret-setup`) and the last plan in three commands, the carried file
 holding both steps, and the final answer with the sections `Login` and `DNS`.
+
+**The `wait` file.** A scenario that has a file `wait` holding one line `<seconds> <name>`
+(seconds from 0.1 to 9.9 with at most one decimal, then a call's name written as a response
+file's: `gh_--version`, or `--version` for `gcloud --version`) runs with `FAKE_WAIT_SECONDS`
+and `FAKE_WAIT_KEY` set, in both modes (any other content is a bad scenario, exit 2): each
+call whose name starts so really waits that long (the real `sleep`, not the fake one, and
+nothing is logged for it) before it is logged and answered. It is for a rule about real
+time, and only for that: `1.2` on the call that opens every plan puts every command past a
+step limit of one second, however fast the fakes are. The file is tested on a copy of the
+harness (`unit/test_continue.py`) and the wait on the fake itself (`unit/test_fake_cli.py`,
+which also pins that every scenario with a `step-limit` file has one, and that the fake
+finds its answer without starting `basename`: one program per response file per call was once most of a run's time).
 
 **The `random` file.** A skill that makes up a random suffix (the `<random>` of a new GCP
 project's id) cannot be pinned by a scenario. A scenario that has a file `random` holding one

@@ -31,7 +31,7 @@ After that fix, what is left is the product's own shape: the heaviest scenario s
 
 | | Change | Gain |
 |---|---|---|
-| A | The fake finds its answer with the shell's own `${f##*/}`, and reads the call log without `cat`: no helper program per response file | Measured: 12 min 14 s to about 4 min in a session; expected about 6 min for the scenarios in the check |
+| A | The fake finds its answer with the shell's own `${f##*/}`, and reads the call log without `cat`: no `basename` per response file | Measured: 12 min 14 s to about 4 min in a session; expected about 6 min for the scenarios in the check |
 | B | The five scenarios with a `step-limit` of one second get a `wait` file: the call that opens every plan really waits 1.2 s | None in time: without it they pass only while a plan of the fakes takes more than a second, and two of them failed now and then once A was in |
 | C | The workflow runs the unit tests and the scenarios in two jobs side by side | About one minute |
 
@@ -48,7 +48,7 @@ Expected: the check from 19 minutes to about 6.
 
 - No scenario and no line of an `expect.txt` is removed or loosened. The five scenarios of B gain one file.
 - Every scenario was run with the fake of before and with the new one, and the call log, the answer and the commands of each run were compared, not only pass or fail (the result is in the pull request).
-- `unit/test_fake_cli.py` pins every kind of answer of the fake (longest name, `%`, numbered, `+after+`, `.exit1`, `.exit127`, `{{log:}}`, `after/`, the default) with a `basename` on `PATH` that fails and leaves a mark: the fake must not start it. `unit/test_continue.py` pins the `wait` file on a copy of the harness.
+- `unit/test_fake_cli.py` pins every kind of answer of the fake (longest name, `%`, numbered, `+after+`, `.exit1`, `.exit127`, `{{log:}}`, `after/`, the default) with a `basename` on `PATH` that fails and leaves a mark: the fake must not start it. `unit/test_continue.py` pins the `wait` file on a copy of the harness, and `unit/test_fake_cli.py` that every scenario with a `step-limit` file has a `wait` file.
 
 ## Plan
 
