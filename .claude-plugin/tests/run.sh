@@ -17,7 +17,10 @@
 #        `sleep 30` move the run's clock by 30 s, a file `step-limit` (one line: a whole
 #        number of seconds from 1 to 240) sets ALEOGR_STEP_LIMIT, a file `random` (one
 #        line: 1 to 12 of a-z and 0-9) sets ALEOGR_TEST_RANDOM, and a folder `after/`
-#        rewrites the working folder on a call (bin/fake-cli: FAKE_AFTER, FAKE_FOLDER).
+#        rewrites the working folder on a call (bin/fake-cli: FAKE_AFTER, FAKE_FOLDER),
+#        and a file `wait` (one line: seconds from 0.1 to 9.9, a space, a call's name
+#        as a response file's) makes each such call really wait (FAKE_WAIT_SECONDS,
+#        FAKE_WAIT_KEY).
 #        In the direct mode a scenario with a `random` file runs the command of the
 #        first line of its prompt (the lines after it are for the model only).
 set -u
@@ -85,6 +88,21 @@ fi
 # pull that brings a merged declaration). FAKE_FOLDER is the working folder.
 after=""
 if [ -d "$scenario/after" ]; then after="$scenario/after"; fi
+# A file `wait` holding one line "<seconds> <name>": each call whose key starts with
+# <name> (written as a response file's name: gh_--version) really waits <seconds> (0.1 to
+# 9.9) before it is logged and answered. It is for a rule about real time: with a
+# `step-limit` of 1 and a wait of 1.2 on the call that opens every plan, every command is
+# past its step limit after its plan, however fast the fakes are. Both modes set it.
+wait_seconds=""; wait_key=""
+if [ -e "$scenario/wait" ]; then
+  wait_line="$(cat "$scenario/wait")"
+  if [[ "$wait_line" =~ ^([0-9](\.[0-9])?)\ ([^[:space:]]+)$ ]] \
+       && [[ "${BASH_REMATCH[1]}" != 0 && "${BASH_REMATCH[1]}" != 0.0 ]]; then
+    wait_seconds="${BASH_REMATCH[1]}"; wait_key="${BASH_REMATCH[3]}"
+  else
+    echo "bad wait file (one line: seconds from 0.1 to 9.9, a space, a call's name): $scenario/wait" >&2; exit 2
+  fi
+fi
 
 if [ "${RUN_MODE:-}" = direct ]; then
   err="$work/command.err"
@@ -132,11 +150,12 @@ sys.stdout.write("".join(w + "\0" for w in [m.group(1), m.group(2)] + words))
     (
       cd "$work/cwd" || exit 1
       unset ALEOGR_RUN_ENDS ALEOGR_STEP_LIMIT ALEOGR_WAIT_CLOCK_LIMIT ALEOGR_TEST_SLEEP_CLOCK
-      unset ALEOGR_TEST_RANDOM FAKE_AFTER FAKE_FOLDER
+      unset ALEOGR_TEST_RANDOM FAKE_AFTER FAKE_FOLDER FAKE_WAIT_KEY FAKE_WAIT_SECONDS
       if [ -n "$sleep_clock" ]; then export ALEOGR_TEST_SLEEP_CLOCK=1; fi
       if [ -n "$random_value" ]; then export ALEOGR_TEST_RANDOM="$random_value"; fi
       if [ -n "$step_limit" ]; then export ALEOGR_STEP_LIMIT="$step_limit"; fi
       if [ -n "$after" ]; then export FAKE_AFTER="$after" FAKE_FOLDER="$work/cwd"; fi
+      if [ -n "$wait_key" ]; then export FAKE_WAIT_KEY="$wait_key" FAKE_WAIT_SECONDS="$wait_seconds"; fi
       PATH="$here/bin$bins:$PATH" FAKE_LOG="$log" FAKE_RESPONSES="$scenario/responses" \
         PYTHONDONTWRITEBYTECODE=1 "${cmd[@]}" < /dev/null > "$out" 2>> "$err"
     )
@@ -190,10 +209,12 @@ else
 (
   cd "$work/cwd" || exit 1
   unset ALEOGR_TEST_SLEEP_CLOCK ALEOGR_STEP_LIMIT ALEOGR_TEST_RANDOM FAKE_AFTER FAKE_FOLDER
+  unset FAKE_WAIT_KEY FAKE_WAIT_SECONDS
   if [ -n "$sleep_clock" ]; then export ALEOGR_TEST_SLEEP_CLOCK=1; fi
   if [ -n "$random_value" ]; then export ALEOGR_TEST_RANDOM="$random_value"; fi
   if [ -n "$step_limit" ]; then export ALEOGR_STEP_LIMIT="$step_limit"; fi
   if [ -n "$after" ]; then export FAKE_AFTER="$after" FAKE_FOLDER="$work/cwd"; fi
+  if [ -n "$wait_key" ]; then export FAKE_WAIT_KEY="$wait_key" FAKE_WAIT_SECONDS="$wait_seconds"; fi
   PATH="$here/bin:$PATH" FAKE_LOG="$log" FAKE_RESPONSES="$scenario/responses" \
     claude -p "$(cat "$scenario/prompt.txt")" \
       --model "${TEST_MODEL:-sonnet}" \

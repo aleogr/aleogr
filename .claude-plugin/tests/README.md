@@ -55,8 +55,9 @@ after the eighth fails (`(the run did not end within eight commands)`). The answ
 call log, the files of the working folder and the stderr shown on a failure are the whole
 run's, and a failure lists every command run. Every command must exit 0. The harness unsets
 `ALEOGR_RUN_ENDS`, `ALEOGR_STEP_LIMIT`, `ALEOGR_WAIT_CLOCK_LIMIT`,
-`ALEOGR_TEST_SLEEP_CLOCK`, `ALEOGR_TEST_RANDOM`, `FAKE_AFTER` and `FAKE_FOLDER` before each
-command (and sets them only from the scenario's `clock`, `step-limit`, `random` and `after/`,
+`ALEOGR_TEST_SLEEP_CLOCK`, `ALEOGR_TEST_RANDOM`, `FAKE_AFTER`, `FAKE_FOLDER`, `FAKE_WAIT_KEY`
+and `FAKE_WAIT_SECONDS` before each
+command (and sets them only from the scenario's `clock`, `step-limit`, `wait`, `random` and `after/`,
 below), so a scenario does
 not depend on the shell it is run from. The line `COMMANDS <n>` of `expect.txt` pins the
 number of commands the run took (the direct mode only: with the model the loop is the
@@ -97,11 +98,13 @@ so its commands make thirteen waits each.
 of seconds from 1 to 240 runs with `ALEOGR_STEP_LIMIT` set to it, in both modes (any other
 content is a bad scenario, exit 2). The first step of a command after its plan is never held
 by the step limit and every later one is (`docs/DESIGN.md` section 10.4), so a limit of one
-second, shorter than any plan (a plan of the fakes takes more than a second), makes every
+second, shorter than any plan, makes every
 command of a run make exactly one step: that is how a real run proves the loop without a
-wait. `project-apply-continue-step-limit` (as `project-apply-update-then-apply`: the
+wait. A plan of the fakes may take less than a second, so every scenario with a `step-limit`
+file has a `wait` file too (below).
+`project-apply-continue-step-limit` (as `project-apply-update-then-apply`: the
 folder's update, the configure, the last plan, in three commands) and
-`project-apply-continue-pull-rewrites` (below) have one, and pin `COMMANDS 3` and a final
+`project-apply-continue-pull-rewrites` (below) have a `step-limit` file, and pin `COMMANDS 3` and a final
 answer that is the one-command run's. `project-apply-continue-addresses` has one too (as
 `project-apply-addresses-create`: the mappings, the DNS records, the last plan, in three
 commands; the second command's plan reads the mappings as made, so `gcp_address-setup` runs
@@ -112,6 +115,18 @@ five commands; nothing is made twice and each skill's line is printed once).
 `platform-apply-continue-dns` has one too: the login's step,
 the DNS step (`gcp_secret-setup`) and the last plan in three commands, the carried file
 holding both steps, and the final answer with the sections `Login` and `DNS`.
+
+**The `wait` file.** A scenario that has a file `wait` holding one line `<seconds> <name>`
+(seconds from 0.1 to 9.9 with at most one decimal, then a call's name written as a response
+file's: `gh_--version`, or `--version` for `gcloud --version`) runs with `FAKE_WAIT_SECONDS`
+and `FAKE_WAIT_KEY` set, in both modes (any other content is a bad scenario, exit 2): each
+call whose name starts so really waits that long (the real `sleep`, not the fake one, and
+nothing is logged for it) before it is logged and answered. It is for a rule about real
+time, and only for that: `1.2` on the call that opens every plan puts every command past a
+step limit of one second, however fast the fakes are. The file is tested on a copy of the
+harness (`unit/test_continue.py`) and the wait on the fake itself (`unit/test_fake_cli.py`,
+which also pins that every scenario with a `step-limit` file has one, and that the fake
+finds its answer without starting `basename`: one program per response file per call was once most of a run's time).
 
 **The `random` file.** A skill that makes up a random suffix (the `<random>` of a new GCP
 project's id) cannot be pinned by a scenario. A scenario that has a file `random` holding one
@@ -487,6 +502,7 @@ Create `scenarios/<name>/` with:
 - `files/` (optional): copied, dotfiles included, into the working folder before Claude starts (`files/.aleogr/project.json` becomes `<cwd>/.aleogr/project.json`).
 - `after/` (optional): `after/<name>/` holds files copied over the working folder each time a call matching `<name>` is made (the pull that brings a merged declaration; see "The folder `after/`" above).
 - `clock` and `step-limit` (optional): one line each, `sleep-counts` and a whole number of seconds from 1 to 240 (see above).
+- `wait` (optional, and always beside a `step-limit`): one line, `<seconds> <call's name>`, such as `1.2 gh_--version` (see above).
 - `responses/`: the canned output of the fake `gcloud`, `gh`, `git`, `go` and `curl`, and the
   `<prefix>.files/` folders of the fake `go` (above). A file answers a call
   when its name, without extension, is a prefix of the arguments with spaces
