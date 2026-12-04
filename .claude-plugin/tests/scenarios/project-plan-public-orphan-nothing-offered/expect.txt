@@ -7,7 +7,7 @@
 # A model scenario of stage 5c (the line of what is no longer declared: nothing is offered).
 OUTPUT ^Not declared, still there: demo-old-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-old-dev\.aleogr\.dev: gcloud beta run domain-mappings delete --domain=demo-old-dev\.aleogr\.dev --region=us-central1 --project=aleogr-dev-demo-ab12\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
+OUTPUT ^The owner removes these by hand: the tooling does not remove what it did not make\.$
 OUTPUT ^nothing to do$
 OUTPUT "status": "unchanged"
 NOT_CALLED domain-mappings (create|delete|update|replace)

@@ -1781,7 +1781,7 @@ class TestNotDeclared(Base):
         return lines[lines.index("") + 1:-2] if "" in lines[:-2] else []
 
     OLD = "demo-old-dev.aleogr.dev"
-    CLOSING = "The owner removes these by hand: the tooling removes nothing yet."
+    CLOSING = "The owner removes these by hand: the tooling does not remove what it did not make."
 
     def test_everything_declared_adds_nothing(self):
         plain, _c = self.planned(addressed())

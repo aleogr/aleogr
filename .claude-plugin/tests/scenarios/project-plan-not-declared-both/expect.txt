@@ -13,7 +13,7 @@ OUTPUT "removes": \["demo-old-dev\.aleogr\.dev"\]
 # stays with the owner, with today's line, and it is never removed.
 OUTPUT ^Not declared, still there: demo-gone-dev\.aleogr\.dev\. For the owner, in a terminal: nothing here is run or offered by Claude Code\.$
 OUTPUT ^To remove demo-gone-dev\.aleogr\.dev: the A, TXT records demo-gone-dev\.aleogr\.dev in the DNS zone of aleogr\.dev\.$
-OUTPUT ^The owner removes these by hand: the tooling removes nothing yet\.$
+OUTPUT ^The owner removes these by hand: the tooling does not remove what it did not make\.$
 OUTPUT ^\s*\{ "host": "demo-gone-dev\.aleogr\.dev", "mapping": false, "record": "A, TXT", "removal": "blocked" \},$
 OUTPUT ^\s*\{ "host": "demo-old-dev\.aleogr\.dev", "mapping": true, "record": "CNAME", "removal": "removable" \}$
 OUTPUT_NOT other-dev\.aleogr\.dev|www\.aleogr\.dev|aleogr:other

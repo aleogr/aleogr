@@ -191,7 +191,7 @@ REMOVE_MAPPING = "gcloud beta run domain-mappings delete --domain=%s --region=%s
 REMOVE_RECORD = "the %s record %s in the DNS zone of %s"
 REMOVE_RECORDS = "the %s records %s in the DNS zone of %s"
 REMOVE_LINE = "To remove %s: %s."
-NOTHING_REMOVED_LINE = "The owner removes these by hand: the tooling removes nothing yet."
+NOTHING_REMOVED_LINE = "The owner removes these by hand: the tooling does not remove what it did not make."
 # What is no longer declared and is the tooling's (stage 6.1a): an action of the plan,
 # under a confirmation of its own that names the hosts.
 REMOVES_LINE = ("This plan removes %s: project-apply runs it only with confirmRemove=%s.")
