@@ -1,6 +1,6 @@
 # Stage 6, item 1, part c: a database and an environment's ground: design
 
-Status: written on 2026-12-04, for the owner's approval. Last of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), split in two by this design (agreed with the owner on 2026-12-04), each with its own plan, pull request and real run:
+Status: approved by the owner on 2026-12-04; the proofs by hand and the plan of 6.1c-1 come next. Last of the three parts of stage 6, item 1 ([DESIGN.md](../DESIGN.md) section 17), split in two by this design (agreed with the owner on 2026-12-04), each with its own plan, pull request and real run:
 
 | Part | What it removes | If it goes wrong |
 |---|---|---|
