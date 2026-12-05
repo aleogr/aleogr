@@ -165,6 +165,35 @@ RESTORE_CREATE = "gcloud sql databases create %s --instance=%s --project=<shared
 RESTORE_IMPORT = ("gcloud sql import sql %s gs://<shared project id>-aleogr-copies/%s "
                   "--database=%s --project=<shared project id>")
 # The pull request's note, when the whole sentence of what the merge removes is long.
+# Stage 6.1c-2: the removal of an environment taken out (confirmRemove=env:dev[,<db>]): its
+# addresses, the database access of its accounts, the database, the repository's CI
+# secrets, and, last and only by the gate (Apply.project_holds), its GCP project.
+ENVIRONMENT_CLOSED = "Closed at once: %s no longer answers without the login."
+SECRETS_REMOVED = "The CI secrets of the repository were removed: %s."
+SECRETS_LEFT = ("The CI secrets of the repository were not all removed: /aleogr:project-plan "
+                "shows which are left.")
+SECRETS_REMOVE_HOW = ("the CI secrets of the repository were not all removed: run "
+                      "/aleogr:project-plan, which shows which are left")
+PROJECT_REMOVED_LINE = "Removed the GCP project %s."
+# gcp_environment-remove's own sentence (its UNDELETE_LINE; a unit test holds them equal).
+UNDELETE_LINE = ("Google keeps the GCP project %s for 30 days: gcloud projects undelete %s "
+                 "brings it back in that time. An environment declared again gets a new GCP "
+                 "project.")
+PROJECT_STAYS = ("The GCP project %s stays while something of the environment outside it is "
+                 "left: %s.")
+PROJECT_STAYS_BLOCKED = ("The GCP project %s stays: it holds what this tooling did not make, "
+                         "and needs attention.")
+PROJECT_STAYS_KEPT = ("The GCP project %s stays: the plan found something of the environment "
+                      "outside it that this tooling does not remove.")
+PROJECT_NOT_REMOVED = "The GCP project %s was not removed."
+PROJECT_CHANGED = ("The GCP project of dev that the plan finds now is not the one this run "
+                   "began with: nothing more was removed.")
+ENVIRONMENT_HOW = ("the environment dev was not all removed: run /aleogr:project-plan, which "
+                   "shows what is left of it")
+PROJECT_HOW = ("the GCP project %s was not removed: run /aleogr:project-plan, which shows "
+               "what holds it")
+ENVIRONMENT_REMOVES_SHORT = ("Applying this after the merge removes the environment dev, "
+                             "under confirmRemove.")
 FOLDER_REMOVES_SHORT = "Applying this removes addresses, under confirmRemove."
 FOLDER_REMOVES_LIMIT = 140
 COMPONENTS_REMOVES_SHORT = ("Applying this removes components and their addresses, under "
@@ -334,17 +363,18 @@ START_UNKNOWN_COST = {"fixed": False,
 
 ARGUMENT_UNKNOWN = ("%s is not an argument of project-apply: its arguments are confirm=yes, "
                     "confirmVisibility=public or private, confirmPublic=<components> and "
-                    "confirmRemove=<components, databases and addresses>.")
+                    "confirmRemove=<environments, components, databases and addresses>.")
 CONFIRM_INVALID = "confirm is not valid: it must be yes."
 VISIBILITY_INVALID = "confirmVisibility is not valid: it must be public or private."
 PUBLIC_INVALID = ("confirmPublic is not valid: it must be the names of components, each once, "
                   "separated by commas.")
-REMOVE_INVALID = ("confirmRemove is not valid: it must be the components, the databases and "
-                  "the addresses the plan removes, each once, separated by commas.")
+REMOVE_INVALID = ("confirmRemove is not valid: it must be the environments, the components, "
+                  "the databases and the addresses the plan removes, each once, separated by "
+                  "commas.")
 ARGUMENTS_HOW = ("give only confirm=yes, confirmVisibility=public, confirmVisibility=private, "
                  "confirmPublic=<component>[,<component>] or "
-                 "confirmRemove=<component, database or address>[,<component, database or "
-                 "address>]")
+                 "confirmRemove=<environment, component, database or address>[,<environment, "
+                 "component, database or address>]")
 WOULD_BE_PUBLIC = ("The repository would be public, its whole history visible, and its branch "
                    "protection is created once it is public.")
 WOULD_BE_PRIVATE = ("The repository would become private, and its branch protection would stop "
@@ -437,6 +467,12 @@ def address_batches(hosts):
     return [hosts[i:i + ADDRESS_BATCH] for i in range(0, len(hosts), ADDRESS_BATCH)]
 
 
+def removal_row(row):
+    """A row of what the plan removes, which only confirmRemove confirms: `removals`
+    (stage 6.1a), or the one row of an environment taken out (stage 6.1c-2)."""
+    return row[0] == "removals" or (row[0] == PP.ENVIRONMENT_ITEM and row[1] == PP.TAKEN_OUT)
+
+
 def owner_row(plan, row):
     """A row whose action is the owner's alone: this run makes nothing of it. The row
     addresses that needs attention is not one while a host of it is plainly missing."""
@@ -510,14 +546,17 @@ def _names_of(state_text, prefix):
 
 
 def removal_text(names, access=()):
-    """`the component <c>` (or `the components <c> and <d>`), `the database access of
+    """`the environment <e>` (stage 6.1c-2), `the component <c>` (or `the components
+    <c> and <d>`), `the database access of
     <c>` for a component still declared (`access`, stage 6.1c-1), `the database <db>` and
     `the address <host>` (or `the addresses ...`): what a removal names, in that order."""
+    environments = [n for n in names if is_environment_name(n)]
+    names = [n for n in names if n not in environments]
     components = [n for n in names if "." not in n and "_" not in n and n not in access]
     accessing = [n for n in names if "." not in n and "_" not in n and n in access]
     databases = [n for n in names if "." not in n and "_" in n]
     hosts = [n for n in names if "." in n]
-    parts = []
+    parts = ["the environment %s" % n[len(ENVIRONMENT_PREFIX):] for n in environments]
     if components:
         parts.append("the component%s %s" % ("" if len(components) == 1 else "s",
                                              _join(components)))
@@ -657,10 +696,62 @@ COPY_RE = re.compile(r"([a-z][a-z0-9_]{0,13}_(?:dev|hom|prd))/[0-9]{8}T[0-9]{6}Z
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
-def new_removal(pieces, database, start):
+def new_removal(pieces, database, start, environment=None):
     return {"pieces": pieces, "database": database, "start": start, "done": [],
             "held": [], "usersGone": [], "kept": [], "gone": {}, "copy": None,
-            "databaseGone": None}
+            "databaseGone": None, "environment": environment}
+
+
+# Stage 6.1c-2: the removal of an environment taken out, in the carry's `removal`.
+ENVIRONMENT_PREFIX = "env:"
+ENVIRONMENT_RE = re.compile(r"env:(dev|hom|prd)")  # what confirmRemove names it by
+ENVIRONMENT_PHASES = ("hosts", "secrets", "project")  # around the phases of stage 6.1c-1
+PROJECT_PLANNED = ("removable", "blocked", "kept", "absent")  # the first plan's word
+PROJECT_GONE = ("removed", "absent")
+SECRET_GONE = ("removed", "absent")
+
+
+def new_environment(name, project_id, hosts, secrets, project):
+    """What the first plan removes of an environment taken out, and how far the run
+    went: the hosts (and those that ended removed or absent), the CI secrets the plan
+    read (whether the four ended removed or absent, and those this run removed), the
+    plan's word of the GCP project (only `removable` lets the run delete it) and what
+    became of it."""
+    return {"name": name, "projectId": project_id, "hosts": hosts, "hostsGone": [],
+            "secrets": secrets, "secretsGone": False, "secretsRemoved": [],
+            "project": project, "projectGone": None, "done": []}
+
+
+def _secret_names(v):
+    """True for a list of the four CI secrets' names, each once, in their order."""
+    return _ordered(v, common.CI_SECRET_NAMES)
+
+
+def _valid_environment(e):
+    """The carry's `removal.environment` as new_environment writes it."""
+    if e is None:
+        return True
+    if not isinstance(e, dict) or set(e) != set(new_environment("", None, [], [], "")):
+        return False
+    if e["name"] != PP.ENVIRONMENT:
+        return False
+    pid = e["projectId"]
+    if pid is not None and not (isinstance(pid, str) and PROJECT_ID_RE.fullmatch(pid)):
+        return False
+    if not _host_names(e["hosts"]) or e["hosts"] != sorted(e["hosts"]) \
+            or not _host_names(e["hostsGone"]) \
+            or not all(h in e["hosts"] for h in e["hostsGone"]):
+        return False
+    if not _secret_names(e["secrets"]) or not _secret_names(e["secretsRemoved"]) \
+            or type(e["secretsGone"]) is not bool:
+        return False
+    if e["project"] not in PROJECT_PLANNED or e["projectGone"] not in (None,) + PROJECT_GONE:
+        return False
+    if e["projectGone"] == "removed" and (e["project"] != "removable" or pid is None
+                                          or not e["secretsGone"]
+                                          or set(e["hostsGone"]) != set(e["hosts"])):
+        return False  # never said removed past the gate
+    return _ordered(e["done"], ENVIRONMENT_PHASES)
 
 
 def _ordered(v, order):
@@ -676,7 +767,15 @@ def _valid_removal(x):
     if not isinstance(x, dict) or set(x) != set(new_removal({}, None, False)):
         return False
     pieces = x["pieces"]
-    if not isinstance(pieces, dict) or not pieces and x["database"] is None \
+    environment = x["environment"]
+    if not _valid_environment(environment):
+        return False
+    if environment is not None and not all(
+            isinstance(v, list) and _ordered(v, ("roles", "user"))
+            for v in (pieces.values() if isinstance(pieces, dict) else [None])):
+        return False  # of an environment, only the database access is a component's piece
+    if not isinstance(pieces, dict) \
+            or not pieces and x["database"] is None and environment is None \
             or len(pieces) > MAX_CARRIED_LINES or not all(
                 isinstance(c, str) and COMPONENT_RE.fullmatch(c) and v
                 and _ordered(v, PIECES) for c, v in pieces.items()):
@@ -725,6 +824,7 @@ CALLED_SKILLS = (
     "cloudflare_record-remove", "gcp_address-remove", "gcp_deploy-remove",
     "gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
     "gcp-artifact-registry_images-remove",
+    "github_variables-remove", "gcp_environment-remove",
 )
 # The one key=value a line may name, by skill.
 LINE_QUALIFIERS = {"go_setup": re.compile(r"component=[a-z][a-z0-9-]{0,62}"),
@@ -875,14 +975,22 @@ def validate_args(args):
 
 
 def removal_order(names):
-    """Components (a name with no dot and no `_`, by the rule of component names) sorted,
-    then databases (a name with `_`, stage 6.1c-1) sorted, then hosts (with a dot)
-    sorted: the order in which the plan's `removes` lists them and confirmRemove names
-    them (stage 6.1b)."""
+    """Environments (`env:<name>`, stage 6.1c-2) sorted, then components (a name with no
+    dot and no `_`, by the rule of component names) sorted, then databases (a name with
+    `_`, stage 6.1c-1) sorted, then hosts (with a dot) sorted: the order in which the
+    plan's `removes` lists them and confirmRemove names them (stage 6.1b)."""
     names = list(names)
-    return (sorted(n for n in names if "." not in n and "_" not in n)
-            + sorted(n for n in names if "." not in n and "_" in n)
-            + sorted(n for n in names if "." in n))
+    plain = [n for n in names if not is_environment_name(n)]
+    return (sorted(n for n in names if is_environment_name(n))
+            + sorted(n for n in plain if "." not in n and "_" not in n)
+            + sorted(n for n in plain if "." not in n and "_" in n)
+            + sorted(n for n in plain if "." in n))
+
+
+def is_environment_name(n):
+    """`env:` then an environment's name: how confirmRemove names an environment taken
+    out (stage 6.1c-2). A component's, a database's and a host's name hold no `:`."""
+    return isinstance(n, str) and n.startswith(ENVIRONMENT_PREFIX)
 
 
 def is_database_name(n):
@@ -891,10 +999,13 @@ def is_database_name(n):
 
 
 def is_removal_name(n):
-    """A component's name (no dot, no `_`), a database's (a `_`, stage 6.1c-1) or a
-    host's (a dot): what confirmRemove may name."""
+    """An environment's name (`env:` first, stage 6.1c-2), a component's (no dot, no
+    `_`), a database's (a `_`, stage 6.1c-1) or a host's (a dot): what confirmRemove may
+    name."""
     if not isinstance(n, str):
         return False
+    if is_environment_name(n):
+        return ENVIRONMENT_RE.fullmatch(n) is not None
     if "." in n:
         return HOST_RE.fullmatch(n) is not None
     if "_" in n:
@@ -903,10 +1014,11 @@ def is_removal_name(n):
 
 
 def remove_argument(value):
-    """The components, the databases and the addresses `confirmRemove` names, in
-    removal_order, or None when it is not one or more names, each once, separated by
-    commas: a name with a dot is a host's; one with `_` a database's, by the rule of
-    database names; any other a component's, by the rule of component names."""
+    """The environments, the components, the databases and the addresses `confirmRemove`
+    names, in removal_order, or None when it is not one or more names, each once,
+    separated by commas: a name that starts with `env:` is an environment's; one with a
+    dot a host's; one with `_` a database's, by the rule of database names; any other a
+    component's, by the rule of component names."""
     names = value.split(",") if isinstance(value, str) else []
     if not names or len(names) > MAX_CARRIED_LINES or len(set(names)) != len(names) \
             or not all(is_removal_name(n) for n in names):
@@ -1077,9 +1189,16 @@ class Apply(object):
 
     def say_closed(self):
         names = self.carry["closedAtOnce"]
-        if names:
-            self.say(CLOSED_AT_ONCE, CLOSED_AT_ONCE % _join(
-                "the service of %s" % n for n in names))
+        if not names:
+            return
+        services = _join("the service of %s" % n for n in names)
+        if self.source is not None and PP.environment_out(self.decl()):
+            # Stage 6.1c-2: of an environment taken out, before the merge and after it.
+            start = CLOSED_AT_ONCE.split("%s")[0]
+            self.sentences = [x for x in self.sentences if not x.startswith(start)]
+            self.say(ENVIRONMENT_CLOSED, ENVIRONMENT_CLOSED % services)
+        else:
+            self.say(CLOSED_AT_ONCE, CLOSED_AT_ONCE % services)
 
     def say_no_project(self, names):
         """The close at once found no GCP project in these environments: one line each,
@@ -1259,7 +1378,8 @@ class Apply(object):
             return []
         lines = PP.answer_lines(plan)
         if plan.failure is None:
-            if _row(plan, "environment dev") is not None and not plan.outputs.get("urls"):
+            row = _row(plan, "environment dev")
+            if row is not None and not removal_row(row) and not plan.outputs.get("urls"):
                 lines.append(NOTHING_DEPLOYED)
         return lines
 
@@ -1405,6 +1525,7 @@ class Apply(object):
             self.waiting_removal = self.removes(p)
         # Closing at once: before every other stop of the run, a wrong confirmRemove
         # included (closing can only close).
+        self.say_closed()  # what an earlier command closed, in this declaration's words
         self.close_at_once(p)
         self.close_undeclared(p)
         # confirmRemove names exactly the components and the addresses this first plan
@@ -1475,6 +1596,9 @@ class Apply(object):
         if self.carry["closeDone"]:
             return
         d = self.decl()
+        if PP.environment_out(d):
+            self.close_environment_out(p, names)
+            return
         # Left open by the pass: only what the folder AND the repository's copy declare
         # public. A component the folder alone declares public is not merged yet, so a
         # service of it that is open is closed as any other.
@@ -1514,6 +1638,37 @@ class Apply(object):
         # Done only when every environment's project was found: otherwise the next
         # command of the run tries again.
         self.carry["closeDone"] = not self.carry["closeNoProject"]
+
+    def close_environment_out(self, p, names):
+        """The close at once of an environment taken out (stage 6.1c-2, a declaration
+        with `cloud` and no `environments`): the plan's `closes` is every tooling's
+        service of the environment that it read open or in between. Under any
+        confirmation, before the merge and after it, they are closed now, before every
+        other stop of the run, by one gcp_deploy-setup closeOnly=yes on the GCP project
+        the plan read them in, with exactly those components and no `public`: the pass
+        leaves none of them open. A project the plan does not name, or one that is not
+        the environment's by the tooling's rule of names, or a pass that does not end
+        well, ends the run there."""
+        d = self.decl()
+        names = [n for n in names if COMPONENT_RE.fullmatch(n)]
+        if not names:
+            return
+        stop = (lambda said: self.close_stop(names, said))
+        environment = p.outputs.get("environment")
+        environment = environment if isinstance(environment, dict) else {}
+        name, project_id = environment.get("name"), environment.get("projectId")
+        if name != PP.ENVIRONMENT or not isinstance(project_id, str) \
+                or not PROJECT_ID_RE.fullmatch(project_id) \
+                or common.environment_of(project_id, d.name) != name:
+            stop([])
+        closed = self.security_pass(d, name, project_id, "the close of %s" % _join(names),
+                                    stop, args=undeclared_close_args(d, name, project_id,
+                                                                     names))
+        for n in closed:
+            if n in names and n not in self.carry["closedAtOnce"]:
+                self.carry["closedAtOnce"].append(n)
+        self.carry["closeDone"] = True
+        self.say_closed()
 
     def security_pass(self, d, environment, project_id, what, stop, keep=None,
                       taken_out=(), args=None):
@@ -1632,7 +1787,7 @@ class Apply(object):
 
     def environment_acting(self, plan):
         return [row for row in plan.items if row[0] in ENVIRONMENT_ITEMS
-                and row[2] != NONE and not owner_row(plan, row)]
+                and row[2] != NONE and not owner_row(plan, row) and not removal_row(row)]
 
     def exposes(self, plan):
         return plan.outputs.get("exposes") is True
@@ -1772,7 +1927,7 @@ class Apply(object):
             # A removal the plan lists has its own item, with the exact command; the
             # item confirm stays for whatever else the plan makes.
             removing = self.removes(p)
-            others = [row for row in p.items if row[2] != NONE and row[0] != "removals"
+            others = [row for row in p.items if row[2] != NONE and not removal_row(row)
                       and not owner_row(p, row)]
             items = [item("confirm", CONFIRM_HOW)] if (others or not removing) else []
             if removing:
@@ -2058,6 +2213,10 @@ class Apply(object):
         if only == {PP.SETTINGS_FILE} and not ci_written:
             # Nothing but the settings file of Claude Code is proposed.
             return SETTINGS_TITLE
+        reads = getattr(plan, "reads", None)
+        if PP.environment_out(d) and getattr(reads, "repository_environments", None):
+            # Stage 6.1c-2: the change takes the environment out.
+            return "Remove the environment %s" % ", ".join(reads.repository_environments)
         if not d.components:
             return "Change the project declaration"
         among = list(plan.outputs.get("changed") or []) + list(self.written)
@@ -2261,6 +2420,16 @@ class Apply(object):
         away. Stage 6.1c-1: also a change that takes `"database": true` off a component,
         or leaves no component with it (the plan's database_off_lines)."""
         reads = self.first.reads
+        if PP.environment_out(reads.decl) and getattr(reads, "repository_environments", None):
+            # Stage 6.1c-2: the change takes the environment out, and one sentence stands
+            # for all of it (the plan's environment_folder_lines), the database's and the
+            # close at once beside it.
+            lines = [l for l in PP.folder_removes_lines(reads) if isinstance(l, str)]
+            if not lines:
+                return None
+            full = " ".join(lines)
+            short = full if len(full) <= NOTE_LIMIT else PP.ENVIRONMENT_FOLDER_LINE
+            return (full, short, ENVIRONMENT_REMOVES_SHORT, lines)
         if self.components_taken_out() or (
                 hasattr(reads, "repository_components") and PP.database_off_lines(reads)):
             lines = [l for l in PP.folder_removes_lines(self.first.reads)
@@ -3366,6 +3535,12 @@ class Apply(object):
         removing = self.removes(p)
         if self.remove_arg is None or (not removing and self.carry["removal"] is None):
             return
+        R = self.carry["removal"]
+        if (R["environment"] is not None) if R is not None else (
+                PP.ENVIRONMENT_NAME in removing and PP.ENVIRONMENT_NAME in self.remove_arg):
+            # Stage 6.1c-2: an environment taken out, one name for all of it.
+            self.environment_removal_step(p, removing)
+            return
         classes = dict((x.get("host"), x.get("removal")) for x in
                        p.outputs.get("notDeclared") or [] if isinstance(x, dict))
         hosts = [h for h in removing if "." in h and h in self.remove_arg
@@ -3375,28 +3550,7 @@ class Apply(object):
             new = self.removal_of(p, removing)
             if not hosts and not new["pieces"] and new["database"] is None:
                 return
-        v = self.source.reads.values
-        try:
-            domain = v.get("domain") or self.defaults("domain")
-            secret = v.get("dnsSecret") or self.defaults("platform.dns.secret")
-            shared_name = v.get("sharedProject") or self.defaults("platform.shared.project")
-        except PP.Invalid:
-            self.removal_stop([REMOVALS_NOT_READ], [item("removals", REMOVALS_HOW)], True)
-        # The shared project: it keeps the DNS key, and its policy tells a database
-        # component's account (gcp_deploy-remove reads it). Nothing is removed without it.
-        r = self.call(CLOUD, "gcp_environment-describe",
-                      {"project": shared_name, "platform": "shared"}, read_only=True,
-                      what="the shared project", step=False)
-        shared = _out(r).get("projectId")
-        if _status(r) != "unchanged" or _out(r).get("exists") is not True or not shared:
-            if _status(r) == "unchanged":
-                sentence = REMOVE_SHARED_NOT_READY
-            elif first_sentence(r).startswith("More than one GCP project"):
-                sentence = SHARED_AMBIGUOUS
-            else:
-                sentence = SHARED_UNREADABLE
-            self.removal_stop([sentence], [item("removals", REMOVALS_HOW)])
-        self.shared_project_id = shared
+        shared, secret, domain = self.removal_shared()
         sentences, items = [], []
         failed = stop = False
         self.hosts_gone = set()
@@ -3428,6 +3582,337 @@ class Apply(object):
             self.removal_stop(sentences, items, failed)
 
     hosts_gone = None  # the hosts this command's removal found removed or absent
+
+    def removal_shared(self):
+        """(the shared project's id, the DNS secret's name, the domain): what every
+        removal reads first. The shared project keeps the DNS key, and its policy tells
+        a database component's account (gcp_deploy-remove reads it). Nothing is removed
+        without it: the run stops here."""
+        v = self.source.reads.values
+        try:
+            domain = v.get("domain") or self.defaults("domain")
+            secret = v.get("dnsSecret") or self.defaults("platform.dns.secret")
+            shared_name = v.get("sharedProject") or self.defaults("platform.shared.project")
+        except PP.Invalid:
+            self.removal_stop([REMOVALS_NOT_READ], [item("removals", REMOVALS_HOW)], True)
+        r = self.call(CLOUD, "gcp_environment-describe",
+                      {"project": shared_name, "platform": "shared"}, read_only=True,
+                      what="the shared project", step=False)
+        shared = _out(r).get("projectId")
+        if _status(r) != "unchanged" or _out(r).get("exists") is not True or not shared:
+            if _status(r) == "unchanged":
+                sentence = REMOVE_SHARED_NOT_READY
+            elif first_sentence(r).startswith("More than one GCP project"):
+                sentence = SHARED_AMBIGUOUS
+            else:
+                sentence = SHARED_UNREADABLE
+            self.removal_stop([sentence], [item("removals", REMOVALS_HOW)])
+        self.shared_project_id = shared
+        return shared, secret, domain
+
+    # -- the removal of an environment taken out (stage 6.1c-2) ---------------------
+
+    def environment_merged(self, p):
+        """The plan `p` is of an environment taken out, merged: its declaration (and the
+        folder's, read by the run's last update) has `cloud` and no `environments`, and
+        the plan read it as in the repository. Nothing of an environment is removed
+        from any other plan."""
+        return (PP.environment_out(p.reads.decl) and PP.environment_out(self.decl())
+                and getattr(p.reads, "environment_out", None) == PP.MERGED)
+
+    def environment_removal_of(self, p, removing):
+        """The carry's `removal` of an environment taken out, from the first plan (its
+        `removal.environment`), or None when that plan does not remove it by the rules
+        kept here: confirmRemove names `env:dev`, the plan's `removes` lists it, and the
+        plan is of an environment taken out, merged (environment_merged).
+
+        - the hosts: those the plan removes and read `removable` (its `notDeclared`);
+        - the pieces: each account's `roles` and `user`, and nothing else of a
+          component (its service, its account and its images go with the GCP project);
+        - the database: by stage 6.1c-1's rule (removal_of);
+        - the CI secrets the plan read in the repository;
+        - the GCP project: the plan's word of it, and its id. The run deletes it only
+          when that word is `removable`, and it is taken as `kept` when this module
+          takes less than the plan found: a host not removable, a piece or a database
+          the plan names and the rules here refuse, or no id."""
+        name = PP.ENVIRONMENT
+        o = p.outputs.get("removal")
+        o = o if isinstance(o, dict) else {}
+        e = o.get("environment")
+        if not isinstance(e, dict) or e.get("name") != name \
+                or PP.ENVIRONMENT_NAME not in removing \
+                or PP.ENVIRONMENT_NAME not in (self.remove_arg or []) \
+                or not self.environment_merged(p):
+            return None
+        d = self.decl()
+        classes = dict((x.get("host"), x.get("removal")) for x in
+                       p.outputs.get("notDeclared") or [] if isinstance(x, dict))
+        named = e.get("hosts") if isinstance(e.get("hosts"), list) else []
+        hosts = sorted(set(h for h in named if isinstance(h, str) and HOST_RE.fullmatch(h)
+                           and classes.get(h) == PP.REMOVABLE))
+        given = e.get("pieces") if isinstance(e.get("pieces"), dict) else {}
+        pieces = {}
+        for c in sorted(c for c in given if isinstance(c, str)):
+            v = given[c]
+            if COMPONENT_RE.fullmatch(c) and isinstance(v, list) and v \
+                    and _ordered(v, ("roles", "user")):
+                pieces[c] = list(v)
+        listed = e.get("secrets") if isinstance(e.get("secrets"), list) else []
+        secrets = [n for n in common.CI_SECRET_NAMES if n in listed]
+        project = e.get("project") if e.get("project") in PROJECT_PLANNED else "kept"
+        found = p.outputs.get("environment")
+        found = found if isinstance(found, dict) else {}
+        pid = found.get("projectId")
+        if found.get("name") != name or not isinstance(pid, str) \
+                or not PROJECT_ID_RE.fullmatch(pid) \
+                or common.environment_of(pid, d.name) != name:
+            pid = None
+        proposed = o.get("database")
+        db = proposed
+        if not (isinstance(db, str) and db in removing and db in self.remove_arg
+                and db == d.database and self.database_unused(p)):
+            db = None
+        if pid is None:
+            # Nothing in a GCP project is asked for without its id.
+            hosts, pieces = [], {}
+            project = "absent" if project == "absent" else "kept"
+        if project == "removable" and (
+                len(hosts) != len(named) or set(pieces) != set(given)
+                or any(c != PP.REMOVABLE for c in classes.values())
+                or (proposed is not None and db is None)):
+            project = "kept"
+        return new_removal(pieces, db, o.get("start") is True,
+                           new_environment(name, pid, hosts, secrets, project))
+
+    def environment_removal_step(self, p, removing):
+        """The removal of an environment taken out, under confirmRemove=env:dev[,<db>],
+        in the design's order, each piece from the first plan of the first command that
+        reached it (the carry's `removal`; a later command of the run, and a plan made
+        after an update of the folder, never add to it): the addresses (the DNS records,
+        then the mappings, five hosts a call); each account's two roles on the shared
+        project; the start of a stopped instance when a user or the database is to go;
+        the database, its copy read back first; the database users; the repository's
+        four CI secrets; then, only by the gate (project_holds), the GCP project itself,
+        which takes with it the services, the accounts, the images and the CI identity.
+        Whatever is left outside the project holds it: it stays, and the answer says
+        what holds it."""
+        R = self.carry["removal"]
+        if R is None:
+            R = self.environment_removal_of(p, removing)
+            if R is None:
+                return
+            self.carry["removal"] = R
+        E = R["environment"]
+        name_item = "removal: %s" % PP.ENVIRONMENT_NAME
+        pid = E["projectId"]
+        found = p.outputs.get("environment")
+        found = found if isinstance(found, dict) else {}
+        if not self.environment_merged(p) or (
+                pid is not None and E["projectGone"] is None
+                and found.get("projectId") != pid):
+            # This command's first plan no longer reads the environment this run began
+            # to remove (the declaration, or the GCP project the labels find).
+            self.removal_stop([PROJECT_CHANGED], [item(name_item, ENVIRONMENT_HOW)])
+        self.project_id = pid
+        sentences, items = [], []
+        failed = False
+        shared = None
+        if E["hosts"] or R["pieces"] or R["database"] or E["project"] == "removable":
+            shared, secret, domain = self.removal_shared()
+        # 1. the addresses
+        if "hosts" not in E["done"] and shared is not None:
+            self.hosts_gone = set(E["hostsGone"])
+            stop = False
+            left = [h for h in E["hosts"] if h not in E["hostsGone"]]
+            for batch in PP.removal_batches(left):
+                failed, stop = self.removal_batch(batch, E["hosts"], shared, secret, domain,
+                                                  sentences, items, failed)
+                for h in batch:
+                    if h in self.hosts_gone and h not in E["hostsGone"]:
+                        E["hostsGone"].append(h)
+                if stop:
+                    break
+            if stop:
+                # Nothing after the addresses was removed (their sentence says so).
+                items.append(item(name_item, ENVIRONMENT_HOW))
+                self.removal_stop(sentences, items, failed)
+            E["done"].append("hosts")
+        # 2 to 5. the roles, the start, the database, the users (stage 6.1c-1's phases;
+        # no service, account or image is a piece here)
+        if shared is not None:
+            failed = self.removal_phases(shared, sentences, items) or failed
+        # 6. the CI secrets
+        if not self.halted and "secrets" not in E["done"]:
+            failed = self.phase_secrets(sentences) or failed
+            E["done"].append("secrets")
+        # 7. the GCP project, by the gate
+        said = False
+        if not self.halted and "project" not in E["done"]:
+            before = len(sentences)
+            failed = self.phase_project(shared, sentences) or failed
+            said = len(sentences) > before
+            E["done"].append("project")
+        self.say_components_removed()
+        for h in E["hosts"]:
+            x = item("removal: %s" % h, REMOVAL_HOW % h)
+            if h not in E["hostsGone"] and x not in items:
+                items.append(x)
+        if any(h not in E["hostsGone"] for h in E["hosts"]):
+            sentences.append(REMOVALS_NOT_ALL)
+        if not E["secretsGone"]:
+            items.append(item("removal: ci secrets", SECRETS_REMOVE_HOW))
+        if pid is not None and E["project"] != "absent" and E["projectGone"] is None:
+            # The project stays: what holds it.
+            holds = self.project_holds()
+            if E["project"] == "blocked":
+                sentences.append(PROJECT_STAYS_BLOCKED % pid)
+            elif E["project"] != "removable":
+                sentences.append(PROJECT_STAYS_KEPT % pid)
+            elif holds:
+                sentences.append(PROJECT_STAYS % (pid, _join(holds)))
+            elif not said:
+                sentences.append(PROJECT_NOT_REMOVED % pid)
+            items.append(item(name_item, PROJECT_HOW % pid))
+        if items:
+            self.removal_stop(sentences, items, failed)
+
+    def environment_named(self):
+        """The run's removal is an environment's, and confirmRemove names it."""
+        R = self.carry["removal"]
+        return R is not None and R["environment"] is not None \
+            and PP.ENVIRONMENT_NAME in (self.remove_arg or [])
+
+    def phase_secrets(self, sentences):
+        """github_variables-remove: mode=apply when the first plan read one of the four
+        CI secrets in the repository (the skill reads them again and removes only those
+        four names); mode=plan, a read, when it read none, so that the gate knows the
+        four are absent in this run. `secretsGone` only when the answer names the four,
+        each `removed` or `absent`. True when it failed."""
+        E = self.carry["removal"]["environment"]
+        d = self.decl()
+        removing = bool(E["secrets"])
+        if removing and not self.environment_named():
+            raise AssertionError("secrets that are not to remove would be removed")
+        r = self.call(GH, "github_variables-remove",
+                      {"owner": d.owner, "name": d.repo_name,
+                       "mode": "apply" if removing else "plan"}, read_only=not removing,
+                      what="the removal of the CI secrets")
+        o = _out(r)
+        st = _status(r)
+        names = common.CI_SECRET_NAMES
+        took = [n for n in names
+                if removing and isinstance(o.get("removed"), list) and n in o["removed"]]
+        if took or (removing and st in ("removed", "failed")):
+            self.mark_changed()  # a delete ran, or may have
+        if took:
+            E["secretsRemoved"] = [n for n in names if n in took or n in E["secretsRemoved"]]
+            self.add_line("github_variables-remove: removed")
+        states = o.get("secrets")
+        E["secretsGone"] = (st in ("removed", "unchanged") and isinstance(states, dict)
+                            and sorted(states) == sorted(names)
+                            and all(states[n] in SECRET_GONE for n in names))
+        if not E["secretsGone"]:
+            if removing or st == "failed":
+                # The skill's own sentences of what failed: they hold no word of
+                # GitHub's answer (what was removed is said from the carry).
+                sentences.extend(l for l in _answer(r)[:6] if l not in sentences
+                                 and not l.startswith("These secrets "))
+            sentences.append(SECRETS_LEFT)
+        return st == "failed"
+
+    def project_holds(self):
+        """The gate of the GCP project's delete: what of the environment outside its
+        GCP project is left, or may be, in this run (and in its earlier commands, by the
+        carry), as the answer names it. [] only when every address of the removal ended
+        removed or absent, every account's roles and user ended removed or absent, the
+        database ended removed or absent or was never proposed, and the four CI secrets
+        ended removed or absent. Anything kept, blocked, failed or not read holds the
+        project: gcp_environment-remove mode=apply is not invoked."""
+        R = self.carry["removal"]
+        E = R["environment"]
+        parts = []
+        left = [h for h in E["hosts"] if h not in E["hostsGone"]]
+        if left:
+            parts.append(PP.addresses_text(left))
+        elif E["hosts"] and "hosts" not in E["done"]:
+            parts.append("its addresses")
+        access = [c for c, v in R["pieces"].items()
+                  if c in R["held"] or c in R["kept"]
+                  or ("roles" in v and "roles" not in R["done"])
+                  or ("user" in v and (c not in R["usersGone"] or "users" not in R["done"]))]
+        if access:
+            parts.append("the database access of %s" % _join(access))
+        if R["database"] is not None and (R["databaseGone"] not in DATABASE_GONE
+                                          or "database" not in R["done"]):
+            parts.append("the database %s" % R["database"])
+        if not E["secretsGone"] or "secrets" not in E["done"]:
+            parts.append("the CI secrets of the repository")
+        return parts
+
+    def environment_services(self):
+        """The APIs the tooling enables in an environment's GCP project, as the plan
+        gives them to the project's check: its list, and the Cloud SQL Admin API."""
+        services = list(self.source.reads.values["services"])
+        if "sqladmin.googleapis.com" not in services:
+            services.append("sqladmin.googleapis.com")
+        return services
+
+    def phase_project(self, shared, sentences):
+        """gcp_environment-remove mode=apply, the run's last removal, only when the
+        first plan read the GCP project `removable` and the gate holds nothing
+        (project_holds). The skill checks the project again, whole, and refuses by
+        itself while an account of it holds a role on the shared project. True when it
+        failed."""
+        E = self.carry["removal"]["environment"]
+        pid = E["projectId"]
+        if pid is None or shared is None or E["project"] != "removable" \
+                or self.project_holds():
+            return False
+        self.only_project(pid, shared)
+        d = self.decl()
+        r = self.call(CLOUD, "gcp_environment-remove",
+                      {"projectId": pid, "project": d.name, "environment": E["name"],
+                       "region": d.region, "services": ",".join(self.environment_services()),
+                       "sharedProjectId": shared, "mode": "apply"},
+                      what="the removal of the GCP project")
+        o = _out(r)
+        st = _status(r)
+        if st in ("removed", "failed"):
+            self.mark_changed(cloud=True)  # the delete ran, or may have
+        if st == "removed" and o.get("projectId") == pid and o.get("state") == "removed":
+            E["projectGone"] = "removed"
+            self.add_line("gcp_environment-remove: removed")
+            return False
+        if st == "unchanged" and o.get("projectId") == pid and o.get("state") == "absent":
+            # Already being deleted, or gone: the skill's sentence, and nothing removed
+            # by this run.
+            E["projectGone"] = "absent"
+            for l in _answer(r)[:1]:
+                if l not in self.sentences:
+                    self.sentences.append(l)
+            return False
+        # Blocked, kept or failed: the skill's own sentences say what holds it.
+        sentences.extend(l for l in (_answer(r)[:10] or [PROJECT_NOT_REMOVED % pid])
+                         if l not in sentences)
+        return st == "failed"
+
+    def only_project(self, pid, shared):
+        """Right before gcp_environment-remove is invoked in mode=apply: confirmRemove
+        names the environment; the project is the one the run's removal took from its
+        first plan, read `removable` there, the environment's by the tooling's rule of
+        names and never the shared project; this command's first plan is still of the
+        environment taken out, merged; and the gate holds nothing. Anything else is a
+        bug of this module, and nothing is invoked then."""
+        R = self.carry["removal"]
+        E = (R or {}).get("environment")
+        if not (E is not None and self.environment_named() and not self.halted
+                and E["project"] == "removable" and E["projectId"] == pid
+                and E["projectGone"] is None and shared and pid != shared
+                and common.environment_of(pid, self.decl().name) == E["name"]
+                and self.first is not None and self.environment_merged(self.first)
+                and not self.project_holds()):
+            raise AssertionError("a GCP project that is not to remove would be removed: %s"
+                                 % pid)
 
     def removal_of(self, p, removing):
         """The carry's `removal` (new_removal) from the first plan: each component's
@@ -3526,7 +4011,8 @@ class Apply(object):
     def removal_item(self, c):
         """The item of a component, or of a declared component's database access, that
         was not all removed."""
-        if c in self.decl().names:
+        R = self.carry["removal"]
+        if c in self.decl().names or (R is not None and R["environment"] is not None):
             return item("removal: %s" % c, ACCESS_HOW % c)
         return item("removal: %s" % c, COMPONENT_HOW % c)
 
@@ -3771,6 +4257,8 @@ class Apply(object):
             return False
         named = [n for n in ([R["database"]] if R["database"] else []) + users
                  if n in (self.remove_arg or [])]
+        if self.environment_named():
+            named += users  # an environment's accounts go under its own name
         if not named:
             return False
         if not (self.carry["startAsked"] or self.carry["startedInstance"]):
@@ -4043,7 +4531,9 @@ class Apply(object):
         copied = dict((c.get("name"), c) for c in copy or [] if isinstance(c, dict))
         refused = []
         for c in components:
-            ok = c in R["pieces"] and piece in R["pieces"][c] and c in (self.remove_arg or [])
+            named = self.environment_named() if R["environment"] is not None \
+                else c in (self.remove_arg or [])
+            ok = c in R["pieces"] and piece in R["pieces"][c] and named
             if (own.get(c) or {}).get("database") is True \
                     or (copied.get(c) or {}).get("database"):
                 ok = False
@@ -4104,8 +4594,9 @@ class Apply(object):
         order = [x["component"] for x in self.carry["componentsRemoved"]]
         order += [c for c in (R.get("pieces") or {}) if c in gone and c not in order]
         said = []
+        E = R.get("environment")
         for c in order:
-            if c in d.names and c not in entries:
+            if (c in d.names or E is not None) and c not in entries:
                 said += access_sentences(c, gone.get(c, ()))
             else:
                 x = entries.get(c) or {"component": c, "service": "absent", "account": None}
@@ -4120,6 +4611,13 @@ class Apply(object):
                 said += [COPY_LINE % (db, copy, until), RESTORE_LINE,
                          RESTORE_CREATE % (db, instance),
                          RESTORE_IMPORT % (instance, copy, db)]
+        if E is not None:
+            # Stage 6.1c-2: the CI secrets, then the GCP project and how to bring it back.
+            if E["secretsRemoved"]:
+                said.append(SECRETS_REMOVED % ", ".join(E["secretsRemoved"]))
+            if E["projectGone"] == "removed":
+                pid = E["projectId"]
+                said += [PROJECT_REMOVED_LINE % pid, UNDELETE_LINE % (pid, pid)]
         self.sentences = [s for s in self.sentences if s not in self.removal_said]
         for sentence in said:
             if sentence not in self.sentences:
@@ -4130,7 +4628,16 @@ class Apply(object):
         """Right before each removing skill is invoked in mode=apply: every host it is
         given is one this command's first plan removes and confirmRemove names. Anything
         else reaching this point is a bug of this module, and nothing is invoked then."""
-        refused = [h for h in hosts if h not in removing or h not in (self.remove_arg or [])]
+        R = self.carry["removal"]
+        if R is not None and R["environment"] is not None:
+            # Stage 6.1c-2: the hosts of an environment go under its own name, and only
+            # those the run's removal took from its first plan.
+            named = self.environment_named()
+            refused = [h for h in hosts if not named or h not in R["environment"]["hosts"]
+                       or h not in removing]
+        else:
+            refused = [h for h in hosts
+                       if h not in removing or h not in (self.remove_arg or [])]
         if not hosts or refused or len(hosts) > PP.REMOVAL_BATCH:
             raise AssertionError("a host that is not to remove would be removed: %s"
                                  % ", ".join(refused))
@@ -4264,7 +4771,7 @@ class Apply(object):
                 if holds:
                     continue
                 how = self.creation_wait() if self.project else GENERATE_HOW
-            elif name == "removals":
+            elif removal_row((name, st, act)):
                 out.append(self.remove_item(p))
                 continue
             elif name == "environment dev" and act == "create" and not self.project:

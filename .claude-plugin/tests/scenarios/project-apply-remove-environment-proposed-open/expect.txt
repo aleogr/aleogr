@@ -1,0 +1,19 @@
+# Stage 6.1c-2, before the merge: the folder's declaration, changed and not merged, has
+# `cloud` and no `environments`; the repository's copy still has the environment, with web
+# public. Under confirm=yes the service of web is closed at once, before the proposal, by
+# one security pass over the project the plan found; the pull request says what applying
+# the change after the merge removes. Nothing is removed before the merge.
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+ORDER run services update demo-web --invoker-iam-check >> ^gh pr create
+NOT_CALLED ^run services update demo-api|--no-invoker-iam-check|--no-iap|add-iam-policy-binding
+COUNT 1 ^gh pr create
+CALLED ^gh pr create .*--title "?Remove the environment dev"? 
+CALLED ^gh pr create .*--body "?Proposed by aleogr\. Applying this after the merge removes the environment dev, with its GCP project, under confirmRemove\. Applying this after the merge removes the database demo_dev, after a copy kept 30 days, under confirmRemove\. Its service is closed at once by this run\."?$
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^Closed at once: the service of web no longer answers without the login\.$
+OUTPUT ^Applying this after the merge removes the environment dev, with its GCP project, under confirmRemove\.$
+OUTPUT "item": "pull request #7 is open"
+OUTPUT "status": "updated"
+NOT_CALLED delete|remove-iam-policy-binding|domain-mappings (create|delete)|--request (DELETE|POST|PUT|PATCH)|^sql (export|import|instances (patch|restart))|^gh (secret|variable) (set|delete|remove)
+OUTPUT_NOT -remove|was removed|stays open to the public|may still be open

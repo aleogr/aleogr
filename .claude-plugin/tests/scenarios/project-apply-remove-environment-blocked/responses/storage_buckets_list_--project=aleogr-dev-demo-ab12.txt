@@ -1,0 +1,7 @@
+[
+  {
+    "storage_url": "gs://demo-uploads/",
+    "name": "demo-uploads",
+    "location": "US-CENTRAL1"
+  }
+]

@@ -1,0 +1,20 @@
+# Stage 6.1c-2: the owner takes the environment dev out of a declaration that has
+# everything an environment gives: two tenants, a component with the database (api) and a
+# public component with an address (web). environment=dev remove=yes takes out
+# `environments` with its tenants, and of every component `address`, `public` and
+# `database`; the components and `cloud` stay. The answer names what left, and says that
+# nothing is removed in the cloud by this: only the declaration changes, and no command of
+# a provider is run.
+# A model scenario of stage 6.1c-2 (the declaration loses its environment).
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.api, components\.web, environments\.dev\.$
+OUTPUT ^The environment .dev. left the declaration, with its tenants: .acme., .globex.\.$
+OUTPUT ^The component .api. lost .database.\.$
+OUTPUT ^The component .web. lost .address., .public.\.$
+OUTPUT ^Nothing is removed in the cloud by this: /aleogr:project-apply confirm=yes proposes the change, and after the merge shows what it would remove\.$
+OUTPUT "changes": \["components\.api", "components\.web", "environments\.dev"\]
+FILE .aleogr/project.json ^    \{ "name": "api", "stack": "go", "path": "services/api", "version": "1\.27" \},$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27" \}$
+FILE .aleogr/project.json ^  "cloud": \{ "provider": "gcp", "region": "us-central1" \}$
+FILE_NOT .aleogr/project.json environments|tenants|acme|globex|address|public|database
+NOT_CALLED .
