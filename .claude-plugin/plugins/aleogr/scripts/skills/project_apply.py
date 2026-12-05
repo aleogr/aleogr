@@ -3705,6 +3705,11 @@ class Apply(object):
                 or any(c != PP.REMOVABLE for c in classes.values())
                 or (proposed is not None and db is None)):
             project = "kept"
+        if proposed is not None and db is None:
+            # The plan proposed the database and this run does not take it: it is left,
+            # so no role and no user goes either. The roles are the evidence the next
+            # plan reads, and a user is never removed before its database.
+            pieces = {}
         return new_removal(pieces, db, o.get("start") is True,
                            new_environment(name, pid, hosts, secrets, project))
 

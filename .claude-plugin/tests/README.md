@@ -553,7 +553,7 @@ per piece that holds the GCP project; the two new shapes, their golden commands 
 refusals under another skill or in another shape, and the reads of the project's check pinned
 with their write neighbours, in `test_writes.py` and `test_refusals.py`; `TestEnvironmentRemoval`
 of `test_tenants.py`, for `project-declare environment=dev remove=yes`; `confirmRemove` with an
-environment in `test_project_apply.py`), 2667 tests at the end of stage 6.1c-2, with the fixes
+environment in `test_project_apply.py`), 2668 tests at the end of stage 6.1c-2, with the fixes
 of its review (the roles removed last, `TestTheRolesGoLast`, and the evidence of a stopped
 instance, `TestTheEvidence`):
 

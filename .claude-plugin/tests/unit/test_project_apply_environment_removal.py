@@ -748,6 +748,29 @@ class TestTheRolesGoLast(unittest.TestCase):
         self.assertIsNone(skill._valid_carry(c))
 
 
+    def test_a_database_the_run_does_not_take_keeps_every_role_and_user(self):
+        # The second review's finding: env:dev alone was confirmed against a plan that
+        # named no database, the run was cut before its removal, and the first plan of
+        # the next command names the database too. The database is not taken (it was
+        # not confirmed), so nothing of the access goes: the roles stay as the evidence.
+        ch = {"protection": ("protection", "missing", "create"),
+              "settings": ("settings", "differs", "update")}
+        rows = [ch.get(r[0], r) for r in OUT_ROWS] + [TAKEN_OUT]
+        ctx = FakeCtx(step=[True, False])
+        p1 = eplan(database_=None, pieces={"web": ["user"]}, project="kept", rows=rows)
+        run(p1, answers(), args={"confirmRemove": ENV}, ctx=ctx, last=p1)
+        carry = ctx.continued[1]
+        self.assertIsNone(carry["removal"])
+        h2 = Harness([eplan(), eplan()], answers(), args={"confirmRemove": ENV},
+                     carry=copy.deepcopy(carry)).run()
+        self.assertEqual(parts(h2), [])
+        self.assertNotIn("gcp-cloud-sql_database-remove", names(h2))
+        self.assertEqual(deleted(h2), [])
+        R = h2.carry["removal"]
+        self.assertEqual((R["pieces"], R["database"], R["environment"]["project"]),
+                         ({}, None, "kept"))
+
+
 class TestTheGate(unittest.TestCase):
     """One test per piece that holds the project: the delete is never invoked."""
 
