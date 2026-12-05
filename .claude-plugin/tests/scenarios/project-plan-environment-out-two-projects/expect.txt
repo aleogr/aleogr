@@ -1,0 +1,11 @@
+# Stage 6.1c-2, the wrong project: the labels of dev find two GCP projects (one brought
+# back with `gcloud projects undelete` after the environment was declared again, say).
+# The plan picks none: it ends failed with the read's sentence, before any other read of
+# the cloud and before the secrets, and proposes nothing.
+CALLED ^projects list --filter=labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+NOT_CALLED ^(projects describe|billing|services|beta|run|iam|iap|sql|storage|artifacts|secrets|curl|gh secret)
+OUTPUT ^More than one GCP project has the labels aleogr-project=demo and aleogr-environment=dev \(aleogr-dev-demo-ab12, aleogr-dev-demo-cd34\): none was picked\.$
+OUTPUT "status": "failed"
+OUTPUT "item": "environment dev"
+OUTPUT_NOT ^\||This plan removes|"removes"|"removal"|"closes"|taken out
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)|^gh api .*-X|^gh (secret|variable) (set|delete|remove)

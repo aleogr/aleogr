@@ -1,0 +1,15 @@
+# Stage 6.1c-2: the GCP project of dev is gone (deleted by an earlier run, which a plan no
+# longer finds by its labels) and two of the four CI secrets are still in the repository:
+# a run cut before the secrets, or secrets set again by hand. What is left of the
+# environment is still removed, under the same name; another secret is never named.
+CALLED ^projects list --filter=labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+CALLED ^gh secret list --repo example-org/demo --json name$
+NOT_CALLED ^(projects describe|billing|services|beta|run|iam|iap|sql|storage|artifacts|secrets|curl)
+OUTPUT ^\| environment dev \| taken out \| remove \|$
+OUTPUT ^This plan removes the environment dev: the CI secrets of the repository: project-apply runs it only with confirmRemove=env:dev\.$
+OUTPUT "removes": \["env:dev"\]
+OUTPUT "removal": \{ "pieces": \{\}, "database": null, "start": false, "environment": \{ "name": "dev", "hosts": \[\], "pieces": \{\}, "secrets": \["GCP_PROJECT_ID", "GCP_IMAGE_PATH"\], "project": "absent" \} \}
+OUTPUT "environment": null
+OUTPUT "status": "would-update"
+OUTPUT_NOT OTHER_TOKEN|30 days|GCP project|its address|database access
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)|^gh api .*-X|^gh (secret|variable) (set|delete|remove)

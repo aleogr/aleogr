@@ -1,0 +1,685 @@
+"""Unit tests of project-plan's mode `environment out` (stage 6.1c-2): a declaration with
+`cloud` and no `environments`. The plan reads what is left of the environment dev (its
+GCP project, by the labels, and the repository's CI secrets) and, when something is,
+proposes its removal under one name, `env:dev`, the database apart.
+
+gather() is given test_project_plan's caller, which answers each invocation from canned
+result objects. The scenarios project-plan-environment-out-* cover the rest, in the
+direct mode.
+"""
+
+import copy
+import json
+import os
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from helpers import aleogr_common as common, load_skill  # noqa: E402
+import test_project_plan as base  # noqa: E402
+
+skill = base.skill
+res = base.res
+PID = base.PID
+SHARED = base.SHARED
+WEB, API = base.WEB, {"name": "api", "stack": "go", "path": "services/api",
+                      "version": "1.27"}
+NAMES = list(common.CI_SECRET_NAMES)
+OLD = "demo-dev.aleogr.dev"
+TENANT = "acme.demo-dev.aleogr.dev"
+ROW = ("environment dev", "taken out", "remove")
+SERVICES = ",".join(base.SERVICES + ["sqladmin.googleapis.com"])
+THIRTY = "Google keeps a deleted GCP project for 30 days."
+
+
+def out_decl(components=None, **extra):
+    """What project-declare environment=dev remove=yes leaves: `cloud`, no
+    `environments`, each component with its four keys."""
+    d = base.decl([WEB] if components is None else components, **extra)
+    d["cloud"] = {"provider": "gcp", "region": "us-central1"}
+    return d
+
+
+def with_environment(components=None, tenants=None):
+    """The repository's copy before the merge: the same project with its environment."""
+    d = base.decl(components or [dict(WEB, address="project", public=True)],
+                  environments=True)
+    if tenants:
+        d["environments"]["dev"]["tenants"] = list(tenants)
+    return d
+
+
+def projects(found=True, shared=True, sql=True, project_id=PID):
+    """gcp_environment-describe: the GCP project of dev by its labels, and the shared
+    project."""
+    def answer(args):
+        if args.get("platform") == "shared":
+            if not shared:
+                return res(exists=False, projectId=None, enabledServices=[])
+            return res(exists=True, projectId=SHARED, billingLinked=True,
+                       enabledServices=["sqladmin.googleapis.com"] if sql else [])
+        assert args == {"project": "demo", "environment": "dev"}, args
+        if not found:
+            return res(exists=False, projectId=None, billingLinked=False,
+                       enabledServices=[], labels={})
+        return res(exists=True, billingLinked=True, projectId=project_id,
+                   enabledServices=list(base.SERVICES))
+    return answer
+
+
+def checked(state="removable", findings=(), shared_roles=False):
+    """gcp_environment-remove's answer in mode=plan."""
+    def answer(args):
+        assert args["mode"] == "plan", args
+        status = {"removable": "would-remove", "blocked": "blocked"}.get(state, "unchanged")
+        return res(status, projectId=args["projectId"], state=state,
+                   findings=list(findings), sharedRoles=shared_roles)
+    return answer
+
+
+def secrets(*found):
+    """github_variables-remove's answer in mode=plan: the secrets that are there."""
+    return res("would-remove" if found else "unchanged",
+               secrets=dict((n, "removable" if n in found else "absent") for n in NAMES),
+               removed=[])
+
+
+def described(**differences):
+    """gcp_deploy-describe of the services of the list: {component: its differences}."""
+    return base.undeclared_described(**differences)
+
+
+def answers(found=True, left=(), services=("web",), accounts=(), **over):
+    a = {
+        "github_repo-describe": base.describe(),
+        "github_checkout-setup": res(state="equal", reason=None),
+        "github_pull-request-open": res(folder="ready", changed=[], openPullRequest=None),
+        "go_setup": res(route="not-asked", modules="not-asked"),
+        "github_ci-setup": res(local="as-declared", inRepository=True),
+        "gcp_environment-describe": projects(found),
+        "gcp_address-list": res(mappings=[]),
+        "gcp_deploy-list": res(
+            services=[base.run_service(n) for n in services], policyUnread=[],
+            accounts=[{"name": "demo-%s" % n, "component": n} for n in accounts]),
+        "gcp_deploy-describe": described(),
+        "gcp-cloud-sql_access-remove": base.access_removing(),
+        "gcp-cloud-sql_database-remove": base.database_removing(),
+        "gcp_environment-remove": checked(),
+        "github_variables-remove": secrets(*left),
+    }
+    a.update(over)
+    return a
+
+
+def not_merged(a, copy_of=None, changed=True, pull_request=None):
+    """The folder's change is not merged: the repository's copy has the environment."""
+    a["github_checkout-setup"] = res(state="differs", data={"repositoryCopy": {
+        "json": True, "value": copy_of or with_environment()}})
+    a["github_pull-request-open"] = res(
+        folder="ready", changed=[".aleogr/project.json"] if changed else [],
+        openPullRequest=pull_request)
+    return a
+
+
+def addresses(a, *hosts, **kw):
+    """The mappings and the records of `hosts`, each read by the two removing skills."""
+    a["gcp_address-list"] = base.listed(*hosts)
+    a["cloudflare_record-list"] = base.marked(*[(h, "CNAME") for h in hosts])
+    return base.judged(a, kw.pop("mapping", "removable"), kw.pop("record", "removable"),
+                       **kw)
+
+
+class Out(base.Base):
+    def planned(self, a, data=None, args=None, tools=None):
+        self.write("# aleogr-ci 2 web:web:go:1.27\n", ".github/workflows/ci.yml")
+        return self.plan(out_decl() if data is None else data, a, args, tools)
+
+    def under(self, p):
+        lines = skill.answer_lines(p)
+        return lines[lines.index("") + 1:-2] if "" in lines[:-2] else []
+
+    def calls(self, c, name):
+        return [a for n, a in c.calls if n == name]
+
+
+class TestTheMode(Out):
+    def test_the_mode_is_cloud_without_environments(self):
+        for data, expected in ((out_decl(), True), (base.decl([WEB]), False),
+                               (base.decl([WEB], environments=True), False)):
+            self.assertEqual(skill.environment_out(skill.Declaration(data)), expected)
+
+    def test_step_2_checks_gcloud(self):
+        p, c = self.planned(answers(), tools={"gcloud": "missing"})
+        self.assertEqual(p.status, "failed")
+        self.assertIn(("tools-check", {"command": "gcloud"}), c.calls)
+        self.assertEqual(c.skills(), ["tools-check", "tools-check"])
+        # A declaration with neither cloud nor environments asks nothing of gcloud.
+        p, c = self.planned(answers(), base.decl([WEB]))
+        self.assertNotIn(("tools-check", {"command": "gcloud"}), c.calls)
+        for name in ("gcp_environment-describe", "github_variables-remove"):
+            self.assertNotIn(name, c.skills())
+
+    def test_nothing_found_is_the_plan_of_a_declaration_with_no_environment(self):
+        a = answers(found=False)
+        for name in ("gcp_address-list", "gcp_deploy-list", "gcp_deploy-describe",
+                     "gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
+                     "gcp_environment-remove"):
+            del a[name]  # a call would raise
+        p, c = self.planned(a)
+        plain, plain_calls = self.planned(answers(), base.decl([WEB]))
+        self.assertEqual(p.items, plain.items)
+        self.assertEqual(p.outputs, plain.outputs)
+        self.assertEqual(skill.answer_lines(p), skill.answer_lines(plain))
+        self.assertEqual((p.status, p.pending), ("unchanged", []))
+        # The two reads, after step 8 and before step 15, and no call more.
+        extra = [("tools-check", {"command": "gcloud"}),
+                 ("gcp_environment-describe", {"project": "demo", "environment": "dev"}),
+                 ("github_variables-remove", {"owner": "example-org", "name": "demo",
+                                              "mode": "plan"})]
+        self.assertEqual([x for x in c.calls if x not in plain_calls.calls], extra)
+        self.assertEqual(len(c.calls), len(plain_calls.calls) + 3)
+        names = c.skills()
+        self.assertEqual(names[names.index("go_setup") + 1:][:3],
+                         ["gcp_environment-describe", "github_variables-remove",
+                          "github_ci-setup"])
+
+    def test_the_project_is_found_by_its_labels_never_by_projectId(self):
+        p, c = self.planned(answers(), args={"projectId": "aleogr-dev-other-zz99"})
+        self.assertEqual(self.calls(c, "gcp_environment-describe")[0],
+                         {"project": "demo", "environment": "dev"})
+        self.assertEqual(self.calls(c, "gcp_environment-remove")[0]["projectId"], PID)
+
+    def test_the_reads_of_a_project_found_in_their_order_and_none_of_the_making_steps(self):
+        p, c = self.planned(addresses(answers(left=NAMES), OLD))
+        names = c.skills()
+        self.assertEqual(names[names.index("go_setup") + 1:names.index("github_ci-setup")], [
+            "gcp_environment-describe", "gcp_environment-describe", "gcp_address-list",
+            "cloudflare_record-list", "gcp_address-remove", "cloudflare_record-remove",
+            "gcp_deploy-list", "gcp_deploy-describe", "gcp-cloud-sql_access-remove",
+            "gcp-cloud-sql_access-remove", "gcp_environment-remove",
+            "github_variables-remove"])
+        for name in ("gcp-artifact-registry_registry-describe", "gcp_ci-identity-setup",
+                     "gcp_login-describe", "gcp-cloud-sql_database-describe",
+                     "github_variables-set", "gcp-artifact-registry_images-remove",
+                     "gcp_deploy-remove"):
+            self.assertNotIn(name, names)
+        self.assertEqual(self.calls(c, "gcp_deploy-list"), [
+            {"projectId": PID, "project": "demo", "region": "us-central1",
+             "accounts": "yes"}])
+        described_with = self.calls(c, "gcp_deploy-describe")[0]
+        self.assertNotIn("public", described_with)
+        self.assertNotIn("env", described_with)
+        self.assertEqual(described_with["components"], "web")
+        self.assertEqual(described_with["ciAccount"],
+                         "demo-ci@%s.iam.gserviceaccount.com" % PID)
+        self.assertEqual(self.calls(c, "gcp_environment-remove"), [
+            {"projectId": PID, "project": "demo", "environment": "dev",
+             "region": "us-central1", "services": SERVICES, "sharedProjectId": SHARED,
+             "mode": "plan"}])
+        self.assertEqual(self.calls(c, "github_variables-remove"), [
+            {"owner": "example-org", "name": "demo", "mode": "plan"}])
+        for _n, args in c.calls:
+            self.assertNotEqual(args.get("mode"), "apply")
+
+    def test_every_account_of_the_list_and_every_declared_component_is_looked_at(self):
+        a = answers(services=("web", "old"), accounts=("gone",))
+        p, c = self.planned(a, out_decl([API, WEB]))
+        self.assertEqual([x["components"] for x in self.calls(
+            c, "gcp-cloud-sql_access-remove")], ["api,gone,old,web"] * 2)
+        self.assertEqual(self.calls(c, "gcp_deploy-describe")[0]["components"], "old,web")
+
+
+class TestTheRemoval(Out):
+    def test_the_project_alone(self):
+        p, _c = self.planned(answers())
+        self.assertEqual(p.items[-1], ROW)
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: the GCP project %s, with every "
+            "service, account and image in it: project-apply runs it only with "
+            "confirmRemove=env:dev." % PID, THIRTY])
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {}, "database": None, "start": False,
+            "environment": {"name": "dev", "hosts": [], "pieces": {}, "secrets": [],
+                            "project": "removable"}})
+        self.assertEqual(p.outputs["environment"], {"name": "dev", "projectId": PID})
+        self.assertEqual((p.status, p.pending), ("would-update", []))
+        self.assertEqual(skill.answer_lines(p)[-1],
+                         "1 item has an action other than none: project-apply makes it.")
+        for key in ("closes", "notDeclared", "notTooling", "closesUndeclared"):
+            self.assertNotIn(key, p.outputs)
+
+    def test_everything_of_it_with_the_instance_running(self):
+        a = addresses(answers(left=NAMES), OLD, TENANT)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(
+            {"web": "removable"}, {"web": "removable"}, "running")
+        a["gcp-cloud-sql_database-remove"] = base.database_removing("removable")
+        a["gcp_environment-remove"] = checked("kept", shared_roles=True)
+        p, c = self.planned(a)
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: its addresses (%s, %s), the database "
+            "access of web, the CI secrets of the repository and the GCP project %s, "
+            "with every service, account and image in it: project-apply runs it only "
+            "with confirmRemove=env:dev,demo_dev." % (TENANT, OLD, PID),
+            "This plan removes the database demo_dev, after a copy kept 30 days: "
+            "project-apply runs it only with confirmRemove=demo_dev.", THIRTY])
+        self.assertEqual(p.outputs["removes"], ["env:dev", "demo_dev"])
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {}, "database": "demo_dev", "start": False,
+            "environment": {"name": "dev", "hosts": [TENANT, OLD],
+                            "pieces": {"web": ["roles", "user"]}, "secrets": NAMES,
+                            "project": "removable"}})
+        self.assertEqual([i for i, _s, _a in p.items],
+                         ["repository", "settings", "visibility", "declaration",
+                          "components", "ci", "protection", "environment dev"])
+        self.assertEqual(self.calls(c, "gcp-cloud-sql_database-remove"), [
+            {"sharedProjectId": SHARED, "instance": "aleogr-shared", "project": "demo",
+             "environment": "dev", "mode": "plan"}])
+        # No e-mail, no shared project id, no secret's value in the block or a line.
+        text = json.dumps(p.outputs) + "\n".join(skill.answer_lines(p))
+        for word in (SHARED, "@", "gserviceaccount"):
+            self.assertNotIn(word, text)
+
+    def test_the_instance_stopped_with_evidence_starts_it_and_says_the_cost(self):
+        a = answers()
+        a["gcp-cloud-sql_access-remove"] = base.access_removing({"web": "removable"})
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "not-read", instance="stopped")
+        a["gcp_environment-remove"] = checked("kept", shared_roles=True)
+        p, _c = self.planned(a)
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: the database access of web and the "
+            "GCP project %s, with every service, account and image in it: project-apply "
+            "runs it only with confirmRemove=env:dev,demo_dev." % PID,
+            "This plan removes the database demo_dev if it exists, after a copy kept 30 "
+            "days: project-apply runs it only with confirmRemove=demo_dev.",
+            skill.START_LINE, THIRTY])
+        self.assertEqual(p.outputs["removal"]["start"], True)
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"],
+                         {"web": ["roles", "user"]})
+
+    def test_the_instance_stopped_without_evidence_proposes_no_start(self):
+        a = answers()
+        del a["gcp-cloud-sql_database-remove"]  # a call would raise
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+        self.assertEqual(p.outputs["removal"]["start"], False)
+        self.assertNotIn(skill.START_LINE, self.under(p))
+
+    def test_only_the_secrets_left(self):
+        a = answers(found=False, left=NAMES[:2])
+        del a["gcp_environment-remove"], a["gcp_deploy-list"]
+        p, _c = self.planned(a)
+        self.assertEqual(p.items[-1], ROW)
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: the CI secrets of the repository: "
+            "project-apply runs it only with confirmRemove=env:dev."])
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {}, "database": None, "start": False,
+            "environment": {"name": "dev", "hosts": [], "pieces": {},
+                            "secrets": NAMES[:2], "project": "absent"}})
+        self.assertIsNone(p.outputs["environment"])
+
+    def test_a_project_being_deleted_is_absent(self):
+        a = answers(left=NAMES[:1], **{"gcp_environment-remove": checked("absent")})
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removal"]["environment"]["project"], "absent")
+        self.assertIsNone(p.outputs["environment"])
+        self.assertNotIn(THIRTY, self.under(p))
+        # ... and with no secret left, nothing is found.
+        p, _c = self.planned(answers(**{"gcp_environment-remove": checked("absent")}))
+        self.assertNotIn("removes", p.outputs)
+        self.assertNotIn("environment dev", self.rows(p))
+
+
+class TestTheProjectStays(Out):
+    BUCKET = {"kind": "bucket", "name": "demo-uploads"}
+    REPOSITORY = {"kind": "repository", "name": "other", "location": "europe-west1"}
+
+    def test_a_finding_blocks_the_project_and_the_rest_is_still_removed(self):
+        a = answers(left=NAMES, **{"gcp_environment-remove": checked(
+            "blocked", [self.BUCKET, self.REPOSITORY])})
+        p, _c = self.planned(a)
+        self.assertEqual(p.items[-1], ROW)
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: the CI secrets of the repository: "
+            "project-apply runs it only with confirmRemove=env:dev.",
+            "The GCP project %s is not removed and needs attention:" % PID,
+            "The GCP project holds the bucket demo-uploads, which the tooling did not "
+            "make.",
+            "The GCP project holds the image repository other in europe-west1, which the "
+            "tooling did not make."])
+        self.assertEqual(p.outputs["removal"]["environment"]["project"], "blocked")
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+
+    def test_a_finding_and_nothing_else_is_the_owners(self):
+        p, _c = self.planned(answers(**{"gcp_environment-remove": checked(
+            "blocked", [self.BUCKET])}))
+        self.assertEqual(p.items[-1], ("environment dev", "taken out", "fix by hand"))
+        self.assertNotIn("removes", p.outputs)
+        self.assertNotIn("removal", p.outputs)
+        self.assertEqual(p.status, "pending")
+        self.assertEqual(p.pending, [skill.pending_item("environment dev",
+                                                        skill.ENVIRONMENT_HOW)])
+        self.assertEqual(self.under(p), [
+            "The GCP project %s is not removed and needs attention:" % PID,
+            "The GCP project holds the bucket demo-uploads, which the tooling did not "
+            "make."])
+        self.assertEqual(skill.answer_lines(p)[-1],
+                         "1 item has an action other than none: it is the owner's to do "
+                         "(environment dev), not project-apply's.")
+
+    def test_the_lines_of_the_findings_are_the_skills_own(self):
+        other = load_skill("aleogr-cloud-gcp", "gcp_environment-remove")
+        self.assertEqual(skill.FINDING_LINES, other.FINDING_LINES)
+        self.assertEqual(skill.PROJECT_KEPT_LINE, other.KEPT_LINE)
+        self.assertEqual(skill.PROJECT_KEPT_NO_SHARED_LINE, other.KEPT_NO_SHARED)
+        self.assertEqual(sorted(skill.PROJECT_STATES),
+                         sorted([other.REMOVABLE, other.BLOCKED, other.KEPT, other.ABSENT]))
+
+    def test_kept_by_a_role_this_plan_does_not_remove(self):
+        # The check read a role of the project's accounts on the shared platform, and
+        # the plan found none it removes (a role other than the database's two).
+        a = answers(left=NAMES, **{"gcp_environment-remove": checked(
+            "kept", shared_roles=True)})
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removal"]["environment"]["project"], "kept")
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: the CI secrets of the repository: "
+            "project-apply runs it only with confirmRemove=env:dev.",
+            skill.PROJECT_KEPT_LINE])
+        # With nothing else to remove, it is the owner's.
+        p, _c = self.planned(answers(**{"gcp_environment-remove": checked(
+            "kept", shared_roles=True)}))
+        self.assertEqual(p.items[-1][2], "fix by hand")
+        self.assertEqual(self.under(p), [skill.PROJECT_KEPT_LINE])
+
+    def test_kept_without_the_shared_project(self):
+        a = answers(**{"gcp_environment-describe": projects(shared=False),
+                       "gcp_environment-remove": checked("kept", shared_roles=None)})
+        del a["gcp-cloud-sql_access-remove"]  # no shared platform: no read of it
+        p, c = self.planned(a)
+        self.assertNotIn("sharedProjectId", self.calls(c, "gcp_environment-remove")[0])
+        self.assertEqual(self.under(p), [skill.PROJECT_KEPT_NO_SHARED_LINE])
+        self.assertNotIn("removes", p.outputs)
+
+    def test_a_shared_project_without_the_database_api_is_still_given_to_the_check(self):
+        a = answers(**{"gcp_environment-describe": projects(sql=False)})
+        del a["gcp-cloud-sql_access-remove"]
+        p, c = self.planned(a)
+        self.assertEqual(self.calls(c, "gcp_environment-remove")[0]["sharedProjectId"],
+                         SHARED)
+        self.assertEqual(p.outputs["removal"]["environment"]["project"], "removable")
+
+    def held(self, a, lines):
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removal"]["environment"]["project"], "kept", lines)
+        under = self.under(p)
+        self.assertEqual(under[-1], skill.PROJECT_HELD_LINE % PID)
+        self.assertNotIn(THIRTY, under)
+        self.assertNotIn("the GCP project %s, with" % PID, under[0])
+        for line in lines:
+            self.assertIn(line, under)
+        return p
+
+    def test_an_address_that_is_not_the_toolings_holds_the_project(self):
+        a = addresses(answers(left=NAMES), OLD, TENANT, over={OLD: ("blocked", "blocked")})
+        p = self.held(a, ["Not declared, still there: %s.%s" % (OLD, base.OWNER_ONLY)])
+        self.assertEqual(p.outputs["removal"]["environment"]["hosts"], [TENANT])
+        self.assertIn("its address (%s)" % TENANT, self.under(p)[0])
+        self.assertEqual([x["removal"] for x in p.outputs["notDeclared"]],
+                         ["removable", "blocked"])
+
+    def test_addresses_not_read_hold_the_project(self):
+        a = answers(left=NAMES, **{"gcp_address-list": res("failed")})
+        self.held(a, [skill.NOT_DECLARED_UNREAD_LINE % skill.MAPPINGS_UNREAD])
+        a = addresses(answers(left=NAMES), OLD)
+        a["cloudflare_record-list"] = res(key="not stored", records=None)
+        self.held(a, ["Not declared, still there, and not read whole: %s. Nothing of "
+                      "them is removed. %s" % (OLD, skill.RECORDS_NOT_READ_KEY)])
+
+    def test_a_role_or_a_user_that_needs_attention_holds_the_project(self):
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(
+            {"web": "needs attention"})
+        self.held(a, [skill.ROLES_CONDITION_LINE % "web"])
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(
+            {"web": "removable"}, {"web": "needs attention"}, "running")
+        self.held(a, [skill.USER_OTHER_TYPE_LINE % "web"])
+
+    def test_a_read_of_the_access_that_failed_holds_the_project(self):
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = res("failed", answer=["It failed."])
+        self.held(a, [skill.ACCESS_UNREAD_LINE % "web"])
+
+    def test_an_instance_that_is_starting_holds_the_project(self):
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(
+            {"web": "removable"}, state="starting")
+        p = self.held(a, [skill.USERS_NOT_READ_LINE % "starting"])
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {"web": ["roles"]})
+
+    def test_a_database_without_its_copy_holds_the_project(self):
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(state="running")
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "removable", copies="missing")
+        p = self.held(a, [skill.COPIES_NOT_READY_LINE])
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+        self.assertIsNone(p.outputs["removal"]["database"])
+        a["gcp-cloud-sql_database-remove"] = res("failed", answer=["It failed."])
+        self.held(a, [skill.DATABASE_UNREAD_LINE % "demo_dev"])
+
+
+class TestTheWrongProject(Out):
+    def failed(self, a, words, item="environment dev"):
+        p, c = self.planned(a)
+        self.assertEqual((p.status, p.items), ("failed", []))
+        self.assertIn(words, skill.answer_lines(p)[0])
+        self.assertEqual(len(skill.answer_lines(p)), 1)
+        self.assertEqual(p.pending[0]["item"], item)
+        for key in ("removes", "removal", "closes"):
+            self.assertNotIn(key, p.outputs)
+        return c
+
+    def test_the_labels_find_two_projects(self):
+        sentence = ("More than one GCP project carries the labels of dev of demo: keep "
+                    "one.")
+        a = answers(**{"gcp_environment-describe": res("failed", answer=[sentence],
+                                                       exists=None)})
+        c = self.failed(a, sentence)
+        self.assertEqual(c.skills()[-1], "gcp_environment-describe")
+        self.assertNotIn("github_variables-remove", c.skills())
+
+    def test_an_answer_that_does_not_say_whether_it_exists_is_a_failed_read(self):
+        a = answers(**{"gcp_environment-describe": res(exists=None)})
+        self.failed(a, "ended failed")
+
+    def test_a_project_not_named_as_the_tooling_names_it(self):
+        for other in ("aleogr-shared-ab12", "aleogr-dev-other-ab12", "aleogr-hom-demo-ab12",
+                      "my-project"):
+            a = answers(**{"gcp_environment-describe": projects(project_id=other)})
+            c = self.failed(a, "is not named as this tooling names it "
+                               "(aleogr-dev-demo-<random>)")
+            self.assertEqual(c.skills()[-1], "gcp_environment-describe")
+            self.assertEqual(len(self.calls(c, "gcp_environment-describe")), 1)
+
+    def test_a_label_that_is_not_the_declarations_ends_the_plan(self):
+        # The check's own finding: nothing found in that project is proposed, not its
+        # addresses, not its accounts' roles, and not the repository's secrets.
+        a = addresses(answers(left=NAMES), OLD)
+        a["gcp_environment-remove"] = checked(
+            "blocked", [{"kind": "label", "name": "aleogr-project=demo"}])
+        self.failed(a, "The GCP project %s does not carry the labels of the environment "
+                       "dev of demo: nothing of it is read or removed." % PID)
+
+    def test_the_shared_project_unread_ends_the_plan(self):
+        def answer(args):
+            if args.get("platform") == "shared":
+                return res("failed", answer=["It failed."], exists=None)
+            return projects()(args)
+        self.failed(answers(**{"gcp_environment-describe": answer}),
+                    skill.SHARED_UNREADABLE)
+
+    def test_a_failed_read_ends_the_plan(self):
+        for name, item in (("gcp_deploy-list", "services"),
+                           ("gcp_deploy-describe", "services"),
+                           ("gcp_environment-remove", "environment dev"),
+                           ("github_variables-remove", "ci secrets")):
+            a = answers(left=NAMES, **{name: res("failed", answer=["It failed."])})
+            self.failed(a, "It failed.", item)
+
+    def test_an_answer_that_is_not_the_skills_is_a_failed_read(self):
+        for name, answer in (
+                ("gcp_environment-remove", res(projectId="aleogr-dev-other-ab12",
+                                               state="removable", findings=[])),
+                ("gcp_environment-remove", res(projectId=PID, state="removable",
+                                               findings=[{"kind": "bucket", "name": "b"}])),
+                ("gcp_environment-remove", res(projectId=PID, state="blocked",
+                                               findings=[{"kind": "disk", "name": "d"}])),
+                ("gcp_environment-remove", res(projectId=PID, state="removed",
+                                               findings=[])),
+                ("gcp_environment-remove", res(projectId=PID, state=None, findings=None)),
+                ("github_variables-remove", res(secrets=None, removed=[])),
+                ("github_variables-remove", res(secrets={"GCP_PROJECT_ID": "removable"},
+                                                removed=[])),
+                ("github_variables-remove", res(
+                    secrets=dict((n, "removed") for n in NAMES), removed=[])),
+                ("gcp_deploy-list", res(services=[base.run_service("web")],
+                                        policyUnread=[]))):
+            p, _c = self.planned(answers(**{name: answer}))
+            self.assertEqual(p.status, "failed", answer)
+            self.assertNotIn("removes", p.outputs)
+
+
+class TestBeforeTheMerge(Out):
+    FOLDER = ("Applying this after the merge removes the environment dev, with its GCP "
+              "project, under confirmRemove.")
+    OPEN = ("The service demo-web is open: project-apply confirm=yes closes it at once, "
+            "before anything else.")
+
+    def test_the_same_reads_and_nothing_removed(self):
+        a = not_merged(addresses(answers(left=NAMES), OLD))
+        merged, merged_calls = self.planned(addresses(answers(left=NAMES), OLD))
+        p, c = self.planned(a)
+        cloud = [x for x in merged_calls.calls if x[0].startswith(("gcp", "cloudflare"))
+                 or x[0] == "github_variables-remove"]
+        self.assertEqual([x for x in c.calls if x[0].startswith(("gcp", "cloudflare"))
+                          or x[0] == "github_variables-remove"], cloud)
+        self.assertEqual(self.rows(p)["declaration"], ("changed here", "propose"))
+        self.assertNotIn("environment dev", self.rows(p))
+        for key in ("removes", "removal", "closes"):
+            self.assertNotIn(key, p.outputs)
+        self.assertEqual(self.under(p), [self.FOLDER])
+        self.assertEqual(skill.folder_removes_lines(p.reads), [self.FOLDER])
+        self.assertEqual(p.outputs["environment"], {"name": "dev", "projectId": PID})
+
+    def test_an_open_service_is_closed_at_once_and_the_database_is_said(self):
+        copy_of = with_environment([dict(WEB, address="project", public=True,
+                                         database=True)], ["acme"])
+        a = not_merged(answers(**{"gcp_deploy-describe": described(web=["public"])}),
+                       copy_of)
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["closes"], ["web"])
+        self.assertEqual(self.under(p), [
+            self.OPEN, self.FOLDER,
+            "Applying this after the merge removes the database demo_dev, after a copy "
+            "kept 30 days, under confirmRemove.",
+            "Its service is closed at once by this run."])
+        self.assertNotIn("leftOpen", json.dumps(p.outputs))
+        self.assertEqual(skill.left_open(p.reads), [])
+        self.assertNotIn("The repository declares", "\n".join(skill.answer_lines(p)))
+        self.assertNotIn("removes", p.outputs)
+        # The hosts the change takes away are still told to project-apply.
+        self.assertEqual(p.outputs["folderRemoves"], [TENANT, OLD])
+
+    def test_every_open_service_is_closed_declared_public_or_not(self):
+        a = not_merged(answers(services=("api", "old", "web"), **{
+            "gcp_deploy-describe": described(api=["login"], old=None, web=[])}))
+        p, _c = self.planned(a, out_decl([API, WEB]))
+        self.assertEqual(p.outputs["closes"], ["api"])
+
+    def test_a_change_proposed_or_held_still_reads_and_closes(self):
+        for pull_request, folder, action in (
+                ({"number": 7, "url": "https://github.com/example-org/demo/pull/7"},
+                 "ready", "merge it"), (None, "needs-attention", "fix the folder")):
+            a = not_merged(answers(**{"gcp_deploy-describe": described(web=["open"])}),
+                           pull_request=pull_request)
+            a["github_pull-request-open"]["outputs"]["folder"] = folder
+            a["github_pull-request-open"]["pending"] = [
+                {"item": "this folder needs attention", "reason": "manual", "how": "x"}]
+            del a["go_setup"], a["github_ci-setup"]  # steps 8 and 15 are not run
+            p, _c = self.planned(a)
+            self.assertEqual(self.rows(p)["declaration"][1], action)
+            self.assertEqual(p.outputs["closes"], ["web"])
+            self.assertIn(self.OPEN, self.under(p))
+            self.assertNotIn(self.FOLDER, self.under(p))
+            self.assertNotIn("removes", p.outputs)
+
+    def test_a_copy_without_environments_reads_nothing(self):
+        a = not_merged(answers(), base.decl([WEB]))
+        del a["gcp_environment-describe"], a["github_variables-remove"]
+        p, _c = self.planned(a)
+        self.assertEqual(self.under(p), [])
+        self.assertNotIn("closes", p.outputs)
+
+    def test_nothing_found_says_nothing(self):
+        a = not_merged(answers(found=False))
+        p, _c = self.planned(a)
+        self.assertEqual(self.under(p), [])
+        self.assertIsNone(p.outputs["environment"])
+
+    def test_after_the_merge_an_open_service_is_still_closed(self):
+        p, _c = self.planned(answers(**{"gcp_deploy-describe": described(web=["public"])}))
+        self.assertEqual(p.outputs["closes"], ["web"])
+        self.assertEqual(self.under(p)[0], self.OPEN)
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+
+    def test_read_cloud_counts_as_merged(self):
+        a = answers(left=NAMES)
+        a["github_pull-request-open"] = res(folder="ready", changed=["web/main.go"],
+                                            openPullRequest=None)
+        p, _c = self.planned(a)
+        self.assertNotIn("removes", p.outputs)
+        self.assertNotIn("github_variables-remove", _c.skills())
+        p, _c = self.planned(copy.copy(a), args={"readCloud": "yes"})
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+
+    def test_a_folder_without_cloud_keeps_left_open(self):
+        copy_of = with_environment()
+        a = not_merged(answers(), copy_of)
+        p, c = self.planned(a, base.decl([WEB]))
+        self.assertEqual(skill.left_open(p.reads), ["web"])
+        self.assertNotIn("gcp_environment-describe", c.skills())
+
+
+class TestWrittenByHand(Out):
+    def test_a_declaration_with_cloud_alone_proposes_the_removal_and_says_so(self):
+        # Review focus 4: `cloud` and no `environments` written by hand, for a project
+        # whose environment is alive: the plan proposes its removal, plainly, and
+        # nothing is removed by a plan.
+        a = addresses(answers(left=NAMES), OLD)
+        p, c = self.planned(a, out_decl([API, WEB]))
+        self.assertEqual(p.items[-1], ROW)
+        self.assertTrue(self.under(p)[0].startswith("This plan removes the environment dev: "))
+        self.assertTrue(self.under(p)[0].endswith(
+            "project-apply runs it only with confirmRemove=env:dev."))
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+        for _n, args in c.calls:
+            self.assertIn(args.get("mode", "plan"), ("plan",))
+
+    def test_with_environments_declared_nothing_changes(self):
+        a = base.everything()
+        p, c = self.plan(base.decl([WEB], environments=True), a)
+        for name in ("gcp_environment-remove", "github_variables-remove"):
+            self.assertNotIn(name, c.skills())
+        self.assertIsNone(p.reads.environment_out)
+        self.assertNotIn("removal", p.outputs)
+
+
+if __name__ == "__main__":
+    unittest.main()
