@@ -1,0 +1,25 @@
+# Stage 6.1c-2, before the merge: the folder's declaration, changed and not merged, has
+# `cloud` and no `environments` (project-declare environment=dev remove=yes); the
+# repository's copy still has the environment, with web public and using the database.
+# The same reads run: the GCP project is found and the service of web is read open. The
+# plan removes nothing (that is for after the merge): it says what applying the change
+# after the merge removes, and `closes` holds web, which project-apply confirm=yes closes
+# at once (it replaces the line that the owner closes it, for a folder with `cloud`).
+OUTPUT ^\| declaration \| changed here \| propose \|$
+CALLED ^projects list --filter=labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+CALLED ^run services describe demo-web --project=aleogr-dev-demo-ab12
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^gh secret list --repo example-org/demo --json name$
+OUTPUT ^The service demo-web is open: project-apply confirm=yes closes it at once, before anything else\.$
+OUTPUT ^Applying this after the merge removes the environment dev, with its GCP project, under confirmRemove\.$
+OUTPUT ^Applying this after the merge removes the database demo_dev, after a copy kept 30 days, under confirmRemove\.$
+OUTPUT ^Its service is closed at once by this run\.$
+OUTPUT "closes": \["web"\]
+OUTPUT "repositoryPublic": \["web"\]
+OUTPUT "repositoryEnvironments": \["dev"\]
+OUTPUT "environment": \{ "name": "dev", "projectId": "aleogr-dev-demo-ab12" \}
+OUTPUT "status": "would-update"
+# Nothing is removed before the merge, and no row of the environment is printed.
+OUTPUT_NOT "removes"|"removal": \{|This plan removes|taken out|\| environment dev|leftOpen|The repository declares web public|stays open to the public|demo-api is open
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)|^gh api .*-X|^gh (secret|variable) (set|delete|remove)
+RESULT_NOT aleogr-shared-ab12|demo-web@|\.iam"

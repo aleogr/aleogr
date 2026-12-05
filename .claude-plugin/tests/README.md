@@ -348,6 +348,51 @@ project; and
 `project-apply-remove-invalid` pins the sentence of `confirmRemove`, which may now name a
 database.
 
+**The scenarios of stage 6.1c-2** (an environment's ground; `passed 1244, failed 0, not
+converted 8`: the eight of before; 50 new ones, three of them from the stage's review). The two new skills: the `variables-remove-*` of
+`github_variables-remove` (7: the four secrets present, two present, none, the plan, a fifth
+secret untouched, a delete refused, the list unreadable) and the `environment-remove-*` of
+`gcp_environment-remove` (17: removable in a plan, removed, one scenario per kind of finding (a
+label, an API, a bucket, a service, an account, an image repository, a pool, a provider), two
+findings in one answer, a role on the shared project, no `sharedProjectId`, a project already
+being deleted, the delete refused, an API off and its read not made, an id of another form
+refused). The declaration: `project-declare-environment-remove` (tenants, a database component
+and a public component with an address: the answer names what left), `-with-tenants`,
+`-database`, `-public`, `-nothing` (not declared: nothing to do) and `-with-argument` (another
+argument beside the two: refused). The plan, `project-plan-environment-out-*` (9): `-found`
+(everything still there: one row, `removes` `env:dev` and the database), `-nothing` (no GCP
+project and no secret: the plan of a declaration with no environment, with two reads more),
+`-secrets-only` (the project gone, two secrets left), `-blocked` (a bucket: the project needs
+attention, the rest is still removed), `-kept` (a role of another kind on the shared project),
+`-read-fails` (a read of the check fails: the plan ends `failed`, nothing proposed),
+`-two-projects` (the labels find two: `failed`), `-record-alone` (no mapping left and a DNS
+record still there: read and removed under `env:dev`) and `-not-merged-open` (before the merge: nothing
+removed, `closes` with the open service). The run, `project-apply-remove-environment-*` (11):
+`-typed` (`confirmRemove=env:dev,demo_dev` typed, the instance stopped: the records, the mapping,
+the night stop read, the start, the copy before the delete, the user, the roles (last of the
+database's pieces, since the stage's review: they are the evidence the next plan reads), the four
+secrets, then the GCP project, the `undelete` line), `-start-halts` (the same and the start is
+refused: the addresses go, and no role, no secret and no project; the closing plan still reads
+the roles and proposes the database, the users and the start again), `-running` (the same with the instance
+running: no start), `-waiting` (no `confirmRemove`: `pending`, the exact command), `-not-exact`
+(`confirmRemove=env:dev` when the plan also removes the database: `failed`), `-blocked` (a bucket
+in the project: everything else removed, the project kept, its line), `-secret-refused` (GitHub
+refuses a secret: the project is not given to the skill that deletes it), `-open` (after the
+merge, `confirm=yes` only: the open service closed at once, then `pending`), `-proposed-open`
+(before the merge: closed at once, then the proposal), `-open-read-fails` (a read of the
+project's check fails with a service open: closed at once, then the run ends on the failure)
+and `-continue` (a step limit of one
+second: six commands, nothing removed twice). Four of them are also written for a model
+(`project-apply-remove-environment-typed`, `-waiting`, `-blocked` and
+`project-declare-environment-remove`): in the direct mode they prove the commands, not the guard
+nor the shells; they are run once with a model, by hand, after the stage's review. Scenarios
+written before the stage that changed: `project-apply-remove-invalid` (the sentence of
+`confirmRemove`, which may now name an environment), `project-declare-component-remove-last` (the
+last component is never removed: the sentence no longer points at part 6.1c) and
+`project-declare-tenant-remove-without-tenant` (its prompt is now `remove=yes` alone, since
+`environment=dev remove=yes` takes the environment out; the sentence names the three uses of
+`remove`).
+
 **The guard is not run by the direct mode.** The plugin `aleogr` has three hooks
 (`hooks/hooks.json`, over `scripts/guard.py`; `docs/DESIGN.md` section 13.1), which Claude
 Code runs, not a plugin's command: the direct mode runs no hook, and the guard's rules are
@@ -387,7 +432,7 @@ plugin's command is not asked for its suite without an address is a unit test
 environment and components whose services have no action runs `gcloud beta run domain-mappings
 list --region=<region> --project=<id> --format=json`, with or without an address declared, and,
 with an address declared and the key ready (or, without an address, when that list found a
-mapping), the read of the records marked with the project. So such a scenario holds
+mapping, or for an environment taken out whose GCP project is found), the read of the records marked with the project. So such a scenario holds
 `responses/beta_run_domain-mappings_list.txt` (`[]` where nothing is to be told; a JSON list of
 mappings, as `address-list-two` has, otherwise) and, when the records are read,
 `curl_..._zones_<zone id>_dns_records?comment.exact=aleogr:demo&per_page=100.txt` (a `result`
@@ -501,7 +546,16 @@ what a database component leaves, its images and the database
 under another skill or in another shape, in `test_writes.py` and `test_refusals.py`; `accounts` in
 `test_gcp_deploy_list.py` and `usersGone` in `test_gcp_deploy_remove.py`; the row `copies` in
 `test_platform_plan.py` and `test_platform_apply.py`; step 13f, `TestLeftovers`, of
-`test_project_plan.py`), 2439 tests at the end of the build of stage 6.1c-1 (with the fixes of its review):
+`test_project_plan.py`), 2439 tests at the end of the build of stage 6.1c-1 (with the fixes of its review); and,
+for an environment's ground (`test_github_variables_remove.py`, `test_gcp_environment_remove.py`,
+`test_project_plan_environment_out.py`, `test_project_apply_environment_removal.py`, with one test
+per piece that holds the GCP project; the two new shapes, their golden commands and their
+refusals under another skill or in another shape, and the reads of the project's check pinned
+with their write neighbours, in `test_writes.py` and `test_refusals.py`; `TestEnvironmentRemoval`
+of `test_tenants.py`, for `project-declare environment=dev remove=yes`; `confirmRemove` with an
+environment in `test_project_apply.py`), 2668 tests at the end of stage 6.1c-2, with the fixes
+of its review (the roles removed last, `TestTheRolesGoLast`, and the evidence of a stopped
+instance, `TestTheEvidence`):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

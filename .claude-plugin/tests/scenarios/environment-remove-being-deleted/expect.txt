@@ -1,0 +1,15 @@
+# Already being deleted: absent, and nothing else is read.
+CALLED ^projects describe aleogr-dev-demo-ab12 --format=json$
+OUTPUT "mode": "apply"
+OUTPUT "status": "unchanged"
+OUTPUT "state": "absent"
+OUTPUT ^The GCP project aleogr-dev-demo-ab12 is already being deleted: Google keeps it for 30 days from its delete\.$
+NOT_CALLED ^(services|storage|run|iam|artifacts) 
+NOT_CALLED ^projects get-iam-policy
+OUTPUT "pending": \[\]
+NOT_CALLED ^projects (delete|undelete|update|add|remove|set)
+NOT_CALLED (^| )(delete|disable|update|create|remove-iam-policy-binding|set-iam-policy)( |$)
+NOT_CALLED ^sleep
+NOT_CALLED ^(gh|git|go|curl) 
+OUTPUT_NOT @|demo-shared-1|ERROR:|PERMISSION_DENIED|other-web|BwYxxxxxxxx
+RESULT_NOT gserviceaccount|demo-shared-1

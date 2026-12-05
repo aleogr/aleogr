@@ -24,7 +24,9 @@ as a function and get the same object:
   step 13f (read_leftovers, stage 6.1c-1), once the services are as declared, reads what
   a component that used the database leaves (its roles, its database user, its account),
   the database no component uses any more and the images of the components no longer
-  declared;
+  declared; an environment taken out (read_environment_out, stage 6.1c-2: a
+  declaration with `cloud` and no `environments`) reads what is left of it instead of
+  steps 9 to 14, to say what its removal removes;
 - deciding: the row functions (declaration_row, ..., addresses_row, secrets_row),
   rows(), status(),
   outputs() and pending() are pure functions of a Reads; decide() returns a Plan;
@@ -287,6 +289,63 @@ ACCESS_FOLDER_LINE = ("Applying this after the merge removes the database access
 DATABASE_FOLDER_LINE = ("Applying this after the merge removes the database %s, after a copy "
                         "kept 30 days, under confirmRemove.")
 CLOSED_AT_ONCE_LINE = "Its service is closed at once by this run."
+# Stage 6.1c-2, an environment taken out (a declaration with `cloud` and no
+# `environments`): one name stands for all of it in confirmRemove, the database apart.
+ENVIRONMENT_NAME = "env:%s" % ENVIRONMENT
+ENVIRONMENT_ITEM = "environment %s" % ENVIRONMENT
+TAKEN_OUT = "taken out"
+MERGED, PROPOSED = "merged", "proposed"  # Reads.environment_out
+ENVIRONMENT_REMOVES_LINE = ("This plan removes the environment " + ENVIRONMENT + ": %sproject-apply "
+                            "runs it only with confirmRemove=%s.")
+PROJECT_PART = "the GCP project %s, with every service, account and image in it"
+SECRETS_PART = "the CI secrets of the repository"
+ACCESS_PART = "the database access of %s"
+PROJECT_KEEPS_LINE = "Google keeps a deleted GCP project for 30 days."
+PROJECT_ATTENTION_LINE = "The GCP project %s is not removed and needs attention:"
+# gcp_environment-remove's own sentences (its FINDING_LINES, KEPT_LINE and
+# KEPT_NO_SHARED; a unit test holds them equal), by the kind of each finding.
+FINDING_LINES = {
+    "label": "The GCP project does not have the label %s that the tooling gave it.",
+    "api": "The GCP project has the API %s enabled, which the tooling did not enable.",
+    "bucket": "The GCP project holds the bucket %s, which the tooling did not make.",
+    "service": "The GCP project holds the service %s, which the tooling did not make.",
+    "account": "The GCP project holds the account %s, which the tooling did not make.",
+    "repository": ("The GCP project holds the image repository %s in %s, which the tooling "
+                   "did not make."),
+    "pool": ("The GCP project holds the workload identity pool %s, which the tooling did "
+             "not make."),
+    "provider": ("The GCP project holds the provider %s of the workload identity pool "
+                 "github, which the tooling did not make."),
+}
+PROJECT_KEPT_LINE = ("The GCP project stays until the roles of its accounts on the shared "
+                     "platform are removed.")
+PROJECT_KEPT_NO_SHARED_LINE = ("The GCP project stays: the shared project was not given, so "
+                               "the roles of its accounts on the shared platform were not "
+                               "read.")
+# The plan's own: something of the environment outside its GCP project is not removed
+# by this plan (an address that is not the tooling's or was not read, a role or a
+# database user that needs attention or was not read, the database without its copy),
+# said by the lines before this one. The GCP project is never deleted before it.
+PROJECT_HELD_LINE = ("The GCP project %s stays while something of the environment outside "
+                     "it is left.")
+# An open service of an environment taken out: closed by any confirmed run, before and
+# after the merge.
+ENVIRONMENT_CLOSES_LINE = ("The service %s is open: project-apply confirm=yes closes it at "
+                           "once, before anything else.")
+# The proposal of the change that takes the environment out.
+ENVIRONMENT_FOLDER_LINE = ("Applying this after the merge removes the environment "
+                           + ENVIRONMENT + ", with its GCP project, under confirmRemove.")
+# The GCP project that the labels found is not named as the tooling names one.
+ENVIRONMENT_OTHER_ID = ("The GCP project that carries the labels of the environment "
+                        + ENVIRONMENT + " of %s is not named as this tooling names it "
+                        "(aleogr-" + ENVIRONMENT + "-%s-<random>): nothing of it is read "
+                        "or removed.")
+# The check of that GCP project read a label that is not the declaration's: it is not
+# this environment's, and nothing found in it is proposed for removal.
+ENVIRONMENT_OTHER_LABELS = ("The GCP project %s does not carry the labels of the environment "
+                            + ENVIRONMENT + " of %s: nothing of it is read or removed.")
+ENVIRONMENT_HOW = ("look at what the plan names of the environment " + ENVIRONMENT + ": "
+                   "the tooling never changes or removes what it did not make")
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
 
@@ -1032,6 +1091,21 @@ class Reads(object):
         self.database_removal = None
         self.images_listed = None
         self.images_removal = None
+        # Stage 6.1c-2, an environment taken out (read_environment_out): MERGED when the
+        # declaration counts as in the repository (the plan removes), PROPOSED when the
+        # folder's change is not merged and the repository's copy has environments (the
+        # plan only says and closes), None when its reads did not run.
+        # gcp_deploy-describe of every service of the tooling's in the GCP project;
+        # gcp_environment-remove mode=plan; github_variables-remove mode=plan.
+        self.environment_out = None
+        self.environment_services = None
+        # The plan failed on a read made after the services' (the project's check, the
+        # names of the secrets, and every read after read_environment_out, steps 15 and
+        # 16): the open services are still named (environment_closes),
+        # so that a confirmed project-apply closes them before it ends on the failure.
+        self.closes_stand = False
+        self.project_removal = None
+        self.secrets_removal = None
         # .claude/settings.json in this folder (settings_file_state); as declared until
         # the folder is read.
         self.settings_file = SETTINGS_AS_DECLARED
@@ -1202,6 +1276,14 @@ def read_declaration(r, caller):
                        # declaration with a component (a removal needs its id).
                        ("sharedProject", "platform.shared.project", "str"),
                        ("instance", "platform.database.instance", "str")]
+    if environment_out(d):
+        # Stage 6.1c-2: what the reads of an environment taken out pass.
+        wanted += [("services", "project.services", "list"),
+                   ("maxInstances", "project.deploy.maxInstances", "scalar"),
+                   ("cpu", "project.deploy.cpu", "scalar"),
+                   ("memory", "project.deploy.memory", "scalar"),
+                   ("sharedProject", "platform.shared.project", "str"),
+                   ("instance", "platform.database.instance", "str")]
     if d.database_components:
         wanted += [("modules", "stacks.go.database.modules", "list"),
                    ("minVersion", "stacks.go.database.minVersion", "version"),
@@ -1350,7 +1432,7 @@ def _gather(args, caller, r):
     if not r.gh.ok:
         r.failure = _tool_failure(r.gh, "gh", r.again)
         return r
-    if d.environments:
+    if d.environments or environment_out(d):
         r.gcloud = caller.tools("gcloud")
         if not r.gcloud.ok:
             r.failure = _tool_failure(r.gcloud, "gcloud", r.again)
@@ -1403,12 +1485,18 @@ def _gather(args, caller, r):
 
     # Step 7
     action = declaration_row(r)[2]
+    out = environment_out_when(r)
     if not d.components:
         if d.environments and counts_in_repository(r):
             if not read_environment(r, caller):
                 return r
+        elif out:
+            read_environment_out(r, caller, out)
         return r
     if action not in ("propose", NONE):
+        if out:
+            # A change that is proposed or held: its open services are still closed.
+            read_environment_out(r, caller, out)
         return r
 
     # Step 8
@@ -1432,9 +1520,15 @@ def _gather(args, caller, r):
     if d.environments and counts_in_repository(r):
         if not read_environment(r, caller):
             return r
+    elif out:
+        if not read_environment_out(r, caller, out):
+            return r
 
     # Step 15
     if not read_ci(r, caller):
+        # Stage 6.1c-2: the services of an environment taken out were read, in a GCP
+        # project that is the environment's: the open ones are still named.
+        r.closes_stand = bool(r.environment_out)
         return r
     # Step 16
     expected = ci_expected(r)
@@ -1445,6 +1539,7 @@ def _gather(args, caller, r):
         r.describe2 = caller.call(GH, "github_repo-describe", a)
         if _failed(r.describe2):
             r.failure = _call_failure(r.describe2, "repository")
+            r.closes_stand = bool(r.environment_out)
             return r
     return r
 
@@ -1590,6 +1685,156 @@ def read_environment(r, caller):
     return read_secrets(r, caller)
 
 
+def environment_out(d):
+    """The mode `environment out` (stage 6.1c-2): the declaration has `cloud` and no
+    `environments`. It is what project-declare environment=dev remove=yes leaves, and
+    what a declaration written by hand with `cloud` alone is: the plan reads what is
+    left of the environment dev and, when something is, proposes its removal."""
+    return d is not None and bool(d.cloud) and not d.environments
+
+
+def environment_out_when(r):
+    """Whether the reads of an environment taken out run, and as what: MERGED when the
+    declaration counts as in the repository (counts_in_repository: readCloud's rule
+    included), PROPOSED when the folder's declaration is a change that is not merged
+    (proposed here, in an open pull request, or held by the folder) and the
+    repository's copy has environments, None otherwise."""
+    if not environment_out(r.decl):
+        return None
+    if counts_in_repository(r):
+        return MERGED
+    if declaration_row(r)[2] in ("propose", "merge it", "fix the folder") \
+            and r.repository_environments:
+        return PROPOSED
+    return None
+
+
+def read_environment_out(r, caller, when):
+    """The reads of an environment taken out, instead of steps 9 to 14 (nothing is made
+    in it: steps 10, 11, 12, 13, 13a and 14 are not run). Step 9, by the labels and
+    never by `projectId`; then, the GCP project found, read_environment_ground; then,
+    found or not, github_variables-remove mode=plan (the names of the repository's
+    secrets). A failed read of the project, of the shared project, of the services, of
+    the project's check or of the secrets ends the plan: nothing of an environment is
+    proposed for removal on a read that failed. A failure of the project's check or of
+    the secrets' read comes after the services were read, as does any failure of a
+    later step of the plan (15, 16): the plan still names the open ones (`closes`, with
+    `outputs.environment`), and nothing else. False when the plan ended."""
+    d = r.decl
+    r.environment_out = when
+    r.environment = caller.call(CLOUD, "gcp_environment-describe",
+                                {"project": d.name, "environment": ENVIRONMENT})
+    exists = _out(r.environment).get("exists")
+    if _failed(r.environment) or exists not in (True, False):
+        r.failure = _call_failure(r.environment, ENVIRONMENT_ITEM)
+        return False
+    if exists and not read_environment_ground(r, caller):
+        return False
+    r.secrets_removal = caller.call(GH, "github_variables-remove",
+                                    {"owner": d.owner, "name": d.repo_name, "mode": "plan"})
+    if secrets_left(r) is None:
+        r.failure = _call_failure(r.secrets_removal, "ci secrets")
+        r.closes_stand = True
+        return False
+    return True
+
+
+def read_environment_ground(r, caller):
+    """What is left of an environment taken out whose GCP project step 9 found, all
+    read-only: step 12a (the shared project); steps 13c and 13d (no host is declared, so
+    every mapping of the GCP project and every record of the project is `not
+    declared`); gcp_deploy-list accounts=yes and, for the tooling's services,
+    gcp_deploy-describe with no `public` (which are open); step 13f's reads of the
+    database access of every account of the list and of every declared component
+    (part=roles, part=users, then the database, by stage 6.1c-1's rules; no image is
+    read: the images go with the project); then gcp_environment-remove mode=plan, the
+    check of the project itself, with the tooling's list of APIs and
+    sqladmin.googleapis.com. A GCP project whose id is not the environment's by the
+    tooling's rule of names, or whose labels the check reads as not the declaration's,
+    ends the plan: nothing found in it is proposed for removal. False when a read ended
+    the plan."""
+    d = r.decl
+    project_id = r.project_id
+    if aleogr_common.environment_of(project_id, d.name) != ENVIRONMENT:
+        sentence = ENVIRONMENT_OTHER_ID % (d.name, d.name)
+        r.failure = Failure(sentence, ENVIRONMENT_ITEM, _how(sentence))
+        return False
+    # Step 12a
+    r.shared = caller.call(CLOUD, "gcp_environment-describe",
+                           {"project": r.values["sharedProject"], "platform": "shared"})
+    if _failed(r.shared):
+        r.failure = shared_failure(r.shared, ENVIRONMENT_ITEM)
+        return False
+    shared = _out(r.shared)
+    shared_id = shared.get("projectId") if shared.get("exists") is True else None
+    services = shared.get("enabledServices")
+    if shared_id and isinstance(services, list) and "sqladmin.googleapis.com" in services:
+        r.shared_project_id = shared_id
+    # Steps 13c and 13d
+    read_not_declared(r, caller)
+    read_removals(r, caller)
+    # The services and the accounts
+    result = caller.call(CLOUD, "gcp_deploy-list",
+                         {"projectId": project_id, "project": d.name, "region": d.region,
+                          "accounts": "yes"})
+    r.services_listed = result if isinstance(result, dict) else {"status": "failed"}
+    if listed_services(r) is None or listed_accounts(r) is None:
+        r.failure = _call_failure(r.services_listed, "services")
+        return False
+    names = listed_tooling(r)
+    if names:
+        r.environment_services = caller.call(CLOUD, "gcp_deploy-describe", {
+            "projectId": project_id, "project": d.name, "region": d.region,
+            "components": ",".join(names),
+            "maxInstances": _scalar_text(r.values["maxInstances"]),
+            "cpu": _scalar_text(r.values["cpu"]), "memory": _scalar_text(r.values["memory"]),
+            "ciAccount": "%s-ci@%s.iam.gserviceaccount.com" % (d.name, project_id),
+            "environment": ENVIRONMENT})
+        if _failed(r.environment_services):
+            r.failure = _call_failure(r.environment_services, "services")
+            return False
+    # Step 13f, without the accounts' and the images' own reads
+    look = access_components(r)
+    if look and r.shared_project_id:
+        base = {"sharedProjectId": r.shared_project_id, "instance": r.values["instance"],
+                "project": d.name, "projectId": project_id, "environment": ENVIRONMENT}
+        for batch in removal_batches(look):
+            r.access_roles.append((batch, caller.call(
+                DB, "gcp-cloud-sql_access-remove",
+                dict(base, components=",".join(batch), part="roles", mode="plan"))))
+        for batch in removal_batches(look):
+            result = caller.call(DB, "gcp-cloud-sql_access-remove",
+                                 dict(base, components=",".join(batch), part="users",
+                                      mode="plan"))
+            r.access_users.append((batch, result))
+            if _out(result).get("instanceState") != "running":
+                break
+        state = instance_state_read(r)
+        if state == "running" or (state == "stopped" and evidence(r)):
+            r.database_removal = caller.call(DB, "gcp-cloud-sql_database-remove", {
+                "sharedProjectId": r.shared_project_id, "instance": r.values["instance"],
+                "project": d.name, "environment": ENVIRONMENT, "mode": "plan"})
+    # The check of the GCP project itself
+    wanted = list(r.values["services"])
+    if "sqladmin.googleapis.com" not in wanted:
+        wanted.append("sqladmin.googleapis.com")
+    a = {"projectId": project_id, "project": d.name, "environment": ENVIRONMENT,
+         "region": d.region, "services": ",".join(wanted)}
+    if shared_id:
+        a["sharedProjectId"] = shared_id
+    a["mode"] = "plan"
+    r.project_removal = caller.call(CLOUD, "gcp_environment-remove", a)
+    if project_checked(r) is None:
+        r.failure = _call_failure(r.project_removal, ENVIRONMENT_ITEM)
+        r.closes_stand = True
+        return False
+    if any(f["kind"] == "label" for f in project_checked(r)[1]):
+        sentence = ENVIRONMENT_OTHER_LABELS % (project_id, d.name)
+        r.failure = Failure(sentence, ENVIRONMENT_ITEM, _how(sentence))
+        return False
+    return True
+
+
 def read_addresses(r, caller):
     """Step 13b: the two pieces of every declared address, both read-only and once each
     for all hosts: the mappings (gcp_address-describe), then the DNS records
@@ -1663,7 +1908,9 @@ def _host_states(listed, names, field, allowed):
 
 def read_not_declared(r, caller):
     """Step 13c: what is in the cloud and no longer declared, two reads, both read-only.
-    Only when the row services has no action, as the addresses' own reads.
+    Only when the row services has no action, as the addresses' own reads (or for an
+    environment taken out, stage 6.1c-2, whose services have no row: no host is
+    declared, so everything found is no longer declared).
 
     - gcp_address-list, for every declaration with an environment, with or without an
       address (so that the last address taken out of a declaration is still seen): the
@@ -1672,20 +1919,24 @@ def read_not_declared(r, caller):
     - cloudflare_record-list, only when the declaration has an address or the list found
       a mapping (a project that never had an address asks nothing of the DNS provider and
       reads no secret),
-      and not when the row's own read already said that the DNS key is not ready.
+      and not when the row's own read already said that the DNS key is not ready. For
+      an environment taken out it is read whenever the GCP project was found, with or
+      without a mapping: a record whose mapping is already gone (deleted by hand, or by
+      a run cut between the two) is still the environment's, outside its GCP project
+      (records_unread: what holds the project when this read was not made).
 
     It never ends the plan: a failed read is a line under the table. A command of
     another suite still ends it (PluginVersion, as everywhere); a DNS plugin that is not
     installed, which only a declaration without an address can reach here, is said."""
     d = r.decl
-    if not d.components or services_row(r)[2] != NONE:
+    if not r.environment_out and (not d.components or services_row(r)[2] != NONE):
         return
     result = caller.call(CLOUD, "gcp_address-list",
                          {"projectId": r.project_id, "region": d.region})
     # Anything that is not a result is a failed read, never "not asked".
     r.listed = result if isinstance(result, dict) else {"status": "failed"}
     found = listed_mappings(r)
-    if not r.hosts and not found:
+    if not r.hosts and not found and not r.environment_out:
         return
     if r.hosts:
         if r.dns_key != "ready":
@@ -1702,7 +1953,10 @@ def read_not_declared(r, caller):
             secret = defaults.get("platform.dns.secret", "str")
             shared_name = defaults.get("platform.shared.project", "str")
         except Invalid:
-            r.listed_records_state = RECORDS_FAILED
+            # With no mapping found (an environment taken out): no domain or no DNS
+            # secret is known, so the tooling made no record. Nothing is read.
+            if found:
+                r.listed_records_state = RECORDS_FAILED
             return
         r.listed_domain = domain
         shared = r.shared
@@ -1936,15 +2190,24 @@ def closes_undeclared(r):
     copy declares it public) is closed by that path."""
     if r.failure or r.undeclared_describe is None or _failed(r.undeclared_describe):
         return []
+    already = set(closes(r))
+    return [n for n in open_components(r.undeclared_describe, undeclared_tooling(r))
+            if n not in already]
+
+
+def open_components(described, names):
+    """Those of `names` whose service gcp_deploy-describe's answer reads as open or in
+    between (a word of OPEN_WORDS among its differences), in their order; a service the
+    answer does not name, or names with no list of differences, is taken as open, and
+    one that does not exist is not."""
     by = {}
-    for x in _out(r.undeclared_describe).get("services") or []:
+    for x in _out(described).get("services") or []:
         if isinstance(x, dict) and isinstance(x.get("component"), str):
             by.setdefault(x["component"], x)
-    already = set(closes(r))
     out = []
-    for n in undeclared_tooling(r):
+    for n in names:
         x = by.get(n)
-        if n in already or (x is not None and x.get("exists") is False):
+        if x is not None and x.get("exists") is False:
             continue
         words = x.get("differences") if x is not None else None
         if x is None or not isinstance(words, list) \
@@ -2038,6 +2301,9 @@ def removal_entries(r):
     """outputs.removes: the components the plan removes something of (those no longer
     declared, and the declared ones whose database access goes), sorted, then the
     database, then the hosts, sorted, as confirmRemove names them."""
+    if r.environment_out:
+        # Stage 6.1c-2: one name stands for the environment, the database apart.
+        return environment_removes(r)
     database = database_removed(r)
     return (sorted(removed_components(r) + access_removed(r))
             + ([database] if database else []) + removes(r))
@@ -2151,6 +2417,9 @@ def leftover_accounts(r):
     account gcp_deploy-list found with no service, sorted ([] when the copy could not
     be read: a component only this folder's change takes out is never removed before
     the merge)."""
+    if r.environment_out:
+        # Stage 6.1c-2: every account left with no service is the environment's.
+        return list(listed_accounts(r) or [])
     copy = repository_names(r)
     if copy is None:
         return []
@@ -2177,7 +2446,12 @@ def access_components(r):
     database (access_off). Only a name whose account the tooling can have made
     (`<project>-<component>`, 6 to 30 characters)."""
     d = r.decl
-    names = set(removal_candidates(r)) | set(leftover_accounts(r)) | set(access_off(r))
+    if r.environment_out:
+        # Stage 6.1c-2: every account of the list (a service's, one left with no
+        # service) and every declared component: none uses the database any more.
+        names = set(listed_tooling(r)) | set(leftover_accounts(r)) | set(d.names)
+    else:
+        names = set(removal_candidates(r)) | set(leftover_accounts(r)) | set(access_off(r))
     return sorted(n for n in names
                   if aleogr_common.component_of_service("%s-%s" % (d.name, n), d.name) == n)
 
@@ -2281,12 +2555,20 @@ def evidence(r):
     (`removable`; a role under a condition needs attention, is never removed, and is no
     evidence), or an account left with no service (unless gcp_deploy-remove reads it as
     holding more than the tooling gave it: it needs attention, and is no evidence). Only
-    on such evidence does a plan propose to start a stopped instance."""
+    on such evidence does a plan propose to start a stopped instance.
+
+    For an environment taken out (stage 6.1c-2), also a service of the tooling that
+    gcp_deploy-list reads with the database settings (`database: true`): the roles are
+    removed last there, and this still points at the database and the users when the
+    roles are gone and the GCP project is not."""
     look = set(access_components(r))
     out = set(n for n, x in roles_read(r).items() if x["state"] == "removable")
     accounts = accounts_read(r)
     out |= set(n for n in leftover_accounts(r)
                if (accounts.get(n) or {}).get("account") != "kept")
+    if r.environment_out:
+        out |= set(x["component"] for x in listed_services(r) or []
+                   if x["tooling"] and x.get("database") is True)
     return sorted(out & look)
 
 
@@ -2308,6 +2590,8 @@ def leftover_pieces(r):
     - `images`: the image is in the repository."""
     if r.failure or r.decl is None:
         return {}
+    if r.environment_out:
+        return environment_pieces(r) if r.environment_out == MERGED else {}
     candidates = removal_candidates(r)
     entries = component_removals(r)
     accounts = accounts_read(r)
@@ -2393,8 +2677,316 @@ def removal_start(r):
 def removal_output(r):
     """outputs.removal (stage 6.1c-1), beside outputs.removes: each component's pieces,
     the database removed (or None) and whether the run starts the stopped instance."""
+    if r.environment_out:
+        # Stage 6.1c-2: no component is named beside the environment; its pieces are
+        # the environment's.
+        return {"pieces": {}, "database": database_removed(r), "start": removal_start(r),
+                "environment": environment_removal(r)}
     return {"pieces": leftover_pieces(r), "database": database_removed(r),
             "start": removal_start(r)}
+
+
+# ---------------------------------------------------------------------------
+# Stage 6.1c-2: an environment taken out, decided from read_environment_out's reads.
+
+PROJECT_STATES = ("removable", "blocked", "kept", "absent")
+KEPT = "kept"
+SECRET_STATES = ("removable", "absent")
+
+
+def listed_tooling(r):
+    """The components of the tooling's services gcp_deploy-list found, sorted."""
+    return sorted(x["component"] for x in listed_services(r) or [] if x["tooling"])
+
+
+def secrets_left(r):
+    """The CI secrets github_variables-remove read in the repository, in the tooling's
+    order, or None when they were not read or the answer is not the skill's (exactly
+    the four names, each `removable` or `absent`)."""
+    result = r.secrets_removal
+    if result is None or _failed(result):
+        return None
+    found = _out(result).get("secrets")
+    names = aleogr_common.CI_SECRET_NAMES
+    if not isinstance(found, dict) or sorted(found) != sorted(names) \
+            or any(found[n] not in SECRET_STATES for n in names):
+        return None
+    return [n for n in names if found[n] == REMOVABLE]
+
+
+def project_checked(r):
+    """(state, findings, sharedRoles) of gcp_environment-remove mode=plan, or None when
+    it was not called, failed or its answer is not the skill's: the state one of
+    PROJECT_STATES, about the GCP project step 9 found, `blocked` exactly when there
+    is a finding, each finding of a kind the plan has the line of."""
+    result = r.project_removal
+    if result is None or _failed(result):
+        return None
+    o = _out(result)
+    state, findings = o.get("state"), o.get("findings")
+    if state not in PROJECT_STATES or o.get("projectId") != r.project_id \
+            or not isinstance(findings, list) or (state == BLOCKED) != bool(findings):
+        return None
+    for f in findings:
+        if not isinstance(f, dict) or f.get("kind") not in FINDING_LINES \
+                or not isinstance(f.get("name"), str) or not f["name"] \
+                or (f["kind"] == "repository" and not isinstance(f.get("location"), str)):
+            return None
+    return state, findings, o.get("sharedRoles")
+
+
+def finding_lines(r):
+    """gcp_environment-remove's line of each thing its check did not recognise."""
+    checked = project_checked(r)
+    out = []
+    for f in checked[1] if checked else []:
+        if f["kind"] == "repository":
+            out.append(FINDING_LINES["repository"] % (f["name"], f["location"]))
+        else:
+            out.append(FINDING_LINES[f["kind"]] % f["name"])
+    return out
+
+
+def environment_found(r):
+    """Whether the reads of an environment taken out found something of it: its GCP
+    project, or one of the repository's CI secrets."""
+    if r.failure or not r.environment_out:
+        return False
+    checked = project_checked(r)
+    return (checked is not None and checked[0] != "absent") or bool(secrets_left(r))
+
+
+def environment_closes(r):
+    """The components of the tooling's services of an environment taken out that are
+    open or in between, sorted: project-apply closes them at once under any
+    confirmation, before the merge and after it. Also for a plan that failed on a read
+    made after the services' (closes_stand); never for one that failed before or at
+    them, nor for a GCP project that is not the environment's."""
+    if (r.failure and not r.closes_stand) or not r.environment_out \
+            or r.environment_services is None or _failed(r.environment_services):
+        return []
+    return open_components(r.environment_services, listed_tooling(r))
+
+
+def environment_pieces(r):
+    """{component: ["roles", "user"]} of the database access the removal of the
+    environment removes:
+
+    - `roles` when part=roles read them held, and the users and the database are
+      judged (access_unsettled): the roles are the evidence that the environment used
+      the database, a run removes them last, and a plan that cannot say what becomes
+      of a user or of the database leaves them where they are;
+    - `user` when part=users read it, or the instance is stopped and there is evidence
+      (evidence(), of any component): the users cannot be read then, so the user of
+      every component looked at is removed if it exists, by stage 6.1c-1's rule for a
+      stopped instance.
+
+    The service, the account and the images are never pieces here: they go with the
+    GCP project."""
+    roles, users = roles_read(r), users_read(r)
+    state = instance_state_read(r)
+    unsure = state == "stopped" and bool(evidence(r))
+    settled = not access_unsettled(r)
+    out = {}
+    for n in access_components(r):
+        pieces = []
+        if (roles.get(n) or {}).get("state") == REMOVABLE and settled:
+            pieces.append("roles")
+        user = (users.get(n) or {}).get("state")
+        if user == REMOVABLE or (unsure and user in (None, "not-read")):
+            pieces.append("user")
+        if pieces:
+            out[n] = pieces
+    return out
+
+
+def records_unread(r):
+    """An environment taken out: the list of the project's DNS records was to be read
+    and was not, where the tooling may have made one: the read failed (the defaults of
+    an address or the shared project included), or a DNS key is stored and Cloudflare
+    refuses it. A record may then be left with no mapping to show its host, so the GCP
+    project stays. Not when the DNS was never set up, where nothing could make a record:
+    no shared project, no key stored, or the DNS plugin not installed."""
+    if not r.environment_out:
+        return False
+    if r.listed_records_state == RECORDS_FAILED:
+        return True
+    return r.listed_records_state == RECORDS_KEY and r.listed_records is not None \
+        and _out(r.listed_records).get("key") == "refused"
+
+
+def environment_held(r):
+    """Whether something of the environment outside its GCP project is there, or may
+    be, and is not removed by this plan, so that the project must stay (it is never
+    deleted while something of the environment outside it is left):
+
+    - the mappings were not read, or the DNS records were not (records_unread), or a
+      host found, by its mapping or by its record alone, is not removable (a piece of
+      it is not the tooling's, or was not read);
+    - with the shared platform found and components to look at: a component's roles
+      were not read or need attention; or the users or the database are not judged
+      (access_unsettled)."""
+    if listed_mappings(r) is None or records_unread(r) \
+            or any(c != REMOVABLE for c in removal_classes(r).values()):
+        return True
+    look = access_components(r)
+    if not look or not r.shared_project_id:
+        return False
+    roles = roles_read(r)
+    if any((roles.get(n) or {}).get("state") not in (REMOVABLE, "absent") for n in look):
+        return True
+    return access_unsettled(r)
+
+
+def access_unsettled(r):
+    """An environment taken out, the shared platform found and components to look at:
+    whether this plan cannot say what becomes of a database user or of the database.
+    The shared instance is neither running nor stopped (its users and the database
+    cannot be judged); a database user needs attention, or was not read while the
+    instance runs; the database was to be read (the instance runs, or is stopped with
+    evidence) and its read failed, or it is there, or may be, and is not removed (the
+    copies bucket is not ready). The GCP project stays then (environment_held), and so
+    does every role (environment_pieces)."""
+    look = access_components(r)
+    if not look or not r.shared_project_id:
+        return False
+    users = users_read(r)
+    state = instance_state_read(r)
+    if state not in ("running", "stopped"):
+        return True
+    words = [(users.get(n) or {}).get("state") for n in look]
+    if ATTENTION in words or (state == "running"
+                              and any(w not in (REMOVABLE, "absent") for w in words)):
+        return True
+    if state == "running" or evidence(r):
+        result = r.database_removal
+        if result is None or _failed(result):
+            return True
+        if _out(result).get("state") != "absent" and not database_removed(r):
+            return True
+    return False
+
+
+def environment_project(r):
+    """What the plan says of the GCP project of an environment taken out, one of
+    PROJECT_STATES: `absent` (step 9 found none, or the check read it as being
+    deleted); `blocked` (the check found something the tooling did not make: never
+    deleted); `kept` (environment_held, or the check read a role of its accounts on
+    the shared platform, or could not read them, and this plan removes no role);
+    `removable` (project-apply deletes it, last, once every piece of the removal
+    ended removed or absent: the check runs again then, and holds it while a role is
+    left)."""
+    checked = project_checked(r)
+    if checked is None:
+        return "absent"
+    state = checked[0]
+    if state in ("absent", BLOCKED):
+        return state
+    if environment_held(r):
+        return KEPT
+    if state == KEPT and not any("roles" in x for x in environment_pieces(r).values()):
+        return KEPT
+    return REMOVABLE
+
+
+def environment_removal(r):
+    """outputs.removal.environment: the name, the hosts removed (sorted), each
+    component's pieces of database access, the CI secrets removed, and the state of
+    the GCP project (environment_project). None but for a merged declaration."""
+    if r.failure or r.decl is None or r.environment_out != MERGED:
+        return None
+    return {"name": ENVIRONMENT, "hosts": removes(r), "pieces": environment_pieces(r),
+            "secrets": secrets_left(r) or [], "project": environment_project(r)}
+
+
+def environment_removes(r):
+    """outputs.removes of an environment taken out: `env:dev` when the plan removes
+    something of it (an address, a component's database access, a CI secret, the GCP
+    project, the database), then the database when it is removed or may exist (stage
+    6.1c-1's rule of evidence). [] when it removes nothing."""
+    e = environment_removal(r)
+    if e is None:
+        return []
+    database = database_removed(r)
+    if not (e["hosts"] or e["pieces"] or e["secrets"] or e["project"] == REMOVABLE
+            or database):
+        return []
+    return [ENVIRONMENT_NAME] + ([database] if database else [])
+
+
+def environment_out_row(r):
+    """The one row of an environment taken out, or None when nothing of it was found:
+    `remove` when the plan removes something of it, `fix by hand` when all that is
+    left is the owner's (a GCP project that holds what the tooling did not make, an
+    address that is not the tooling's)."""
+    if r.environment_out != MERGED or not environment_found(r):
+        return None
+    return (ENVIRONMENT_ITEM, TAKEN_OUT, "remove" if environment_removes(r) else "fix by hand")
+
+
+def environment_out_lines(r):
+    """The lines of an environment taken out, under its row: what the plan removes,
+    with the confirmation it needs (each part only when it exists); the database's
+    line and the start's cost line of stage 6.1c-1; that Google keeps a deleted GCP
+    project; what the project's check found; then what stays and why, in the other
+    skills' sentences, and that the GCP project stays with it."""
+    if r.environment_out != MERGED or not environment_found(r):
+        return []
+    e = environment_removal(r)
+    names = environment_removes(r)
+    out = []
+    if names:
+        parts = []
+        if e["hosts"]:
+            parts.append("its address%s (%s)" % ("" if len(e["hosts"]) == 1 else "es",
+                                                 ", ".join(e["hosts"])))
+        if e["pieces"]:
+            parts.append(ACCESS_PART % ", ".join(sorted(e["pieces"])))
+        if e["secrets"]:
+            parts.append(SECRETS_PART)
+        if e["project"] == REMOVABLE:
+            parts.append(PROJECT_PART % r.project_id)
+        out.append(ENVIRONMENT_REMOVES_LINE % (_and(parts) + ": " if parts else "",
+                                               ",".join(names)))
+        database = database_removed(r)
+        if database:
+            out.append((DATABASE_REMOVES_IF_LINE if database_unsure(r)
+                        else DATABASE_REMOVES_LINE) % (database, database))
+        if removal_start(r):
+            out.append(START_LINE)
+        if e["project"] == REMOVABLE:
+            out.append(PROJECT_KEEPS_LINE)
+    checked = project_checked(r)
+    if checked is None or checked[0] == "absent":
+        return out
+    if e["project"] == BLOCKED:
+        out.append(PROJECT_ATTENTION_LINE % r.project_id)
+        out += finding_lines(r)
+    out += not_declared_lines(r, removal=lambda _r: [])
+    out += leftover_lines(r)
+    if e["project"] == KEPT:
+        if environment_held(r):
+            out.append(PROJECT_HELD_LINE % r.project_id)
+        elif checked[2] is None:
+            out.append(PROJECT_KEPT_NO_SHARED_LINE)
+        else:
+            out.append(PROJECT_KEPT_LINE)
+    return out
+
+
+def environment_folder_lines(r):
+    """The proposal's sentences of the change that takes the environment out, when its
+    reads found something of it: what applying it after the merge removes; the
+    database's sentence of stage 6.1c-1 when the repository's copy declares a
+    component with the database; and that an open service is closed at once."""
+    if not environment_found(r):
+        return []
+    out = [ENVIRONMENT_FOLDER_LINE]
+    if r.repository_database_components:
+        out.append(DATABASE_FOLDER_LINE % r.decl.database)
+    if environment_closes(r):
+        out.append(CLOSED_AT_ONCE_LINE)
+    return out
 
 
 def not_tooling(r):
@@ -2792,6 +3384,9 @@ def closes(r):
     repository is not a change: it is updated, and then declares what the repository
     does."""
     d = r.decl
+    if environment_out(d):
+        # Stage 6.1c-2: every open service of an environment taken out, read.
+        return environment_closes(r)
     if r.failure or d is None or not d.environments or not r.repository_public:
         return []
     if r.checkout is None or r.pull_request is None \
@@ -2807,7 +3402,9 @@ def left_open(r):
     plan says so, and the owner closes them. (A folder with environments closes them:
     they are in `closes`.)"""
     d = r.decl
-    if r.failure or d is None or d.environments or not r.repository_public:
+    if r.failure or d is None or d.environments or d.cloud or not r.repository_public:
+        # A folder with `cloud` (stage 6.1c-2, an environment taken out) reads the GCP
+        # project and closes what is open: `closes`.
         return []
     if r.checkout is None or r.pull_request is None \
             or declaration_row(r)[2] not in ("propose", "merge it", "fix the folder"):
@@ -3011,7 +3608,10 @@ def rows(r):
             out += [components_row(r), ci_row(r)]
     out.append(("protection", NOT_CHECKED_MERGE, NONE) if changing else protection_row(r))
     if not d.environments:
-        return out
+        # Stage 6.1c-2: an environment taken out has one row, and only when something
+        # of it was found; the rows of what it held are not printed.
+        taken_out = environment_out_row(r)
+        return out + ([taken_out] if taken_out is not None else [])
 
     items = _environment_items(d)
     if not counts_in_repository(r):
@@ -3184,15 +3784,18 @@ def addresses_text(hosts):
     return "the address%s %s" % ("" if len(hosts) == 1 else "es", ", ".join(hosts))
 
 
-def not_declared_lines(r):
+def not_declared_lines(r, removal=None):
     """The lines of what is no longer declared, after the other address lines: a failed
     read of either list; then the hosts the plan removes, with the confirmation it
     needs; then the hosts with a piece that is not the tooling's, what removes each,
-    for the owner; then the hosts one of whose pieces was not read."""
+    for the owner; then the hosts one of whose pieces was not read. `removal`: what
+    gives the lines of what the plan removes (removes_lines by default; an environment
+    taken out says them itself, in its own line)."""
+    said = removal or removes_lines
     if r.listed is None:
         # Stage 6.1c-1: no host and no component no longer declared is removed without
         # the mappings; a declared component's database access and the database are.
-        return removes_lines(r)
+        return said(r)
     out = []
     unread = []
     if listed_mappings(r) is None:
@@ -3203,13 +3806,16 @@ def not_declared_lines(r):
         out.append(NOT_DECLARED_UNREAD_LINE % ", and ".join(unread))
     entries = not_declared(r)
     if not entries:
-        return out + removes_lines(r)
+        if not unread and records_unread(r):
+            # An environment taken out, no mapping found, and a key Cloudflare refuses.
+            out.append(RECORDS_NOT_READ_KEY)
+        return out + said(r)
     not_read = ""
     if r.listed_records_state == RECORDS_KEY:
         not_read = " " + RECORDS_NOT_READ_KEY
     elif r.listed_records_state == RECORDS_PLUGIN:
         not_read = " " + RECORDS_NOT_READ_PLUGIN
-    out += removes_lines(r)
+    out += said(r)
     blocked = [x for x in entries if x["removal"] == BLOCKED]
     if blocked:
         line = NOT_DECLARED_LINE % ", ".join(x["host"] for x in blocked)
@@ -3294,7 +3900,8 @@ def leftover_lines(r):
     accounts = accounts_read(r)
     roles, users = roles_read(r), users_read(r)
     own = evidence(r)
-    for n in leftover_names(r):
+    # An environment taken out (stage 6.1c-2) removes no account: it goes with the project.
+    for n in [] if r.environment_out else leftover_names(r):
         if n in held:
             continue
         x = entries.get(n) if n in removal_candidates(r) else accounts.get(n)
@@ -3462,6 +4069,10 @@ def folder_removes_lines(r):
     a component's taken out (those are said with their component)."""
     if declaration_row(r)[2] != "propose":
         return []
+    if environment_out(r.decl) and r.repository_environments:
+        # Stage 6.1c-2: the change takes the environment out, and one sentence stands
+        # for all of it.
+        return environment_folder_lines(r)
     out = component_removes_lines(r)
     theirs = set(h for c in components_removed(r) for h in r.copy_hosts.get(c["name"], []))
     hosts = [h for h in r.folder_removes or [] if h not in theirs]
@@ -3532,6 +4143,14 @@ def outputs(r, items):
         if r.environment is not None and _out(r.environment).get("exists") is True:
             pid = _out(r.environment).get("projectId")
         environment = {"name": "dev", "projectId": pid}
+    elif d is not None and not failed and r.environment_out and environment_found(r) \
+            and project_checked(r) is not None and project_checked(r)[0] != "absent":
+        # Stage 6.1c-2: the GCP project of an environment taken out, while it is there.
+        environment = {"name": ENVIRONMENT, "projectId": r.project_id}
+    elif d is not None and failed and environment_closes(r):
+        # A plan that failed after it read the services of an environment taken out:
+        # the GCP project they are open in, for project-apply's close and nothing else.
+        environment = {"name": ENVIRONMENT, "projectId": r.project_id}
     ci_ran = r.ci is not None and not _failed(r.ci)
     out = _outputs(r, items, d, environment, ci_ran)
     if d is not None and d.address_names and not failed:
@@ -3558,7 +4177,8 @@ def outputs(r, items):
         if closes_undeclared(r):
             # Stage 6.1b: the tooling's services no longer declared that are open.
             out["closesUndeclared"] = closes_undeclared(r)
-        if not_tooling(r):
+        if not_tooling(r) and not r.environment_out:
+            # (In an environment taken out, the project's check names such a service.)
             out["notTooling"] = not_tooling(r)
         if r.folder_removes and declaration_row(r)[2] == "propose":
             # Only for a folder's change, not merged, that takes an address away (every
@@ -3586,7 +4206,9 @@ def outputs(r, items):
         out["public"] = [{"component": n, "state": states.get(n),
                           "addresses": public_addresses(r, n)} for n in d.public_names]
         out["opens"] = opens(r)
-    if d is not None and not failed and closes(r):
+    if d is not None and closes(r) and (not failed or environment_out(d)):
+        # (closes() is empty for a failed plan, but for an environment taken out whose
+        # services were read before the failure.)
         out["closes"] = closes(r)
     return out
 
@@ -3612,6 +4234,8 @@ def closes_lines(r):
     names = closes(r)
     if not names:
         return []
+    if environment_out(r.decl):
+        return [ENVIRONMENT_CLOSES_LINE % ("%s-%s" % (r.decl.name, n)) for n in names]
     return [CLOSES_LINE % (", ".join(names),
                            "its service" if len(names) == 1 else "their services")]
 
@@ -3737,6 +4361,9 @@ def pending(r, items):
     if addresses is not None and addresses[2] == "fix by hand":
         for host, how, _line in address_hows(r):
             add(pending_item("address: %s" % host, how))
+    taken_out = _row(items, ENVIRONMENT_ITEM)
+    if taken_out is not None and taken_out[1] == TAKEN_OUT and taken_out[2] == "fix by hand":
+        add(pending_item(ENVIRONMENT_ITEM, ENVIRONMENT_HOW))
     database = _row(items, "database")
     if database is not None and database[1] == TOO_LONG:
         for n, length in too_long_users(r):
@@ -3848,8 +4475,12 @@ def _lines_under(p):
     out += public_lines(r)
     out += closes_undeclared_lines(r)
     out += _address_lines(r, row("addresses"))
-    out += not_declared_lines(r)
-    out += undeclared_lines(r)
+    if r.environment_out:
+        # Stage 6.1c-2: an environment taken out says everything in its own lines.
+        out += environment_out_lines(r)
+    else:
+        out += not_declared_lines(r)
+        out += undeclared_lines(r)
     for c, res in r.go_setup:
         if c.get("database") is True and _out(res).get("route") == "manual":
             out.append(ROUTE_LINE % c["path"])
@@ -3983,7 +4614,9 @@ def _last_line(p):
 
 def answer_lines(p):
     if p.failure:
-        return [p.failure.sentence]
+        # An environment taken out whose services were read before the failure: which
+        # are open, and that a confirmed project-apply still closes them.
+        return [p.failure.sentence] + closes_lines(p.reads)
     table = [(i, s, a) for i, s, a in p.items]
     lines = aleogr_common.render_table(["Item", "State", "Action"], table)
     under = _lines_under(p)

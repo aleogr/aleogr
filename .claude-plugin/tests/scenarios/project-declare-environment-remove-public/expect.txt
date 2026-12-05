@@ -1,0 +1,16 @@
+# Stage 6.1c-2: the environment taken out takes `address` and `public` off every
+# component: the answer names each component's keys. Nothing is closed by this skill: the
+# closing is project-apply's.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.api, components\.web, environments\.dev\.$
+OUTPUT ^The environment .dev. left the declaration\.$
+OUTPUT ^The component .api. lost .address., .public.\.$
+OUTPUT ^The component .web. lost .address.\.$
+OUTPUT ^Nothing is removed in the cloud by this: /aleogr:project-apply confirm=yes proposes the change, and after the merge shows what it would remove\.$
+OUTPUT_NOT confirmPublic
+OUTPUT "changes": \["components\.api", "components\.web", "environments\.dev"\]
+FILE .aleogr/project.json ^    \{ "name": "api", "stack": "go", "path": "api", "version": "1\.27" \},$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27" \}$
+FILE .aleogr/project.json ^  "cloud": \{ "provider": "gcp", "region": "us-central1" \}$
+FILE_NOT .aleogr/project.json environments|address|public": true
+NOT_CALLED .

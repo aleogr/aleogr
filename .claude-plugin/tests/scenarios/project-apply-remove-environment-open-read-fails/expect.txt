@@ -1,0 +1,22 @@
+# Stage 6.1c-2, a read fails after the services were read, with a service open: the
+# environment dev is taken out of the merged declaration, the service of web is still open
+# to the public (its login off, the invoker check off), and a read of the project's check
+# fails (the buckets cannot be listed). The plan ends failed and proposes nothing, but it
+# read the services before the failure and still names the open one: the confirmed run
+# closes it at once, with exactly web and no public component, and then ends on the
+# failure. Nothing else runs: no removal, no proposal, no other write.
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+ORDER ^storage buckets list --project=aleogr-dev-demo-ab12 >> ^run services update demo-web --iap
+NOT_CALLED ^run services update demo-api|--no-iap|--no-invoker-iam-check
+NOT_CALLED delete|remove-iam-policy-binding|--request DELETE|-X DELETE
+NOT_CALLED ^sql (instances (patch|restart)|export|import)|^scheduler
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run deploy|^gh secret list
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^The buckets of the GCP project aleogr-dev-demo-ab12 could not be read; nothing was removed\. Check that the active gcloud account is signed in and may read them\.$
+OUTPUT ^Closed at once: the service of web no longer answers without the login\.$
+OUTPUT "status": "updated"
+OUTPUT \{ "item": "environment dev", "reason": "manual", "how": "/aleogr:project-apply confirm=yes" \}
+OUTPUT_NOT ^\||is open: project-apply confirm=yes closes it|may still be open|: removed$|Removed the|were removed|This plan removes|waits for its confirmation|confirmRemove
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|p123456789012|@example\.com

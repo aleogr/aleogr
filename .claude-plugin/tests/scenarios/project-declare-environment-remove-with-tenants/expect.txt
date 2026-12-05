@@ -1,0 +1,14 @@
+# Stage 6.1c-2: environment=dev remove=yes takes the environment out of the declaration,
+# with its tenants and the address of the component (an address is an environment's).
+# `cloud` stays: it holds the region, which finds the GCP project. Only the declaration
+# changes: nothing is run, so nothing is removed in the cloud, and the last line says so.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.web, environments\.dev\.$
+OUTPUT ^The environment .dev. left the declaration, with its tenants: .acme., .globex.\.$
+OUTPUT ^The component .web. lost .address.\.$
+OUTPUT ^Nothing is removed in the cloud by this: /aleogr:project-apply confirm=yes proposes the change, and after the merge shows what it would remove\.$
+OUTPUT "changes": \["components\.web", "environments\.dev"\]
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27" \}$
+FILE .aleogr/project.json ^  "cloud": \{ "provider": "gcp", "region": "us-central1" \}$
+FILE_NOT .aleogr/project.json environments|tenants|acme|globex|address
+NOT_CALLED .

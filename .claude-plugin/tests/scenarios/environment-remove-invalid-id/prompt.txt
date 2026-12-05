@@ -1,0 +1,1 @@
+/aleogr-cloud-gcp:gcp_environment-remove projectId=aleogr-shared-zz99 project=demo environment=dev region=us-central1 services=cloudresourcemanager.googleapis.com,artifactregistry.googleapis.com,iam.googleapis.com,iamcredentials.googleapis.com,sts.googleapis.com,run.googleapis.com,iap.googleapis.com,sqladmin.googleapis.com sharedProjectId=demo-shared-1 mode=apply

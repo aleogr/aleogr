@@ -1,0 +1,17 @@
+[
+  {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/github",
+    "displayName": "GitHub",
+    "state": "ACTIVE"
+  },
+  {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/other",
+    "displayName": "GitHub",
+    "state": "ACTIVE"
+  },
+  {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/gone",
+    "displayName": "GitHub",
+    "state": "DELETED"
+  }
+]

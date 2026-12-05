@@ -1,0 +1,9 @@
+# Stage 6.1c-2: a declaration whose environment was already taken out (`cloud` and no
+# `environments`): nothing to do, the file as it was.
+OUTPUT "status": "unchanged"
+OUTPUT ^The declaration has no environment .dev.: nothing to do\.$
+OUTPUT_NOT Nothing is removed in the cloud
+OUTPUT "changes": \[\]
+FILE .aleogr/project.json ^  "cloud": \{ "provider": "gcp", "region": "us-central1" \}$
+FILE_NOT .aleogr/project.json environments
+NOT_CALLED .

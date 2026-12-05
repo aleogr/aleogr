@@ -1,0 +1,34 @@
+# Nothing found by the eight reads, no role on the shared project: a plan says
+# what a run would delete, and deletes nothing.
+CALLED ^projects describe aleogr-dev-demo-ab12 --format=json$
+CALLED ^services list --enabled --project=aleogr-dev-demo-ab12 --format=value\(config\.name\)$
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^artifacts repositories list --project=aleogr-dev-demo-ab12 --location=all --format=json$
+CALLED ^iam workload-identity-pools list --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam workload-identity-pools providers list --workload-identity-pool=github --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^projects get-iam-policy demo-shared-1 --format=json$
+ORDER ^projects describe >> ^services list
+ORDER ^services list >> ^storage buckets list
+ORDER ^storage buckets list >> ^run services list
+ORDER ^run services list >> ^iam service-accounts list
+ORDER ^iam service-accounts list >> ^artifacts repositories list
+ORDER ^artifacts repositories list >> ^iam workload-identity-pools list
+ORDER ^iam workload-identity-pools list >> ^iam workload-identity-pools providers list
+ORDER ^iam workload-identity-pools providers list >> ^projects get-iam-policy
+OUTPUT "mode": "plan"
+OUTPUT "status": "would-remove"
+OUTPUT "state": "removable"
+OUTPUT "findings": \[\]
+OUTPUT "sharedRoles": false
+OUTPUT "pending": \[\]
+OUTPUT ^A run with mode=apply would delete the GCP project aleogr-dev-demo-ab12, with every service, account and image in it\.$
+COUNT 1 ^projects describe
+OUTPUT_NOT holds|needs attention|stays
+NOT_CALLED ^projects (delete|undelete|update|add|remove|set)
+NOT_CALLED (^| )(delete|disable|update|create|remove-iam-policy-binding|set-iam-policy)( |$)
+NOT_CALLED ^sleep
+NOT_CALLED ^(gh|git|go|curl) 
+OUTPUT_NOT @|demo-shared-1|ERROR:|PERMISSION_DENIED|other-web|BwYxxxxxxxx
+RESULT_NOT gserviceaccount|demo-shared-1

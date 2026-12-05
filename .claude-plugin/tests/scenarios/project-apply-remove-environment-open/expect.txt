@@ -1,0 +1,21 @@
+# Stage 6.1c-2, a service open between the merge and the removal: the environment dev
+# is taken out of the merged declaration and the service of web is still open to the
+# public (its login off, the invoker check off). The run has confirm=yes only: it removes
+# nothing, but any confirmed run closes every open service of the environment at once,
+# before every other stop: the security pass alone on the GCP project the plan read, with
+# exactly web and no public component. Then the run ends pending, with the sentence that
+# nothing was removed and the exact command.
+CALLED ^run services update demo-web --iap --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+CALLED ^run services update demo-web --invoker-iam-check --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+NOT_CALLED ^run services update demo-api|--no-iap|--no-invoker-iam-check
+NOT_CALLED delete|remove-iam-policy-binding aleogr-shared|--request DELETE|-X DELETE
+NOT_CALLED ^sql (instances (patch|restart)|export|import)|^scheduler
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run deploy
+OUTPUT ^gcp_deploy-setup closeOnly=yes: updated$
+OUTPUT ^Closed at once: the service of web no longer answers without the login\.$
+OUTPUT ^Nothing was removed: removing the environment dev and the database demo_dev waits for its confirmation\.$
+OUTPUT ^/aleogr:project-apply confirmRemove=env:dev,demo_dev$
+OUTPUT "status": "pending"
+OUTPUT \{ "item": "confirm remove env:dev, demo_dev", "reason": "manual", "how": "/aleogr:project-apply confirmRemove=env:dev,demo_dev" \}
+OUTPUT_NOT before the merge|is open: project-apply confirm=yes closes it|may still be open|: removed$|Removed the|were removed|The database access of web was removed
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|p123456789012|@example\.com

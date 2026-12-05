@@ -1,0 +1,10 @@
+# Stage 6.1c-2: a read of the project's check fails (the buckets cannot be listed). A
+# failed read is never "nothing there": the plan ends failed with the skill's sentence and
+# proposes nothing of the environment, not even what the other reads found.
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+OUTPUT ^The buckets of the GCP project aleogr-dev-demo-ab12 could not be read; nothing was removed\. Check that the active gcloud account is signed in and may read them\.$
+OUTPUT "status": "failed"
+OUTPUT "item": "environment dev"
+NOT_CALLED ^gh secret list
+OUTPUT_NOT ^\||This plan removes|"removes"|"removal"|taken out|PERMISSION_DENIED|owner@example\.com
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)|^gh api .*-X|^gh (secret|variable) (set|delete|remove)

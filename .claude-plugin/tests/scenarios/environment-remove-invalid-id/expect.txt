@@ -1,0 +1,12 @@
+# An id of another form (here the shared project's) is refused before any
+# command runs, in both modes.
+OUTPUT "status": "failed"
+OUTPUT "mode": "apply"
+OUTPUT ^projectId is not the GCP project of the environment dev of the project demo \(aleogr-dev-demo-<random>\)\.$
+NOT_CALLED .
+NOT_CALLED ^projects (delete|undelete|update|add|remove|set)
+NOT_CALLED (^| )(delete|disable|update|create|remove-iam-policy-binding|set-iam-policy)( |$)
+NOT_CALLED ^sleep
+NOT_CALLED ^(gh|git|go|curl) 
+OUTPUT_NOT @|demo-shared-1|ERROR:|PERMISSION_DENIED|other-web|BwYxxxxxxxx
+RESULT_NOT gserviceaccount|demo-shared-1

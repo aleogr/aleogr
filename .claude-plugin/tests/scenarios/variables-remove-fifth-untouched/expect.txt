@@ -1,0 +1,16 @@
+# A fifth and a sixth secret beside the four: never named, never
+# deleted, and their staying does not hold the result.
+CALLED ^gh secret list --repo example-org/example-repo --json name$
+CALLED ^gh api -i -X DELETE repos/example-org/example-repo/actions/secrets/GCP_PROJECT_ID$
+CALLED ^gh api -i -X DELETE repos/example-org/example-repo/actions/secrets/GCP_WIF_PROVIDER$
+CALLED ^gh api -i -X DELETE repos/example-org/example-repo/actions/secrets/GCP_CI_ACCOUNT$
+CALLED ^gh api -i -X DELETE repos/example-org/example-repo/actions/secrets/GCP_IMAGE_PATH$
+COUNT 4 ^gh api
+OUTPUT "status": "removed"
+OUTPUT "GCP_IMAGE_PATH": "removed"
+NOT_CALLED ^gh (secret (delete|remove|set)|variable|repo)
+NOT_CALLED ^gh api .*(variables|OTHER_TOKEN|DEPLOY_KEY)
+NOT_CALLED ^(sleep|git|go|curl) 
+NOT_CALLED ^(projects|services|iam|run|storage|artifacts) 
+OUTPUT_NOT OTHER_TOKEN|DEPLOY_KEY|HTTP|No Content|Resource not accessible|403
+RESULT_NOT OTHER_TOKEN|DEPLOY_KEY

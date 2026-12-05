@@ -1,0 +1,20 @@
+# The Cloud Run and Artifact Registry APIs are not enabled: their reads are not
+# made, the kinds are absent, and the rest decides.
+CALLED ^projects describe aleogr-dev-demo-ab12 --format=json$
+CALLED ^services list --enabled --project=aleogr-dev-demo-ab12 --format=value\(config\.name\)$
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam workload-identity-pools list --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam workload-identity-pools providers list --workload-identity-pool=github --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^projects get-iam-policy demo-shared-1 --format=json$
+NOT_CALLED ^run services
+NOT_CALLED ^artifacts 
+OUTPUT "status": "would-remove"
+OUTPUT "state": "removable"
+OUTPUT "findings": \[\]
+NOT_CALLED ^projects (delete|undelete|update|add|remove|set)
+NOT_CALLED (^| )(delete|disable|update|create|remove-iam-policy-binding|set-iam-policy)( |$)
+NOT_CALLED ^sleep
+NOT_CALLED ^(gh|git|go|curl) 
+OUTPUT_NOT @|demo-shared-1|ERROR:|PERMISSION_DENIED|other-web|BwYxxxxxxxx
+RESULT_NOT gserviceaccount|demo-shared-1

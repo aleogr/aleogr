@@ -1,0 +1,62 @@
+# Stage 6.1c-2, the mode `environment out`, a DNS record with no mapping: the declaration
+# has `cloud` and no `environments`, here and in the repository. The GCP project of dev is
+# found and its region holds no mapping (deleted by hand, or by a run cut between the
+# mapping and its record), but the record of demo-dev.aleogr.dev, marked with the project,
+# is still at the DNS provider. The records are read whenever the GCP project is found:
+# the plan removes the record under env:dev, before the GCP project, which would
+# otherwise go and leave it behind. It only reads.
+# Step 9, by the labels; then the shared project, the addresses, the services and which
+# are open, the database access, the project's check; then the secrets' names.
+CALLED ^projects list --filter=labels\.aleogr-project=demo AND labels\.aleogr-environment=dev
+CALLED ^beta run domain-mappings list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+# No mapping is found, and the records marked with the project are still read, once, with
+# the key of the shared project; then each removing skill reads the host, in mode=plan.
+CALLED ^secrets versions access latest --secret=cloudflare-dns --project=aleogr-shared-ab12$
+COUNT 1 dns_records\?comment\.exact=aleogr:demo&per_page=100 <<<
+CALLED ^beta run domain-mappings describe --domain=demo-dev\.aleogr\.dev
+CALLED dns_records\?name=demo-dev\.aleogr\.dev <<<
+ORDER ^beta run domain-mappings list >> dns_records\?comment\.exact=aleogr:demo
+ORDER dns_records\?comment\.exact=aleogr:demo >> ^run services list
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^run services describe demo-web --project=aleogr-dev-demo-ab12
+CALLED ^sql users list --instance=aleogr-shared --project=aleogr-shared-ab12 --format=json$
+CALLED ^sql databases list --instance=aleogr-shared --project=aleogr-shared-ab12
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^artifacts repositories list --project=aleogr-dev-demo-ab12 --location=all --format=json$
+CALLED ^iam workload-identity-pools list --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^gh secret list --repo example-org/demo --json name$
+COUNT 1 ^gh secret list
+COUNT 1 ^projects list --filter=labels\.aleogr-project=shared
+ORDER ^projects list --filter=labels\.aleogr-project=demo >> ^projects list --filter=labels\.aleogr-project=shared
+ORDER ^projects list --filter=labels\.aleogr-project=shared >> ^beta run domain-mappings list
+ORDER ^beta run domain-mappings list >> ^run services list
+ORDER ^run services describe demo-web >> ^sql users list
+ORDER ^sql databases list >> ^storage buckets list --project=aleogr-dev-demo-ab12
+ORDER ^iam workload-identity-pools providers list >> ^gh secret list
+ORDER ^gh secret list >> ^gh api repos/example-org/demo/contents/\.github/workflows/ci\.yml
+# Steps 10, 11, 12, 13a and 14 are not run: nothing is made in an environment taken out,
+# and no image is read (the images go with the project).
+NOT_CALLED ^artifacts (repositories describe|packages|docker)
+NOT_CALLED ^iam workload-identity-pools (describe|providers describe)
+NOT_CALLED ^iap settings get
+OUTPUT ^\| environment dev \| taken out \| remove \|$
+OUTPUT ^This plan removes the environment dev: its address \(demo-dev\.aleogr\.dev\), the database access of web, the CI secrets of the repository and the GCP project aleogr-dev-demo-ab12, with every service, account and image in it: project-apply runs it only with confirmRemove=env:dev,demo_dev\.$
+OUTPUT ^This plan removes the database demo_dev, after a copy kept 30 days: project-apply runs it only with confirmRemove=demo_dev\.$
+OUTPUT ^Google keeps a deleted GCP project for 30 days\.$
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT "removes": \["env:dev", "demo_dev"\]
+OUTPUT "removal": \{ "pieces": \{\}, "database": "demo_dev", "start": false, "environment": \{ "name": "dev", "hosts": \["demo-dev\.aleogr\.dev"\], "pieces": \{ "web": \["roles", "user"\] \}, "secrets": \["GCP_PROJECT_ID", "GCP_WIF_PROVIDER", "GCP_CI_ACCOUNT", "GCP_IMAGE_PATH"\], "project": "removable" \} \}
+OUTPUT ^\s*\{ "host": "demo-dev\.aleogr\.dev", "mapping": false, "record": "CNAME", "removal": "removable" \}$
+OUTPUT "environment": \{ "name": "dev", "projectId": "aleogr-dev-demo-ab12" \}
+OUTPUT "status": "would-update"
+OUTPUT "pending": \[\]
+# The rows of what the environment held are not printed, and no component or host is
+# named beside env:dev.
+OUTPUT_NOT ^\| (apis|registry|ci identity|services|addresses|database|ci secrets|removals) \|
+OUTPUT_NOT This plan removes the address|the component|starts the shared instance|is not removed and needs attention|GCP project stays
+OUTPUT_NOT "closes"|"notTooling"|"closesUndeclared"
+# A plan never removes, starts or changes anything, and the block holds no account, e-mail,
+# shared project id, bucket name or secret's value.
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)|^gh api .*-X|^gh (secret|variable) (set|delete|remove)
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|demo-api@|\.iam"|p123456789012|fixture-key
+OUTPUT_NOT "action": "(access-remove|database-remove|environment-remove|variables-remove|deploy-list|deploy-describe)"

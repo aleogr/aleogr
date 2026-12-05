@@ -1,0 +1,14 @@
+# Stage 6.1c-2: the plan removes the environment dev and the database demo_dev, and the
+# owner typed confirmRemove=env:dev only. The name of the environment does not stand for
+# the database, which is always named apart: confirmRemove must be exactly what the plan
+# removes, so nothing is removed and nothing else is written; the run ends failed, with
+# the exact command.
+OUTPUT ^confirmRemove=env:dev does not name exactly what this plan removes \(env:dev, demo_dev\): nothing was changed\.$
+OUTPUT ^/aleogr:project-apply confirmRemove=env:dev,demo_dev$
+OUTPUT "status": "failed"
+OUTPUT \{ "item": "confirm remove", "reason": "manual", "how": "/aleogr:project-apply confirmRemove=env:dev,demo_dev" \}
+NOT_CALLED delete|remove-iam-policy-binding|set-iam-policy|add-iam-policy-binding|--request DELETE|-X DELETE
+NOT_CALLED ^sql (instances (patch|restart)|export|import)|^scheduler|^sleep
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services update)
+OUTPUT_NOT : removed$|Removed the|were removed|The database access of web was removed
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|p123456789012|@example\.com

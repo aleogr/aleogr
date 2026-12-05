@@ -572,6 +572,14 @@ REMOVALS.update({
         "gcloud", "artifacts", "packages", "delete", "old", "--repository=demo",
         "--location=us-central1", "--project=" + P, "--quiet"],
 })
+# Stage 6.1c-2: the first of the four secrets of github_variables-remove (MORE_REMOVALS
+# has the three others), and the GCP project of gcp_environment-remove.
+SECRET_PATH = "repos/example-org/example-repo/actions/secrets/"
+REMOVALS.update({
+    "github_variables-remove": ["gh", "api", "-i", "-X", "DELETE",
+                                SECRET_PATH + "GCP_PROJECT_ID"],
+    "gcp_environment-remove": ["gcloud", "projects", "delete", P, "--quiet"],
+})
 # The removals of a skill beyond its first: gcp_deploy-remove removes a service, then its
 # account; gcp-cloud-sql_access-remove a role, then a user; gcp-cloud-sql_database-remove
 # copies, then deletes.
@@ -585,7 +593,8 @@ MORE_REMOVALS = [
     ("gcp-cloud-sql_database-remove", [
         "gcloud", "sql", "databases", "delete", "demo_dev", "--instance=aleogr-shared",
         "--project=" + S, "--quiet"]),
-]
+] + [("github_variables-remove", ["gh", "api", "-i", "-X", "DELETE", SECRET_PATH + n])
+     for n in ("GCP_WIF_PROVIDER", "GCP_CI_ACCOUNT", "GCP_IMAGE_PATH")]
 EVERY_REMOVAL = sorted(REMOVALS.items()) + MORE_REMOVALS
 REASONS = {
     "cloudflare_record-remove": "curl DELETE",
@@ -597,6 +606,8 @@ REASONS = {
                                     "allUsers or allAuthenticatedUsers"),
     "gcp-cloud-sql_database-remove": "gcloud sql export",
     "gcp-artifact-registry_images-remove": "gcloud ... delete",
+    "github_variables-remove": "gh api DELETE",
+    "gcp_environment-remove": "gcloud ... delete",
 }
 
 
@@ -703,6 +714,16 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
             ("gcp_deploy-remove", "gcp-artifact-registry_images-remove", "aleogr-cloud-gcp"),
             ("project-apply", "gcp-cloud-sql_database-remove", "aleogr"),
             ("project-apply", "gcp-cloud-sql_access-remove", "aleogr"),
+            # Stage 6.1c-2.
+            ("github_variables-set", "github_variables-remove", "aleogr-repo-github"),
+            ("github_repo-configure", "github_variables-remove", "aleogr-repo-github"),
+            ("gcp_environment-remove", "github_variables-remove", "aleogr-cloud-gcp"),
+            ("project-apply", "github_variables-remove", "aleogr"),
+            ("gcp_environment-create", "gcp_environment-remove", "aleogr-cloud-gcp"),
+            ("gcp_deploy-remove", "gcp_environment-remove", "aleogr-cloud-gcp"),
+            ("github_variables-remove", "gcp_environment-remove", "aleogr-repo-github"),
+            ("project-apply", "gcp_environment-remove", "aleogr"),
+            ("platform-apply", "gcp_environment-remove", "aleogr"),
         ]
         for skill, removal, plugin_name in cases:
             for own, argv in EVERY_REMOVAL:
@@ -735,6 +756,27 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
                 self.assertEqual(common.always_refused(cmd, "gcp_deploy-remove"),
                                  "gcloud ... delete")
                 code, answer, ran = self.run_as("gcp_deploy-remove", cmd, "aleogr-cloud-gcp")
+                self.assertEqual(code, common.EXIT_SOFTWARE)
+                self.assertEqual(ran, [])
+
+    def test_a_fifth_secret_and_the_shared_project_stay_refused(self):
+        """Stage 6.1c-2: for their own skill too, and nothing runs."""
+        secret = REMOVALS["github_variables-remove"]
+        project = REMOVALS["gcp_environment-remove"]
+        cases = [("github_variables-remove", "gh api DELETE", cmd) for cmd in (
+            secret[:5] + [SECRET_PATH + "OTHER_TOKEN"],
+            secret[:5] + ["repos/example-org/example-repo/actions/variables/GCP_PROJECT_ID"],
+            secret[:5] + ["repos/example-org/example-repo"])]
+        cases.append(("github_variables-remove", "gh ... delete",
+                      ["gh", "secret", "delete", "GCP_PROJECT_ID", "--repo",
+                       "example-org/example-repo"]))
+        cases += [("gcp_environment-remove", "gcloud ... delete", cmd) for cmd in (
+            project[:3] + [S] + project[4:], project[:3] + ["demo-shared-1"] + project[4:],
+            project[:4], project + ["--format=json"])]
+        for skill, why, cmd in cases:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertEqual(common.always_refused(cmd, skill), why)
+                code, answer, ran = self.run_as(skill, cmd, "aleogr-cloud-gcp")
                 self.assertEqual(code, common.EXIT_SOFTWARE)
                 self.assertEqual(ran, [])
 

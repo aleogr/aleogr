@@ -1,0 +1,21 @@
+# Stage 6.1c-2, the mode `environment out` with nothing left: no GCP project carries the
+# labels of dev (it was removed, or the declaration never had an environment and `cloud`
+# was written by hand), and the repository has none of the four CI secrets (another
+# secret is not looked at). The plan is the plan of a declaration with no environment,
+# with the two reads and no line more: no row, no key, nothing to do.
+CALLED ^projects list --filter=labels\.aleogr-project=demo AND labels\.aleogr-environment=dev --format=value\(projectId\)$
+CALLED ^gh secret list --repo example-org/demo --json name$
+COUNT 1 ^projects list
+COUNT 1 ^gh secret list
+ORDER ^projects list >> ^gh secret list
+ORDER ^gh secret list >> ^gh api repos/example-org/demo/contents/\.github/workflows/ci\.yml
+# gcloud is checked (step 2), and nothing else of the cloud is read.
+CALLED ^auth list
+NOT_CALLED ^(projects describe|billing|services|beta|run|iam|iap|sql|storage|artifacts|secrets|curl)
+OUTPUT ^\| protection \| protected, requires ci \| none \|$
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+OUTPUT "environment": null
+OUTPUT "pending": \[\]
+OUTPUT_NOT environment dev|taken out|This plan removes|"removes"|"removal"|"closes"|"notDeclared"|OTHER_TOKEN|GCP project
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)|^gh api .*-X|^gh (secret|variable) (set|delete|remove)

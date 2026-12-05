@@ -1,0 +1,1 @@
+ERROR: (gcloud.storage.buckets.list) PERMISSION_DENIED: caller owner@example.com lacks storage.buckets.list
