@@ -348,8 +348,8 @@ project; and
 `project-apply-remove-invalid` pins the sentence of `confirmRemove`, which may now name a
 database.
 
-**The scenarios of stage 6.1c-2** (an environment's ground; `passed 1241, failed 0, not
-converted 8`: the eight of before; 47 new ones). The two new skills: the `variables-remove-*` of
+**The scenarios of stage 6.1c-2** (an environment's ground; `passed 1244, failed 0, not
+converted 8`: the eight of before; 50 new ones, three of them from the stage's review). The two new skills: the `variables-remove-*` of
 `github_variables-remove` (7: the four secrets present, two present, none, the plan, a fifth
 secret untouched, a delete refused, the list unreadable) and the `environment-remove-*` of
 `gcp_environment-remove` (17: removable in a plan, removed, one scenario per kind of finding (a
@@ -367,10 +367,13 @@ attention, the rest is still removed), `-kept` (a role of another kind on the sh
 `-read-fails` (a read of the check fails: the plan ends `failed`, nothing proposed),
 `-two-projects` (the labels find two: `failed`), `-record-alone` (no mapping left and a DNS
 record still there: read and removed under `env:dev`) and `-not-merged-open` (before the merge: nothing
-removed, `closes` with the open service). The run, `project-apply-remove-environment-*` (10):
+removed, `closes` with the open service). The run, `project-apply-remove-environment-*` (11):
 `-typed` (`confirmRemove=env:dev,demo_dev` typed, the instance stopped: the records, the mapping,
-the roles, the night stop read, the start, the copy before the delete, the user, the four
-secrets, then the GCP project, the `undelete` line), `-running` (the same with the instance
+the night stop read, the start, the copy before the delete, the user, the roles (last of the
+database's pieces, since the stage's review: they are the evidence the next plan reads), the four
+secrets, then the GCP project, the `undelete` line), `-start-halts` (the same and the start is
+refused: the addresses go, and no role, no secret and no project; the closing plan still reads
+the roles and proposes the database, the users and the start again), `-running` (the same with the instance
 running: no start), `-waiting` (no `confirmRemove`: `pending`, the exact command), `-not-exact`
 (`confirmRemove=env:dev` when the plan also removes the database: `failed`), `-blocked` (a bucket
 in the project: everything else removed, the project kept, its line), `-secret-refused` (GitHub
@@ -550,7 +553,9 @@ per piece that holds the GCP project; the two new shapes, their golden commands 
 refusals under another skill or in another shape, and the reads of the project's check pinned
 with their write neighbours, in `test_writes.py` and `test_refusals.py`; `TestEnvironmentRemoval`
 of `test_tenants.py`, for `project-declare environment=dev remove=yes`; `confirmRemove` with an
-environment in `test_project_apply.py`), 2619 tests at the end of the build of stage 6.1c-2:
+environment in `test_project_apply.py`), 2667 tests at the end of stage 6.1c-2, with the fixes
+of its review (the roles removed last, `TestTheRolesGoLast`, and the evidence of a stopped
+instance, `TestTheEvidence`):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

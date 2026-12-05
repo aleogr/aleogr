@@ -690,6 +690,11 @@ def new_carry():
 
 PIECES = ("service", "roles", "user", "account", "images")  # in the order of a removal
 PHASES = ("service", "roles", "start", "database", "users", "accounts", "images")
+# Stage 6.1c-2: of an environment taken out, the roles go last. They are the evidence,
+# readable while the instance is stopped, that the environment used the database: a run
+# cut or halted before them leaves them, and the next plan proposes the database and
+# the users again. (No service, account or image is a piece there.)
+ENVIRONMENT_ORDER = ("service", "start", "database", "users", "roles", "accounts", "images")
 GONE_PIECES = ("roles", "user", "images")  # what the skills of stage 6.1c-1 removed
 DATABASE_GONE = ("removed", "gone", "absent")
 COPY_RE = re.compile(r"([a-z][a-z0-9_]{0,13}_(?:dev|hom|prd))/[0-9]{8}T[0-9]{6}Z\.sql\.gz")
@@ -700,6 +705,12 @@ def new_removal(pieces, database, start, environment=None):
     return {"pieces": pieces, "database": database, "start": start, "done": [],
             "held": [], "usersGone": [], "kept": [], "gone": {}, "copy": None,
             "databaseGone": None, "environment": environment}
+
+
+def phases_of(removal):
+    """The phases of a removal, in the order a run goes through them: stage 6.1c-1's
+    (the roles first), or an environment's (the roles last)."""
+    return ENVIRONMENT_ORDER if removal["environment"] is not None else PHASES
 
 
 # Stage 6.1c-2: the removal of an environment taken out, in the carry's `removal`.
@@ -782,8 +793,12 @@ def _valid_removal(x):
         return False
     if x["database"] is not None and not is_database_name(x["database"]):
         return False
-    if type(x["start"]) is not bool or not _ordered(x["done"], PHASES):
+    if type(x["start"]) is not bool or not _ordered(x["done"], phases_of(x)):
         return False
+    if environment is not None and environment["projectGone"] == "removed" and (
+            x["database"] is not None or any("user" in v for v in pieces.values())) \
+            and not all(p in x["done"] for p in ("database", "users", "roles")):
+        return False  # never said removed with a phase of the database's not run
     for key in ("held", "usersGone", "kept"):
         if not _component_names(x[key]) or not all(c in pieces for c in x[key]):
             return False
@@ -3698,13 +3713,15 @@ class Apply(object):
         in the design's order, each piece from the first plan of the first command that
         reached it (the carry's `removal`; a later command of the run, and a plan made
         after an update of the folder, never add to it): the addresses (the DNS records,
-        then the mappings, five hosts a call); each account's two roles on the shared
-        project; the start of a stopped instance when a user or the database is to go;
-        the database, its copy read back first; the database users; the repository's
-        four CI secrets; then, only by the gate (project_holds), the GCP project itself,
-        which takes with it the services, the accounts, the images and the CI identity.
-        Whatever is left outside the project holds it: it stays, and the answer says
-        what holds it."""
+        then the mappings, five hosts a call); the start of a stopped instance when a
+        user or the database is to go; the database, its copy read back first; the
+        database users; each account's two roles on the shared project, last of these
+        (ENVIRONMENT_ORDER: they are the evidence that the environment used the
+        database, so a run cut or halted before them leaves them for the next plan);
+        the repository's four CI secrets; then, only by the gate (project_holds), the
+        GCP project itself, which takes with it the services, the accounts, the images
+        and the CI identity. Whatever is left outside the project holds it: it stays,
+        and the answer says what holds it."""
         R = self.carry["removal"]
         if R is None:
             R = self.environment_removal_of(p, removing)
@@ -3746,8 +3763,8 @@ class Apply(object):
                 items.append(item(name_item, ENVIRONMENT_HOW))
                 self.removal_stop(sentences, items, failed)
             E["done"].append("hosts")
-        # 2 to 5. the roles, the start, the database, the users (stage 6.1c-1's phases;
-        # no service, account or image is a piece here)
+        # 2 to 5. the start, the database, the users, the roles (stage 6.1c-1's phases
+        # in the environment's order; no service, account or image is a piece here)
         if shared is not None:
             failed = self.removal_phases(shared, sentences, items) or failed
         # 6. the CI secrets
@@ -3834,9 +3851,11 @@ class Apply(object):
         GCP project is left, or may be, in this run (and in its earlier commands, by the
         carry), as the answer names it. [] only when every address of the removal ended
         removed or absent, every account's roles and user ended removed or absent, the
-        database ended removed or absent or was never proposed, and the four CI secrets
-        ended removed or absent. Anything kept, blocked, failed or not read holds the
-        project: gcp_environment-remove mode=apply is not invoked."""
+        database ended removed or absent or was never proposed, the roles' phase ran
+        after the database's and the users' when the plan proposed one of those
+        (roles_went_last), and the four CI secrets ended removed or absent. Anything
+        kept, blocked, failed or not read holds the project: gcp_environment-remove
+        mode=apply is not invoked."""
         R = self.carry["removal"]
         E = R["environment"]
         parts = []
@@ -3849,14 +3868,30 @@ class Apply(object):
                   if c in R["held"] or c in R["kept"]
                   or ("roles" in v and "roles" not in R["done"])
                   or ("user" in v and (c not in R["usersGone"] or "users" not in R["done"]))]
+        last = self.roles_went_last()
+        if not last:
+            # The roles' phase did not run after the database's and the users': never
+            # a delete with the evidence gone before what it points at.
+            access = list(R["pieces"])
         if access:
             parts.append("the database access of %s" % _join(access))
         if R["database"] is not None and (R["databaseGone"] not in DATABASE_GONE
-                                          or "database" not in R["done"]):
+                                          or "database" not in R["done"] or not last):
             parts.append("the database %s" % R["database"])
         if not E["secretsGone"] or "secrets" not in E["done"]:
             parts.append("the CI secrets of the repository")
         return parts
+
+    def roles_went_last(self):
+        """The gate's check of the order: when the first plan proposed the database or
+        a database user, the roles' phase ran, and ran after the database's and the
+        users' (the carry's `done` is in the order the phases ran)."""
+        R = self.carry["removal"]
+        if R["database"] is None and not any("user" in v for v in R["pieces"].values()):
+            return True
+        done = R["done"]
+        return all(x in done for x in ("database", "users", "roles")) \
+            and done.index("roles") > max(done.index("database"), done.index("users"))
 
     def environment_services(self):
         """The APIs the tooling enables in an environment's GCP project, as the plan
@@ -4039,7 +4074,7 @@ class Apply(object):
         self.removal_specials = {}
         self.removal_first = []
         self.halted = False
-        for phase in PHASES:
+        for phase in phases_of(R):
             if phase in R["done"]:
                 continue
             failed = getattr(self, "phase_" + phase)(shared) or failed
@@ -4073,7 +4108,7 @@ class Apply(object):
         for c in R["pieces"]:
             if c not in R["held"]:
                 R["held"].append(c)
-        for phase in PHASES:
+        for phase in phases_of(R):
             if phase not in R["done"]:
                 R["done"].append(phase)
         for sentence in said:
@@ -4209,9 +4244,17 @@ class Apply(object):
         return not (c in own and (copy is None or c not in copied))
 
     def phase_roles(self, shared):
-        """gcp-cloud-sql_access-remove part=roles mode=apply, five components a call."""
+        """gcp-cloud-sql_access-remove part=roles mode=apply, five components a call.
+        Of an environment taken out (stage 6.1c-2) this phase is the last of the
+        database's: only once the database ended removed or absent, or was never
+        proposed, and only for a component whose user, when it is to go, this run read
+        absent or removed (roles_last). The roles of any other stay, with what they
+        point at."""
         failed = False
-        for batch in PP.removal_batches(self.access_allowed(self.pieces_of("roles"))):
+        comps = self.pieces_of("roles")
+        if self.carry["removal"]["environment"] is not None:
+            comps = self.roles_last(comps)
+        for batch in PP.removal_batches(self.access_allowed(comps)):
             self.only_access(batch, "roles")
             r = self.call(DB, "gcp-cloud-sql_access-remove",
                           dict(self.access_base(shared), components=",".join(batch),
@@ -4219,6 +4262,24 @@ class Apply(object):
                           what="the removal of the database roles")
             failed = self.access_removed(r, batch, "roles") or failed
         return failed
+
+    def roles_last(self, comps):
+        """Those of `comps` whose roles the removal of an environment may remove now:
+        the database and the users' phases ran, the database is not left, and the
+        component's user, when the plan named it, ended removed or absent. Every other
+        component is held: its roles are the evidence the next plan reads."""
+        R = self.carry["removal"]
+        done = R["done"]
+        ended = "database" in done and "users" in done and "roles" not in done \
+            and (R["database"] is None or R["databaseGone"] in DATABASE_GONE)
+        out = []
+        for c in comps:
+            if ended and c not in R["kept"] and (
+                    "user" not in R["pieces"][c] or c in R["usersGone"]):
+                out.append(c)
+            else:
+                self.hold(c)
+        return out
 
     def access_removed(self, r, batch, piece):
         """What gcp-cloud-sql_access-remove mode=apply answered for `batch`: the pieces

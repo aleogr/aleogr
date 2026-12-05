@@ -1,8 +1,11 @@
 """Unit tests of project-apply, stage 6.1c-2: confirmRemove of an environment taken out
-(`env:dev`), the close at once of its open services, and its removal in the design's
-order: the addresses, each account's roles, the start of a stopped instance, the
-database (its copy read back first), the database users, the repository's CI secrets,
-and, last and only by the gate, the GCP project itself.
+(`env:dev`), the close at once of its open services, and its removal in its order: the
+addresses, the start of a stopped instance, the database (its copy read back first),
+the database users, each account's roles, the repository's CI secrets, and, last and
+only by the gate, the GCP project itself. The roles go last of the database's pieces:
+they are the evidence, readable while the instance is stopped, that the environment
+used the database, so a run cut or halted before them leaves them and the next plan
+proposes the database and the users again (the owner's call of 2026-12-05).
 
 The gate is the heart of it: gcp_environment-remove mode=apply is invoked only when, in
 this run, every address ended removed or absent, every account's roles and user ended
@@ -115,8 +118,8 @@ def answers(**over):
     a = {"gcp_environment-describe": SHARED_OK,
          "cloudflare_record-remove": records_removed(dict((h, "removed") for h in HOSTS)),
          "gcp_address-remove": mappings_removed(dict((h, "removed") for h in HOSTS)),
-         "gcp-cloud-sql_access-remove": [access("roles", {"web": "removed"}),
-                                         access("users", {"web": "removed"})],
+         "gcp-cloud-sql_access-remove": [access("users", {"web": "removed"}),
+                                         access("roles", {"web": "removed"})],
          "gcp-cloud-sql_database-remove": [database()],
          "github_variables-remove": secrets_removed(),
          "gcp_environment-remove": project_removed(),
@@ -139,9 +142,15 @@ def deleted(h):
 
 
 WHOLE_ORDER = ["gcp_environment-describe", "cloudflare_record-remove", "gcp_address-remove",
-               "gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
+               "gcp-cloud-sql_database-remove", "gcp-cloud-sql_access-remove",
                "gcp-cloud-sql_access-remove", "github_variables-remove",
                "gcp_environment-remove"]
+
+
+def parts(h, mode="apply"):
+    """The parts gcp-cloud-sql_access-remove was invoked with in `mode`, in order."""
+    return [c["part"] for c in called_with(h, "gcp-cloud-sql_access-remove")
+            if c["mode"] == mode]
 ENV_ITEM = "removal: %s" % ENV
 REMOVED_HOSTS = skill.REMOVED_SENTENCE % PP.addresses_text(sorted(HOSTS))
 
@@ -375,7 +384,7 @@ class TestTheOrder(unittest.TestCase):
             "gcp_address-remove")[0][1]
         self.assertEqual(record["hosts"], ",".join(HOSTS))
         self.assertEqual((mapping["hosts"], mapping["projectId"]), (",".join(HOSTS), PID))
-        roles, users = called_with(h, "gcp-cloud-sql_access-remove")
+        users, roles = called_with(h, "gcp-cloud-sql_access-remove")
         self.assertEqual((roles["part"], roles["components"], roles["mode"],
                           roles["projectId"], roles["sharedProjectId"]),
                          ("roles", "web", "apply", PID, SHARED))
@@ -434,11 +443,12 @@ class TestTheOrder(unittest.TestCase):
             "gcp-cloud-sql_database-remove": [WAIT_STARTING, WAIT_RUNNING, database()]}))
         self.assertEqual(names(h), [
             "gcp_environment-describe", "cloudflare_record-remove", "gcp_address-remove",
-            "gcp-cloud-sql_access-remove", "gcp-cloud-sql_instance-switch-setup",
+            "gcp-cloud-sql_instance-switch-setup",
             "gcp-cloud-sql_instance-start", "gcp-cloud-sql_database-remove",
             "gcp-cloud-sql_database-remove", "gcp-cloud-sql_database-remove",
-            "gcp-cloud-sql_access-remove", "github_variables-remove",
-            "gcp_environment-remove"])
+            "gcp-cloud-sql_access-remove", "gcp-cloud-sql_access-remove",
+            "github_variables-remove", "gcp_environment-remove"])
+        self.assertEqual(parts(h), ["users", "roles"])
         self.assertIn(skill.START_SENTENCE, h.lines)
         self.assertEqual(h.block["cost"], skill.STARTED_COST)
 
@@ -446,9 +456,10 @@ class TestTheOrder(unittest.TestCase):
         # No database is proposed and a user may exist: the start is the environment's.
         h = run(eplan(database_=None, start=True), answers(**{
             "gcp-cloud-sql_access-remove": [
-                access("roles", {"web": "removed"}),
-                access("users", {"web": "removable"}), access("users", {"web": "removed"})]}),
+                access("users", {"web": "removable"}), access("users", {"web": "removed"}),
+                access("roles", {"web": "removed"})]}),
             args={"confirmRemove": ENV})
+        self.assertEqual(parts(h), ["users", "roles"])
         self.assertEqual(len(h.called("gcp-cloud-sql_instance-start")), 1)
         self.assertEqual(h.called("gcp-cloud-sql_database-remove"), [])
         self.assertEqual(len(deleted(h)), 1)
@@ -491,6 +502,250 @@ class TestTheOrder(unittest.TestCase):
         self.assertEqual(h.called("github_variables-remove")[0][1:], (
             {"owner": "example-org", "name": "demo", "mode": "plan"}, True))
         self.assertEqual(len(deleted(h)), 1)
+
+
+class TestTheRolesGoLast(unittest.TestCase):
+    """The roles of the environment's accounts on the shared project are the evidence,
+    readable while the instance is stopped, that the environment used the database.
+    They are removed after the database and the users, so that a run cut or halted
+    anywhere before them leaves them, and the next plan proposes the database, the
+    users and the start again: the GCP project is never deleted with the database or a
+    user left and nothing pointing at them."""
+
+    def nothing_past_the_halt(self, h):
+        """The run halted before the database: the roles are still there, and nothing
+        of the secrets or of the project was asked for."""
+        self.assertEqual(h.called("gcp-cloud-sql_access-remove"), [])
+        self.assertEqual([c for c in called_with(h, "gcp-cloud-sql_database-remove")
+                          if c["mode"] == "apply"], [])
+        self.assertEqual(h.called("github_variables-remove"), [])
+        self.assertEqual(h.called("gcp_environment-remove"), [])
+        R = h.carry["removal"]
+        self.assertEqual((R["gone"], R["usersGone"], R["databaseGone"]), ({}, [], None))
+        self.assertEqual(R["held"], ["web"])
+        self.assertIsNone(R["environment"]["projectGone"])
+        self.assertFalse(R["environment"]["secretsGone"])
+        self.assertIn(skill.item(ENV_ITEM, skill.PROJECT_HOW % PID), h.block["pending"])
+        self.assertIn(skill.item("removal: web", skill.ACCESS_HOW % "web"),
+                      h.block["pending"])
+        self.assertIn(skill.item("removal: %s" % DB, skill.DATABASE_REMOVE_HOW % DB),
+                      h.block["pending"])
+        self.assertIn(skill.PROJECT_STAYS % (PID, skill._join([
+            "the database access of web", "the database demo_dev",
+            "the CI secrets of the repository"])), h.lines)
+
+    def test_the_order_of_the_calls(self):
+        h = run(eplan(start=True), answers(**{
+            "gcp-cloud-sql_database-remove": [WAIT_RUNNING, database()]}))
+        order = [(n, a.get("part"), a.get("mode")) for n, a, _r in h.calls
+                 if n.endswith("-remove") or n.endswith("-start")]
+        self.assertEqual(order, [
+            ("cloudflare_record-remove", None, "apply"),
+            ("gcp_address-remove", None, "apply"),
+            ("gcp-cloud-sql_instance-start", None, None),
+            ("gcp-cloud-sql_database-remove", None, "plan"),  # the wait
+            ("gcp-cloud-sql_database-remove", None, "apply"),
+            ("gcp-cloud-sql_access-remove", "users", "apply"),
+            ("gcp-cloud-sql_access-remove", "roles", "apply"),
+            ("github_variables-remove", None, "apply"),
+            ("gcp_environment-remove", None, "apply")])
+        self.assertEqual(h.carry["removal"]["done"], list(skill.ENVIRONMENT_ORDER))
+
+    def test_the_order_is_the_environments_only(self):
+        self.assertEqual(skill.PHASES, ("service", "roles", "start", "database", "users",
+                                        "accounts", "images"))
+        self.assertEqual(sorted(skill.ENVIRONMENT_ORDER), sorted(skill.PHASES))
+        order = skill.ENVIRONMENT_ORDER
+        self.assertLess(order.index("start"), order.index("database"))
+        self.assertLess(order.index("database"), order.index("users"))
+        self.assertLess(order.index("users"), order.index("roles"))
+        plain = skill.new_removal({"web": ["roles", "user"]}, DB, False)
+        self.assertEqual(skill.phases_of(plain), skill.PHASES)
+        E = skill.new_environment("dev", PID, [], [], "removable")
+        self.assertEqual(skill.phases_of(skill.new_removal({}, None, False, E)), order)
+
+    def test_the_night_stop_not_confirmed_leaves_the_roles(self):
+        h = run(eplan(start=True), answers(**{
+            "gcp-cloud-sql_instance-switch-setup": res(ready=False)}), last=eplan(start=True))
+        self.assertEqual(h.called("gcp-cloud-sql_instance-start"), [])
+        self.assertIn(skill.NIGHT_STOP_NOT_CONFIRMED, h.lines)
+        self.nothing_past_the_halt(h)
+
+    def test_a_start_that_is_refused_leaves_the_roles(self):
+        failed = res("failed", answer=[skill.START_FAILURES[0]], state="stopped")
+        h = run(eplan(start=True), answers(**{"gcp-cloud-sql_instance-start": failed}),
+                last=eplan(start=True))
+        self.assertIn(skill.START_FAILURES[0], h.lines)
+        self.nothing_past_the_halt(h)
+
+    def test_too_many_tries_of_the_wait_leave_the_roles(self):
+        h = run(eplan(start=True), answers(**{
+            "gcp-cloud-sql_database-remove": [WAIT_STARTING]}), last=eplan(start=True))
+        self.assertEqual(len(h.called("gcp-cloud-sql_database-remove")), 30)
+        self.assertIn(skill.INSTANCE_LIMIT_STARTED, h.lines)
+        self.nothing_past_the_halt(h)
+
+    def test_the_eighth_command_during_the_wait_leaves_the_roles(self):
+        ctx = FakeCtx(waits=[False], may_continue=False)
+        h = run(eplan(start=True), answers(**{
+            "gcp-cloud-sql_database-remove": [WAIT_STARTING]}), last=eplan(start=True),
+            ctx=ctx)
+        self.assertIn(skill.INSTANCE_WAIT_NOT_RUN, h.lines)
+        for name in ("gcp-cloud-sql_access-remove", "github_variables-remove",
+                     "gcp_environment-remove"):
+            self.assertEqual(h.called(name), [], name)
+        self.assertEqual(h.carry["removal"]["gone"], {})
+
+    def test_a_user_alone_halted_at_the_start_leaves_the_roles(self):
+        # No database is proposed (it was read absent, or is not the plan's to remove).
+        failed = res("failed", answer=[skill.START_FAILURES[0]], state="stopped")
+        h = run(eplan(database_=None, start=True),
+                answers(**{"gcp-cloud-sql_instance-start": failed}),
+                args={"confirmRemove": ENV}, last=eplan(database_=None, start=True))
+        for name in ("gcp-cloud-sql_access-remove", "github_variables-remove",
+                     "gcp_environment-remove"):
+            self.assertEqual(h.called(name), [], name)
+
+    def test_the_run_after_a_halt_removes_what_the_first_left(self):
+        # Run 1 halts at the start; its carry is gone with it. Run 2 is a new run whose
+        # plan, the roles still read, proposes the same removal (the plan's side is in
+        # test_project_plan_environment_out): it goes to the end.
+        h = run(eplan(start=True), answers(**{
+            "gcp-cloud-sql_instance-switch-setup": res(ready=False)}), last=eplan(start=True))
+        self.nothing_past_the_halt(h)
+        h2 = run(eplan(start=True), answers(**{
+            "gcp-cloud-sql_database-remove": [WAIT_RUNNING, database()]}))
+        self.assertEqual(parts(h2), ["users", "roles"])
+        self.assertEqual(len(deleted(h2)), 1)
+
+    def cut(self, steps, **over):
+        ctx = FakeCtx(step=steps)
+        h = run(a=answers(**over), ctx=ctx)
+        self.assertEqual(h.block["status"], "continue")
+        self.assertIsNotNone(skill._valid_carry(ctx.continued[1]))
+        return h, ctx.continued[0], ctx.continued[1]
+
+    def go_on(self, carry, a):
+        # The next command's plan: the roles are still read, so it lists the same.
+        return Harness([eplan(hosts=()), nothing_left()], a, args={"confirmRemove": BOTH},
+                       carry=copy.deepcopy(carry)).run()
+
+    def test_a_cut_after_the_database(self):
+        h, line, carry = self.cut([True] * 3 + [False])
+        self.assertEqual(line, skill.CONTINUE_LINE % "the removal of the database users")
+        self.assertEqual(parts(h), [])
+        R = carry["removal"]
+        self.assertEqual((R["done"], R["databaseGone"], R["gone"]),
+                         (["service", "start", "database"], "removed", {}))
+        h2 = self.go_on(carry, answers())
+        self.assertEqual(h2.called("gcp-cloud-sql_database-remove"), [])
+        self.assertEqual(parts(h2), ["users", "roles"])
+        self.assertEqual(len(deleted(h2)), 1)
+
+    def test_a_cut_after_the_users(self):
+        h, line, carry = self.cut([True] * 4 + [False])
+        self.assertEqual(line, skill.CONTINUE_LINE % "the removal of the database roles")
+        self.assertEqual(parts(h), ["users"])
+        R = carry["removal"]
+        self.assertEqual((R["done"], R["usersGone"], R["gone"]),
+                         (["service", "start", "database", "users"], ["web"],
+                          {"web": ["user"]}))
+        h2 = self.go_on(carry, answers(**{"gcp-cloud-sql_access-remove": [
+            access("roles", {"web": "removed"})]}))
+        self.assertEqual(parts(h2), ["roles"])
+        self.assertEqual(len(deleted(h2)), 1)
+
+    def test_a_cut_after_the_roles(self):
+        h, line, carry = self.cut([True] * 5 + [False])
+        self.assertEqual(line, skill.CONTINUE_LINE % "the removal of the CI secrets")
+        self.assertEqual(parts(h), ["users", "roles"])
+        R = carry["removal"]
+        self.assertEqual((R["done"], R["gone"]),
+                         (list(skill.ENVIRONMENT_ORDER), {"web": ["roles", "user"]}))
+        h2 = self.go_on(carry, answers())
+        self.assertEqual(names(h2), ["gcp_environment-describe", "github_variables-remove",
+                                     "gcp_environment-remove"])
+        self.assertEqual(len(deleted(h2)), 1)
+
+    def test_a_cut_after_a_user_that_stays_never_removes_its_roles(self):
+        h, _line, carry = self.cut([True] * 4 + [False], **{
+            "gcp-cloud-sql_access-remove": [access("users", {"web": "kept"})]})
+        h2 = self.go_on(carry, answers())
+        self.assertEqual(parts(h) + parts(h2), ["users"])
+        self.assertEqual(deleted(h2), [])
+        self.assertIn(skill.PROJECT_STAYS % (PID, "the database access of web"), h2.lines)
+
+    def test_roles_alone_are_removed_with_no_user_and_no_database_proposed(self):
+        # The plan read the instance running, the user and the database absent.
+        h = run(eplan(pieces={"web": ["roles"]}, database_=None), answers(**{
+            "gcp-cloud-sql_access-remove": [access("roles", {"web": "removed"})]}),
+            args={"confirmRemove": ENV})
+        self.assertEqual(parts(h), ["roles"])
+        self.assertEqual(len(deleted(h)), 1)
+
+    def apply(self, **removal):
+        a = skill.Apply({"confirmRemove": BOTH}, FakeCtx(), skill.new_carry())
+        a.source = a.first = eplan()
+        E = skill.new_environment("dev", PID, [], [], "removable")
+        R = skill.new_removal({"old": ["roles", "user"], "web": ["roles"]}, DB, False, E)
+        R.update(done=["service", "start", "database", "users"], usersGone=["old"],
+                 databaseGone="removed")
+        R.update(removal)
+        a.carry["removal"] = R
+        a.removal_sentences = []
+        return a
+
+    def test_the_roles_phase_takes_only_what_is_ended(self):
+        self.assertEqual(self.apply().roles_last(["old", "web"]), ["old", "web"])
+        for removal, allowed in (
+                (dict(usersGone=[]), ["web"]),  # old's user was not read gone
+                (dict(kept=["old"]), ["web"]),  # Google refused its delete
+                (dict(databaseGone=None), []),  # the database is left
+                (dict(database=None, databaseGone=None), ["old", "web"]),  # none proposed
+                (dict(done=["service", "start", "database"]), []),  # the users did not run
+                (dict(done=["service", "start", "users"]), [])):  # nor the database
+            a = self.apply(**removal)
+            self.assertEqual(a.roles_last(["old", "web"]), allowed, removal)
+            # What is not allowed is held: the project stays for it.
+            self.assertEqual(sorted(a.carry["removal"]["held"]),
+                             sorted(c for c in ("old", "web") if c not in allowed))
+
+    def test_the_gate_checks_that_the_roles_went_last(self):
+        a = self.apply(done=list(skill.ENVIRONMENT_ORDER))
+        a.carry["removal"]["environment"].update(secretsGone=True, done=["hosts", "secrets"])
+        self.assertTrue(a.roles_went_last())
+        self.assertEqual(a.project_holds(), [])
+        for done in (["service", "start", "database", "users"],  # the roles did not run
+                     list(skill.PHASES),  # the roles before the database and the users
+                     ["service", "roles", "database", "users"],
+                     ["service", "start", "database", "roles"]):
+            a.carry["removal"]["done"] = done
+            self.assertFalse(a.roles_went_last(), done)
+            self.assertEqual(a.project_holds(), ["the database access of old and web",
+                                                 "the database demo_dev"], done)
+            with self.assertRaises(AssertionError):
+                a.only_project(PID, SHARED)
+        # With no database and no user proposed there is nothing for the roles to follow.
+        a = self.apply(pieces={"web": ["roles"]}, database=None, databaseGone=None,
+                       usersGone=[], done=["service", "roles"])
+        self.assertTrue(a.roles_went_last())
+
+    def test_a_carry_in_the_order_of_stage_6_1c_1_is_refused_for_an_environment(self):
+        c = skill.new_carry()
+        E = skill.new_environment("dev", PID, [], [], "removable")
+        c["removal"] = skill.new_removal(copy.deepcopy(WEB), DB, False, E)
+        c["removeConfirmed"] = [ENV, DB]
+        c["removal"]["done"] = ["service", "start", "database"]
+        self.assertIsNotNone(skill._valid_carry(c))
+        c["removal"]["done"] = ["service", "roles", "start"]
+        self.assertIsNone(skill._valid_carry(c))
+        # ... and the order of a removal with no environment is unchanged.
+        c["removal"] = skill.new_removal(copy.deepcopy(WEB), DB, False)
+        c["removeConfirmed"] = ["web", DB]
+        c["removal"]["done"] = ["service", "roles", "start"]
+        self.assertIsNotNone(skill._valid_carry(c))
+        c["removal"]["done"] = ["service", "start", "database", "users", "roles"]
+        self.assertIsNone(skill._valid_carry(c))
 
 
 class TestTheGate(unittest.TestCase):
@@ -570,10 +825,11 @@ class TestTheGate(unittest.TestCase):
                              (None, "failed")):
             states = {"web": word} if word else {}
             h = run(a=answers(**{"gcp-cloud-sql_access-remove": [
+                access("users", {"web": "removed"}),
                 access("roles", states, status=status)]}), last=eplan())
             self.held(h, "the database access of web")
-            # Its user is not asked for after its roles failed.
-            self.assertEqual(len(h.called("gcp-cloud-sql_access-remove")), 1, word)
+            # The roles are the last of the database's pieces: its user went before.
+            self.assertEqual(parts(h), ["users", "roles"], word)
             self.assertIn(skill.item("removal: web", skill.ACCESS_HOW % "web"),
                           h.block["pending"])
 
@@ -582,17 +838,22 @@ class TestTheGate(unittest.TestCase):
                                ("needs attention", "running"), ("not-read", "stopped"),
                                ("removable", "running")):
             h = run(a=answers(**{"gcp-cloud-sql_access-remove": [
-                access("roles", {"web": "removed"}),
                 access("users", {"web": word}, instance=instance)]}), last=eplan())
             self.held(h, "the database access of web")
+            # Its roles stay with it: they are what the next plan finds it by.
+            self.assertEqual(parts(h), ["users"], word)
+            self.assertNotIn("roles", h.carry["removal"]["gone"].get("web", []))
 
     def test_a_user_of_an_account_with_no_service_left(self):
         # An account left with no service, not a declared component's: the same hold.
         p = eplan(pieces={"old": ["roles", "user"], "web": ["roles"]})
         h = run(p, answers(**{"gcp-cloud-sql_access-remove": [
-            access("roles", {"old": "removed", "web": "removed"}),
-            access("users", {"old": "kept"})]}), last=eplan())
+            access("users", {"old": "kept"}),
+            access("roles", {"web": "removed"})]}), last=eplan())
         self.held(h, "the database access of old")
+        # The roles of the account whose user stays are not asked for; web's go.
+        self.assertEqual([c["components"] for c in called_with(
+            h, "gcp-cloud-sql_access-remove")], ["old", "web"])
         self.assertIn(skill.item("removal: old", skill.ACCESS_HOW % "old"),
                       h.block["pending"])
 
@@ -606,8 +867,9 @@ class TestTheGate(unittest.TestCase):
             h = run(a=answers(**{"gcp-cloud-sql_database-remove": [answer]}), last=eplan())
             self.assertEqual(deleted(h), [])
             self.assertEqual(h.called("gcp_environment-remove"), [])
-            # Nothing after the database: neither the users nor the secrets.
-            self.assertEqual(len(h.called("gcp-cloud-sql_access-remove")), 1)
+            # Nothing after the database: neither the users, nor the roles (the
+            # evidence the next plan reads), nor the secrets.
+            self.assertEqual(h.called("gcp-cloud-sql_access-remove"), [])
             self.assertEqual(h.called("github_variables-remove"), [])
             self.assertIn(skill.item(ENV_ITEM, skill.PROJECT_HOW % PID), h.block["pending"])
             self.assertIn(skill.PROJECT_STAYS % (PID, skill._join([
@@ -635,6 +897,7 @@ class TestTheGate(unittest.TestCase):
         self.assertEqual(h.called("gcp-cloud-sql_instance-start"), [])
         self.assertEqual(deleted(h), [])
         self.assertEqual(h.called("github_variables-remove"), [])
+        self.assertEqual(h.called("gcp-cloud-sql_access-remove"), [])  # the roles stay
         self.assertIn(skill.NIGHT_STOP_NOT_CONFIRMED, h.lines)
 
     def test_a_secret_left(self):
@@ -779,7 +1042,7 @@ class TestTheGuards(unittest.TestCase):
                  done=["hosts", "secrets"])
         E.update(env)
         a.carry["removal"] = skill.new_removal(copy.deepcopy(WEB), DB, False, E)
-        a.carry["removal"].update(done=list(skill.PHASES), usersGone=["web"],
+        a.carry["removal"].update(done=list(skill.ENVIRONMENT_ORDER), usersGone=["web"],
                                   databaseGone="removed")
         return a
 
@@ -811,7 +1074,11 @@ class TestTheGuards(unittest.TestCase):
             with self.assertRaises(AssertionError, msg=env):
                 self.apply(**env).only_project(PID, SHARED)
         for key, value in (("held", ["web"]), ("kept", ["web"]), ("usersGone", []),
-                           ("databaseGone", None), ("done", ["service", "roles"])):
+                           ("databaseGone", None), ("done", ["service", "roles"]),
+                           ("done", ["service", "start", "database", "users"]),
+                           # the order of stage 6.1c-1: the roles before what they
+                           # point at
+                           ("done", list(skill.PHASES))):
             a = self.apply()
             a.carry["removal"][key] = value
             self.assertTrue(a.project_holds(), key)
@@ -891,6 +1158,11 @@ class TestTheCarry(unittest.TestCase):
         E = c["removal"]["environment"]
         E.update(hostsGone=sorted(HOSTS), secretsGone=True, projectGone="removed",
                  done=["hosts", "secrets", "project"])
+        # ... nor with a phase of the database's not run.
+        self.assertIsNone(skill._valid_carry(c))
+        c["removal"]["done"] = ["service", "start", "database", "users"]
+        self.assertIsNone(skill._valid_carry(c))
+        c["removal"]["done"] = list(skill.ENVIRONMENT_ORDER)
         self.assertIsNotNone(skill._valid_carry(c))
         E["project"] = "blocked"
         self.assertIsNone(skill._valid_carry(c))
@@ -914,21 +1186,21 @@ class TestMoreThanOneCommand(unittest.TestCase):
         return eplan(**o)
 
     def go_on(self, carry, plan=None, a=None, **kw):
-        return Harness([plan or self.later(), nothing_left()], a or answers(**{
-            "gcp-cloud-sql_access-remove": [access("users", {"web": "removed"})]}),
+        return Harness([plan or self.later(), nothing_left()], a or answers(),
             args={"confirmRemove": BOTH}, carry=copy.deepcopy(carry), **kw).run()
 
     def test_a_cut_before_the_database_goes_on_to_the_delete(self):
-        h, line, carry = self.cut([True, True, True, False])
-        self.assertEqual(names(h), WHOLE_ORDER[:4])
+        h, line, carry = self.cut([True, True, False])
+        self.assertEqual(names(h), WHOLE_ORDER[:3])
         self.assertEqual(line, skill.CONTINUE_LINE % "the removal of the database")
         E = carry["removal"]["environment"]
         self.assertEqual((E["hostsGone"], E["done"], E["secretsGone"], E["projectGone"]),
                          (sorted(HOSTS), ["hosts"], False, None))
-        self.assertEqual(carry["removal"]["done"], ["service", "roles", "start"])
+        self.assertEqual(carry["removal"]["done"], ["service", "start"])
         h2 = self.go_on(carry)
         # Nothing done is made again.
-        self.assertEqual(names(h2), ["gcp_environment-describe"] + WHOLE_ORDER[4:])
+        self.assertEqual(names(h2), ["gcp_environment-describe"] + WHOLE_ORDER[3:])
+        self.assertEqual(parts(h2), ["users", "roles"])
         self.assertEqual(len(deleted(h2)), 1)
         self.assertEqual(h2.block["status"], "updated")
         for line in (REMOVED_HOSTS,
@@ -955,9 +1227,9 @@ class TestMoreThanOneCommand(unittest.TestCase):
                     {API_HOST: "removed", WEB_HOST: "failed"}),
                     "gcp_address-remove": mappings_removed({API_HOST: "removed"})},
                  "the address %s" % WEB_HOST),
-                ("roles", {"gcp-cloud-sql_access-remove": [
-                    access("roles", {"web": "failed"})]}, "the database access of web")):
-            h, _line, carry = self.cut([True, True, True, False], a=answers(**a))
+                ("user", {"gcp-cloud-sql_access-remove": [
+                    access("users", {"web": "failed"})]}, "the database access of web")):
+            h, _line, carry = self.cut([True, True, True, True, False], a=answers(**a))
             h2 = self.go_on(carry, plan=self.later(hosts=HOSTS, pieces=copy.deepcopy(WEB)),
                             a=answers())
             self.assertEqual(deleted(h2), [], piece)
@@ -967,13 +1239,16 @@ class TestMoreThanOneCommand(unittest.TestCase):
                           h2.block["pending"])
             # What failed is not asked for a second time in the same run.
             self.assertEqual(h2.called("cloudflare_record-remove"), [])
+            if piece == "user":
+                # ... and the roles of a user that is left are never removed.
+                self.assertEqual(parts(h) + parts(h2), ["users"])
 
     def test_a_secret_held_before_a_cut_is_carried(self):
         c = skill.new_carry()
         E = skill.new_environment("dev", PID, [], list(SECRETS), "removable")
         E.update(done=["hosts", "secrets"], secretsGone=False)
         c["removal"] = skill.new_removal({}, None, False, E)
-        c["removal"]["done"] = list(skill.PHASES)
+        c["removal"]["done"] = list(skill.ENVIRONMENT_ORDER)
         c["removeConfirmed"] = [ENV]
         h = Harness([eplan(hosts=(), pieces={}, database_=None), eplan()], answers(),
                     args={"confirmRemove": ENV}, carry=c).run()
@@ -988,14 +1263,18 @@ class TestMoreThanOneCommand(unittest.TestCase):
         self.assertEqual(h.block["status"], "continue")
         carry = ctx.continued[1]
         self.assertTrue(carry["startedInstance"])
+        # Nothing but the addresses went before the wait: the roles are still there.
+        self.assertEqual(h.called("gcp-cloud-sql_access-remove"), [])
+        self.assertEqual(carry["removal"]["done"], ["service"])
         h2 = self.go_on(carry, a=answers(**{
-            "gcp-cloud-sql_access-remove": [access("users", {"web": "removed"})],
             "gcp-cloud-sql_database-remove": [WAIT_RUNNING, database()]}))
         self.assertEqual(h2.called("gcp-cloud-sql_instance-start"), [])
         self.assertEqual(names(h2), [
             "gcp_environment-describe", "gcp-cloud-sql_database-remove",
             "gcp-cloud-sql_database-remove", "gcp-cloud-sql_access-remove",
-            "github_variables-remove", "gcp_environment-remove"])
+            "gcp-cloud-sql_access-remove", "github_variables-remove",
+            "gcp_environment-remove"])
+        self.assertEqual(parts(h2), ["users", "roles"])
         self.assertIn(skill.START_SENTENCE, h2.lines)
 
     def test_a_later_plan_never_widens_what_is_removed(self):
@@ -1054,11 +1333,12 @@ class TestMoreThanOneCommand(unittest.TestCase):
             self.assertIn(skill.item(ENV_ITEM, skill.ENVIRONMENT_HOW), h2.block["pending"])
 
     def test_the_eighth_command_ends_with_what_is_left(self):
-        ctx = FakeCtx(step=[True, True, True, False], may_continue=False)
+        ctx = FakeCtx(step=[True, True, False], may_continue=False)
         h = run(ctx=ctx)
         self.assertEqual(h.block["status"], "updated")
         self.assertIn(skill.COMMANDS_LIMIT % "the removal of the database", h.lines)
         self.assertEqual(deleted(h), [])
+        self.assertEqual(h.called("gcp-cloud-sql_access-remove"), [])  # the roles stay
 
 
 class TestTheProposal(unittest.TestCase):

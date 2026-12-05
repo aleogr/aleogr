@@ -1,8 +1,8 @@
 # Stage 6.1c-2: the environment dev taken out of the merged declaration, everything of it
 # still there (the instance runs), and the GCP project holds a bucket the tooling did not
 # make: the plan says the project is not removed and needs attention, and still removes
-# the rest under confirmRemove=env:dev,demo_dev. The owner typed it: the addresses, web's
-# roles, the database (its copy read back first), web's database user and the four CI
+# the rest under confirmRemove=env:dev,demo_dev. The owner typed it: the addresses, the
+# database (its copy read back first), web's database user, web's roles and the four CI
 # secrets are removed; the GCP project is never given to the skill that deletes it, and
 # stays. The answer says so and why (the bucket's line, the plan's), and the run ends with
 # the project left for the owner.
@@ -21,12 +21,13 @@ CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_WIF_PROVI
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_CI_ACCOUNT$
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$
 ORDER --request DELETE >> ^beta run domain-mappings delete
-ORDER ^beta run domain-mappings delete >> ^projects remove-iam-policy-binding
-ORDER ^projects remove-iam-policy-binding >> ^sql export sql
+ORDER ^beta run domain-mappings delete >> ^sql export sql
 ORDER ^sql export sql >> ^storage objects describe
 ORDER ^storage objects describe >> ^sql databases delete
 ORDER ^sql databases delete >> ^sql users delete
-ORDER ^sql users delete >> ^gh api -i -X DELETE
+# The roles go last of the database's pieces: they are the evidence the next plan reads.
+ORDER ^sql users delete >> ^projects remove-iam-policy-binding
+ORDER ^projects remove-iam-policy-binding >> ^gh api -i -X DELETE
 COUNT 2 --request DELETE
 COUNT 1 ^beta run domain-mappings delete
 COUNT 2 ^projects remove-iam-policy-binding

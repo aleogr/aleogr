@@ -303,12 +303,159 @@ class TestTheRemoval(Out):
                          {"web": ["roles", "user"]})
 
     def test_the_instance_stopped_without_evidence_proposes_no_start(self):
+        # Truly none: no role, no account left with no service, and no service of the
+        # tooling with the database settings.
         a = answers()
         del a["gcp-cloud-sql_database-remove"]  # a call would raise
         p, _c = self.planned(a)
         self.assertEqual(p.outputs["removes"], ["env:dev"])
         self.assertEqual(p.outputs["removal"]["start"], False)
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {})
         self.assertNotIn(skill.START_LINE, self.under(p))
+
+
+class TestTheEvidence(Out):
+    """The roles are removed last (project-apply), so a run cut or halted before them
+    leaves them for the next plan. A second piece of evidence, free and already read,
+    stands when the roles are gone and the GCP project is not: a service of the tooling
+    with the database settings. And on any evidence, with the instance stopped, the
+    user of every component looked at is removed if it exists."""
+
+    def with_settings(self, *names, **kw):
+        services = kw.pop("services", ("web",))
+        a = answers(services=services, **kw)
+        a["gcp_deploy-list"] = res(
+            services=[base.run_service(n, database=n in names) for n in services],
+            policyUnread=[], accounts=[])
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "not-read", instance="stopped")
+        return a
+
+    def test_the_plan_after_a_run_halted_at_the_start_proposes_the_same_again(self):
+        # Run 1 removed the addresses and halted at the start (project-apply: the roles
+        # stay then). The plan of run 2: the roles are read as before.
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing({"web": "removable"})
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "not-read", instance="stopped")
+        a["gcp_environment-remove"] = checked("kept", shared_roles=True)
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removes"], ["env:dev", "demo_dev"])
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {}, "database": "demo_dev", "start": True,
+            "environment": {"name": "dev", "hosts": [],
+                            "pieces": {"web": ["roles", "user"]}, "secrets": NAMES,
+                            "project": "removable"}})
+        self.assertIn(skill.START_LINE, self.under(p))
+
+    def test_a_service_with_the_database_settings_is_evidence_with_no_role_left(self):
+        # The finding of the review, as the old order left it: the roles gone, the
+        # service still there, the instance stopped. The database, the user and the
+        # start are proposed, not the GCP project alone.
+        p, c = self.planned(self.with_settings("web"))
+        self.assertEqual(skill.evidence(p.reads), ["web"])
+        self.assertEqual(p.outputs["removes"], ["env:dev", "demo_dev"])
+        self.assertEqual(p.outputs["removal"], {
+            "pieces": {}, "database": "demo_dev", "start": True,
+            "environment": {"name": "dev", "hosts": [], "pieces": {"web": ["user"]},
+                            "secrets": [], "project": "removable"}})
+        self.assertEqual(self.under(p), [
+            "This plan removes the environment dev: the database access of web and the "
+            "GCP project %s, with every service, account and image in it: project-apply "
+            "runs it only with confirmRemove=env:dev,demo_dev." % PID,
+            "This plan removes the database demo_dev if it exists, after a copy kept 30 "
+            "days: project-apply runs it only with confirmRemove=demo_dev.",
+            skill.START_LINE, THIRTY])
+        self.assertEqual(len(self.calls(c, "gcp-cloud-sql_database-remove")), 1)
+
+    def test_a_service_without_the_settings_or_not_the_toolings_is_none(self):
+        a = self.with_settings()
+        del a["gcp-cloud-sql_database-remove"]  # a call would raise
+        p, _c = self.planned(a)
+        self.assertEqual(skill.evidence(p.reads), [])
+        a = self.with_settings()
+        a["gcp_deploy-list"] = res(services=[
+            base.run_service("web"),
+            dict(base.run_service("other", tooling=False, name="other"), database=True)],
+            policyUnread=[], accounts=[])
+        del a["gcp-cloud-sql_database-remove"]
+        p, _c = self.planned(a)
+        self.assertEqual(skill.evidence(p.reads), [])
+        self.assertEqual(p.outputs["removal"]["start"], False)
+
+    def test_on_any_evidence_a_stopped_instance_gives_every_component_its_user(self):
+        # Only web holds the roles; api (declared) and old (a service no longer
+        # declared) are looked at too: their users cannot be read, so each goes if it
+        # exists.
+        a = answers(services=("web", "old"))
+        a["gcp-cloud-sql_access-remove"] = base.access_removing({"web": "removable"})
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "not-read", instance="stopped")
+        p, _c = self.planned(a, out_decl([API, WEB]))
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {
+            "api": ["user"], "old": ["user"], "web": ["roles", "user"]})
+        self.assertEqual(p.outputs["removal"]["start"], True)
+        # ... and the same on the second evidence alone.
+        p, _c = self.planned(self.with_settings("old", services=("web", "old")),
+                             out_decl([API, WEB]))
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {
+            "api": ["user"], "old": ["user"], "web": ["user"]})
+
+    def test_a_running_instance_is_read_and_the_settings_change_nothing(self):
+        a = self.with_settings("web")
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(state="running")
+        a["gcp-cloud-sql_database-remove"] = base.database_removing("absent")
+        p, _c = self.planned(a)
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {})
+        self.assertEqual(p.outputs["removal"]["start"], False)
+
+    def test_the_settings_are_evidence_before_the_merge_too_and_remove_nothing(self):
+        a = not_merged(self.with_settings("web"))
+        p, _c = self.planned(a)
+        self.assertNotIn("removes", p.outputs)
+
+    def test_with_environments_declared_the_settings_are_no_evidence(self):
+        # Stage 6.1c-1's rule is unchanged: a declared database component's service has
+        # the settings, and that proposes nothing.
+        r = skill.Reads({})
+        r.decl = skill.Declaration(base.decl([WEB], environments=True))
+        r.services_listed = res(services=[base.run_service("web", database=True),
+                                          base.run_service("old", database=True)],
+                                policyUnread=[], accounts=[])
+        r.repository_components = [{"name": "web", "database": False}]
+        self.assertEqual(skill.evidence(r), [])
+        r.environment_out = skill.MERGED
+        self.assertEqual(skill.evidence(r), ["old", "web"])
+
+    def test_the_roles_stay_while_a_user_or_the_database_is_not_judged(self):
+        # They are removed last by a run, and never by a plan that cannot say what
+        # becomes of what they point at.
+        roles = {"web": "removable"}
+        cases = []
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(roles, state="starting")
+        cases.append(("starting", a, {}))
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(roles, state="running")
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "removable", copies="missing")
+        cases.append(("no copy", a, {}))
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(
+            roles, {"web": "removable"}, "running")
+        a["gcp-cloud-sql_database-remove"] = res("failed", answer=["It failed."])
+        cases.append(("database unread", a, {"web": ["user"]}))
+        a = answers(left=NAMES)
+        a["gcp-cloud-sql_access-remove"] = base.access_removing(roles)
+        a["gcp-cloud-sql_database-remove"] = base.database_removing(
+            "not-read", instance="stopped", copies="missing")
+        cases.append(("stopped, no copy", a, {"web": ["user"]}))
+        for name, a, pieces in cases:
+            p, _c = self.planned(a)
+            e = p.outputs["removal"]["environment"]
+            self.assertEqual((e["pieces"], e["project"]), (pieces, "kept"), name)
+            self.assertIsNone(p.outputs["removal"]["database"], name)
 
     def test_only_the_secrets_left(self):
         a = answers(found=False, left=NAMES[:2])
@@ -527,7 +674,8 @@ class TestTheProjectStays(Out):
         a["gcp-cloud-sql_access-remove"] = base.access_removing(
             {"web": "removable"}, state="starting")
         p = self.held(a, [skill.USERS_NOT_READ_LINE % "starting"])
-        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {"web": ["roles"]})
+        # The roles stay with the users that were not read: they are the evidence.
+        self.assertEqual(p.outputs["removal"]["environment"]["pieces"], {})
 
     def test_a_database_without_its_copy_holds_the_project(self):
         a = answers(left=NAMES)
@@ -647,6 +795,40 @@ class TestAFailedReadAfterTheServices(Out):
                 self.assertEqual(skill.answer_lines(p), [p.failure.sentence, self.OPEN])
                 for key in ("removes", "removal", "notDeclared"):
                     self.assertNotIn(key, p.outputs)
+
+    def test_a_failure_of_a_later_step_of_the_plan_keeps_them_too(self):
+        # Steps 15 and 16 come after the reads of the environment: github_ci-setup
+        # mode=plan, and the second github_repo-describe.
+        for over, item, count in (
+                ({"github_ci-setup": self.FAILED}, "ci", 1),
+                # (ci.yml is in the folder and not in the repository: the protection is
+                # read again without the check; only with the declaration merged.)
+                ({"github_repo-describe": [base.describe(), self.FAILED],
+                  "github_ci-setup": res(local="as-declared", inRepository=False)},
+                 "repository", 2)):
+            for before_the_merge in (False, True) if count == 1 else (False,):
+                a = self.opened(**over)
+                if isinstance(a["github_repo-describe"], list):
+                    a["github_repo-describe"] = list(a["github_repo-describe"])
+                p, c = self.planned(not_merged(a) if before_the_merge else a)
+                self.assertEqual((p.status, p.items), ("failed", []), item)
+                self.assertEqual(p.pending[0]["item"], item)
+                self.assertEqual(len(self.calls(c, "github_repo-describe")), count)
+                self.assertEqual(p.outputs["closes"], ["web"])
+                self.assertEqual(p.outputs["environment"], {"name": "dev", "projectId": PID})
+                self.assertEqual(skill.answer_lines(p), [p.failure.sentence, self.OPEN])
+                for key in ("removes", "removal", "notDeclared"):
+                    self.assertNotIn(key, p.outputs)
+
+    def test_a_later_failure_with_environments_declared_names_nothing(self):
+        d = base.decl([WEB], environments=True)
+        a = base.everything()
+        a["github_ci-setup"] = self.FAILED
+        self.write("# aleogr-ci 2 web:web:go:1.27\n", ".github/workflows/ci.yml")
+        p, _c = self.plan(d, a)
+        self.assertEqual(p.status, "failed")
+        self.assertFalse(p.reads.closes_stand)
+        self.assertNotIn("closes", p.outputs)
 
     def test_an_answer_of_the_check_that_is_not_the_skills_counts_as_that_failure(self):
         p, _c = self.planned(self.opened(**{"gcp_environment-remove": res(

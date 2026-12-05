@@ -1,8 +1,8 @@
 # Stage 6.1c-2: as project-apply-remove-environment-typed with the shared instance
 # running: the plan read web's database user and the database demo_dev, and proposes no
-# start. Under confirmRemove=env:dev,demo_dev the run removes, in the design's order, the
-# two DNS records and the mapping, web's two roles, the database (its copy read back
-# first), web's database user, the four CI secrets, and then the GCP project, which takes
+# start. Under confirmRemove=env:dev,demo_dev the run removes, in the environment's order,
+# the two DNS records and the mapping, the database (its copy read back first), web's
+# database user, web's two roles (last of these), the four CI secrets, and then the GCP project, which takes
 # the services, the accounts, the images and the CI identity with it: none of them is
 # removed piece by piece. Nothing is started, and the run costs nothing.
 CALLED ^curl --disable --silent --show-error --max-time 30 --config - --request DELETE https://api\.cloudflare\.com/client/v4/zones/0123456789abcdef0123456789abcdef/dns_records/aaaabbbbccccddddeeeeffff00000001
@@ -19,12 +19,13 @@ CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_WIF_PROVI
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_CI_ACCOUNT$
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$
 ORDER --request DELETE >> ^beta run domain-mappings delete
-ORDER ^beta run domain-mappings delete >> ^projects remove-iam-policy-binding
-ORDER ^projects remove-iam-policy-binding >> ^sql export sql
+ORDER ^beta run domain-mappings delete >> ^sql export sql
 ORDER ^sql export sql >> ^storage objects describe
 ORDER ^storage objects describe >> ^sql databases delete
 ORDER ^sql databases delete >> ^sql users delete
-ORDER ^sql users delete >> ^gh api -i -X DELETE
+# The roles go last of the database's pieces: they are the evidence the next plan reads.
+ORDER ^sql users delete >> ^projects remove-iam-policy-binding
+ORDER ^projects remove-iam-policy-binding >> ^gh api -i -X DELETE
 ORDER ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$ >> ^projects delete
 CALLED ^projects delete aleogr-dev-demo-ab12 --quiet$
 COUNT 1 ^projects delete

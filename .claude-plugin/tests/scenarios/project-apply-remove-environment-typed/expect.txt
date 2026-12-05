@@ -5,10 +5,10 @@
 # instance is stopped (the night stop), so the plan proposes web's database user and the
 # database demo_dev "if it exists", with the start's cost. The owner typed
 # confirmRemove=env:dev,demo_dev (the environment and the database, as the plan names
-# them): the run removes the records and then the mapping, the two roles, reads the night
-# stop, starts the instance and waits for it (one wait), copies the database to the copies
-# bucket, reads the copy back, deletes the database, removes web's database user, removes
-# the four CI secrets, and only then, everything outside it gone, deletes the GCP project.
+# them): the run removes the records and then the mapping, reads the night stop, starts
+# the instance and waits for it (one wait), copies the database to the copies bucket,
+# reads the copy back, deletes the database, removes web's database user, then the two
+# roles, removes the four CI secrets, and only then, everything outside it gone, deletes the GCP project.
 # The answer says the start, where the copy is and the two lines that bring it back, and
 # that Google keeps the project 30 days, with the undelete line as text. The closing plan
 # finds nothing left.
@@ -27,18 +27,19 @@ CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_WIF_PROVI
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_CI_ACCOUNT$
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$
 CALLED ^sql instances patch aleogr-shared --project=aleogr-shared-ab12 --activation-policy=ALWAYS
-# The design's order: the addresses, the roles, the night stop read, the start, the wait,
-# the copy read back, the database, the user, the secrets, and the GCP project last.
+# The environment's order: the addresses, the night stop read, the start, the wait, the
+# copy read back, the database, the user, the roles (last of these: they are the evidence
+# the next plan reads), the secrets, and the GCP project last.
 ORDER --request DELETE >> ^beta run domain-mappings delete
-ORDER ^beta run domain-mappings delete >> ^projects remove-iam-policy-binding
-ORDER ^projects remove-iam-policy-binding >> ^scheduler jobs describe aleogr-shared-stop-weeknight
+ORDER ^beta run domain-mappings delete >> ^scheduler jobs describe aleogr-shared-stop-weeknight
 ORDER ^scheduler jobs describe aleogr-shared-stop-weekend >> ^sql instances patch
 ORDER ^sql instances patch >> ^sleep 30$
 ORDER ^sleep 30$ >> ^sql export sql
 ORDER ^sql export sql >> ^storage objects describe
 ORDER ^storage objects describe >> ^sql databases delete
 ORDER ^sql databases delete >> ^sql users delete
-ORDER ^sql users delete >> ^gh api -i -X DELETE
+ORDER ^sql users delete >> ^projects remove-iam-policy-binding
+ORDER ^projects remove-iam-policy-binding >> ^gh api -i -X DELETE
 ORDER ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$ >> ^projects delete
 CALLED ^projects delete aleogr-dev-demo-ab12 --quiet$
 COUNT 1 ^projects delete

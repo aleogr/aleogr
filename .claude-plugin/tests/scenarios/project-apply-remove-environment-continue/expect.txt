@@ -1,8 +1,8 @@
 # Stage 6.1c-2, a run cut between its commands: the environment dev taken out of the
 # merged declaration, with no address left, the instance running. A step limit of one
 # second makes every command make exactly one step, so the removal takes six commands:
-# web's roles, the database, web's user, the CI secrets, the GCP project, the closing plan.
-# Each command's plan no longer lists what the one before removed (the roles gone, the
+# the database, web's user, web's roles, the CI secrets, the GCP project, the closing plan.
+# Each command's plan no longer lists what the one before removed (the database gone, the
 # plan of the second command proposes less): the run goes on from what its first plan
 # removed, carried, and the gate of the project's delete is judged across the commands.
 # Nothing is removed twice, and the final answer is the one-command run's.
@@ -17,9 +17,10 @@ CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_PROJECT_I
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_WIF_PROVIDER$
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_CI_ACCOUNT$
 CALLED ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$
-ORDER ^projects remove-iam-policy-binding >> ^sql export sql
 ORDER ^sql databases delete >> ^sql users delete
-ORDER ^sql users delete >> ^gh api -i -X DELETE
+# The roles go last of the database's pieces: they are the evidence the next plan reads.
+ORDER ^sql users delete >> ^projects remove-iam-policy-binding
+ORDER ^projects remove-iam-policy-binding >> ^gh api -i -X DELETE
 ORDER ^gh api -i -X DELETE repos/example-org/demo/actions/secrets/GCP_IMAGE_PATH$ >> ^projects delete
 CALLED ^projects delete aleogr-dev-demo-ab12 --quiet$
 COUNT 1 ^projects delete

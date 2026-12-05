@@ -1100,7 +1100,8 @@ class Reads(object):
         self.environment_out = None
         self.environment_services = None
         # The plan failed on a read made after the services' (the project's check, the
-        # names of the secrets): the open services are still named (environment_closes),
+        # names of the secrets, and every read after read_environment_out, steps 15 and
+        # 16): the open services are still named (environment_closes),
         # so that a confirmed project-apply closes them before it ends on the failure.
         self.closes_stand = False
         self.project_removal = None
@@ -1525,6 +1526,9 @@ def _gather(args, caller, r):
 
     # Step 15
     if not read_ci(r, caller):
+        # Stage 6.1c-2: the services of an environment taken out were read, in a GCP
+        # project that is the environment's: the open ones are still named.
+        r.closes_stand = bool(r.environment_out)
         return r
     # Step 16
     expected = ci_expected(r)
@@ -1535,6 +1539,7 @@ def _gather(args, caller, r):
         r.describe2 = caller.call(GH, "github_repo-describe", a)
         if _failed(r.describe2):
             r.failure = _call_failure(r.describe2, "repository")
+            r.closes_stand = bool(r.environment_out)
             return r
     return r
 
@@ -1712,9 +1717,9 @@ def read_environment_out(r, caller, when):
     secrets). A failed read of the project, of the shared project, of the services, of
     the project's check or of the secrets ends the plan: nothing of an environment is
     proposed for removal on a read that failed. A failure of the project's check or of
-    the secrets' read comes after the services were read: the plan still names the open
-    ones (`closes`, with `outputs.environment`), and nothing else. False when the plan
-    ended."""
+    the secrets' read comes after the services were read, as does any failure of a
+    later step of the plan (15, 16): the plan still names the open ones (`closes`, with
+    `outputs.environment`), and nothing else. False when the plan ended."""
     d = r.decl
     r.environment_out = when
     r.environment = caller.call(CLOUD, "gcp_environment-describe",
@@ -2550,12 +2555,20 @@ def evidence(r):
     (`removable`; a role under a condition needs attention, is never removed, and is no
     evidence), or an account left with no service (unless gcp_deploy-remove reads it as
     holding more than the tooling gave it: it needs attention, and is no evidence). Only
-    on such evidence does a plan propose to start a stopped instance."""
+    on such evidence does a plan propose to start a stopped instance.
+
+    For an environment taken out (stage 6.1c-2), also a service of the tooling that
+    gcp_deploy-list reads with the database settings (`database: true`): the roles are
+    removed last there, and this still points at the database and the users when the
+    roles are gone and the GCP project is not."""
     look = set(access_components(r))
     out = set(n for n, x in roles_read(r).items() if x["state"] == "removable")
     accounts = accounts_read(r)
     out |= set(n for n in leftover_accounts(r)
                if (accounts.get(n) or {}).get("account") != "kept")
+    if r.environment_out:
+        out |= set(x["component"] for x in listed_services(r) or []
+                   if x["tooling"] and x.get("database") is True)
     return sorted(out & look)
 
 
@@ -2757,22 +2770,30 @@ def environment_closes(r):
 
 def environment_pieces(r):
     """{component: ["roles", "user"]} of the database access the removal of the
-    environment removes, by stage 6.1c-1's rules: `roles` when part=roles read them
-    held; `user` when part=users read it, or the instance is stopped and the
-    component's own leftovers are evidence (its user is then removed if it exists).
+    environment removes:
+
+    - `roles` when part=roles read them held, and the users and the database are
+      judged (access_unsettled): the roles are the evidence that the environment used
+      the database, a run removes them last, and a plan that cannot say what becomes
+      of a user or of the database leaves them where they are;
+    - `user` when part=users read it, or the instance is stopped and there is evidence
+      (evidence(), of any component): the users cannot be read then, so the user of
+      every component looked at is removed if it exists, by stage 6.1c-1's rule for a
+      stopped instance.
+
     The service, the account and the images are never pieces here: they go with the
     GCP project."""
     roles, users = roles_read(r), users_read(r)
     state = instance_state_read(r)
-    own = set(evidence(r))
+    unsure = state == "stopped" and bool(evidence(r))
+    settled = not access_unsettled(r)
     out = {}
     for n in access_components(r):
         pieces = []
-        if (roles.get(n) or {}).get("state") == REMOVABLE:
+        if (roles.get(n) or {}).get("state") == REMOVABLE and settled:
             pieces.append("roles")
         user = (users.get(n) or {}).get("state")
-        if user == REMOVABLE or (state == "stopped" and n in own
-                                 and user in (None, "not-read")):
+        if user == REMOVABLE or (unsure and user in (None, "not-read")):
             pieces.append("user")
         if pieces:
             out[n] = pieces
@@ -2803,20 +2824,33 @@ def environment_held(r):
       host found, by its mapping or by its record alone, is not removable (a piece of
       it is not the tooling's, or was not read);
     - with the shared platform found and components to look at: a component's roles
-      were not read or need attention; the shared instance is neither running nor
-      stopped (its users and the database cannot be judged); a database user needs
-      attention, or was not read while the instance runs; the database was to be read
-      (the instance runs, or is stopped with evidence) and its read failed, or it is
-      there, or may be, and is not removed (the copies bucket is not ready)."""
+      were not read or need attention; or the users or the database are not judged
+      (access_unsettled)."""
     if listed_mappings(r) is None or records_unread(r) \
             or any(c != REMOVABLE for c in removal_classes(r).values()):
         return True
     look = access_components(r)
     if not look or not r.shared_project_id:
         return False
-    roles, users = roles_read(r), users_read(r)
+    roles = roles_read(r)
     if any((roles.get(n) or {}).get("state") not in (REMOVABLE, "absent") for n in look):
         return True
+    return access_unsettled(r)
+
+
+def access_unsettled(r):
+    """An environment taken out, the shared platform found and components to look at:
+    whether this plan cannot say what becomes of a database user or of the database.
+    The shared instance is neither running nor stopped (its users and the database
+    cannot be judged); a database user needs attention, or was not read while the
+    instance runs; the database was to be read (the instance runs, or is stopped with
+    evidence) and its read failed, or it is there, or may be, and is not removed (the
+    copies bucket is not ready). The GCP project stays then (environment_held), and so
+    does every role (environment_pieces)."""
+    look = access_components(r)
+    if not look or not r.shared_project_id:
+        return False
+    users = users_read(r)
     state = instance_state_read(r)
     if state not in ("running", "stopped"):
         return True
