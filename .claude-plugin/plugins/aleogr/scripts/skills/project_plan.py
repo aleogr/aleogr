@@ -230,8 +230,6 @@ UNDECLARED_ITEM = "services no longer declared"
 CLOSES_UNDECLARED_LINE = ("The service %s is no longer declared and is open: project-apply "
                           "closes it at once.")
 # What the plan removes of a component, under the line REMOVES_LINE: an account that stays.
-KEPT_DATABASE_LINE = ("The account, the database user and the roles of %s stay: their "
-                      "removal is part 6.1c.")
 KEPT_LINE = ("The account of %s holds more than the tooling gave it, and stays: it needs "
              "attention.")
 # A component of the tooling's, no longer declared, that the plan does not remove.
@@ -257,6 +255,9 @@ COMPONENT_REMOVES_LINE = ("Applying this after the merge removes the component %
 # names it.
 ACCESS_REMOVES_LINE = ("This plan removes the database access of %s (%s): project-apply runs "
                        "it only with confirmRemove=%s.")
+# Under it: the service of a declared component keeps DB_INSTANCE, DB_NAME and DB_USER, since
+# no deploy takes a setting off (gcp_deploy-setup's --update-env-vars, the CI's image only).
+SETTINGS_KEPT_LINE = "Its service keeps its database settings."
 DATABASE_REMOVES_LINE = ("This plan removes the database %s, after a copy kept 30 days: "
                          "project-apply runs it only with confirmRemove=%s.")
 DATABASE_REMOVES_IF_LINE = ("This plan removes the database %s if it exists, after a copy "
@@ -2052,7 +2053,9 @@ def read_leftovers(r, caller, deploy_args):
     """Step 13f, after 13e and 13a, whenever 13e's list was read and the row services
     has no action (as the addresses' own reads: a component no longer declared goes
     only once its addresses are known, and a declared one loses its access only once
-    its service no longer uses the database). With the shared project found by step 12a
+    its service is as declared; that service keeps its database settings all the same,
+    DB_INSTANCE, DB_NAME and DB_USER, since no deploy takes a setting off, and the
+    plan says so: SETTINGS_KEPT_LINE). With the shared project found by step 12a
     and components to look at (access_components): gcp-cloud-sql_access-remove
     part=roles mode=plan, five a call (the shared project's policy, readable while the
     instance is stopped); gcp_deploy-remove mode=plan of the accounts left with no
@@ -2274,12 +2277,13 @@ def instance_state_read(r):
 def evidence(r):
     """The components whose leftovers, read while the instance is stopped, say that they
     used the database, sorted: an account holding roles/cloudsql.client or
-    roles/cloudsql.instanceUser on the shared project (under a condition too), or an
-    account left with no service (unless gcp_deploy-remove reads it as holding more
-    than the tooling gave it: it needs attention, and is no evidence). Only on such
-    evidence does a plan propose to start a stopped instance."""
+    roles/cloudsql.instanceUser on the shared project as the tooling gives them
+    (`removable`; a role under a condition needs attention, is never removed, and is no
+    evidence), or an account left with no service (unless gcp_deploy-remove reads it as
+    holding more than the tooling gave it: it needs attention, and is no evidence). Only
+    on such evidence does a plan propose to start a stopped instance."""
     look = set(access_components(r))
-    out = set(n for n, x in roles_read(r).items() if x["state"] != "absent")
+    out = set(n for n, x in roles_read(r).items() if x["state"] == "removable")
     accounts = accounts_read(r)
     out |= set(n for n in leftover_accounts(r)
                if (accounts.get(n) or {}).get("account") != "kept")
@@ -3249,8 +3253,9 @@ def _pieces_text(r, n, pieces):
 def removes_lines(r):
     """The lines of what the plan removes, with the confirmation it needs: the components
     no longer declared (stage 6.1b), each with what of it goes, and the hosts, in one
-    sentence; the database access of each declared component that loses it, and the
-    database (stage 6.1c-1), each in its own; the start's cost line when the run starts
+    sentence; the database access of each declared component that loses it (with the
+    line that its service keeps its database settings), and the database (stage
+    6.1c-1), each in its own; the start's cost line when the run starts
     the stopped instance; then what stays, and why."""
     components, hosts = removed_components(r), removes(r)
     pieces = leftover_pieces(r)
@@ -3263,6 +3268,7 @@ def removes_lines(r):
         out.append(REMOVES_LINE % (_and(what), ",".join(components + hosts)))
     for n in access_removed(r):
         out.append(ACCESS_REMOVES_LINE % (n, _pieces_text(r, n, pieces[n]), n))
+        out.append(SETTINGS_KEPT_LINE)
     database = database_removed(r)
     if database:
         out.append((DATABASE_REMOVES_IF_LINE if database_unsure(r) else DATABASE_REMOVES_LINE)

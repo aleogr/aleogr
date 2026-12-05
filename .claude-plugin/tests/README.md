@@ -313,10 +313,10 @@ the list of the services (`run_services_list.txt`), and `project-plan-public-rem
 `files` of `componentsRemoved`.
 
 **The scenarios of stage 6.1c-1** (what a database component leaves, its images and the
-database; `passed 1193, failed 0, not converted 8`: the eight of before). The four new skills:
-the `copies-setup-*` (6: the bucket missing, in a plan and made, as declared, another member,
+database; `passed 1194, failed 0, not converted 8`: the eight of before). The four new skills:
+the `copies-setup-*` (7: the bucket missing, in a plan and made, as declared, another member,
 Google's four `legacy…` bindings alone accepted, a binding refused right after the creation and
-retried); the `sql-access-remove-*` of `gcp-cloud-sql_access-remove` (9; named so because
+retried, a bucket of another project with object versioning on); the `sql-access-remove-*` of `gcp-cloud-sql_access-remove` (9; named so because
 `access-remove-*` are `gcp_access-remove`'s: the roles held, one held, none, the plan; the users
 on a stopped instance, present, absent, of another type, a delete refused and the user kept); the
 `database-remove-*` (6: the instance stopped, the database absent, removed with its copy, a copy
@@ -501,7 +501,7 @@ what a database component leaves, its images and the database
 under another skill or in another shape, in `test_writes.py` and `test_refusals.py`; `accounts` in
 `test_gcp_deploy_list.py` and `usersGone` in `test_gcp_deploy_remove.py`; the row `copies` in
 `test_platform_plan.py` and `test_platform_apply.py`; step 13f, `TestLeftovers`, of
-`test_project_plan.py`), 2432 tests at the end of the build of stage 6.1c-1:
+`test_project_plan.py`), 2438 tests at the end of the build of stage 6.1c-1 (with the fixes of its review):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

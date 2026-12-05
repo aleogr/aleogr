@@ -59,7 +59,8 @@ DENIED = err("(gcloud.x) PERMISSION_DENIED: secret-text")
 THE_INSTANCE = {"name": "aleogr-shared", "state": "STOPPED", "serviceAccountEmailAddress": SA,
                 "settings": {"activationPolicy": "NEVER"}}
 RULE = {"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}
-GOOD = {"name": "%s-aleogr-copies" % S, "location": "US-CENTRAL1", "location_type": "region",
+GOOD = {"name": "%s-aleogr-copies" % S, "project_number": "123456789012",
+        "location": "US-CENTRAL1", "location_type": "region",
         "uniform_bucket_level_access": True, "public_access_prevention": "enforced",
         "lifecycle_config": RULE, "default_storage_class": "STANDARD"}
 LEGACY = [
@@ -220,6 +221,51 @@ class TestTheStates(unittest.TestCase):
                                      ("blocked", "needs attention", [words]))
                     self.assertEqual(r.lines, [skill.ATTENTION_LINE % ("%s is" % words)])
                     self.assertEqual(r.block["pending"][0]["reason"], "needs attention")
+
+    def test_a_bucket_of_another_project_needs_attention(self):
+        # The bucket's project number must be the one inside the instance's account.
+        for number in (None, "", "999999999999", "1234567890123", "x123456789012", [1]):
+            for mode in ("plan", "apply"):
+                with self.subTest(number=number, mode=mode):
+                    a = as_declared()
+                    bad = dict(GOOD)
+                    if number is None:
+                        del bad["project_number"]
+                    else:
+                        bad["project_number"] = number
+                    a[DESCRIBE] = [ok(bad)]
+                    r, ctx = run(a, mode=mode)
+                    self.assertEqual(ctx.writes, [])
+                    self.assertEqual((r.status, out(r)["state"], out(r)["differs"]),
+                                     ("blocked", "needs attention", ["its project"]))
+                    self.assertEqual(r.lines, [skill.ATTENTION_LINE % "its project is"])
+                    for word in ("123456789012", "999999999999"):
+                        self.assertNotIn(word, text_of(r))
+        # The same number given as a whole number is the same project.
+        a = as_declared()
+        a[DESCRIBE] = [ok(dict(GOOD, project_number=123456789012))]
+        r, ctx = run(a)
+        self.assertEqual(out(r)["state"], "as declared")
+
+    def test_versioning_or_retention_needs_attention(self):
+        for key, value, words in (("versioning_enabled", True, "its object versioning"),
+                                  ("versioning_enabled", "true", "its object versioning"),
+                                  ("retention_policy", {"retentionPeriod": "86400"},
+                                   "its retention policy"),
+                                  ("retention_policy", "x", "its retention policy")):
+            with self.subTest(key=key, value=value):
+                a = as_declared()
+                a[DESCRIBE] = [ok(dict(GOOD, **{key: value}))]
+                r, ctx = run(a)
+                self.assertEqual(ctx.writes, [])
+                self.assertEqual((r.status, out(r)["differs"]), ("blocked", [words]))
+        for key, value in (("versioning_enabled", False), ("versioning_enabled", None),
+                           ("retention_policy", None), ("retention_policy", {})):
+            with self.subTest(key=key, value=value):
+                a = as_declared()
+                a[DESCRIBE] = [ok(dict(GOOD, **{key: value}))]
+                r, ctx = run(a)
+                self.assertEqual(out(r)["state"], "as declared")
 
     def test_google_s_legacy_bindings_alone_are_accepted(self):
         for legacy in (LEGACY, LEGACY[:2], []):
@@ -402,7 +448,7 @@ class TestNothingPrivateIsPrinted(unittest.TestCase):
                                     "members": ["user:owner@example.com"]}))]
             r2, ctx = run(a)
             for text in (text_of(r), text_of(r2)):
-                for word in (S, "aleogr-copies", "@", "gserviceaccount", "p123456789012",
+                for word in (S, "aleogr-copies", "@", "gserviceaccount", "123456789012",
                              "ERROR", "gs://"):
                     self.assertNotIn(word, text)
 

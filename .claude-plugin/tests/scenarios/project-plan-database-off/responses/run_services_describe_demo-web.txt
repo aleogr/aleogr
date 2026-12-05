@@ -43,7 +43,21 @@
                 "cpu": "1000m",
                 "memory": "512Mi"
               }
-            }
+            },
+            "env": [
+              {
+                "name": "DB_INSTANCE",
+                "value": "aleogr-shared-ab12:us-central1:aleogr-shared"
+              },
+              {
+                "name": "DB_NAME",
+                "value": "demo_dev"
+              },
+              {
+                "name": "DB_USER",
+                "value": "demo-web@aleogr-dev-demo-ab12.iam"
+              }
+            ]
           }
         ]
       }

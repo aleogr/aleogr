@@ -533,6 +533,19 @@ class TestTheGuards(unittest.TestCase):
         with self.assertRaises(AssertionError):
             a.only_database("other_dev")
 
+    def test_the_database_guard_reads_the_repository_s_copy_too(self):
+        # This folder's declaration has no database component, but the repository's
+        # copy has one, or was not read: the database is never given.
+        a = self.apply(dplan({"web": ["roles", "user"]}, copy_db=("web",)),
+                       {"confirmRemove": "web,%s" % DB})
+        with self.assertRaises(AssertionError):
+            a.only_database(DB)
+        p = dplan({"web": ["roles", "user"]})
+        p.reads.repository_components = None
+        a = self.apply(p, {"confirmRemove": "web,%s" % DB})
+        with self.assertRaises(AssertionError):
+            a.only_database(DB)
+
     def test_the_run_never_removes_what_the_plan_rules_out(self):
         # A declared component with more than its access, a database another declaration
         # still uses, a component confirmRemove does not name.
@@ -591,6 +604,7 @@ class TestMoreThanOneCommand(unittest.TestCase):
         # everything: the instance is starting), the removal goes on from the carry.
         later = FakePlan(decl=NODB, database=None)
         later.reads.values.update(REMOVAL_VALUES)
+        later.reads.repository_components = [{"name": "web", "database": False}]
         h2 = Harness([later, FakePlan(decl=NODB, database=None)], answers(**{
             "gcp_deploy-remove": [deploy(("old", "absent", "removed"))],
             "gcp-cloud-sql_access-remove": [access("users", {"old": "removed"})],
@@ -619,6 +633,7 @@ class TestMoreThanOneCommand(unittest.TestCase):
         self.assertEqual(carry["removal"]["done"], ["service", "roles", "start"])
         later = FakePlan(decl=NODB, database=None)
         later.reads.values.update(REMOVAL_VALUES)
+        later.reads.repository_components = [{"name": "web", "database": False}]
         h2 = Harness([later], answers(**{
             "gcp_deploy-remove": [deploy(("old", "absent", "removed"))],
             "gcp-cloud-sql_access-remove": [access("users", {"old": "removed"})]}),
@@ -631,6 +646,54 @@ class TestMoreThanOneCommand(unittest.TestCase):
         self.assertEqual(h2.carry["removal"]["done"], list(skill.PHASES))
         self.assertEqual(h2.block["status"], "updated")
         self.assertIn("Removed the database demo_dev.", h2.lines)
+
+    def later(self, copy_):
+        """The plan of the next command, whose read of the repository's copy is
+        `copy_` (None: not read)."""
+        p = FakePlan(decl=NODB, database=None)
+        p.reads.values.update(REMOVAL_VALUES)
+        p.reads.repository_components = copy_
+        return p
+
+    def test_the_copy_unread_or_using_the_database_in_a_later_command_holds_it(self):
+        # The first command stops before the database; in the next one the repository's
+        # copy is not read, or declares web with the database (merged in between): the
+        # database is not removed, with a sentence, and nothing after it runs.
+        for copy_ in (None, [{"name": "web", "database": True}]):
+            with self.subTest(copy_=copy_):
+                ctx = FakeCtx(step=[True, True, False])
+                h = run(dplan(), ctx=ctx)
+                carry = ctx.continued[1]
+                self.assertEqual(carry["removal"]["done"], ["service", "roles", "start"])
+                h2 = Harness([self.later(copy_)], answers(),
+                             args={"confirmRemove": "old,%s" % DB},
+                             carry=copy.deepcopy(carry)).run()
+                self.assertEqual(names(h2), ["gcp_environment-describe"])
+                self.assertIn(skill.DATABASE_COPY_HELD % DB, h2.lines)
+                self.assertIn(skill.DATABASE_STOPS, h2.lines)
+                self.assertIn(skill.item("removal: %s" % DB, skill.DATABASE_REMOVE_HOW % DB),
+                              h2.block["pending"])
+
+    def test_a_declared_component_s_access_with_the_copy_unread_is_held(self):
+        # web loses its access; the first command removes its roles and stops before its
+        # user; in the next one the repository's copy is not read, or declares web with
+        # the database: its user is not removed, with a sentence, and nothing raises.
+        for copy_ in (None, [{"name": "web", "database": True}]):
+            with self.subTest(copy_=copy_):
+                ctx = FakeCtx(step=[True, False])
+                h = run(dplan({"web": ["roles", "user"]}, database=None), answers(**{
+                    "gcp-cloud-sql_access-remove": [access("roles", {"web": "removed"})]}),
+                    args={"confirmRemove": "web"}, ctx=ctx)
+                self.assertEqual(h.block["status"], "continue")
+                carry = ctx.continued[1]
+                self.assertNotIn("users", carry["removal"]["done"])
+                h2 = Harness([self.later(copy_)], answers(),
+                             args={"confirmRemove": "web"},
+                             carry=copy.deepcopy(carry)).run()
+                self.assertEqual(h2.called("gcp-cloud-sql_access-remove"), [])
+                self.assertIn(skill.ACCESS_COPY_HELD % "web", h2.lines)
+                self.assertIn(skill.item("removal: web", skill.ACCESS_HOW % "web"),
+                              h2.block["pending"])
 
 
 if __name__ == "__main__":

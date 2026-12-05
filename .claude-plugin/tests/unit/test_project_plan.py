@@ -2775,7 +2775,7 @@ def removing(entries=None, status=None):
                 x = {"component": n, "service": service, "account": account,
                      "state": state}
                 if account == "kept-database":
-                    x["note"] = skill.KEPT_DATABASE_LINE % n
+                    x["note"] = "The account of %s stays until its database user is removed." % n
                 elif account == "kept":
                     x["note"] = skill.KEPT_LINE % n
             out.append(dict(x, component=n))
@@ -3172,6 +3172,8 @@ class TestLeftovers(Base):
         a["gcp-cloud-sql_database-remove"] = database_removing(**(database or {}))
         return a
 
+    # A deploy never takes a setting off (--update-env-vars; the CI changes the image only).
+    KEEPS = "Its service keeps its database settings."
     WEB_OFF = ("This plan removes the database access of web (its roles, its database "
                "user%s): project-apply runs it only with confirmRemove=web.")
 
@@ -3222,6 +3224,7 @@ class TestLeftovers(Base):
                                        "database demo_dev", "remove"))
         self.assertEqual(self.under(p), [
             self.WEB_OFF % " if it exists",
+            self.KEEPS,
             "This plan removes the database demo_dev if it exists, after a copy kept 30 "
             "days: project-apply runs it only with confirmRemove=demo_dev.",
             skill.START_LINE])
@@ -3237,6 +3240,7 @@ class TestLeftovers(Base):
                                            database={"state": "removable"}))
         self.assertEqual(self.under(p), [
             self.WEB_OFF % "",
+            self.KEEPS,
             "This plan removes the database demo_dev, after a copy kept 30 days: "
             "project-apply runs it only with confirmRemove=demo_dev."])
         self.assertEqual(p.outputs["removal"], {"pieces": {"web": ["roles", "user"]},
@@ -3256,6 +3260,8 @@ class TestLeftovers(Base):
             c, "gcp-cloud-sql_access-remove")], ["web", "web"])
         self.assertEqual(p.outputs["removes"], ["web"])
         self.assertIn(self.WEB_OFF % "", self.under(p))
+        under = self.under(p)
+        self.assertEqual(under[under.index(self.WEB_OFF % "") + 1], self.KEEPS)
         # A declared database component's access is never read for a removal.
         self.assertFalse(any("api" in x["components"].split(",") for x in self.calls(
             c, "gcp-cloud-sql_access-remove")))
@@ -3312,6 +3318,18 @@ class TestLeftovers(Base):
         self.assertNotIn("gcp-cloud-sql_database-remove", c.skills())
         self.assertNotIn("removes", p.outputs)
         self.assertEqual(self.under(p), [skill.KEPT_LINE % "old"])
+
+    def test_a_role_under_a_condition_is_no_evidence(self):
+        # Stopped, web's account holds a role the tooling does not recognise (needs
+        # attention, never removed): no evidence, so no database user, no database and
+        # no start are proposed on it.
+        a = self.leftover(roles={"web": "needs attention"},
+                          database={"state": "not-read", "instance": "stopped"})
+        del a["gcp-cloud-sql_database-remove"]  # a call would raise
+        p, _c = self.planned(a)
+        self.assertNotIn(skill.START_LINE, self.under(p))
+        self.assertNotIn("removes", p.outputs)
+        self.assertFalse((p.outputs.get("removal") or {}).get("start"))
 
     def test_no_evidence_while_stopped_starts_nothing(self):
         # An undeclared service with no role and no database setting: 6.1b's removal, and

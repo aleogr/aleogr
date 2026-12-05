@@ -53,9 +53,9 @@ The rules are this module's, pinned by its unit tests
    `absent` when gone though the delete failed, `failed` otherwise); then, only when the
    service is gone (or was absent) and the account `removable`, the account's delete,
    then the filtered list again (`removed`, `absent` or `failed` by the same rule). An
-   account whose delete fails once its service is gone is said as left: no plan reads
-   it again (a plan reaches an account only through its service), so it needs
-   attention, for the owner.
+   account whose delete fails once its service is gone is said as left: it needs
+   attention, for the owner (a later project-plan reads it again, since stage 6.1c-1,
+   among the accounts left with no service).
 4. The status: plan `failed`, `blocked`, `would-remove` or `unchanged` (nothing of any
    component); apply `failed`, `blocked`, `removed` or `unchanged`, in that order of
    precedence.
@@ -141,8 +141,8 @@ KEPT_LINE = ("The account of %s holds more than the tooling gave it, and stays: 
              "attention.")
 SERVICES_UNREAD = ("The Cloud Run services of %s could not be read: an account another "
                    "service may run as is never removed, so the account of %s stays.")
-ACCOUNT_LEFT = ("The service of %s is gone, so no plan reads its account again: the account "
-                "%s of %s was not removed and needs attention. Remove it, or leave it: it "
+ACCOUNT_LEFT = ("The service of %s is gone, but the account %s of %s was not removed and "
+                "needs attention: a later plan reads it again. Remove it, or leave it: it "
                 "costs nothing.")
 SERVICE_UNREAD = ("The service %s could not be read in %s; nothing of %s was changed. Check "
                   "that the Cloud Run API is enabled there and that the active gcloud account "
@@ -630,8 +630,8 @@ def run(args, ctx):
             continue
         c = ctx.write(account_delete_command(project_id, account))
         exists = account_exists(ctx, project_id, account)
-        # The service is gone: no plan reads this account again (a plan reaches an
-        # account only through its service), so one left is said as left.
+        # The service is gone: an account left is said as left, for the owner (a later
+        # plan reads it again among the accounts left with no service).
         left = [ACCOUNT_LEFT % (component, i.service, project_id),
                 HOW_ACCOUNT_LEFT % (i.service, project_id, project_id)]
         if exists is None:

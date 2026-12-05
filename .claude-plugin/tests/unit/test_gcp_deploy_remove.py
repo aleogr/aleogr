@@ -537,10 +537,10 @@ class TestAfterTheDeletes(unittest.TestCase):
                                  ("removed", "failed"))
                 left = skill.ACCOUNT_LEFT % ("old", "demo-old", P)
                 self.assertEqual(r.lines[-2:], [first, left])
-                self.assertEqual(left, "The service of old is gone, so no plan reads its "
-                                 "account again: the account demo-old of %s was not removed "
-                                 "and needs attention. Remove it, or leave it: it costs "
-                                 "nothing." % P)
+                self.assertEqual(left, "The service of old is gone, but the account "
+                                 "demo-old of %s was not removed and needs attention: a "
+                                 "later plan reads it again. Remove it, or leave it: it "
+                                 "costs nothing." % P)
                 self.assertEqual(r.block["pending"], [{
                     "item": "old", "reason": "failed",
                     "how": skill.HOW_ACCOUNT_LEFT % ("demo-old", P, P)}])

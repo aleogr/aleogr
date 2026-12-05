@@ -1,5 +1,6 @@
 {
   "name": "aleogr-shared-zz99-aleogr-copies",
+  "project_number": "123456789012",
   "location": "US-CENTRAL1",
   "location_type": "region",
   "uniform_bucket_level_access": true,

@@ -17,10 +17,14 @@ The rules are this module's, pinned by its unit tests
      ends `failed`;
    - when it exists, its policy (`gcloud storage buckets get-iam-policy`).
 3. The state:
-   - `as declared`: uniform access `true`, public access prevention `enforced`,
-     `location` the region in capitals, the lifecycle rule exactly the plugin's
-     (`scripts/copies-lifecycle.json`: objects deleted at 30 days), soft delete `0` or
-     absent, and the instance's account holding exactly `roles/storage.objectCreator`
+   - `as declared`: `project_number` the number inside the instance's account (a
+     bucket name is global: a bucket of that name in another project, or one whose
+     project number cannot be read, is not this tooling's), uniform access `true`,
+     public access prevention `enforced`, `location` the region in capitals, the
+     lifecycle rule exactly the plugin's (`scripts/copies-lifecycle.json`: objects
+     deleted at 30 days), soft delete `0` or absent, no object versioning and no
+     retention policy (either would keep a copy past 30 days), and the instance's
+     account holding exactly `roles/storage.objectCreator`
      and `roles/storage.objectViewer`, each a binding of that one member with no
      condition;
    - `needs attention`: any setting different, any other member or role, a condition;
@@ -42,8 +46,8 @@ The rules are this module's, pinned by its unit tests
    `updated`), or `failed`. On `as declared` nothing runs (`unchanged`); on `needs
    attention` nothing runs (`blocked`).
 
-The answer and the block never hold the shared project's id, the bucket's name, an
-account, a member or an error text: the bucket is `the copies bucket of the shared
+The answer and the block never hold the shared project's id or number, the bucket's
+name, an account, a member or an error text: the bucket is `the copies bucket of the shared
 project`."""
 
 import json
@@ -240,9 +244,30 @@ def _zero(value):
         return False
 
 
-def settings_differ(data, region, rule):
-    """The settings of the bucket that are not this tooling's, as words."""
+def project_number_of(account):
+    """The number of the shared project inside the instance's own account
+    (`p<number>-<id>@gcp-sa-cloud-sql...`), or None."""
+    m = re.match(r"p([0-9]{1,20})-", account or "")
+    return m.group(1) if m else None
+
+
+def _same_number(value, number):
+    """True only when the bucket's project number, as a string of digits or a whole
+    number, is the given one."""
+    if number is None or isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        value = str(value)
+    return isinstance(value, str) and value.isdigit() and value == number
+
+
+def settings_differ(data, region, rule, account=None):
+    """The settings of the bucket that are not this tooling's, as words. A bucket whose
+    project number is not the one inside the instance's account (bucket names are
+    global: it would be another project's), or cannot be read, is not this tooling's."""
     differ = []
+    if not _same_number(data.get("project_number"), project_number_of(account)):
+        differ.append("its project")
     if data.get("uniform_bucket_level_access") is not True:
         differ.append("its uniform access")
     if data.get("public_access_prevention") != "enforced":
@@ -255,6 +280,11 @@ def settings_differ(data, region, rule):
     if soft not in (None, {}) and not (
             isinstance(soft, dict) and _zero(soft.get("retentionDurationSeconds"))):
         differ.append("its soft delete")
+    # Object versioning or a retention policy would keep a copy past its 30 days.
+    if data.get("versioning_enabled") not in (None, False):
+        differ.append("its object versioning")
+    if data.get("retention_policy") not in (None, {}):
+        differ.append("its retention policy")
     return differ
 
 
@@ -300,7 +330,7 @@ def judge(ctx, args, account, rule):
         o["state"] = MISSING
         o["missing"] = ["bucket"] + list(ROLES)
         return MISSING, o, [], None
-    differ = settings_differ(data, region, rule)
+    differ = settings_differ(data, region, rule, account)
     policy = _json(ctx.read(policy_command(shared)))
     if policy is None:
         return None, o, [], POLICY_FAILED

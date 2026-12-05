@@ -118,8 +118,8 @@ COMPONENT_HELD = ("The component %s was not removed: its addresses were not all 
                   "first.")
 COMPONENT_HOW = ("the component %s was not removed: run /aleogr:project-plan, which shows "
                  "what is left of it")
-# The service gone and its account's delete failed: no plan reads the account again (a
-# plan reaches an account only through its service), so it is said as left.
+# The service gone and its account's delete failed: it is said as left, for the owner (a
+# later plan reads it again among the accounts left with no service).
 COMPONENT_ACCOUNT_HOW = ("the account %s of %s was not removed: remove it in the Service "
                          "accounts page of IAM of %s, or leave it (it costs nothing)")
 COMPONENTS_NOT_READ = "The components could not be read or removed."
@@ -134,6 +134,13 @@ DATABASE_REMOVE_HOW = ("the database %s was not removed: run /aleogr:project-pla
                        "shows whether it is still there")
 DATABASE_STOPS = ("Nothing after the database was removed: the database users, their "
                   "accounts and the images wait for it.")
+# A later command of the run reads both declarations again before each removal of the
+# database access or of the database.
+ACCESS_COPY_HELD = ("The database access of %s was not removed: the repository's copy of the "
+                    "declaration could not be read, or a declaration uses the database for it.")
+DATABASE_COPY_HELD = ("The database %s was not removed: the repository's copy of the "
+                      "declaration could not be read, or a declaration has a component with "
+                      "the database.")
 NEEDS_INSTANCE = "Nothing that needs the shared instance was removed."
 REMOVAL_NIGHT_STOP_HOW = ("the night stop of the shared instance is not confirmed: run "
                           "/aleogr:platform-plan, make what it shows, then run "
@@ -3680,10 +3687,36 @@ class Apply(object):
             self.add_line("gcp_deploy-remove: removed")
         return failed
 
+    def access_allowed(self, comps):
+        """The components of `comps` whose database access both declarations, read again
+        in this command, still let go (only_access's rule on them); every other one is
+        held, with its sentence, and never given to the guard."""
+        out = []
+        for c in comps:
+            if self.access_declared_ok(c):
+                out.append(c)
+                continue
+            self.hold(c)
+            sentence = ACCESS_COPY_HELD % c
+            if sentence not in self.removal_sentences:
+                self.removal_sentences.append(sentence)
+        return out
+
+    def access_declared_ok(self, c):
+        """No declaration declares `c` with `"database": true`, and a component this
+        folder declares is in the repository's copy, read (a copy not read holds it)."""
+        own = dict((x["name"], x) for x in self.decl().components)
+        copy = getattr(self.first.reads, "repository_components", None) \
+            if self.first is not None else None
+        copied = dict((x.get("name"), x) for x in copy or [] if isinstance(x, dict))
+        if (own.get(c) or {}).get("database") is True or (copied.get(c) or {}).get("database"):
+            return False
+        return not (c in own and (copy is None or c not in copied))
+
     def phase_roles(self, shared):
         """gcp-cloud-sql_access-remove part=roles mode=apply, five components a call."""
         failed = False
-        for batch in PP.removal_batches(self.pieces_of("roles")):
+        for batch in PP.removal_batches(self.access_allowed(self.pieces_of("roles"))):
             self.only_access(batch, "roles")
             r = self.call(DB, "gcp-cloud-sql_access-remove",
                           dict(self.access_base(shared), components=",".join(batch),
@@ -3849,6 +3882,11 @@ class Apply(object):
         db = R["database"]
         if db is None:
             return False
+        if self.first is None or not self.database_unused(self.first):
+            # Both declarations read again in this command: the repository's copy not
+            # read, or a component with the database in either, keeps the database.
+            self.halt([DATABASE_COPY_HELD % db] + ([DATABASE_STOPS] if R["pieces"] else []))
+            return False
         self.only_database(db)
         r = self.call(DB, "gcp-cloud-sql_database-remove",
                       {"sharedProjectId": shared, "instance": self.instance(),
@@ -3885,7 +3923,7 @@ class Apply(object):
         absent, so that `usersGone` names only users this run read absent or removed."""
         R = self.carry["removal"]
         failed = False
-        users = self.pieces_of("user")
+        users = self.access_allowed(self.pieces_of("user"))
         for batch in PP.removal_batches(users):
             self.only_access(batch, "user")
             r = self.call(DB, "gcp-cloud-sql_access-remove",
@@ -4020,12 +4058,15 @@ class Apply(object):
     def only_database(self, db):
         """Right before gcp-cloud-sql_database-remove is invoked in mode=apply: the
         database is this project's of dev, the run's removal took it, confirmRemove
-        names it, and this folder's declaration has no component with the database.
-        Anything else is a bug of this module, and nothing is invoked then."""
+        names it, and neither this folder's declaration nor the repository's copy, read
+        by this command's first plan, has a component with the database (a copy not
+        read holds it: database_unused). Anything else is a bug of this module, and
+        nothing is invoked then."""
         d = self.decl()
         R = self.carry["removal"]
         if db != d.database or R["database"] != db or db not in (self.remove_arg or []) \
-                or d.database_components or db == "postgres":
+                or d.database_components or db == "postgres" or self.first is None \
+                or not self.database_unused(self.first):
             raise AssertionError("a database that is not to remove would be removed: %s"
                                  % db)
 

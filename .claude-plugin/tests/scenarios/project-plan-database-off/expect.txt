@@ -1,7 +1,7 @@
 # Stage 6.1c-1, step 13f: web no longer declares "database": true, here and in the repository
 # (the change is merged), and no component uses the database any more. The plan after the
-# merge: the services as declared (web no longer has the database's settings), the shared
-# project found, its policy still giving web's account the two roles, the instance running
+# merge: the services as declared (web's service still has the database's settings: no
+# deploy takes a setting off, and the plan says so), the shared project found, its policy still giving web's account the two roles, the instance running
 # with web's database user and the database demo_dev, the copies bucket as declared. The plan
 # removes web's database access (its roles, its database user: its account and its service
 # are its running service's, and stay) and the database, after a copy kept 30 days, each
@@ -21,6 +21,7 @@ ORDER ^artifacts packages list >> ^gh secret list
 OUTPUT ^\| services \| as declared \| none \|$
 OUTPUT ^\| removals \| the database access of web, the database demo_dev \| remove \|$
 OUTPUT ^This plan removes the database access of web \(its roles, its database user\): project-apply runs it only with confirmRemove=web\.$
+OUTPUT ^Its service keeps its database settings\.$
 OUTPUT ^This plan removes the database demo_dev, after a copy kept 30 days: project-apply runs it only with confirmRemove=demo_dev\.$
 OUTPUT ^1 item has an action other than none: project-apply makes it\.$
 OUTPUT "removes": \["web", "demo_dev"\]

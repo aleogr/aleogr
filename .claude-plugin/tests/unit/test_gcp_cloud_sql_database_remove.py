@@ -61,7 +61,8 @@ RUNNING = {"name": I, "state": "RUNNABLE", "region": "us-central1",
            "serviceAccountEmailAddress": SA, "settings": {"activationPolicy": "ALWAYS"}}
 STOPPED = dict(RUNNING, state="STOPPED", settings={"activationPolicy": "NEVER"})
 RULE = {"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}
-GOOD = {"name": "%s-aleogr-copies" % S, "location": "US-CENTRAL1",
+GOOD = {"name": "%s-aleogr-copies" % S, "project_number": "123456789012",
+        "location": "US-CENTRAL1",
         "uniform_bucket_level_access": True, "public_access_prevention": "enforced",
         "lifecycle_config": RULE}
 POLICY_OK = {"bindings": [
@@ -238,6 +239,14 @@ class TestTheStates(unittest.TestCase):
     def test_the_bucket_not_ready_blocks_in_both_modes(self):
         for desc, pol in ((err("gs://x not found: 404."), None),
                           (ok(dict(GOOD, location="EU")), ok(POLICY_OK)),
+                          # A bucket of that name in another project, or one whose
+                          # project cannot be read, or that keeps copies past 30 days.
+                          (ok(dict(GOOD, project_number="999999999999")), ok(POLICY_OK)),
+                          (ok({k: v for k, v in GOOD.items() if k != "project_number"}),
+                           ok(POLICY_OK)),
+                          (ok(dict(GOOD, versioning_enabled=True)), ok(POLICY_OK)),
+                          (ok(dict(GOOD, retention_policy={"retentionPeriod": "1"})),
+                           ok(POLICY_OK)),
                           (ok(GOOD), ok({"bindings": POLICY_OK["bindings"][:2]}))):
             for mode in ("plan", "apply"):
                 with self.subTest(mode=mode, desc=desc):

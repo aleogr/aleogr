@@ -51,7 +51,7 @@ def deploy_removed(*entries):
                                          else "unchanged")
         x = {"component": c, "service": service, "account": account, "state": state}
         if account == "kept-database":
-            x["note"] = PP.KEPT_DATABASE_LINE % c
+            x["note"] = "The account of %s stays until its database user is removed." % c
         comps.append(x)
     words = [x["state"] for x in comps]
     status = ("failed" if "failed" in words else "blocked" if "blocked" in words
@@ -341,11 +341,10 @@ class TestRemovalOfComponents(unittest.TestCase):
         self.assertIn("The service demo-old could not be read in x.", h.lines)
 
     def test_an_account_left_once_its_service_is_gone_needs_attention(self):
-        # No plan reads that account again (a plan reaches an account only through its
-        # service): the item says so, never "run project-plan".
-        left = ("The service of old is gone, so no plan reads its account again: the "
-                "account demo-old of %s was not removed and needs attention. Remove it, "
-                "or leave it: it costs nothing." % PID)
+        # The item names the account and where to remove it, never "run project-plan".
+        left = ("The service of old is gone, but the account demo-old of %s was not "
+                "removed and needs attention: a later plan reads it again. Remove it, or "
+                "leave it: it costs nothing." % PID)
         deploy = res("failed", answer=["Removed the service demo-old.", "The account of "
                                        "old could not be removed, and it is still there.",
                                        left],
