@@ -47,7 +47,8 @@ def err(text):
 
 
 def packages(*names):
-    return ok([{"name": "projects/%s/locations/%s/repositories/demo/packages/%s" % (P, R, n),
+    # The bare name: what gcloud prints (the real run of 2026-12-05).
+    return ok([{"name": n,
                 "createTime": "2026-12-01T10:00:00Z", "updateTime": "2026-12-01T10:00:00Z"}
                for n in names])
 
@@ -139,9 +140,14 @@ class TestTheStates(unittest.TestCase):
                          ("unchanged", "absent", ["old", "api"]))
         self.assertEqual(r.lines, [skill.NO_REPOSITORY % ("demo", R)])
 
+    def test_a_package_named_in_full_is_read_too(self):
+        full = "projects/%s/locations/%s/repositories/demo/packages/old" % (P, R)
+        r, ctx = run({LIST: [ok([{"name": full}, {"name": "web"}])]}, mode="plan")
+        self.assertEqual((r.status, out(r)["removable"]), ("would-remove", ["old"]))
+
     def test_a_list_that_fails_or_is_not_understood(self):
         for answer in (err("PERMISSION_DENIED"), ok("not json"), ok({"a": 1}), ok([1]),
-                       ok([{"x": 1}])):
+                       ok([{"x": 1}]), ok([{"name": "repositories/demo/packages/old"}])):
             with self.subTest(answer=answer):
                 r, ctx = run({LIST: [answer]})
                 self.assertEqual((r.status, ctx.writes), ("failed", []))

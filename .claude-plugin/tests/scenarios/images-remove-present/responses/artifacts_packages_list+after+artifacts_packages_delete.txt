@@ -1,6 +1,6 @@
 [
   {
-    "name": "projects/aleogr-dev-demo-ab12/locations/us-central1/repositories/demo/packages/web",
+    "name": "web",
     "createTime": "2026-12-01T10:00:00.000000Z",
     "updateTime": "2026-12-01T10:00:00.000000Z"
   }

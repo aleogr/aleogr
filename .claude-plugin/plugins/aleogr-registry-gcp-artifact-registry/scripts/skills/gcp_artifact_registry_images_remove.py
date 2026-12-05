@@ -15,7 +15,8 @@ The rules are this module's, pinned by its unit tests
    absent or empty and `mode=apply` is refused. Anything else is refused before any
    command runs.
 2. One read: `gcloud artifacts packages list --repository=<project> --location=<region>
-   --project=<projectId> --format=json`, a JSON list of packages, each named
+   --project=<projectId> --format=json`, a JSON list of packages, each named by its bare
+   name (what gcloud prints: seen in the real run of 2026-12-05) or by its full
    `projects/.../packages/<package>`. A repository that does not exist (`NOT_FOUND` and
    `Requested entity was not found`) holds no image. Any other failure or an answer not
    understood ends `failed`, and nothing is removed.
@@ -52,7 +53,8 @@ ARGUMENTS = REQUIRED + ("components", "declared", "list", "mode")
 _PROJECT_ID = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 _PROJECT = re.compile(r"[a-z](?:[a-z0-9-]{0,12}[a-z0-9])?")
 _REGION = re.compile(r"[a-z]+(?:-[a-z]+)+[0-9]+")
-_PACKAGE = re.compile(r"projects/[^/]+/locations/[^/]+/repositories/[^/]+/packages/([^/]+)")
+_PACKAGE = re.compile(
+    r"(?:projects/[^/]+/locations/[^/]+/repositories/[^/]+/packages/)?([^/]+)")
 
 REMOVABLE, ABSENT, REMOVED, FAILED = "removable", "absent", "removed", "failed"
 
