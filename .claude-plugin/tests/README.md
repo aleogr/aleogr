@@ -359,13 +359,14 @@ being deleted, the delete refused, an API off and its read not made, an id of an
 refused). The declaration: `project-declare-environment-remove` (tenants, a database component
 and a public component with an address: the answer names what left), `-with-tenants`,
 `-database`, `-public`, `-nothing` (not declared: nothing to do) and `-with-argument` (another
-argument beside the two: refused). The plan, `project-plan-environment-out-*` (8): `-found`
+argument beside the two: refused). The plan, `project-plan-environment-out-*` (9): `-found`
 (everything still there: one row, `removes` `env:dev` and the database), `-nothing` (no GCP
 project and no secret: the plan of a declaration with no environment, with two reads more),
 `-secrets-only` (the project gone, two secrets left), `-blocked` (a bucket: the project needs
 attention, the rest is still removed), `-kept` (a role of another kind on the shared project),
 `-read-fails` (a read of the check fails: the plan ends `failed`, nothing proposed),
-`-two-projects` (the labels find two: `failed`) and `-not-merged-open` (before the merge: nothing
+`-two-projects` (the labels find two: `failed`), `-record-alone` (no mapping left and a DNS
+record still there: read and removed under `env:dev`) and `-not-merged-open` (before the merge: nothing
 removed, `closes` with the open service). The run, `project-apply-remove-environment-*` (9):
 `-typed` (`confirmRemove=env:dev,demo_dev` typed, the instance stopped: the records, the mapping,
 the roles, the night stop read, the start, the copy before the delete, the user, the four
@@ -426,7 +427,7 @@ plugin's command is not asked for its suite without an address is a unit test
 environment and components whose services have no action runs `gcloud beta run domain-mappings
 list --region=<region> --project=<id> --format=json`, with or without an address declared, and,
 with an address declared and the key ready (or, without an address, when that list found a
-mapping), the read of the records marked with the project. So such a scenario holds
+mapping, or for an environment taken out whose GCP project is found), the read of the records marked with the project. So such a scenario holds
 `responses/beta_run_domain-mappings_list.txt` (`[]` where nothing is to be told; a JSON list of
 mappings, as `address-list-two` has, otherwise) and, when the records are read,
 `curl_..._zones_<zone id>_dns_records?comment.exact=aleogr:demo&per_page=100.txt` (a `result`

@@ -457,6 +457,34 @@ class TestTheGate(unittest.TestCase):
                 {API_HOST: word, WEB_HOST: "removed"})}), last=eplan())
             self.held(h, "the address %s" % API_HOST)
 
+    RECORD_ONLY = [{"host": WEB_HOST, "mapping": False, "record": "CNAME",
+                    "removal": "removable"}]
+
+    def test_a_record_with_no_mapping_is_removed_in_the_addresses_phase(self):
+        # A mapping deleted by hand, or by a run cut before its record: the record goes
+        # first, its mapping is read absent, and only then the gate lets the project go.
+        h = run(eplan(hosts=[WEB_HOST], not_declared=self.RECORD_ONLY), answers(**{
+            "cloudflare_record-remove": records_removed({WEB_HOST: "removed"}),
+            "gcp_address-remove": mappings_removed({WEB_HOST: "absent"})}))
+        self.assertEqual(names(h), WHOLE_ORDER)
+        self.assertEqual(h.called("cloudflare_record-remove")[0][1]["hosts"], WEB_HOST)
+        self.assertEqual(h.carry["removal"]["environment"]["hostsGone"], [WEB_HOST])
+        self.assertEqual(len(deleted(h)), 1)
+
+    def test_a_record_with_no_mapping_left(self):
+        for word in ("failed", "blocked"):
+            h = run(eplan(hosts=[WEB_HOST], not_declared=self.RECORD_ONLY), answers(**{
+                "cloudflare_record-remove": records_removed({WEB_HOST: word})}),
+                last=eplan(hosts=[WEB_HOST], not_declared=self.RECORD_ONLY))
+            self.held(h, "the address %s" % WEB_HOST)
+            self.assertEqual(h.called("gcp_address-remove"), [])
+
+    def test_a_record_with_no_mapping_that_the_plan_does_not_remove(self):
+        found = [dict(self.RECORD_ONLY[0], removal="blocked")]
+        h = run(eplan(hosts=[], not_declared=found), last=eplan(hosts=[], not_declared=found))
+        self.assertEqual(deleted(h), [])
+        self.assertEqual(h.carry["removal"]["environment"]["project"], "kept")
+
     def test_the_addresses_not_read(self):
         # The DNS key is not ready: nothing after the addresses is removed at all.
         h = run(a=answers(**{"cloudflare_record-remove": res("blocked", key="missing",

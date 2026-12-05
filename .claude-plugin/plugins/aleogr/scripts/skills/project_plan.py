@@ -1905,7 +1905,11 @@ def read_not_declared(r, caller):
     - cloudflare_record-list, only when the declaration has an address or the list found
       a mapping (a project that never had an address asks nothing of the DNS provider and
       reads no secret),
-      and not when the row's own read already said that the DNS key is not ready.
+      and not when the row's own read already said that the DNS key is not ready. For
+      an environment taken out it is read whenever the GCP project was found, with or
+      without a mapping: a record whose mapping is already gone (deleted by hand, or by
+      a run cut between the two) is still the environment's, outside its GCP project
+      (records_unread: what holds the project when this read was not made).
 
     It never ends the plan: a failed read is a line under the table. A command of
     another suite still ends it (PluginVersion, as everywhere); a DNS plugin that is not
@@ -1918,7 +1922,7 @@ def read_not_declared(r, caller):
     # Anything that is not a result is a failed read, never "not asked".
     r.listed = result if isinstance(result, dict) else {"status": "failed"}
     found = listed_mappings(r)
-    if not r.hosts and not found:
+    if not r.hosts and not found and not r.environment_out:
         return
     if r.hosts:
         if r.dns_key != "ready":
@@ -1935,7 +1939,10 @@ def read_not_declared(r, caller):
             secret = defaults.get("platform.dns.secret", "str")
             shared_name = defaults.get("platform.shared.project", "str")
         except Invalid:
-            r.listed_records_state = RECORDS_FAILED
+            # With no mapping found (an environment taken out): no domain or no DNS
+            # secret is known, so the tooling made no record. Nothing is read.
+            if found:
+                r.listed_records_state = RECORDS_FAILED
             return
         r.listed_domain = domain
         shared = r.shared
@@ -2761,20 +2768,36 @@ def environment_pieces(r):
     return out
 
 
+def records_unread(r):
+    """An environment taken out: the list of the project's DNS records was to be read
+    and was not, where the tooling may have made one: the read failed (the defaults of
+    an address or the shared project included), or a DNS key is stored and Cloudflare
+    refuses it. A record may then be left with no mapping to show its host, so the GCP
+    project stays. Not when the DNS was never set up, where nothing could make a record:
+    no shared project, no key stored, or the DNS plugin not installed."""
+    if not r.environment_out:
+        return False
+    if r.listed_records_state == RECORDS_FAILED:
+        return True
+    return r.listed_records_state == RECORDS_KEY and r.listed_records is not None \
+        and _out(r.listed_records).get("key") == "refused"
+
+
 def environment_held(r):
     """Whether something of the environment outside its GCP project is there, or may
     be, and is not removed by this plan, so that the project must stay (it is never
     deleted while something of the environment outside it is left):
 
-    - the mappings were not read, or a host found is not removable (a piece of it is
-      not the tooling's, or was not read);
+    - the mappings were not read, or the DNS records were not (records_unread), or a
+      host found, by its mapping or by its record alone, is not removable (a piece of
+      it is not the tooling's, or was not read);
     - with the shared platform found and components to look at: a component's roles
       were not read or need attention; the shared instance is neither running nor
       stopped (its users and the database cannot be judged); a database user needs
       attention, or was not read while the instance runs; the database was to be read
       (the instance runs, or is stopped with evidence) and its read failed, or it is
       there, or may be, and is not removed (the copies bucket is not ready)."""
-    if listed_mappings(r) is None \
+    if listed_mappings(r) is None or records_unread(r) \
             or any(c != REMOVABLE for c in removal_classes(r).values()):
         return True
     look = access_components(r)
@@ -3738,6 +3761,9 @@ def not_declared_lines(r, removal=None):
         out.append(NOT_DECLARED_UNREAD_LINE % ", and ".join(unread))
     entries = not_declared(r)
     if not entries:
+        if not unread and records_unread(r):
+            # An environment taken out, no mapping found, and a key Cloudflare refuses.
+            out.append(RECORDS_NOT_READ_KEY)
         return out + said(r)
     not_read = ""
     if r.listed_records_state == RECORDS_KEY:

@@ -101,6 +101,7 @@ def answers(found=True, left=(), services=("web",), accounts=(), **over):
         "github_ci-setup": res(local="as-declared", inRepository=True),
         "gcp_environment-describe": projects(found),
         "gcp_address-list": res(mappings=[]),
+        "cloudflare_record-list": base.marked(),
         "gcp_deploy-list": res(
             services=[base.run_service(n) for n in services], policyUnread=[],
             accounts=[{"name": "demo-%s" % n, "component": n} for n in accounts]),
@@ -441,6 +442,71 @@ class TestTheProjectStays(Out):
         a["cloudflare_record-list"] = res(key="not stored", records=None)
         self.held(a, ["Not declared, still there, and not read whole: %s. Nothing of "
                       "them is removed. %s" % (OLD, skill.RECORDS_NOT_READ_KEY)])
+
+    # A DNS record of the project with no mapping (a mapping deleted by hand, or a run
+    # cut between the mapping and its record): the records are read whenever the GCP
+    # project is found, with or without a mapping.
+
+    def records_only(self, *hosts, **kw):
+        a = answers(left=NAMES)
+        a["cloudflare_record-list"] = base.marked(*[(h, "CNAME") for h in hosts])
+        return base.judged(a, "removable", kw.pop("record", "removable"), **kw)
+
+    def test_a_record_with_no_mapping_is_read_and_removed(self):
+        p, c = self.planned(self.records_only(OLD))
+        self.assertEqual(self.calls(c, "cloudflare_record-list"), [
+            {"projectId": SHARED, "secret": "cloudflare-dns", "domain": "aleogr.dev",
+             "project": "demo"}])
+        self.assertEqual(self.calls(c, "cloudflare_record-remove")[0]["hosts"], OLD)
+        self.assertEqual(p.outputs["notDeclared"], [
+            {"host": OLD, "mapping": False, "record": "CNAME", "removal": "removable"}])
+        e = p.outputs["removal"]["environment"]
+        self.assertEqual((e["hosts"], e["project"]), ([OLD], "removable"))
+        self.assertIn("its address (%s)" % OLD, self.under(p)[0])
+        self.assertEqual(p.outputs["removes"], ["env:dev"])
+
+    def test_the_records_are_read_with_no_mapping_and_none_found_changes_nothing(self):
+        p, c = self.planned(answers(left=NAMES))
+        self.assertEqual(len(self.calls(c, "cloudflare_record-list")), 1)
+        for name in ("gcp_address-remove", "cloudflare_record-remove"):
+            self.assertNotIn(name, c.skills())
+        self.assertEqual(p.outputs["removal"]["environment"]["project"], "removable")
+        self.assertNotIn("notDeclared", p.outputs)
+
+    def test_a_record_with_no_mapping_that_is_not_the_toolings_holds_the_project(self):
+        a = self.records_only(OLD, record="blocked")
+        p = self.held(a, ["Not declared, still there: %s.%s" % (OLD, base.OWNER_ONLY)])
+        self.assertEqual(p.outputs["removal"]["environment"]["hosts"], [])
+
+    def test_a_record_with_no_mapping_whose_read_failed_holds_the_project(self):
+        a = self.records_only(OLD)
+        a["cloudflare_record-remove"] = res("failed", answer=["It failed."])
+        p = self.held(a, [])
+        self.assertEqual(p.outputs["notDeclared"][0]["removal"], "unread")
+
+    def test_the_records_not_read_with_no_mapping_hold_the_project(self):
+        for answer in (res("failed", answer=["It failed."]),
+                       res(key="ready", records=[{"name": "x"}]), None):
+            a = answers(left=NAMES, **{"cloudflare_record-list": answer})
+            self.held(a, [skill.NOT_DECLARED_UNREAD_LINE % (skill.RECORDS_UNREAD % "demo")])
+
+    def test_a_key_cloudflare_refuses_with_no_mapping_holds_the_project(self):
+        a = answers(left=NAMES, **{
+            "cloudflare_record-list": res(key="refused", records=None)})
+        self.held(a, [skill.RECORDS_NOT_READ_KEY])
+
+    def test_a_project_with_no_dns_at_all_is_as_before(self):
+        # No key was ever stored, no shared project, or the DNS plugin is not installed:
+        # the tooling made no record, and nothing is held on that account.
+        absent = {"status": "failed", "callError": "not-found", "answer": ["Not installed."]}
+        for answer in (res(key="not stored", records=None), absent):
+            p, c = self.planned(answers(left=NAMES, **{"cloudflare_record-list": answer}))
+            self.assertEqual(p.outputs["removal"]["environment"]["project"], "removable")
+            self.assertEqual(self.under(p)[1:], [THIRTY])
+        a = answers(left=NAMES, **{"gcp_environment-describe": projects(shared=False)})
+        del a["cloudflare_record-list"]  # a call would raise
+        p, _c = self.planned(a)
+        self.assertNotIn(skill.PROJECT_HELD_LINE % PID, self.under(p))
 
     def test_a_role_or_a_user_that_needs_attention_holds_the_project(self):
         a = answers(left=NAMES)
