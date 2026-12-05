@@ -296,6 +296,77 @@ class TestClosingAtOnce(unittest.TestCase):
         self.assertIn(skill.ENVIRONMENT_CLOSED % "the service of web", h.lines)
 
 
+class TestClosingOnAFailedPlan(unittest.TestCase):
+    """The plan of an environment taken out failed after it read the services (the
+    project's check, or the names of the secrets): it still names the open ones, and a
+    confirmed run closes them before it ends on that failure. Nothing else runs."""
+    CLOSED = TestClosingAtOnce.CLOSED
+    SENTENCE = "The check of the GCP project failed."
+
+    def failed(self, closes=("web",), when="merged", **over):
+        p = eplan(when=when, removes=[], closes=closes, rows=[], **over)
+        p.reads.failure = PP.Failure(self.SENTENCE, "environment dev", "run it again",
+                                     called=True)
+        return p
+
+    def test_a_confirmed_run_closes_and_then_ends_on_the_failure(self):
+        for args in ({"confirm": "yes"}, {"confirmRemove": BOTH}, {"confirmRemove": ENV}):
+            for when in ("merged", "proposed"):
+                h = run(self.failed(when=when), answers(**{"gcp_deploy-setup": self.CLOSED}),
+                        args=args)
+                self.assertEqual(h.calls, [("gcp_deploy-setup", {
+                    "projectId": PID, "project": "demo", "environment": "dev",
+                    "region": "us-central1", "components": "web", "closeOnly": "yes",
+                    "mode": "apply"}, False)], (args, when))
+                self.assertIn(skill.ENVIRONMENT_CLOSED % "the service of web", h.lines)
+                self.assertIn("<table>", h.lines)  # the failed plan's own sentence
+                self.assertEqual(h.carry["closedAtOnce"], ["web"])
+                self.assertEqual([x["item"] for x in h.block["pending"]],
+                                 ["environment dev"])
+                # The run changed something (it closed), and nothing was removed.
+                self.assertEqual(h.block["status"], "updated")
+                self.assertIsNone(h.carry["removal"])
+
+    def test_a_failure_of_the_plans_own_ends_the_same_way(self):
+        p = self.failed()
+        p.reads.failure = PP.Failure(self.SENTENCE, "ci secrets", "run it again")
+        p.pending = [skill.item("ci secrets", "run it again")]
+        h = run(p, answers(**{"gcp_deploy-setup": self.CLOSED}), args={"confirm": "yes"})
+        self.assertEqual(names(h), ["gcp_deploy-setup"])
+        self.assertEqual(h.block["pending"], p.pending)
+
+    def test_with_no_confirmation_nothing_is_closed(self):
+        h = run(self.failed(), args={})
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "failed")
+
+    def test_a_failed_plan_that_names_no_open_service_runs_nothing(self):
+        h = run(self.failed(closes=()), args={"confirmRemove": BOTH})
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "failed")
+
+    def test_a_pass_that_does_not_end_well_says_so(self):
+        still = res("failed", answer=["The service demo-web is still open."], closeOnly=True,
+                    closed=[], toClose=["web"])
+        h = run(self.failed(), answers(**{"gcp_deploy-setup": still}),
+                args={"confirm": "yes"})
+        self.assertEqual(names(h), ["gcp_deploy-setup"])
+        self.assertEqual(h.block["status"], "failed")
+        self.assertIn(skill.CLOSE_NOT_DONE % "web", h.lines)
+
+    def test_a_project_that_is_not_the_environments_is_never_passed(self):
+        for pid in (None, SHARED, "aleogr-dev-other-ab12"):
+            h = run(self.failed(project_id=pid), args={"confirm": "yes"})
+            self.assertEqual(h.calls, [], pid)
+            self.assertEqual(h.block["status"], "failed")
+
+    def test_a_failed_plan_of_a_declaration_with_environments_closes_nothing(self):
+        p = FakePlan(failure=PP.Failure(self.SENTENCE, "registry", "x"), closes=["web"])
+        h = Harness([p], answers(), args={"confirm": "yes"}).run()
+        self.assertEqual(h.calls, [])
+        self.assertEqual(h.block["status"], "failed")
+
+
 class TestTheOrder(unittest.TestCase):
     def test_the_whole_environment(self):
         h = run()

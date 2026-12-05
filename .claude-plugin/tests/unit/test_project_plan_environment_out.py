@@ -622,6 +622,72 @@ class TestTheWrongProject(Out):
             self.assertNotIn("removes", p.outputs)
 
 
+class TestAFailedReadAfterTheServices(Out):
+    """A read that fails once the services were read (the project's check, the names of
+    the secrets) ends the plan and still says which services are open: a confirmed
+    project-apply closes them before it ends on that failure."""
+    OPEN = ("The service demo-web is open: project-apply confirm=yes closes it at once, "
+            "before anything else.")
+    FAILED = res("failed", answer=["It failed."])
+
+    def opened(self, **over):
+        return answers(left=NAMES, **dict(
+            {"gcp_deploy-describe": described(web=["public"])}, **over))
+
+    def test_the_open_services_and_the_project_stay_in_the_outputs(self):
+        for name, item in (("gcp_environment-remove", "environment dev"),
+                           ("github_variables-remove", "ci secrets")):
+            for before_the_merge in (False, True):
+                a = self.opened(**{name: self.FAILED})
+                p, _c = self.planned(not_merged(a) if before_the_merge else a)
+                self.assertEqual((p.status, p.items), ("failed", []), name)
+                self.assertEqual(p.pending[0]["item"], item)
+                self.assertEqual(p.outputs["closes"], ["web"])
+                self.assertEqual(p.outputs["environment"], {"name": "dev", "projectId": PID})
+                self.assertEqual(skill.answer_lines(p), [p.failure.sentence, self.OPEN])
+                for key in ("removes", "removal", "notDeclared"):
+                    self.assertNotIn(key, p.outputs)
+
+    def test_an_answer_of_the_check_that_is_not_the_skills_counts_as_that_failure(self):
+        p, _c = self.planned(self.opened(**{"gcp_environment-remove": res(
+            projectId=PID, state="removed", findings=[])}))
+        self.assertEqual((p.status, p.outputs["closes"]), ("failed", ["web"]))
+
+    def test_no_open_service_leaves_the_failed_plan_as_it_was(self):
+        for name in ("gcp_environment-remove", "github_variables-remove"):
+            p, _c = self.planned(answers(left=NAMES, **{name: self.FAILED}))
+            self.assertEqual(p.status, "failed")
+            self.assertNotIn("closes", p.outputs)
+            self.assertIsNone(p.outputs["environment"])
+            self.assertEqual(skill.answer_lines(p), [p.failure.sentence])
+
+    def test_any_other_failure_names_nothing_to_close(self):
+        label = checked("blocked", [{"kind": "label", "name": "aleogr-project=demo"}])
+        other_id = projects(project_id="aleogr-hom-demo-ab12")
+
+        def two(args):
+            if args.get("platform") == "shared":
+                return projects()(args)
+            return res("failed", answer=["More than one GCP project carries the labels."],
+                       exists=None)
+        for over in ({"gcp_environment-remove": label},
+                     {"gcp_environment-describe": other_id},
+                     {"gcp_environment-describe": two},
+                     {"gcp_deploy-list": self.FAILED},
+                     {"gcp_deploy-describe": self.FAILED}):
+            p, _c = self.planned(self.opened(**over))
+            self.assertEqual(p.status, "failed", over)
+            self.assertNotIn("closes", p.outputs)
+            self.assertIsNone(p.outputs["environment"])
+            self.assertEqual(len(skill.answer_lines(p)), 1)
+
+    def test_the_secrets_read_failing_with_no_project_found_closes_nothing(self):
+        p, _c = self.planned(answers(found=False, **{"github_variables-remove": self.FAILED}))
+        self.assertEqual(p.status, "failed")
+        self.assertNotIn("closes", p.outputs)
+        self.assertIsNone(p.outputs["environment"])
+
+
 class TestBeforeTheMerge(Out):
     FOLDER = ("Applying this after the merge removes the environment dev, with its GCP "
               "project, under confirmRemove.")

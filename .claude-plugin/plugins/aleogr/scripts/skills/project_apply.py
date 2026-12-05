@@ -1377,6 +1377,10 @@ class Apply(object):
         if plan is None:
             return []
         lines = PP.answer_lines(plan)
+        if plan.failure is not None and self.carry["closedAtOnce"]:
+            # A failed plan of an environment taken out whose open services this run
+            # closed: its lines that they are open are no longer true.
+            lines = [l for l in lines if l not in PP.closes_lines(plan.reads)]
         if plan.failure is None:
             row = _row(plan, "environment dev")
             if row is not None and not removal_row(row) and not plan.outputs.get("urls"):
@@ -1513,6 +1517,11 @@ class Apply(object):
             p = self.first = self.plan = self.poll_plan(p, self.plan_args())
             self.source = p
         if p.failure is not None:
+            # Stage 6.1c-2: the plan of an environment taken out that failed after it
+            # read the services still names the open ones (`closes`): a confirmed run
+            # closes them now, before it ends on the failure. Nothing else runs.
+            if PP.environment_out(self.decl()):
+                self.close_at_once(p)
             if getattr(p.failure, "called", False):
                 # A failed read of a skill the plan invoked: its sentence is in the table's
                 # lines, once; the item's `how` is this skill as the owner ran it.

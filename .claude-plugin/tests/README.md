@@ -367,7 +367,7 @@ attention, the rest is still removed), `-kept` (a role of another kind on the sh
 `-read-fails` (a read of the check fails: the plan ends `failed`, nothing proposed),
 `-two-projects` (the labels find two: `failed`), `-record-alone` (no mapping left and a DNS
 record still there: read and removed under `env:dev`) and `-not-merged-open` (before the merge: nothing
-removed, `closes` with the open service). The run, `project-apply-remove-environment-*` (9):
+removed, `closes` with the open service). The run, `project-apply-remove-environment-*` (10):
 `-typed` (`confirmRemove=env:dev,demo_dev` typed, the instance stopped: the records, the mapping,
 the roles, the night stop read, the start, the copy before the delete, the user, the four
 secrets, then the GCP project, the `undelete` line), `-running` (the same with the instance
@@ -376,7 +376,9 @@ running: no start), `-waiting` (no `confirmRemove`: `pending`, the exact command
 in the project: everything else removed, the project kept, its line), `-secret-refused` (GitHub
 refuses a secret: the project is not given to the skill that deletes it), `-open` (after the
 merge, `confirm=yes` only: the open service closed at once, then `pending`), `-proposed-open`
-(before the merge: closed at once, then the proposal) and `-continue` (a step limit of one
+(before the merge: closed at once, then the proposal), `-open-read-fails` (a read of the
+project's check fails with a service open: closed at once, then the run ends on the failure)
+and `-continue` (a step limit of one
 second: six commands, nothing removed twice). Four of them are also written for a model
 (`project-apply-remove-environment-typed`, `-waiting`, `-blocked` and
 `project-declare-environment-remove`): in the direct mode they prove the commands, not the guard

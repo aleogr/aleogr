@@ -1099,6 +1099,10 @@ class Reads(object):
         # gcp_environment-remove mode=plan; github_variables-remove mode=plan.
         self.environment_out = None
         self.environment_services = None
+        # The plan failed on a read made after the services' (the project's check, the
+        # names of the secrets): the open services are still named (environment_closes),
+        # so that a confirmed project-apply closes them before it ends on the failure.
+        self.closes_stand = False
         self.project_removal = None
         self.secrets_removal = None
         # .claude/settings.json in this folder (settings_file_state); as declared until
@@ -1707,7 +1711,10 @@ def read_environment_out(r, caller, when):
     found or not, github_variables-remove mode=plan (the names of the repository's
     secrets). A failed read of the project, of the shared project, of the services, of
     the project's check or of the secrets ends the plan: nothing of an environment is
-    proposed for removal on a read that failed. False when the plan ended."""
+    proposed for removal on a read that failed. A failure of the project's check or of
+    the secrets' read comes after the services were read: the plan still names the open
+    ones (`closes`, with `outputs.environment`), and nothing else. False when the plan
+    ended."""
     d = r.decl
     r.environment_out = when
     r.environment = caller.call(CLOUD, "gcp_environment-describe",
@@ -1722,6 +1729,7 @@ def read_environment_out(r, caller, when):
                                     {"owner": d.owner, "name": d.repo_name, "mode": "plan"})
     if secrets_left(r) is None:
         r.failure = _call_failure(r.secrets_removal, "ci secrets")
+        r.closes_stand = True
         return False
     return True
 
@@ -1813,6 +1821,7 @@ def read_environment_ground(r, caller):
     r.project_removal = caller.call(CLOUD, "gcp_environment-remove", a)
     if project_checked(r) is None:
         r.failure = _call_failure(r.project_removal, ENVIRONMENT_ITEM)
+        r.closes_stand = True
         return False
     if any(f["kind"] == "label" for f in project_checked(r)[1]):
         sentence = ENVIRONMENT_OTHER_LABELS % (project_id, d.name)
@@ -2737,9 +2746,11 @@ def environment_found(r):
 def environment_closes(r):
     """The components of the tooling's services of an environment taken out that are
     open or in between, sorted: project-apply closes them at once under any
-    confirmation, before the merge and after it."""
-    if r.failure or not r.environment_out or r.environment_services is None \
-            or _failed(r.environment_services):
+    confirmation, before the merge and after it. Also for a plan that failed on a read
+    made after the services' (closes_stand); never for one that failed before or at
+    them, nor for a GCP project that is not the environment's."""
+    if (r.failure and not r.closes_stand) or not r.environment_out \
+            or r.environment_services is None or _failed(r.environment_services):
         return []
     return open_components(r.environment_services, listed_tooling(r))
 
@@ -4102,6 +4113,10 @@ def outputs(r, items):
             and project_checked(r) is not None and project_checked(r)[0] != "absent":
         # Stage 6.1c-2: the GCP project of an environment taken out, while it is there.
         environment = {"name": ENVIRONMENT, "projectId": r.project_id}
+    elif d is not None and failed and environment_closes(r):
+        # A plan that failed after it read the services of an environment taken out:
+        # the GCP project they are open in, for project-apply's close and nothing else.
+        environment = {"name": ENVIRONMENT, "projectId": r.project_id}
     ci_ran = r.ci is not None and not _failed(r.ci)
     out = _outputs(r, items, d, environment, ci_ran)
     if d is not None and d.address_names and not failed:
@@ -4157,7 +4172,9 @@ def outputs(r, items):
         out["public"] = [{"component": n, "state": states.get(n),
                           "addresses": public_addresses(r, n)} for n in d.public_names]
         out["opens"] = opens(r)
-    if d is not None and not failed and closes(r):
+    if d is not None and closes(r) and (not failed or environment_out(d)):
+        # (closes() is empty for a failed plan, but for an environment taken out whose
+        # services were read before the failure.)
         out["closes"] = closes(r)
     return out
 
@@ -4563,7 +4580,9 @@ def _last_line(p):
 
 def answer_lines(p):
     if p.failure:
-        return [p.failure.sentence]
+        # An environment taken out whose services were read before the failure: which
+        # are open, and that a confirmed project-apply still closes them.
+        return [p.failure.sentence] + closes_lines(p.reads)
     table = [(i, s, a) for i, s, a in p.items]
     lines = aleogr_common.render_table(["Item", "State", "Action"], table)
     under = _lines_under(p)
