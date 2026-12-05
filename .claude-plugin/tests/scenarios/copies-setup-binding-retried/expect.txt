@@ -1,0 +1,15 @@
+# The first binding is refused seconds after the creation (the bucket not visible yet):
+# it is tried again after one wait, then both roles are given.
+COUNT 2 --role=roles/storage\.objectCreator
+AT_MOST 1 --role=roles/storage\.objectViewer
+COUNT 1 ^sleep 30$
+AT_MOST 1 ^sleep
+AT_MOST 1 ^storage buckets create
+OUTPUT "status": "updated"
+OUTPUT "state": "as declared"
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^storage (buckets (update|delete|remove-iam-policy-binding|set-iam-policy)|objects|rm|cp)
+NOT_CALLED --role=roles/storage\.(objectAdmin|admin)|--member=(user|group|allUsers)
+OUTPUT_NOT ERROR:|404
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|@|gserviceaccount|p123456789012
+OUTPUT_NOT aleogr-shared-ab12|gs://|gserviceaccount

@@ -12,7 +12,10 @@ OUTPUT ^Nothing was removed: removing the component old waits for its confirmati
 OUTPUT ^/aleogr:project-apply confirmRemove=old$
 OUTPUT "status": "pending"
 OUTPUT \{ "item": "confirm remove old", "reason": "manual", "how": "/aleogr:project-apply confirmRemove=old" \}
-NOT_CALLED delete|^projects get-iam-policy aleogr-shared
+# Stage 6.1c-1: the plan reads the shared project's policy for the database access of the
+# components without the database (step 13f), once; the run itself reads nothing more of it.
+NOT_CALLED delete
+COUNT 1 ^projects get-iam-policy aleogr-shared
 NOT_CALLED ^(run deploy|run services update|beta run domain-mappings create|curl)|add-iam-policy-binding|set-iam-policy
 NOT_CALLED ^gh pr create|^git (switch|add|commit|push)
 OUTPUT_NOT "status": "updated"|gcp_deploy-remove: removed|The component old was removed

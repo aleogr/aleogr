@@ -1,0 +1,12 @@
+# The account holds no role: nothing is removed, the policy is read once.
+NOT_CALLED ^projects remove-iam-policy-binding
+AT_MOST 1 ^projects get-iam-policy
+OUTPUT "status": "unchanged"
+OUTPUT \{ "component": "old", "state": "absent", "roles": \[\] \}
+OUTPUT ^The account of old holds no role on the shared project\.$
+OUTPUT ^This run changed nothing\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects add-iam-policy-binding|sql users (create|set-password|patch)|sql databases|iam service-accounts|run |artifacts|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|aleogr-dev-demo-ab12|gserviceaccount|@|ERROR:|example\.com
+RESULT_NOT aleogr-shared-ab12|@

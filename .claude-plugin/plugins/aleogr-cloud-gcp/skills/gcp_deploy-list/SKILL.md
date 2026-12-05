@@ -5,17 +5,18 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/aleogr-cloud-gcp" gcp_deploy-list
 
 # gcp_deploy-list
 
-Reads the Cloud Run services of one GCP project in one region, in one read (`gcloud run services list`), and gives each service's name, sorted by name, with `tooling`: whether it is this tooling's. A service is this tooling's only when its name is `<project name>-<component>`, its labels `aleogr-project`, `aleogr-environment` and `aleogr-component` are the project, the environment of `projectId` and the component (other labels are not looked at), and it runs as the account `<project name>-<component>@<projectId>.iam.gserviceaccount.com`; then `component` is the component, otherwise null. `database` says whether the service has the setting `DB_USER`. For a service that is not this tooling's its access policy is read (`gcloud run services get-iam-policy`), and `publicMembers` says whether it lets in everyone (`allUsers` or `allAuthenticatedUsers`); a policy that cannot be read is null, the service is named in `policyUnread`, and the answer says so. A project with no service gives an empty list. The answer is `failed`, with `services` null and never an empty list, when the read fails or when its answer is not a list of services this tooling can read. It never creates, changes or deletes anything, has no `mode`, and waits for nothing. The answer holds the services' names and the components, and nothing else of what Google answers: no account, no member, no setting's value.
+Reads the Cloud Run services of one GCP project in one region, in one read (`gcloud run services list`), and gives each service's name, sorted by name, with `tooling`: whether it is this tooling's. A service is this tooling's only when its name is `<project name>-<component>`, its labels `aleogr-project`, `aleogr-environment` and `aleogr-component` are the project, the environment of `projectId` and the component (other labels are not looked at), and it runs as the account `<project name>-<component>@<projectId>.iam.gserviceaccount.com`; then `component` is the component, otherwise null. `database` says whether the service has the setting `DB_USER`. For a service that is not this tooling's its access policy is read (`gcloud run services get-iam-policy`), and `publicMembers` says whether it lets in everyone (`allUsers` or `allAuthenticatedUsers`); a policy that cannot be read is null, the service is named in `policyUnread`, and the answer says so. A project with no service gives an empty list. The answer is `failed`, with `services` null and never an empty list, when the read fails or when its answer is not a list of services this tooling can read. With `accounts=yes` it also reads the service accounts of the GCP project (`gcloud iam service-accounts list`) and gives `accounts`: the accounts named `<project name>-<component>` (`<project name>-ci` excluded) that no service has the name of, sorted, each with its component, left from a component taken out; a read that fails makes the answer `failed`, with `accounts` null. It never creates, changes or deletes anything, has no `mode`, and waits for nothing. The answer holds the services' names and the components, and nothing else of what Google answers: no account, no member, no setting's value.
 
 ## Arguments
 
-Free text after the skill name, as `key=value` pairs. All are required.
+Free text after the skill name, as `key=value` pairs. All are required except `accounts`.
 
 | Argument | Meaning |
 |---|---|
 | `projectId=<id>` | The GCP project id that holds the services: the project's own, of the environment (`aleogr-<environment>-<project name>-<random>`). |
 | `project=<project name>` | The project's name. |
 | `region=<region>` | The region of the services, such as `us-central1`. |
+| `accounts=yes` | Also read the accounts left without a service (optional). |
 
 The command checks the arguments itself: pass them as they were given, and never ask for one that is missing.
 

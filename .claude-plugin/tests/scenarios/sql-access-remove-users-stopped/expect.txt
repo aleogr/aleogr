@@ -1,0 +1,13 @@
+# The instance is stopped: the users cannot be read, nothing else is read or removed, and
+# the instance is not started.
+CALLED ^sql instances describe aleogr-shared --project=aleogr-shared-ab12 --format=json$
+NOT_CALLED ^sql (users|operations)
+OUTPUT "status": "blocked"
+OUTPUT \{ "component": "old", "state": "not-read" \}
+OUTPUT "notRead": \["old"\]
+OUTPUT ^The database users were not read: the shared instance is stopped\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects add-iam-policy-binding|sql users (create|set-password|patch)|sql databases|iam service-accounts|run |artifacts|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|aleogr-dev-demo-ab12|gserviceaccount|@|ERROR:|example\.com
+RESULT_NOT aleogr-shared-ab12|@

@@ -1,6 +1,7 @@
 """platform-apply: create what platform-plan lists as missing, in a fixed order (the shared
-project, its APIs, the budget alert, the database switch, the database instance, then the
-login of the organization and the secret of the DNS key, each as far as a command can),
+project, its APIs, the budget alert, the database switch, the database instance, the copies
+bucket, then the login of the organization and the secret of the DNS key, each as far as a
+command can),
 under one confirmation, and end with a plan that proves it.
 
 The rules are this module's, pinned by its unit tests
@@ -15,8 +16,16 @@ this plugin, platform_plan.plan) and the wait `sleep 30` (ctx.wait), used only b
 two tries of gcp_secret-setup after an enable of this run.
 
 Layout, by the SKILL.md's steps: step_2() (the plan), step_3() (the confirmation),
-step_4() (one method per sub-step: step_4_1 ... step_4_7), step_5() (the last plan), and
-answer(), which builds the lines and the block of every ending.
+step_4() (one method per sub-step: step_4_1 ... step_4_7, with step_4_5b, the copies bucket,
+right after the instance's), step_5() (the last plan), and answer(), which builds the lines
+and the block of every ending.
+
+The copies bucket (stage 6.1c-1): gcp-cloud-sql_copies-setup in mode=apply, under the same
+confirmation, when the first plan's row `copies` says create (the bucket is missing, or the
+instance did not exist yet) or update (a role of the instance's account is missing). It
+has no cost line; the answer says COPIES_LINE whenever the run made it. A bucket that needs
+attention is never made or changed: the run does not count it, and its item is the skill's
+own.
 
 A run in more than one command (docs/plans/2026-11-27-scripts-step-3-design.md): before
 each step after the first of a command, when the step limit has passed, and when a
@@ -159,6 +168,9 @@ API_WAITED = ("Waited for the Secret Manager API enabled in this run: gcp_secret
 DNS_HOW = ("create the Cloudflare token and store it with the command of the section DNS, "
            "then run /aleogr:platform-plan")
 
+COPIES_LINE = PP.COPIES_LINE
+COPIES_MADE = "gcp-cloud-sql_copies-setup: updated"  # the line of a run that made it
+
 INSTANCE_COST = {"fixed": True, "notes": "about R$ 50 per month while stopped"}
 FREE_COST = {"fixed": False, "notes": "everything created here is free"}
 
@@ -217,6 +229,7 @@ STEPS = (
     ("budget alert", CLOUD, "gcp_budget-alert-setup"),
     ("database switch", DB, "gcp-cloud-sql_instance-switch-setup"),
     ("database instance", DB, "gcp-cloud-sql_instance-create"),
+    ("copies", DB, "gcp-cloud-sql_copies-setup"),
     ("login", CLOUD, "gcp_login-setup"),
     ("dns", CLOUD, "gcp_secret-setup"),
 )
@@ -672,6 +685,8 @@ class Apply(object):
             lines += ([""] if lines else []) + [plan.failure.sentence]
         said = []
         cost = [COST_LINE] if self.carry["createAsked"] else []
+        if COPIES_MADE in self.carry["made"]:
+            cost.append(COPIES_LINE)
         for s in list(self.sentences) + cost + list(sentences):
             if s and s not in said and s not in lines:
                 said.append(s)
@@ -742,14 +757,34 @@ class Apply(object):
             self.end("failed", list(p.pending), sentences=sentences)
         if p.status == "unchanged" and not self.needs_resume(p):
             self.end(self.final_status("unchanged"), [], nothing=True)
-        if self.only_key_not_checked(p) and not self.needs_resume(p):
-            # The one row with an action is a stored key that could not be checked:
-            # nothing to make, with or without confirm=yes.
-            self.end("pending", [item("dns", PP.DNS_KEY_NOT_CHECKED_HOW)])
+        if self.nothing_to_make(p) and not self.needs_resume(p):
+            # The rows with an action are a stored key that could not be checked, or a
+            # copies bucket that needs attention: nothing to make, with or without
+            # confirm=yes.
+            self.end("pending", self.unmade_items(p, [x for x in p.items if x[2] != NONE]))
 
-    def only_key_not_checked(self, plan):
+    def unmade(self, plan, row):
+        """A row with an action that this run never makes: the stored key that could not
+        be checked, the copies bucket that needs attention."""
+        return ((row[0] == "dns" and plan.reads.key_not_checked)
+                or (row[0] == "copies" and plan.reads.copies_attention))
+
+    def unmade_items(self, plan, rows):
+        """The items of rows left: an unmade row's own, any other's the confirmation."""
+        out = []
+        for x in rows:
+            if x[0] == "copies" and plan.reads.copies_attention:
+                found = PP.copies_pending(plan.reads)
+            elif x[0] == "dns" and plan.reads.key_not_checked:
+                found = [item("dns", PP.DNS_KEY_NOT_CHECKED_HOW)]
+            else:
+                found = [item(x[0], CONFIRM_HOW)]
+            out += [i for i in found if i not in out]
+        return out
+
+    def nothing_to_make(self, plan):
         acting = [x for x in plan.items if x[2] != NONE]
-        return (plan.reads.key_not_checked and [x[0] for x in acting] == ["dns"]
+        return (acting != [] and all(self.unmade(plan, x) for x in acting)
                 and not self.instance_open())
 
     def needs_resume(self, plan):
@@ -786,6 +821,8 @@ class Apply(object):
         if p.action("database switch") != NONE:
             self.step_4_4()
         self.step_4_5()
+        if p.action("copies") in (PP.CREATE, PP.UPDATE):
+            self.step_4_5b()
         if p.action("login") != NONE and self.carry["login"] is None:
             self.step_4_6()
         self.step_4_7()
@@ -942,6 +979,18 @@ class Apply(object):
             item(ITEM_OF[skill], STEP_FAILED_HOW % PP.as_how(said[0]))]
         self.stop(skill, r, sentences=said, items=items)
 
+    def step_4_5b(self):
+        """The copies bucket, after the instance (its own account is the one the bucket
+        lets write a copy and read it back): made when missing, or given the instance's
+        missing role; never changed when it needs attention (the skill ends blocked)."""
+        skill = "gcp-cloud-sql_copies-setup"
+        pid = self.due_project_id(skill)
+        self.check_step(skill)
+        r = self.call(skill, PP.copies_args(self.values, pid, "apply"))
+        self.ran(skill, r)
+        if _status(r) not in ("updated", "unchanged"):
+            self.stop(skill, r)
+
     def relayed(self, r):
         """The create's sentences as it wrote them, without its two cost sentences (this
         skill's cost line says it): the first is its cause, which a failed create's `how`
@@ -1052,11 +1101,9 @@ class Apply(object):
         left = [x for x in acting if not (x[0] == "login" and login_ran)
                 and not (x[0] == "dns" and dns_stands)]
         if left:
-            # A stored key that could not be checked is nothing this run can make: its
-            # item says to run the plan again later, never this command.
-            self.end("pending", [item(x[0], PP.DNS_KEY_NOT_CHECKED_HOW
-                                      if x[0] == "dns" and p.reads.key_not_checked
-                                      else CONFIRM_HOW) for x in left])
+            # A stored key that could not be checked, or a copies bucket that needs
+            # attention, is nothing this run can make: its own item, never this command.
+            self.end("pending", self.unmade_items(p, left))
         if dns_stands:
             # The key is not ready: the run is pending, whatever it created, until the
             # owner stores the token (the section DNS and its item, in answer()).

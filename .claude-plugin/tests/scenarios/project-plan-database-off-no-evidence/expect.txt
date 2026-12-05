@@ -1,0 +1,13 @@
+# Stage 6.1c-1, step 13f: project-plan-database-off-stopped, but nothing of web is left on the
+# shared project's policy: no evidence, readable while the instance is stopped, that any
+# component of the project used the database. The plan proposes no start: it says nothing of
+# the database, reads neither the database nor the copies bucket, and has nothing to do (a
+# database or a user left would be found by a plan that reads the instance running).
+CALLED ^projects get-iam-policy aleogr-shared-ab12 --format=json$
+CALLED ^sql instances describe aleogr-shared --project=aleogr-shared-ab12 --format=json$
+COUNT 1 ^sql instances describe
+NOT_CALLED ^sql (users|databases) list|^storage
+OUTPUT_NOT removals|removes|removal|starts the shared instance|demo_dev
+OUTPUT ^nothing to do$
+OUTPUT "status": "unchanged"
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)

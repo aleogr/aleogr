@@ -1,0 +1,12 @@
+[
+  {
+    "name": "projects/aleogr-dev-demo-ab12/locations/us-central1/repositories/demo/packages/web",
+    "createTime": "2026-12-01T10:00:00.000000Z",
+    "updateTime": "2026-12-01T10:00:00.000000Z"
+  },
+  {
+    "name": "projects/aleogr-dev-demo-ab12/locations/us-central1/repositories/demo/packages/old",
+    "createTime": "2026-12-01T10:00:00.000000Z",
+    "updateTime": "2026-12-01T10:00:00.000000Z"
+  }
+]

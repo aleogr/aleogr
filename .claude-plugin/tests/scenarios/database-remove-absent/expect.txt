@@ -1,0 +1,11 @@
+# The database does not exist: the copies bucket is not read and nothing is written.
+CALLED ^sql databases list --instance=aleogr-shared --project=aleogr-shared-ab12 --format=value\(name\)$
+NOT_CALLED ^(storage|sql export|sql databases delete)
+OUTPUT "status": "unchanged"
+OUTPUT "state": "absent"
+OUTPUT ^The database demo_dev does not exist\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects|iam|run |artifacts|sql users|sql import|sql databases create|storage (buckets (create|update|delete|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy)|rm|cp))
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|gserviceaccount|@|ERROR:|p123456789012
+RESULT_NOT aleogr-shared-ab12|@|gserviceaccount

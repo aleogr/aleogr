@@ -2,8 +2,8 @@
 CALLED ^run services delete demo-api --region=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
 NOT_CALLED ^iam service-accounts delete
 OUTPUT "status": "removed"
-OUTPUT \{ "component": "api", "service": "removed", "account": "kept-database", "state": "removed", "note": "The account, the database user and the roles of api stay: their removal is part 6\.1c\." \}
-OUTPUT ^The account, the database user and the roles of api stay: their removal is part 6\.1c\.$
+OUTPUT \{ "component": "api", "service": "removed", "account": "kept-database", "state": "removed", "note": "The account of api stays until its database user is removed\." \}
+OUTPUT ^The account of api stays until its database user is removed\.$
 OUTPUT_NOT demo_dev|demo-api-user
 NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
 NOT_CALLED ^sleep

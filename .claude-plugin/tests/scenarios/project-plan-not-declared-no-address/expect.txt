@@ -18,7 +18,10 @@ AT_MOST 2 ^secrets
 AT_MOST 6 ^curl
 COUNT 2 dns_records\?name=
 ORDER ^iap web get-iam-policy .*--service=demo-web >> ^beta run domain-mappings list
-ORDER ^beta run domain-mappings list >> ^projects list --filter=labels.aleogr-project=shared
+# Stage 6.1c-1: the shared project is read once, by step 12a (before the services), for every
+# declaration with a component; the records' read uses that read and does not read it again.
+COUNT 1 ^projects list --filter=labels.aleogr-project=shared
+ORDER ^projects list --filter=labels.aleogr-project=shared >> ^beta run domain-mappings list
 ORDER ^projects list --filter=labels.aleogr-project=shared >> ^secrets versions access
 ORDER ^secrets versions access >> ^curl
 ORDER dns_records\?comment\.exact >> ^gh secret list

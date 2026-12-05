@@ -118,11 +118,52 @@ COMPONENT_HELD = ("The component %s was not removed: its addresses were not all 
                   "first.")
 COMPONENT_HOW = ("the component %s was not removed: run /aleogr:project-plan, which shows "
                  "what is left of it")
-# The service gone and its account's delete failed: no plan reads the account again (a
-# plan reaches an account only through its service), so it is said as left.
+# The service gone and its account's delete failed: it is said as left, for the owner (a
+# later plan reads it again among the accounts left with no service).
 COMPONENT_ACCOUNT_HOW = ("the account %s of %s was not removed: remove it in the Service "
                          "accounts page of IAM of %s, or leave it (it costs nothing)")
 COMPONENTS_NOT_READ = "The components could not be read or removed."
+# Stage 6.1c-1: a component's roles, its database user, its account and its images, a
+# declared component's database access, and the database (gcp-cloud-sql_access-remove,
+# gcp-cloud-sql_database-remove, gcp_deploy-remove with usersGone,
+# gcp-artifact-registry_images-remove), in the design's order.
+ACCESS_REMOVED = "The database access of %s was removed: %s."
+ACCESS_HOW = ("the database access of %s was not removed: run /aleogr:project-plan, which "
+              "shows what is left of it")
+DATABASE_REMOVE_HOW = ("the database %s was not removed: run /aleogr:project-plan, which "
+                       "shows whether it is still there")
+DATABASE_STOPS = ("Nothing after the database was removed: the database users, their "
+                  "accounts and the images wait for it.")
+# A later command of the run reads both declarations again before each removal of the
+# database access or of the database.
+ACCESS_COPY_HELD = ("The database access of %s was not removed: the repository's copy of the "
+                    "declaration could not be read, or a declaration uses the database for it.")
+DATABASE_COPY_HELD = ("The database %s was not removed: the repository's copy of the "
+                      "declaration could not be read, or a declaration has a component with "
+                      "the database.")
+NEEDS_INSTANCE = "Nothing that needs the shared instance was removed."
+REMOVAL_NIGHT_STOP_HOW = ("the night stop of the shared instance is not confirmed: run "
+                          "/aleogr:platform-plan, make what it shows, then run "
+                          "/aleogr:project-plan, which shows what is left to remove")
+REMOVAL_START_FAILED_HOW = ("the shared instance could not be started: run "
+                            "/aleogr:platform-plan, which shows whether it is running, then "
+                            "/aleogr:project-plan, which shows what is left to remove")
+REMOVAL_WAIT_HOW = ("the shared instance was started in this run and does not accept calls "
+                    "yet: wait some minutes, then run /aleogr:project-plan, which shows what is "
+                    "left to remove")
+# The database's removal, as gcp-cloud-sql_database-remove says it (its own sentences, word
+# for word: a unit test compares them), said again in every later command of the run.
+DATABASE_REMOVED_LINE = "Removed the database %s."
+DATABASE_GONE_LINE = ("The database %s is gone, though the delete of this run did not end "
+                      "well: it was read again and does not exist.")
+DATABASE_ABSENT_LINE = "The database %s does not exist."
+COPY_LINE = ("The copy of the database %s is %s in the copies bucket of the shared project, "
+             "kept until %s.")
+RESTORE_LINE = ("To bring it back, for the owner, in a terminal: make the database again, then "
+                "import the copy:")
+RESTORE_CREATE = "gcloud sql databases create %s --instance=%s --project=<shared project id>"
+RESTORE_IMPORT = ("gcloud sql import sql %s gs://<shared project id>-aleogr-copies/%s "
+                  "--database=%s --project=<shared project id>")
 # The pull request's note, when the whole sentence of what the merge removes is long.
 FOLDER_REMOVES_SHORT = "Applying this removes addresses, under confirmRemove."
 FOLDER_REMOVES_LIMIT = 140
@@ -293,16 +334,17 @@ START_UNKNOWN_COST = {"fixed": False,
 
 ARGUMENT_UNKNOWN = ("%s is not an argument of project-apply: its arguments are confirm=yes, "
                     "confirmVisibility=public or private, confirmPublic=<components> and "
-                    "confirmRemove=<components and addresses>.")
+                    "confirmRemove=<components, databases and addresses>.")
 CONFIRM_INVALID = "confirm is not valid: it must be yes."
 VISIBILITY_INVALID = "confirmVisibility is not valid: it must be public or private."
 PUBLIC_INVALID = ("confirmPublic is not valid: it must be the names of components, each once, "
                   "separated by commas.")
-REMOVE_INVALID = ("confirmRemove is not valid: it must be the components and the addresses "
-                  "the plan removes, each once, separated by commas.")
+REMOVE_INVALID = ("confirmRemove is not valid: it must be the components, the databases and "
+                  "the addresses the plan removes, each once, separated by commas.")
 ARGUMENTS_HOW = ("give only confirm=yes, confirmVisibility=public, confirmVisibility=private, "
                  "confirmPublic=<component>[,<component>] or "
-                 "confirmRemove=<component or address>[,<component or address>]")
+                 "confirmRemove=<component, database or address>[,<component, database or "
+                 "address>]")
 WOULD_BE_PUBLIC = ("The repository would be public, its whole history visible, and its branch "
                    "protection is created once it is public.")
 WOULD_BE_PRIVATE = ("The repository would become private, and its branch protection would stop "
@@ -467,37 +509,60 @@ def _names_of(state_text, prefix):
     return []
 
 
-def removal_text(names):
-    """`the component <c>` (or `the components <c> and <d>`) and `the address <host>`
-    (or `the addresses ...`): what a removal names, components first."""
-    components = [n for n in names if "." not in n]
+def removal_text(names, access=()):
+    """`the component <c>` (or `the components <c> and <d>`), `the database access of
+    <c>` for a component still declared (`access`, stage 6.1c-1), `the database <db>` and
+    `the address <host>` (or `the addresses ...`): what a removal names, in that order."""
+    components = [n for n in names if "." not in n and "_" not in n and n not in access]
+    accessing = [n for n in names if "." not in n and "_" not in n and n in access]
+    databases = [n for n in names if "." not in n and "_" in n]
     hosts = [n for n in names if "." in n]
     parts = []
     if components:
         parts.append("the component%s %s" % ("" if len(components) == 1 else "s",
                                              _join(components)))
+    if accessing:
+        parts.append("the database access of %s" % _join(accessing))
+    for db in databases:
+        parts.append("the database %s" % db)
     if hosts:
         parts.append(PP.addresses_text(hosts))
-    return " and ".join(parts)
+    return _join(parts)
 
 
-def component_sentences(project, x):
-    """The answer's sentences of a component removed (a carry's entry): what of it was
-    removed, then why its account stays, when it does."""
+def component_sentences(project, x, gone=()):
+    """The answer's sentences of a component removed (a carry's entry, and `gone`, the
+    pieces of it the skills of stage 6.1c-1 removed: `roles`, `user`, `images`): what of
+    it was removed, in the order of a removal, then why its account stays, when it
+    does."""
     c = x["component"]
     parts = []
     if x["service"] == "removed":
         parts.append("the service %s-%s" % (project, c))
+    if "roles" in gone:
+        parts.append("its roles")
+    if "user" in gone:
+        parts.append("its database user")
     if x["account"] == "removed":
         parts.append("its account")
+    if "images" in gone:
+        parts.append("its images")
     out = []
     if parts:
-        out.append(COMPONENT_REMOVED % (c, " and ".join(parts)))
+        out.append(COMPONENT_REMOVED % (c, _join(parts)))
     if x["account"] == "kept-database":
-        out.append(PP.KEPT_DATABASE_LINE % c)
+        out.append(PP.ACCOUNT_WAITS_LINE % c)
     elif x["account"] == "kept":
         out.append(PP.KEPT_LINE % c)
     return out
+
+
+def access_sentences(c, gone):
+    """The answer's sentence of a declared component's database access removed (stage
+    6.1c-1): its roles and its database user, those that were removed."""
+    parts = [w for p, w in (("roles", "its roles"), ("user", "its database user"))
+             if p in gone]
+    return [ACCESS_REMOVED % (c, _join(parts))] if parts else []
 
 
 def component_lines(r, project, c):
@@ -577,7 +642,67 @@ def new_carry():
         # The components this run removed: [{"component", "service", "account"}], the
         # words of gcp_deploy-remove for what became of each.
         "componentsRemoved": [],
+        # Stage 6.1c-1: the removal of the pieces of components and of the database, as
+        # the first command that reached it took it from its first plan (new_removal), and
+        # how far it went: a later command of the run goes on from there.
+        "removal": None,
     }
+
+
+PIECES = ("service", "roles", "user", "account", "images")  # in the order of a removal
+PHASES = ("service", "roles", "start", "database", "users", "accounts", "images")
+GONE_PIECES = ("roles", "user", "images")  # what the skills of stage 6.1c-1 removed
+DATABASE_GONE = ("removed", "gone", "absent")
+COPY_RE = re.compile(r"([a-z][a-z0-9_]{0,13}_(?:dev|hom|prd))/[0-9]{8}T[0-9]{6}Z\.sql\.gz")
+DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def new_removal(pieces, database, start):
+    return {"pieces": pieces, "database": database, "start": start, "done": [],
+            "held": [], "usersGone": [], "kept": [], "gone": {}, "copy": None,
+            "databaseGone": None}
+
+
+def _ordered(v, order):
+    """True for a list of words of `order`, each once, in that order."""
+    return (isinstance(v, list) and all(x in order for x in v)
+            and v == [x for x in order if x in v])
+
+
+def _valid_removal(x):
+    """The carry's `removal` as new_removal writes it and this module fills it."""
+    if x is None:
+        return True
+    if not isinstance(x, dict) or set(x) != set(new_removal({}, None, False)):
+        return False
+    pieces = x["pieces"]
+    if not isinstance(pieces, dict) or not pieces and x["database"] is None \
+            or len(pieces) > MAX_CARRIED_LINES or not all(
+                isinstance(c, str) and COMPONENT_RE.fullmatch(c) and v
+                and _ordered(v, PIECES) for c, v in pieces.items()):
+        return False
+    if x["database"] is not None and not is_database_name(x["database"]):
+        return False
+    if type(x["start"]) is not bool or not _ordered(x["done"], PHASES):
+        return False
+    for key in ("held", "usersGone", "kept"):
+        if not _component_names(x[key]) or not all(c in pieces for c in x[key]):
+            return False
+    gone = x["gone"]
+    if not isinstance(gone, dict) or not all(
+            c in pieces and v and _ordered(v, GONE_PIECES) for c, v in gone.items()):
+        return False
+    copy = x["copy"]
+    if copy is not None and not (
+            isinstance(copy, list) and len(copy) == 2 and all(isinstance(v, str) for v in copy)
+            and COPY_RE.fullmatch(copy[0]) and COPY_RE.fullmatch(copy[0]).group(1)
+            == x["database"] and DATE_RE.fullmatch(copy[1])):
+        return False
+    if x["databaseGone"] not in (None,) + DATABASE_GONE \
+            or (x["databaseGone"] is not None and x["database"] is None) \
+            or (copy is not None and x["databaseGone"] not in ("removed", "gone")):
+        return False
+    return True
 
 
 # What a carried file may hold (_valid_carry): exactly what this module writes.
@@ -598,6 +723,8 @@ CALLED_SKILLS = (
     "gcp-cloud-sql_database-create", "gcp-cloud-sql_access-grant",
     "gcp_address-setup", "cloudflare_record-add",
     "cloudflare_record-remove", "gcp_address-remove", "gcp_deploy-remove",
+    "gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
+    "gcp-artifact-registry_images-remove",
 )
 # The one key=value a line may name, by skill.
 LINE_QUALIFIERS = {"go_setup": re.compile(r"component=[a-z][a-z0-9-]{0,62}"),
@@ -613,6 +740,9 @@ ROUTE_HOW_RE = re.compile(
 MAX_CARRIED_LINES = 64
 COMPONENT_RE = re.compile(r"[a-z][a-z0-9-]{0,19}")  # a component's name, as declared
 HOST_RE = re.compile(common.HOST_RE)  # an address, as the address skills take it
+# A database's name, `<project>_<environment>` (the project's `-` written `_`): the rule of
+# database names of the shared module's writes (common._DATABASE).
+DATABASE_RE = re.compile(r"[a-z][a-z0-9_]{0,13}_(?:dev|hom|prd)")
 
 
 def _component_names(v):
@@ -712,6 +842,8 @@ def _valid_carry(c):
             and x["account"] in COMPONENT_ACCOUNT_WORDS for x in gone) \
             or len(set(x["component"] for x in gone)) != len(gone):
         return None
+    if not _valid_removal(c["removal"]):
+        return None
     route = c["route"]
     if not isinstance(route, list) or len(route) > MAX_CARRIED_LINES or not all(
             isinstance(x, dict) and set(x) == {"item", "reason", "how"}
@@ -743,27 +875,38 @@ def validate_args(args):
 
 
 def removal_order(names):
-    """Components (a name without a dot, by the rule of component names) sorted, then
-    hosts (with a dot) sorted: the order in which the plan's `removes` lists them and
-    confirmRemove names them (stage 6.1b)."""
+    """Components (a name with no dot and no `_`, by the rule of component names) sorted,
+    then databases (a name with `_`, stage 6.1c-1) sorted, then hosts (with a dot)
+    sorted: the order in which the plan's `removes` lists them and confirmRemove names
+    them (stage 6.1b)."""
     names = list(names)
-    return (sorted(n for n in names if "." not in n)
+    return (sorted(n for n in names if "." not in n and "_" not in n)
+            + sorted(n for n in names if "." not in n and "_" in n)
             + sorted(n for n in names if "." in n))
 
 
+def is_database_name(n):
+    """A database's name, `<project>_<environment>` by the rule of database names."""
+    return isinstance(n, str) and "." not in n and DATABASE_RE.fullmatch(n) is not None
+
+
 def is_removal_name(n):
-    """A component's name (no dot) or a host's (a dot): what confirmRemove may name."""
+    """A component's name (no dot, no `_`), a database's (a `_`, stage 6.1c-1) or a
+    host's (a dot): what confirmRemove may name."""
     if not isinstance(n, str):
         return False
     if "." in n:
         return HOST_RE.fullmatch(n) is not None
+    if "_" in n:
+        return DATABASE_RE.fullmatch(n) is not None
     return COMPONENT_RE.fullmatch(n) is not None
 
 
 def remove_argument(value):
-    """The components and the addresses `confirmRemove` names, in removal_order, or None
-    when it is not one or more names, each once, separated by commas: a name without a
-    dot is a component's, by the rule of component names; one with a dot, a host's."""
+    """The components, the databases and the addresses `confirmRemove` names, in
+    removal_order, or None when it is not one or more names, each once, separated by
+    commas: a name with a dot is a host's; one with `_` a database's, by the rule of
+    database names; any other a component's, by the rule of component names."""
     names = value.split(",") if isinstance(value, str) else []
     if not names or len(names) > MAX_CARRIED_LINES or len(set(names)) != len(names) \
             or not all(is_removal_name(n) for n in names):
@@ -1181,7 +1324,8 @@ class Apply(object):
         names = self.removal_waiting()
         if names:
             # Nothing was removed: what waits, and the exact command, in every ending.
-            waiting = [NOT_REMOVED % removal_text(names)]
+            waiting = [NOT_REMOVED % removal_text(names, access=self.decl().names
+                                                   if self.decl() else ())]
             if not any(str(x.get("item")).startswith("confirm remove") for x in pending):
                 plan = self.first if self.waiting_removal else self.last
                 pending.append(self.remove_item(plan))
@@ -1271,6 +1415,12 @@ class Apply(object):
                 self.remove_not_needed(p)
             self.carry["removeConfirmed"] = list(cr)
         self.say_components_removed()  # what an earlier command of this run removed
+        if self.remove_applied_earlier() and self.carry["removal"] is not None:
+            # Stage 6.1c-1: an earlier command of this run reached the removal, the run's
+            # last step; this one goes on with it, from where it was, and with nothing
+            # before it (everything before it was made by then).
+            self.resume = True
+            return
         if state(p, "components") == PP.NEEDS_GO:
             self.end("pending", p.pending)
         database = _row(p, "database")
@@ -1296,6 +1446,7 @@ class Apply(object):
     # -- closing at once (stage 5c) ---------------------------------------------
 
     waiting_removal = None  # what this command's first plan removes, not confirmed
+    resume = False  # this command goes on with the removal an earlier one began
 
     def confirmed(self):
         """Any confirmation that lets a run go past its first stop: confirm=yes, or a
@@ -2107,8 +2258,11 @@ class Apply(object):
         that the repository's copy declares and the folder's declaration no longer does
         (the plan's `folderRemoves`), and (stage 6.1b) each component it takes out, with
         its addresses, said as the plan says them. None when the change takes nothing
-        away."""
-        if self.components_taken_out():
+        away. Stage 6.1c-1: also a change that takes `"database": true` off a component,
+        or leaves no component with it (the plan's database_off_lines)."""
+        reads = self.first.reads
+        if self.components_taken_out() or (
+                hasattr(reads, "repository_components") and PP.database_off_lines(reads)):
             lines = [l for l in PP.folder_removes_lines(self.first.reads)
                      if isinstance(l, str)]
             if lines:
@@ -3189,32 +3343,38 @@ class Apply(object):
     # The removal (stage 6.1a): the run's last step before the closing plan
 
     def removal_step(self):
-        """The components and the addresses that this command's first plan removes and
-        confirmRemove names. The addresses first: five hosts a call, and per batch the
-        DNS records first (cloudflare_record-remove), then the mappings
+        """The components, the database and the addresses that this command's first plan
+        removes and confirmRemove names. The addresses first: five hosts a call, and per
+        batch the DNS records first (cloudflare_record-remove), then the mappings
         (gcp_address-remove) of the hosts whose record ended `removed` or was `absent`,
         so that no record of ours points at a name Google no longer holds for us. Then
-        each component (stage 6.1b), five a call of gcp_deploy-remove, only when every
-        address of it ended `removed` or was `absent`: its service, then its account.
-        Each skill reads a piece again and removes it only when it is exactly the
-        tooling's. Each host and each component by itself: one that fails or is
-        blocked holds no other. Without confirmRemove nothing is removed, and the run
-        says so (answer()).
+        the pieces of each component (stage 6.1b, stage 6.1c-1), only when every address
+        of it ended `removed` or was `absent`, and the database, in the design's order
+        (removal_phases): the services, the roles, the start of a stopped instance, the
+        database (its copy read back first), the database users, the accounts whose user
+        is gone, the images. Each skill reads a piece again and removes it only when it
+        is exactly the tooling's. Each host and each component by itself: one that fails
+        or is blocked holds no other. Without confirmRemove nothing is removed, and the
+        run says so (answer()).
 
         Only from this command's first plan (never from a plan made after an update of
         the folder), and only what confirmRemove names: in a later command of a run,
-        what is already removed is no longer listed, and is not asked for."""
+        what is already removed is no longer listed, and is not asked for; the pieces of
+        the components and the database are those the first command that reached them
+        took (the carry's `removal`), and the run goes on from where it was."""
         p = self.first
         removing = self.removes(p)
-        if not removing or self.remove_arg is None:
+        if self.remove_arg is None or (not removing and self.carry["removal"] is None):
             return
         classes = dict((x.get("host"), x.get("removal")) for x in
                        p.outputs.get("notDeclared") or [] if isinstance(x, dict))
         hosts = [h for h in removing if "." in h and h in self.remove_arg
                  and classes.get(h) == PP.REMOVABLE and HOST_RE.fullmatch(h)]
-        components = self.removable_components(p, removing)
-        if not hosts and not components:
-            return
+        new = None
+        if self.carry["removal"] is None:
+            new = self.removal_of(p, removing)
+            if not hosts and not new["pieces"] and new["database"] is None:
+                return
         v = self.source.reads.values
         try:
             domain = v.get("domain") or self.defaults("domain")
@@ -3236,6 +3396,7 @@ class Apply(object):
             else:
                 sentence = SHARED_UNREADABLE
             self.removal_stop([sentence], [item("removals", REMOVALS_HOW)])
+        self.shared_project_id = shared
         sentences, items = [], []
         failed = stop = False
         self.hosts_gone = set()
@@ -3245,19 +3406,67 @@ class Apply(object):
             if stop:
                 break
         hosts_left = bool(items)
-        if components and stop:
-            # Nothing after the addresses was removed (their sentence says so).
-            for c in components:
-                items.append(item("removal: %s" % c, COMPONENT_HOW % c))
-        elif components:
-            failed = self.remove_components(p, removing, components, shared, sentences,
-                                            items) or failed
+        if new is not None:
+            if stop:
+                # Nothing after the addresses was removed (their sentence says so).
+                for c in new["pieces"]:
+                    items.append(self.removal_item(c))
+                if new["database"]:
+                    items.append(item("removal: %s" % new["database"],
+                                      DATABASE_REMOVE_HOW % new["database"]))
+                self.removal_stop(sentences, items, failed)
+            for c in self.held_by_hosts(p, new["pieces"]):
+                sentences.append(COMPONENT_HELD % c)
+                new["held"].append(c)
+            if new["pieces"] or new["database"]:
+                self.carry["removal"] = new
+        if self.carry["removal"] is not None:
+            failed = self.removal_phases(shared, sentences, items) or failed
         if items:
             if hosts_left:
                 sentences.append(REMOVALS_NOT_ALL)
             self.removal_stop(sentences, items, failed)
 
     hosts_gone = None  # the hosts this command's removal found removed or absent
+
+    def removal_of(self, p, removing):
+        """The carry's `removal` (new_removal) from the first plan: each component's
+        pieces (the plan's `removal`), the database and the start, only for what the
+        plan's `removes` lists and confirmRemove names, and only by the plan's rules,
+        kept here (a piece that breaks them is not removed):
+
+        - a component no longer declared (removable_components): any of its pieces;
+          without the plan's `removal` (a plan of stage 6.1b), its service and its
+          account;
+        - a component this folder declares without `"database": true`, and the
+          repository's copy too (its database access goes): its roles and its user
+          only;
+        - the database: `<project>_dev`, when neither declaration has a component with
+          `"database": true` (a copy that was not read holds it)."""
+        d = self.decl()
+        o = p.outputs.get("removal")
+        o = o if isinstance(o, dict) else None
+        given = (o or {}).get("pieces")
+        given = given if isinstance(given, dict) else {}
+        out = {}
+        for c in self.removable_components(p, removing):
+            if o is None:
+                out[c] = ["service", "account"]
+            else:
+                v = given.get(c)
+                if isinstance(v, list) and v and _ordered(v, PIECES):
+                    out[c] = list(v)
+        for c in self.access_components(p, removing):
+            v = given.get(c)
+            if isinstance(v, list) and v and _ordered(v, ("roles", "user")):
+                out[c] = list(v)
+        db = (o or {}).get("database")
+        if not (isinstance(db, str) and db in removing and db in self.remove_arg
+                and db == d.database and self.database_unused(p)):
+            db = None
+        start = (o or {}).get("start") is True
+        pieces = dict((c, out[c]) for c in removal_order(out))
+        return new_removal(pieces, db, start)
 
     def removable_components(self, p, removing):
         """The components of the first plan's `removes` that confirmRemove names, each a
@@ -3272,6 +3481,41 @@ class Apply(object):
         return [n for n in removing if "." not in n and n in self.remove_arg
                 and COMPONENT_RE.fullmatch(n) and n not in d.names and n not in copy]
 
+    def access_components(self, p, removing):
+        """The components of the first plan's `removes` that confirmRemove names and that
+        both declarations declare without `"database": true` (stage 6.1c-1): only their
+        database access goes. A copy that was not read holds every one."""
+        d = self.decl()
+        copy = getattr(p.reads, "repository_components", None)
+        if copy is None:
+            return []
+        copied = dict((c.get("name"), c) for c in copy if isinstance(c, dict))
+        own = dict((c["name"], c) for c in d.components)
+        return [n for n in removing if n in self.remove_arg and COMPONENT_RE.fullmatch(n)
+                and n in own and own[n].get("database") is not True
+                and n in copied and not copied[n].get("database")]
+
+    def database_unused(self, p):
+        """No component of this folder's declaration nor of the repository's copy
+        declares `"database": true` (a copy that was not read holds the database)."""
+        copy = getattr(p.reads, "repository_components", None)
+        if copy is None or self.decl().database_components:
+            return False
+        return not any(isinstance(c, dict) and c.get("database") for c in copy)
+
+    def held_by_hosts(self, p, pieces):
+        """The components no longer declared one of whose addresses did not end removed
+        or absent in this command (or whose addresses are not known)."""
+        d = self.decl()
+        out = []
+        for c in pieces:
+            if c in d.names:
+                continue
+            hosts = self.component_hosts(p, c)
+            if hosts is None or not all(h in (self.hosts_gone or set()) for h in hosts):
+                out.append(c)
+        return out
+
     def component_hosts(self, p, component):
         """The hosts of the component's service that the first plan found (step 13c), or
         None when they are not known."""
@@ -3279,85 +3523,608 @@ class Apply(object):
             return None
         return PP.component_hosts(p.reads, component)
 
-    def remove_components(self, p, removing, components, shared, sentences, items):
-        """gcp_deploy-remove mode=apply, five components a call, for the components
-        every address of which ended removed or absent in this command (or that have
-        none). Adds to `sentences` and `items` what was not removed; True when a
-        removal failed."""
-        d = self.decl()
+    def removal_item(self, c):
+        """The item of a component, or of a declared component's database access, that
+        was not all removed."""
+        if c in self.decl().names:
+            return item("removal: %s" % c, ACCESS_HOW % c)
+        return item("removal: %s" % c, COMPONENT_HOW % c)
+
+    # -- the phases of a removal (stage 6.1c-1) ----------------------------------
+
+    def removal_phases(self, shared, sentences, items):
+        """The phases of the carry's `removal`, in the design's order, each once a run (a
+        later command goes on from the first phase not done): a phase that fails for a
+        component holds that component's later phases (`held`); the database that is
+        not removed holds every phase after it. Adds to `sentences` and `items` what was
+        not removed; True when something failed."""
+        R = self.carry["removal"]
         failed = False
-        ready = []
-        for c in components:
-            hosts = self.component_hosts(p, c)
-            if hosts is not None and all(h in (self.hosts_gone or set()) for h in hosts):
-                ready.append(c)
-            else:
-                sentences.append(COMPONENT_HELD % c)
-                items.append(item("removal: %s" % c, COMPONENT_HOW % c))
-        for batch in PP.removal_batches(ready):
-            self.only_removable_components(removing, batch)
-            a = {"projectId": self.current_project_id(), "project": d.name,
-                 "region": d.region, "components": ",".join(batch),
-                 "ciAccount": self.ci_account(), "sharedProjectId": shared, "mode": "apply"}
-            r = self.call(CLOUD, "gcp_deploy-remove", a, what="the removal of the components")
-            entries = {}
-            for x in _out(r).get("components") or []:
-                if isinstance(x, dict) and x.get("component") in batch:
-                    entries.setdefault(x["component"], x)
-            took = False
-            for c in batch:
-                x = entries.get(c)
-                service = x.get("service") if x else None
-                account = x.get("account") if x else None
-                if service in ("removed", "failed") or account in ("removed", "failed"):
-                    self.mark_changed(cloud=True)  # a delete ran, or may have
-                took = took or "removed" in (service, account)
-                if x is not None and x.get("state") in ("removed", "unchanged") \
-                        and service in COMPONENT_SERVICE_WORDS \
-                        and account in COMPONENT_ACCOUNT_WORDS:
-                    self.note_component(c, service, account)
-                    continue
-                lines = component_lines(r, d.name, c)
-                sentences.extend(l for l in lines if l not in sentences)
-                if service in GONE and account == "failed":
-                    pid = a["projectId"]
-                    items.append(item("removal: %s" % c, COMPONENT_ACCOUNT_HOW % (
-                        "%s-%s" % (d.name, c), pid, pid)))
-                else:
-                    items.append(item("removal: %s" % c, COMPONENT_HOW % c))
-                failed = failed or x is None or x.get("state") == "failed"
-            if took:
-                self.add_line("gcp_deploy-remove: removed")
+        self.removal_sentences = sentences
+        self.removal_specials = {}
+        self.removal_first = []
+        self.halted = False
+        for phase in PHASES:
+            if phase in R["done"]:
+                continue
+            failed = getattr(self, "phase_" + phase)(shared) or failed
+            if phase not in R["done"]:
+                R["done"].append(phase)
+            self.say_components_removed()
+            if self.halted:
+                break
+        for x in self.removal_first:
+            if x not in items:
+                items.append(x)
+        for c in R["pieces"]:
+            if c in R["held"] or c in R["kept"]:
+                x = self.removal_specials.get(c) or self.removal_item(c)
+                if x not in items:
+                    items.append(x)
+        if R["database"] and R["databaseGone"] is None:
+            items.append(item("removal: %s" % R["database"],
+                              DATABASE_REMOVE_HOW % R["database"]))
         return failed
 
-    def only_removable_components(self, removing, components):
-        """Right before gcp_deploy-remove is invoked in mode=apply: every component it is
-        given is one this command's first plan removes and confirmRemove names, and no
+    removal_sentences = None
+    removal_specials = None
+    removal_first = None
+    halted = False
+
+    def halt(self, said, one=None):
+        """Nothing after this phase is removed in this run: every component is held,
+        every later phase counts as done, and the sentences say why."""
+        R = self.carry["removal"]
+        for c in R["pieces"]:
+            if c not in R["held"]:
+                R["held"].append(c)
+        for phase in PHASES:
+            if phase not in R["done"]:
+                R["done"].append(phase)
+        for sentence in said:
+            if sentence not in self.removal_sentences:
+                self.removal_sentences.append(sentence)
+        if one is not None:
+            self.removal_first.append(one)
+        self.halted = True
+
+    def pieces_of(self, piece):
+        """The components of the carry's `removal` with `piece`, in its order, that no
+        failed phase holds."""
+        R = self.carry["removal"]
+        return [c for c, v in R["pieces"].items() if piece in v and c not in R["held"]]
+
+    def hold(self, c, r=None):
+        """A phase did not end well for `c`: its later phases are held; the sentences of
+        the skill's answer that name it are said."""
+        R = self.carry["removal"]
+        if c not in R["held"]:
+            R["held"].append(c)
+        if r is not None:
+            for l in component_lines(r, self.decl().name, c):
+                if l not in self.removal_sentences:
+                    self.removal_sentences.append(l)
+
+    def entries_of(self, r, batch, key="state"):
+        """{component: its entry} of a skill's answer, for the components of `batch`."""
+        out = {}
+        for x in _out(r).get("components") or []:
+            if isinstance(x, dict) and x.get("component") in batch:
+                out.setdefault(x["component"], x)
+        return out
+
+    def gone_piece(self, c, piece):
+        R = self.carry["removal"]
+        v = R["gone"].setdefault(c, [])
+        if piece not in v:
+            v.append(piece)
+            v.sort(key=GONE_PIECES.index)
+
+    def removal_names(self):
+        """What the carry's `removal` may remove: its components and its database."""
+        R = self.carry["removal"]
+        return list(R["pieces"]) + ([R["database"]] if R["database"] else [])
+
+    def instance(self):
+        return self.source.reads.values["instance"]
+
+    def access_base(self, shared):
+        d = self.decl()
+        return {"sharedProjectId": shared, "instance": self.instance(), "project": d.name,
+                "projectId": self.current_project_id(), "environment": "dev"}
+
+    def phase_service(self, shared):
+        """6.1b's gcp_deploy-remove for the components with `service`: with the shared
+        project for a component with nothing of the database to remove (its service,
+        then its account, as in stage 6.1b), without it for one whose roles or user go
+        (its account then always stays, `kept-database`, until its user is gone)."""
+        R = self.carry["removal"]
+        d = self.decl()
+        failed = False
+        comps = self.pieces_of("service")
+        plain = [c for c in comps if not set(R["pieces"][c]) & {"roles", "user"}]
+        database = [c for c in comps if c not in plain]
+        for group, with_shared in ((plain, True), (database, False)):
+            for batch in PP.removal_batches(group):
+                self.only_removable_components(self.removal_names(), batch)
+                a = {"projectId": self.current_project_id(), "project": d.name,
+                     "region": d.region, "components": ",".join(batch),
+                     "ciAccount": self.ci_account()}
+                if with_shared:
+                    a["sharedProjectId"] = shared
+                a["mode"] = "apply"
+                r = self.call(CLOUD, "gcp_deploy-remove", a,
+                              what="the removal of the components")
+                failed = self.deploy_removed(r, batch, a) or failed
+        return failed
+
+    def deploy_removed(self, r, batch, a):
+        """What gcp_deploy-remove mode=apply answered for `batch`: noted in the carry,
+        or the component held. True when it failed."""
+        d = self.decl()
+        failed = False
+        entries = self.entries_of(r, batch)
+        took = False
+        for c in batch:
+            x = entries.get(c)
+            service = x.get("service") if x else None
+            account = x.get("account") if x else None
+            if service in ("removed", "failed") or account in ("removed", "failed"):
+                self.mark_changed(cloud=True)  # a delete ran, or may have
+            took = took or "removed" in (service, account)
+            if x is not None and x.get("state") in ("removed", "unchanged") \
+                    and service in COMPONENT_SERVICE_WORDS \
+                    and account in COMPONENT_ACCOUNT_WORDS:
+                self.note_component(c, service, account)
+                continue
+            self.hold(c, r)
+            if service in GONE and account == "failed":
+                pid = a["projectId"]
+                self.removal_specials[c] = item("removal: %s" % c, COMPONENT_ACCOUNT_HOW % (
+                    "%s-%s" % (d.name, c), pid, pid))
+            failed = failed or x is None or x.get("state") == "failed"
+        if took:
+            self.add_line("gcp_deploy-remove: removed")
+        return failed
+
+    def access_allowed(self, comps):
+        """The components of `comps` whose database access both declarations, read again
+        in this command, still let go (only_access's rule on them); every other one is
+        held, with its sentence, and never given to the guard."""
+        out = []
+        for c in comps:
+            if self.access_declared_ok(c):
+                out.append(c)
+                continue
+            self.hold(c)
+            sentence = ACCESS_COPY_HELD % c
+            if sentence not in self.removal_sentences:
+                self.removal_sentences.append(sentence)
+        return out
+
+    def access_declared_ok(self, c):
+        """No declaration declares `c` with `"database": true`, and a component this
+        folder declares is in the repository's copy, read (a copy not read holds it)."""
+        own = dict((x["name"], x) for x in self.decl().components)
+        copy = getattr(self.first.reads, "repository_components", None) \
+            if self.first is not None else None
+        copied = dict((x.get("name"), x) for x in copy or [] if isinstance(x, dict))
+        if (own.get(c) or {}).get("database") is True or (copied.get(c) or {}).get("database"):
+            return False
+        return not (c in own and (copy is None or c not in copied))
+
+    def phase_roles(self, shared):
+        """gcp-cloud-sql_access-remove part=roles mode=apply, five components a call."""
+        failed = False
+        for batch in PP.removal_batches(self.access_allowed(self.pieces_of("roles"))):
+            self.only_access(batch, "roles")
+            r = self.call(DB, "gcp-cloud-sql_access-remove",
+                          dict(self.access_base(shared), components=",".join(batch),
+                               part="roles", mode="apply"),
+                          what="the removal of the database roles")
+            failed = self.access_removed(r, batch, "roles") or failed
+        return failed
+
+    def access_removed(self, r, batch, piece):
+        """What gcp-cloud-sql_access-remove mode=apply answered for `batch`: the pieces
+        gone, the users read gone (`usersGone`), the users kept, or the component held.
+        True when it failed."""
+        R = self.carry["removal"]
+        entries = self.entries_of(r, batch)
+        if _status(r) in ("removed", "failed"):
+            self.mark_changed(cloud=True)  # a removal ran, or may have
+        took = False
+        for c in batch:
+            st = (entries.get(c) or {}).get("state")
+            if st == "removed":
+                took = True
+                self.gone_piece(c, piece)
+            if piece == "user" and st in ("removed", "absent"):
+                if c not in R["usersGone"]:
+                    R["usersGone"].append(c)
+            if st in ("removed", "absent"):
+                continue
+            if piece == "user" and st == "kept":
+                # Its user stays (Google refused its delete): its account stays with it,
+                # and its images still go.
+                if c not in R["kept"]:
+                    R["kept"].append(c)
+                for l in component_lines(r, self.decl().name, c):
+                    if l not in self.removal_sentences:
+                        self.removal_sentences.append(l)
+                continue
+            self.hold(c, r)
+        if took:
+            self.add_line("gcp-cloud-sql_access-remove: removed")
+        return _status(r) == "failed"
+
+    def phase_start(self, shared):
+        """The start of the stopped instance, only when the first plan said a removal
+        needs it (its `start`, on evidence read while the instance is stopped) and a
+        removal that needs it is still to run: the database, or a user. As a creation's
+        start (sub-step 12a): the night stop read right before it, never a second
+        start, the wait for the instance, every sentence around it; confirmRemove,
+        which names that removal, stands for confirm=yes for this start only."""
+        R = self.carry["removal"]
+        users = self.pieces_of("user")
+        if not R["start"] or not (R["database"] or users):
+            return False
+        named = [n for n in ([R["database"]] if R["database"] else []) + users
+                 if n in (self.remove_arg or [])]
+        if not named:
+            return False
+        if not (self.carry["startAsked"] or self.carry["startedInstance"]):
+            if not self.removal_night_stop(shared):
+                return False
+            if not self.removal_start(shared):
+                return True
+        return self.removal_wait(shared, users)
+
+    def removal_night_stop(self, shared):
+        """The night stop, read right before the start: True when it is set up."""
+        a = {"projectId": shared, "instance": self.instance()}
+        a.update(self.switch_arguments())
+        a["mode"] = "plan"
+        r = self.call(DB, "gcp-cloud-sql_instance-switch-setup", a, read_only=True,
+                      what="the night stop")
+        if _out(r).get("ready") is True:
+            return True
+        self.halt([NIGHT_STOP_NOT_CONFIRMED, NEEDS_INSTANCE],
+                  item("instance", REMOVAL_NIGHT_STOP_HOW))
+        return False
+
+    def removal_start(self, shared):
+        """The start, as sub-step 12a's (database_a): True when the run may wait."""
+        self.check_step("the start of the shared instance")
+        self.carry["startAsked"] = True
+        self.register_abort()
+        r = self.call(DB, "gcp-cloud-sql_instance-start",
+                      {"projectId": shared, "instance": self.instance()},
+                      what="the start of the shared instance", step=False,
+                      on_cut=self.start_cut)
+        st = _status(r)
+        self.carry["startAsked"] = st == "updated"
+        if st == "updated":
+            self.carry["startedInstance"] = True
+            self.mark_changed(cloud=True)
+            self.note("gcp-cloud-sql_instance-start", r)
+            self.register_abort()
+            return True
+        self.register_abort()
+        if st == "unchanged":
+            return True
+        if _out(r).get("state") == "unknown":
+            sentence = START_STATE_UNKNOWN
+        else:
+            known = [l for l in _answer(r) if l in START_FAILURES]
+            sentence = known[0] if known else START_FAILURES[0]
+            if _out(r).get("state") is None and sentence == START_FAILURES[2]:
+                self.start_unknown = True
+        self.halt([sentence, NEEDS_INSTANCE], item("instance", REMOVAL_START_FAILED_HOW))
+        return False
+
+    def removal_wait(self, shared, users):
+        """The wait for the shared instance, thirty tries for the whole run, as sub-step
+        12a's: the read the removal makes next (gcp-cloud-sql_database-remove mode=plan,
+        or part=users mode=plan), until it reads the instance running."""
+        R = self.carry["removal"]
+        if R["database"]:
+            skill, a = "gcp-cloud-sql_database-remove", {
+                "sharedProjectId": shared, "instance": self.instance(),
+                "project": self.decl().name, "environment": "dev", "mode": "plan"}
+        else:
+            skill, a = "gcp-cloud-sql_access-remove", dict(
+                self.access_base(shared), components=",".join(users[:PP.REMOVAL_BATCH]),
+                part="users", mode="plan")
+        while True:
+            tries = self.carry["instanceTries"] + 1
+            r = self.call(DB, skill, a, read_only=True,
+                          what="the wait for the shared instance", step=tries == 1)
+            self.carry["instanceTries"] = tries
+            st = _out(r).get("instanceState") if _status(r) != "failed" else None
+            if self.start_unknown_now():
+                if st in ("starting", "running"):
+                    self.start_took()
+                elif st == "stopped":
+                    # The start asked for in an earlier command did not take effect:
+                    # never a second start.
+                    self.carry["startAsked"] = False
+                    self.register_abort()
+                    self.halt([START_FAILURES[0], NEEDS_INSTANCE],
+                              item("instance", REMOVAL_START_FAILED_HOW))
+                    return True
+            if st == "running":
+                return False
+            if st == "starting" and not self.carry["startedInstance"] \
+                    and not self.carry["startAsked"]:
+                self.carry["alreadyStarting"] = True
+            if tries >= INSTANCE_TRIES:
+                self.halt([INSTANCE_LIMIT_STARTED if self.carry["startedInstance"]
+                           else INSTANCE_LIMIT, NEEDS_INSTANCE],
+                          item("instance", REMOVAL_WAIT_HOW))
+                return False
+            if not self.ctx.wait(counted=False):
+                raise Continue(INSTANCE_CONTINUE % (tries, INSTANCE_TRIES),
+                               self.removal_wait_limit)
+
+    def removal_wait_limit(self):
+        """The eighth command reached the clock's limit during the wait: the run ends,
+        with what it removed and what is left."""
+        self.say_components_removed()
+        self.end("pending", [item("instance", REMOVAL_WAIT_HOW)],
+                 sentences=[INSTANCE_WAIT_NOT_RUN, NEEDS_INSTANCE])
+
+    def phase_database(self, shared):
+        """gcp-cloud-sql_database-remove mode=apply: the copy, read back, then the
+        database. A database that is not removed (nor read absent) holds every phase
+        after it: the run says why and stops."""
+        R = self.carry["removal"]
+        db = R["database"]
+        if db is None:
+            return False
+        if self.first is None or not self.database_unused(self.first):
+            # Both declarations read again in this command: the repository's copy not
+            # read, or a component with the database in either, keeps the database.
+            self.halt([DATABASE_COPY_HELD % db] + ([DATABASE_STOPS] if R["pieces"] else []))
+            return False
+        self.only_database(db)
+        r = self.call(DB, "gcp-cloud-sql_database-remove",
+                      {"sharedProjectId": shared, "instance": self.instance(),
+                       "project": self.decl().name, "environment": "dev", "mode": "apply"},
+                      what="the removal of the database")
+        o = _out(r)
+        st = _status(r)
+        if st == "removed" or (st == "failed" and o.get("copy")):
+            # The delete ran, or may have (a copy that failed or was not read back is
+            # never followed by it).
+            self.mark_changed(cloud=True)
+        copy, until = o.get("copy"), o.get("keptUntil")
+        if isinstance(copy, str) and isinstance(until, str) and COPY_RE.fullmatch(copy) \
+                and COPY_RE.fullmatch(copy).group(1) == db and DATE_RE.fullmatch(until):
+            kept = [copy, until]
+        else:
+            kept = None
+        if st == "removed" and o.get("database") == db and o.get("state") in GONE:
+            R["databaseGone"] = "removed" if o.get("state") == "removed" else "gone"
+            R["copy"] = kept
+            self.add_line("gcp-cloud-sql_database-remove: removed")
+            return False
+        if st == "unchanged" and o.get("database") == db and o.get("state") == "absent":
+            R["databaseGone"] = "absent"
+            return False
+        # Nothing after the database: its sentences, then the item of each piece left.
+        self.halt(list(_answer(r) or [first_sentence(r) or COMPONENTS_NOT_READ])
+                  + ([DATABASE_STOPS] if R["pieces"] else []))
+        return st != "blocked"
+
+    def phase_users(self, shared):
+        """gcp-cloud-sql_access-remove part=users: mode=apply for the components with
+        `user`; mode=plan for those whose account goes and whose user the plan read
+        absent, so that `usersGone` names only users this run read absent or removed."""
+        R = self.carry["removal"]
+        failed = False
+        users = self.access_allowed(self.pieces_of("user"))
+        for batch in PP.removal_batches(users):
+            self.only_access(batch, "user")
+            r = self.call(DB, "gcp-cloud-sql_access-remove",
+                          dict(self.access_base(shared), components=",".join(batch),
+                               part="users", mode="apply"),
+                          what="the removal of the database users")
+            failed = self.access_removed(r, batch, "user") or failed
+        read = [c for c in self.pieces_of("account")
+                if c not in users and not self.account_gone(c)]
+        for batch in PP.removal_batches(read):
+            r = self.call(DB, "gcp-cloud-sql_access-remove",
+                          dict(self.access_base(shared), components=",".join(batch),
+                               part="users", mode="plan"), read_only=True,
+                          what="the read of the database users")
+            entries = self.entries_of(r, batch)
+            for c in batch:
+                if (entries.get(c) or {}).get("state") == "absent" \
+                        and _status(r) != "failed":
+                    if c not in R["usersGone"]:
+                        R["usersGone"].append(c)
+                else:
+                    self.hold(c, r)
+        return failed
+
+    def account_gone(self, c):
+        for x in self.carry["componentsRemoved"]:
+            if x["component"] == c:
+                return x["account"] in GONE
+        return False
+
+    def phase_accounts(self, shared):
+        """gcp_deploy-remove mode=apply with the shared project and `usersGone`: exactly
+        the components whose user this run read absent or removed, and whose account
+        is still to go (after its service, its roles and its user)."""
+        R = self.carry["removal"]
+        d = self.decl()
+        failed = False
+        comps = [c for c in self.pieces_of("account") if c in R["usersGone"]
+                 and c not in R["kept"] and not self.account_gone(c)]
+        for batch in PP.removal_batches(comps):
+            self.only_removable_components(self.removal_names(), batch)
+            a = {"projectId": self.current_project_id(), "project": d.name,
+                 "region": d.region, "components": ",".join(batch),
+                 "ciAccount": self.ci_account(), "sharedProjectId": shared,
+                 "usersGone": ",".join(batch), "mode": "apply"}
+            r = self.call(CLOUD, "gcp_deploy-remove", a,
+                          what="the removal of the accounts")
+            failed = self.deploy_removed(r, batch, a) or failed
+            for c in batch:
+                if c not in R["held"] and not self.account_gone(c):
+                    # Its account stays although its user is gone: it needs attention.
+                    self.hold(c, r)
+        return failed
+
+    def phase_images(self, shared):
+        """gcp-artifact-registry_images-remove mode=apply, every image to remove in one
+        call; never one of a component either declaration has."""
+        R = self.carry["removal"]
+        d = self.decl()
+        comps = self.pieces_of("images")
+        if not comps:
+            return False
+        copy = PP.repository_names(self.first.reads) \
+            if hasattr(self.first.reads, "repository_components") else None
+        declared = sorted(set(d.names) | set(copy or []))
+        self.only_removable_components(self.removal_names(), comps, limit=None)
+        r = self.call(REGISTRY, "gcp-artifact-registry_images-remove",
+                      {"projectId": self.current_project_id(), "project": d.name,
+                       "region": d.region, "components": ",".join(comps),
+                       "declared": ",".join(declared), "mode": "apply"},
+                      what="the removal of the images")
+        if _status(r) in ("removed", "failed"):
+            self.mark_changed(cloud=True)
+        entries = self.entries_of(r, comps)
+        took = False
+        for c in comps:
+            st = (entries.get(c) or {}).get("state")
+            if st == "removed":
+                took = True
+                self.gone_piece(c, "images")
+            elif st != "absent":
+                self.hold(c, r)
+        if took:
+            self.add_line("gcp-artifact-registry_images-remove: removed")
+        return _status(r) == "failed"
+
+    # -- the guards: right before a skill that removes is invoked -------------------
+
+    def only_removable_components(self, removing, components, limit=PP.REMOVAL_BATCH):
+        """Right before gcp_deploy-remove (or gcp-artifact-registry_images-remove) is
+        invoked in mode=apply: every component it is given is one this command's first
+        plan removes (or the run's removal took from it) and confirmRemove names, and no
         declaration still has it. Anything else is a bug of this module, and nothing is
         invoked then."""
+        copy = None
+        if self.first is not None and hasattr(self.first.reads, "repository_components"):
+            copy = PP.repository_names(self.first.reads)
         refused = [c for c in components
                    if c not in removing or c not in (self.remove_arg or [])
-                   or "." in c or c in self.decl().names]
-        if not components or refused or len(components) > PP.REMOVAL_BATCH:
+                   or "." in c or "_" in c or c in self.decl().names
+                   or (copy is not None and c in copy)]
+        if not components or refused or (limit is not None and len(components) > limit):
             raise AssertionError("a component that is not to remove would be removed: %s"
                                  % ", ".join(refused))
 
+    def only_access(self, components, piece):
+        """Right before gcp-cloud-sql_access-remove is invoked in mode=apply: every
+        component is one the run's removal took with `piece`, that confirmRemove names,
+        and that no declaration declares with `"database": true`; a declared one only
+        when both declarations declare it without it. Anything else is a bug of this
+        module, and nothing is invoked then."""
+        R = self.carry["removal"]
+        d = self.decl()
+        own = dict((c["name"], c) for c in d.components)
+        copy = getattr(self.first.reads, "repository_components", None) \
+            if self.first is not None else None
+        copied = dict((c.get("name"), c) for c in copy or [] if isinstance(c, dict))
+        refused = []
+        for c in components:
+            ok = c in R["pieces"] and piece in R["pieces"][c] and c in (self.remove_arg or [])
+            if (own.get(c) or {}).get("database") is True \
+                    or (copied.get(c) or {}).get("database"):
+                ok = False
+            if c in own and (copy is None or c not in copied):
+                ok = False
+            if not ok:
+                refused.append(c)
+        if not components or refused or len(components) > PP.REMOVAL_BATCH:
+            raise AssertionError("an access that is not to remove would be removed: %s"
+                                 % ", ".join(refused))
+
+    def only_database(self, db):
+        """Right before gcp-cloud-sql_database-remove is invoked in mode=apply: the
+        database is this project's of dev, the run's removal took it, confirmRemove
+        names it, and neither this folder's declaration nor the repository's copy, read
+        by this command's first plan, has a component with the database (a copy not
+        read holds it: database_unused). Anything else is a bug of this module, and
+        nothing is invoked then."""
+        d = self.decl()
+        R = self.carry["removal"]
+        if db != d.database or R["database"] != db or db not in (self.remove_arg or []) \
+                or d.database_components or db == "postgres" or self.first is None \
+                or not self.database_unused(self.first):
+            raise AssertionError("a database that is not to remove would be removed: %s"
+                                 % db)
+
     def note_component(self, c, service, account):
         """What became of a component whose service is gone: kept in the carry, said in
-        the answer of every later command of the run."""
-        if service == "absent" and account in ("absent", None):
+        the answer of every later command of the run. A later call's words (the account,
+        after its user) keep an earlier `removed`."""
+        old = [x for x in self.carry["componentsRemoved"] if x["component"] == c]
+        if old:
+            if old[0]["service"] == "removed":
+                service = "removed"
+            if old[0]["account"] in GONE and account not in GONE:
+                account = old[0]["account"]
+        if service == "absent" and account in ("absent", None) and not old:
             return  # nothing of it was there: nothing to say
         entry = {"component": c, "service": service, "account": account}
         gone = [x for x in self.carry["componentsRemoved"] if x["component"] != c]
         self.carry["componentsRemoved"] = gone + [entry]
         self.say_components_removed()
 
+    removal_said = ()
+
     def say_components_removed(self):
-        name = self.decl().name if self.source is not None else None
-        for x in self.carry["componentsRemoved"]:
-            for sentence in component_sentences(name, x):
-                if sentence not in self.sentences:
-                    self.sentences.append(sentence)
+        """The sentences of what this run removed of each component, of each declared
+        component's database access and of the database (with its copy and the lines
+        that bring it back), from the carry: each time in place of the earlier ones (a
+        later phase removes more of a component)."""
+        if self.source is None:
+            return
+        d = self.decl()
+        name = d.name
+        R = self.carry["removal"] or {}
+        gone = R.get("gone") or {}
+        entries = dict((x["component"], x) for x in self.carry["componentsRemoved"])
+        order = [x["component"] for x in self.carry["componentsRemoved"]]
+        order += [c for c in (R.get("pieces") or {}) if c in gone and c not in order]
+        said = []
+        for c in order:
+            if c in d.names and c not in entries:
+                said += access_sentences(c, gone.get(c, ()))
+            else:
+                x = entries.get(c) or {"component": c, "service": "absent", "account": None}
+                said += component_sentences(name, x, gone.get(c, ()))
+        db, word = R.get("database"), R.get("databaseGone")
+        if db and word:
+            said.append({"removed": DATABASE_REMOVED_LINE, "gone": DATABASE_GONE_LINE,
+                         "absent": DATABASE_ABSENT_LINE}[word] % db)
+            if R.get("copy"):
+                copy, until = R["copy"]
+                instance = self.instance()
+                said += [COPY_LINE % (db, copy, until), RESTORE_LINE,
+                         RESTORE_CREATE % (db, instance),
+                         RESTORE_IMPORT % (instance, copy, db)]
+        self.sentences = [s for s in self.sentences if s not in self.removal_said]
+        for sentence in said:
+            if sentence not in self.sentences:
+                self.sentences.append(sentence)
+        self.removal_said = said
 
     def only_removable(self, removing, hosts):
         """Right before each removing skill is invoked in mode=apply: every host it is
@@ -3533,10 +4300,12 @@ class Apply(object):
     def run(self):
         try:
             self.step_1()
-            self.step_2()
-            self.step_3()
+            if not self.resume:
+                self.step_2()
+                self.step_3()
             try:
-                self.step_4()
+                if not self.resume:
+                    self.step_4()
                 self.removal_step()
             except _ToStep5 as stop:
                 self.step_5(stop.items, stop.sentences, stop.own_items)

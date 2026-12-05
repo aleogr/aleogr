@@ -1,0 +1,17 @@
+# The copies bucket of the shared project has a member on its policy that this tooling
+# does not make (stage 6.1c-1): its row is needs attention / fix by hand, the skill's line
+# is under the table, and nothing is to be made by platform-apply: the last line never
+# sends the owner to it. Nothing is changed, and the answer names neither the bucket nor a
+# member.
+CALLED ^storage buckets get-iam-policy gs://aleogr-shared-zz99-aleogr-copies --format=json$
+NOT_CALLED ^storage buckets (create|add-iam-policy-binding|remove-iam-policy-binding|update|delete)
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| copies \| needs attention \| fix by hand \|$
+OUTPUT ^The copies bucket of the shared project needs attention: its access policy is not what this tooling makes\. It is never changed by this tooling, and no copy is written to it\.$
+OUTPUT ^Nothing is to be made by /aleogr:platform-apply: the copies bucket of the shared project needs attention, by hand\.$
+OUTPUT "status": "would-update"
+OUTPUT_NOT platform-apply confirm=yes
+OUTPUT_NOT ^Copies of removed databases
+OUTPUT_NOT aleogr-copies
+OUTPUT_NOT example\.com
+OUTPUT_NOT gcp-sa-cloud-sql

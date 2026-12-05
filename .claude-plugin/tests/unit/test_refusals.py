@@ -556,12 +556,35 @@ REMOVALS = {
         "gcloud", "run", "services", "delete", "demo-web", "--region=us-central1",
         "--project=" + P, "--quiet"],
 }
+S = "aleogr-shared-zz99"
+# Stage 6.1c-1: the first removal of each of its three skills (MORE_REMOVALS has the
+# others).
+REMOVALS.update({
+    "gcp-cloud-sql_access-remove": [
+        "gcloud", "projects", "remove-iam-policy-binding", S,
+        "--member=serviceAccount:demo-old@%s.iam.gserviceaccount.com" % P,
+        "--role=roles/cloudsql.client", "--condition=None", "--format=none"],
+    "gcp-cloud-sql_database-remove": [
+        "gcloud", "sql", "export", "sql", "aleogr-shared",
+        "gs://%s-aleogr-copies/demo_dev/20261204T153000Z.sql.gz" % S, "--database=demo_dev",
+        "--project=" + S],
+    "gcp-artifact-registry_images-remove": [
+        "gcloud", "artifacts", "packages", "delete", "old", "--repository=demo",
+        "--location=us-central1", "--project=" + P, "--quiet"],
+})
 # The removals of a skill beyond its first: gcp_deploy-remove removes a service, then its
-# account.
+# account; gcp-cloud-sql_access-remove a role, then a user; gcp-cloud-sql_database-remove
+# copies, then deletes.
 MORE_REMOVALS = [
     ("gcp_deploy-remove", [
         "gcloud", "iam", "service-accounts", "delete",
         "demo-web@%s.iam.gserviceaccount.com" % P, "--project=" + P, "--quiet"]),
+    ("gcp-cloud-sql_access-remove", [
+        "gcloud", "sql", "users", "delete", "demo-old@%s.iam" % P, "--instance=aleogr-shared",
+        "--project=" + S, "--quiet"]),
+    ("gcp-cloud-sql_database-remove", [
+        "gcloud", "sql", "databases", "delete", "demo_dev", "--instance=aleogr-shared",
+        "--project=" + S, "--quiet"]),
 ]
 EVERY_REMOVAL = sorted(REMOVALS.items()) + MORE_REMOVALS
 REASONS = {
@@ -570,7 +593,22 @@ REASONS = {
     "gcp_access-remove": ("gcloud remove-iam-policy-binding of a member other than allUsers "
                           "or allAuthenticatedUsers"),
     "gcp_deploy-remove": "gcloud ... delete",
+    "gcp-cloud-sql_access-remove": ("gcloud remove-iam-policy-binding of a member other than "
+                                    "allUsers or allAuthenticatedUsers"),
+    "gcp-cloud-sql_database-remove": "gcloud sql export",
+    "gcp-artifact-registry_images-remove": "gcloud ... delete",
 }
+
+
+def reason(own, argv):
+    """Why always_refused refuses the removal `argv` of `own` for another skill."""
+    if own == "gcp-cloud-sql_access-remove" and argv[1] == "sql":
+        return "gcloud ... delete"
+    if own == "gcp-cloud-sql_database-remove" and argv[2] == "databases":
+        return "gcloud ... delete"
+    return REASONS[own]
+
+
 REMOVER = """
 FAMILY, PROVIDER, ACTION = "demo", "demo", "remove"
 DEFAULT_MODE = "plan"
@@ -595,8 +633,8 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
                 if skill == own:
                     continue
                 with self.subTest(removal=own, skill=skill):
-                    self.assertEqual(common.always_refused(argv, skill), REASONS[own])
-            self.assertEqual(common.always_refused(argv), REASONS[own])
+                    self.assertEqual(common.always_refused(argv, skill), reason(own, argv))
+            self.assertEqual(common.always_refused(argv), reason(own, argv))
             # A read never passes a skill: the removal is no read of any command.
             for plugin in (None, "aleogr", "aleogr-cloud-gcp", "aleogr-dns-cloudflare"):
                 self.assertIsNotNone(common.read_refusal(argv, plugin))
@@ -605,7 +643,7 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
         for own, argv in EVERY_REMOVAL:
             for cmd in (argv + ["--all"], argv + ["x"], argv[:-1], argv[:-1] + [argv[-1] + "0"]):
                 with self.subTest(removal=own, cmd=" ".join(cmd)):
-                    self.assertEqual(common.always_refused(cmd, own), REASONS[own])
+                    self.assertEqual(common.always_refused(cmd, own), reason(own, argv))
 
     def run_as(self, skill, argv, plugin_name):
         """Run a stand-in module that writes `argv`, under the name `skill`, in a copy
@@ -649,6 +687,22 @@ class TestTheRemovalsByAnotherSkill(unittest.TestCase):
             ("gcp_deploy-remove", "gcp_address-remove", "aleogr-cloud-gcp"),
             ("gcp_deploy-remove", "gcp_access-remove", "aleogr-cloud-gcp"),
             ("project-apply", "gcp_deploy-remove", "aleogr"),
+            # Stage 6.1c-1.
+            ("gcp-cloud-sql_access-grant", "gcp-cloud-sql_access-remove",
+             "aleogr-db-gcp-cloud-sql"),
+            ("gcp-cloud-sql_database-remove", "gcp-cloud-sql_access-remove",
+             "aleogr-db-gcp-cloud-sql"),
+            ("gcp-cloud-sql_database-create", "gcp-cloud-sql_database-remove",
+             "aleogr-db-gcp-cloud-sql"),
+            ("gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
+             "aleogr-db-gcp-cloud-sql"),
+            ("gcp-cloud-sql_copies-setup", "gcp-cloud-sql_database-remove",
+             "aleogr-db-gcp-cloud-sql"),
+            ("gcp-artifact-registry_cleanup-configure", "gcp-artifact-registry_images-remove",
+             "aleogr-registry-gcp-artifact-registry"),
+            ("gcp_deploy-remove", "gcp-artifact-registry_images-remove", "aleogr-cloud-gcp"),
+            ("project-apply", "gcp-cloud-sql_database-remove", "aleogr"),
+            ("project-apply", "gcp-cloud-sql_access-remove", "aleogr"),
         ]
         for skill, removal, plugin_name in cases:
             for own, argv in EVERY_REMOVAL:

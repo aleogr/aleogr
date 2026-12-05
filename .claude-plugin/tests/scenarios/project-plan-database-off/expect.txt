@@ -1,0 +1,37 @@
+# Stage 6.1c-1, step 13f: web no longer declares "database": true, here and in the repository
+# (the change is merged), and no component uses the database any more. The plan after the
+# merge: the services as declared (web's service still has the database's settings: no
+# deploy takes a setting off, and the plan says so), the shared project found, its policy still giving web's account the two roles, the instance running
+# with web's database user and the database demo_dev, the copies bucket as declared. The plan
+# removes web's database access (its roles, its database user: its account and its service
+# are its running service's, and stay) and the database, after a copy kept 30 days, each
+# under a confirmation that names it. It only reads.
+# A model scenario of stage 6.1c-1 (a component loses "database": true).
+CALLED ^projects get-iam-policy aleogr-shared-ab12 --format=json$
+CALLED ^sql users list --instance=aleogr-shared --project=aleogr-shared-ab12 --format=json$
+CALLED ^sql databases list --instance=aleogr-shared --project=aleogr-shared-ab12
+CALLED ^storage buckets get-iam-policy gs://aleogr-shared-ab12-aleogr-copies --format=json$
+CALLED ^artifacts packages list --repository=demo --location=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+COUNT 1 ^projects get-iam-policy
+ORDER ^run services list >> ^projects get-iam-policy aleogr-shared-ab12
+ORDER ^projects get-iam-policy aleogr-shared-ab12 >> ^sql users list
+ORDER ^sql users list >> ^sql databases list
+ORDER ^sql databases list >> ^artifacts packages list
+ORDER ^artifacts packages list >> ^gh secret list
+OUTPUT ^\| services \| as declared \| none \|$
+OUTPUT ^\| removals \| the database access of web, the database demo_dev \| remove \|$
+OUTPUT ^This plan removes the database access of web \(its roles, its database user\): project-apply runs it only with confirmRemove=web\.$
+OUTPUT ^Its service keeps its database settings\.$
+OUTPUT ^This plan removes the database demo_dev, after a copy kept 30 days: project-apply runs it only with confirmRemove=demo_dev\.$
+OUTPUT ^1 item has an action other than none: project-apply makes it\.$
+OUTPUT "removes": \["web", "demo_dev"\]
+OUTPUT "removal": \{ "pieces": \{ "web": \["roles", "user"\] \}, "database": "demo_dev", "start": false \}
+OUTPUT "status": "would-update"
+OUTPUT "pending": \[\]
+# The instance runs: nothing is started, and no start's cost is said.
+OUTPUT_NOT starts the shared instance|if it exists|api \(its|component api|stays for part 6\.1c
+# A plan never removes, starts or changes anything, and the block holds no account, e-mail,
+# shared project id or bucket name.
+NOT_CALLED delete|create|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy|^sql (export|import|instances (patch|restart))|^run (deploy|services update)
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|demo-api@|\.iam"|p123456789012
+OUTPUT_NOT "action": "(access-remove|database-remove|images-remove|deploy-list)"

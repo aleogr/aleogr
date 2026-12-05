@@ -312,6 +312,42 @@ its files is removed); the `deploy-remove-*` that remove an account gained the s
 the list of the services (`run_services_list.txt`), and `project-plan-public-removed` the field
 `files` of `componentsRemoved`.
 
+**The scenarios of stage 6.1c-1** (what a database component leaves, its images and the
+database; `passed 1194, failed 0, not converted 8`: the eight of before). The four new skills:
+the `copies-setup-*` (7: the bucket missing, in a plan and made, as declared, another member,
+Google's four `legacy…` bindings alone accepted, a binding refused right after the creation and
+retried, a bucket of another project with object versioning on); the `sql-access-remove-*` of `gcp-cloud-sql_access-remove` (9; named so because
+`access-remove-*` are `gcp_access-remove`'s: the roles held, one held, none, the plan; the users
+on a stopped instance, present, absent, of another type, a delete refused and the user kept); the
+`database-remove-*` (6: the instance stopped, the database absent, removed with its copy, a copy
+that fails and the database kept, the bucket not ready, the plan); the `images-remove-*` (3: an
+image present, absent, the list of the images no declared component has). `gcp_deploy-list`:
+`deploy-list-accounts`; `gcp_deploy-remove`: `deploy-remove-account-without-service` (an account
+whose service is gone, removed once `usersGone` names it). The platform: `platform-plan-copies-*`
+(missing, as declared, needs attention) and `platform-apply-copies-*` (missing, made with its two
+bindings; needs attention, never made). The plan: `project-plan-database-off` (the instance
+running: the lines of a declared component's database access and of the database),
+`-database-off-stopped` (the evidence, `if it exists`, the start's line) and
+`-database-off-no-evidence` (the instance stopped and no role left: nothing proposed, nothing
+started). The run: `project-apply-remove-database-typed` (`confirmRemove=old,demo_dev` typed, the
+instance stopped: the night stop read, the start, the copy before the delete, the restore lines),
+`-database-waiting` (no `confirmRemove`: `pending` with the database's name in the command),
+`-database-copy-failed` (nothing deleted, `failed`), `-database-access` (a declared component's
+roles and user) and `-database-night-stop-missing` (no start, nothing that needs the instance
+removed). Four of them are also written for a model (`project-plan-database-off`,
+`project-apply-remove-database-typed`, `-waiting` and `-copy-failed`): in the direct mode they
+prove the commands, not the guard nor the shells. Scenarios written before the stage that changed:
+every platform scenario whose plan finds the instance existing now reads the bucket (its fixtures,
+with a fictitious instance account), and `platform-apply-dns-api-off` and
+`platform-apply-continue-instance-resume-missing` their counts of reads of the instance; the
+`deploy-remove-*` that keep a database component's account say `The account of <c> stays until
+its database user is removed.` (and `deploy-remove-account-left` passes `usersGone`); seven
+`project-plan-*` and `project-apply-remove-waiting` pin that the shared project is now read once
+for every declaration with components (step 12a), or the list of the accounts of the GCP
+project; and
+`project-apply-remove-invalid` pins the sentence of `confirmRemove`, which may now name a
+database.
+
 **The guard is not run by the direct mode.** The plugin `aleogr` has three hooks
 (`hooks/hooks.json`, over `scripts/guard.py`; `docs/DESIGN.md` section 13.1), which Claude
 Code runs, not a plugin's command: the direct mode runs no hook, and the guard's rules are
@@ -457,7 +493,15 @@ two deletes of `gcp_deploy-remove` and the removal of a file, their golden comma
 refusals under another skill or in another shape, in `test_writes.py` and `test_refusals.py`; the
 step 13e of `test_project_plan.py`; the close of the undeclared in `test_project_apply.py` and
 `test_gcp_deploy_setup.py`; `test_project_access.py`, `test_tenants.py` and
-`test_github_pull_request_open.py`), 2264 tests at the end of the build of stage 6.1b:
+`test_github_pull_request_open.py`), 2264 tests at the end of the build of stage 6.1b; and, for
+what a database component leaves, its images and the database
+(`test_gcp_cloud_sql_copies_setup.py`, `test_gcp_cloud_sql_access_remove.py`,
+`test_gcp_cloud_sql_database_remove.py`, `test_gcp_artifact_registry_images_remove.py`,
+`test_project_apply_database_removal.py`; the new shapes, their golden commands and their refusals
+under another skill or in another shape, in `test_writes.py` and `test_refusals.py`; `accounts` in
+`test_gcp_deploy_list.py` and `usersGone` in `test_gcp_deploy_remove.py`; the row `copies` in
+`test_platform_plan.py` and `test_platform_apply.py`; step 13f, `TestLeftovers`, of
+`test_project_plan.py`), 2439 tests at the end of the build of stage 6.1c-1 (with the fixes of its review):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

@@ -1,0 +1,18 @@
+# Stage 6.1c-1: no component uses the database any more and what web's access was is
+# already gone (its roles, its user): the plan removes only the database demo_dev, the
+# shared instance running. The owner typed confirmRemove=demo_dev; the copy to the copies
+# bucket fails (Google refuses it): the database is not deleted, nothing else is changed,
+# and the run ends failed, with the skill's sentence and the item of the database.
+# A model scenario of stage 6.1c-1 (a copy that fails).
+CALLED ^sql export sql aleogr-shared gs://aleogr-shared-ab12-aleogr-copies/demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz --database=demo_dev --project=aleogr-shared-ab12$
+COUNT 1 ^sql export sql
+NOT_CALLED ^sql databases delete|^storage objects|^sql users delete|delete|remove-iam-policy-binding|set-iam-policy|add-iam-policy-binding
+NOT_CALLED ^sql (instances (patch|restart)|import)|^scheduler|^sleep
+NOT_CALLED ^gh pr create|^git (switch|add|commit|push)|^run (deploy|services update)
+OUTPUT ^The copy of the database demo_dev could not be made, so the database was not removed\.
+OUTPUT ^the database demo_dev was not removed: run /aleogr:project-plan, which shows whether it is still there$
+OUTPUT "status": "failed"
+OUTPUT \{ "item": "removal: demo_dev", "reason": "manual", "how": "the database demo_dev was not removed: run /aleogr:project-plan, which shows whether it is still there" \}
+OUTPUT_NOT Removed the database|Nothing after the database|To bring it back|kept until|: removed$|"status": "updated"
+OUTPUT_NOT 403|required permissions|aleogr-shared-ab12|aleogr-copies/|p123456789012
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|demo-web@|p123456789012|@example\.com

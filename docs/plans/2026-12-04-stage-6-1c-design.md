@@ -31,6 +31,7 @@ The owner's answer to "what is removed": both cases. Now, throwaway test project
 - Removing the repository on GitHub. Taking an environment out leaves the code, the declaration and the repository.
 - Other environments than `dev` (none is built yet).
 - Taking `"database": true` off a component that stays declared (`project-declare component=<c> database=no`) while an environment is declared: refused in this part, with a sentence that says to take the component out instead (call of mine, after the builder check: the component keeps its account and would need its three settings removed, a new write on the service, and a confirmation of a fourth kind).
+  - Changed by the plan of 6.1c-1 ([plan](2026-12-04-stage-6-1c-1.md), approved by the owner on 2026-12-04): `database=no` is not refused. A component still declared that loses `"database": true` has its access removed (its two roles and its database user, under `confirmRemove=<c>`); its account and its service stay, as its running service's, and so do the service's three database settings: no new write on the service.
 
 ## Approaches considered
 

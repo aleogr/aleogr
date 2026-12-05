@@ -1,0 +1,10 @@
+# The image is not there: nothing is deleted.
+NOT_CALLED ^artifacts packages delete
+COUNT 1 ^artifacts packages list
+OUTPUT "status": "unchanged"
+OUTPUT "absent": \["old"\]
+OUTPUT ^The image old is not in the repository demo\.$
+NOT_CALLED ^artifacts (repositories|versions|tags|docker)
+NOT_CALLED ^(projects|iam|run |sql|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT ERROR:

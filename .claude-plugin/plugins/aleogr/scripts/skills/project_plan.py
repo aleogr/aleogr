@@ -21,6 +21,10 @@ as a function and get the same object:
   records marked with the project, to tell of what is there and no longer declared;
   step 13e (read_undeclared, stage 6.1b) lists every Cloud Run service of the GCP
   project, whenever step 13 ran, and reads the tooling's that are no longer declared;
+  step 13f (read_leftovers, stage 6.1c-1), once the services are as declared, reads what
+  a component that used the database leaves (its roles, its database user, its account),
+  the database no component uses any more and the images of the components no longer
+  declared;
 - deciding: the row functions (declaration_row, ..., addresses_row, secrets_row),
   rows(), status(),
   outputs() and pending() are pure functions of a Reads; decide() returns a Plan;
@@ -226,8 +230,6 @@ UNDECLARED_ITEM = "services no longer declared"
 CLOSES_UNDECLARED_LINE = ("The service %s is no longer declared and is open: project-apply "
                           "closes it at once.")
 # What the plan removes of a component, under the line REMOVES_LINE: an account that stays.
-KEPT_DATABASE_LINE = ("The account, the database user and the roles of %s stay: their "
-                      "removal is part 6.1c.")
 KEPT_LINE = ("The account of %s holds more than the tooling gave it, and stays: it needs "
              "attention.")
 # A component of the tooling's, no longer declared, that the plan does not remove.
@@ -247,7 +249,43 @@ POLICY_UNREAD_LINE = "Its access policy could not be read."
 # The proposal of a change that takes a component out (stage 6.1b).
 COMPONENT_REMOVES_LINE = ("Applying this after the merge removes the component %s: %s, "
                           "under confirmRemove.")
-DATABASE_STAYS_LINE = "Its account, its database user and its roles stay for part 6.1c."
+# Stage 6.1c-1: what a component that used the database leaves, its images, and the
+# database no longer used (step 13f). A declared component without the database that
+# still has its access, under a confirmation that names it; the database, under one that
+# names it.
+ACCESS_REMOVES_LINE = ("This plan removes the database access of %s (%s): project-apply runs "
+                       "it only with confirmRemove=%s.")
+# Under it: the service of a declared component keeps DB_INSTANCE, DB_NAME and DB_USER, since
+# no deploy takes a setting off (gcp_deploy-setup's --update-env-vars, the CI's image only).
+SETTINGS_KEPT_LINE = "Its service keeps its database settings."
+DATABASE_REMOVES_LINE = ("This plan removes the database %s, after a copy kept 30 days: "
+                         "project-apply runs it only with confirmRemove=%s.")
+DATABASE_REMOVES_IF_LINE = ("This plan removes the database %s if it exists, after a copy "
+                            "kept 30 days: project-apply runs it only with confirmRemove=%s.")
+ACCOUNT_WAITS_LINE = "The account of %s stays until its database user is removed."
+# The skills' own sentences of what is not the tooling's (gcp-cloud-sql_access-remove,
+# gcp-cloud-sql_database-remove, gcp-artifact-registry_images-remove).
+ROLES_CONDITION_LINE = ("The account of %s holds a role on the shared project under a "
+                        "condition, which this tooling never grants: it is not removed, and "
+                        "needs attention.")
+USER_OTHER_TYPE_LINE = ("A database user named as the account of %s is not of the IAM "
+                        "service-account type: it is never removed by this tooling, and needs "
+                        "attention.")
+COPIES_NOT_READY_LINE = ("The copies bucket of the shared project is not ready: run "
+                         "/aleogr:platform-plan, then /aleogr:platform-apply.")
+OTHER_IMAGE_LINE = ("The image %s is in the repository %s; its name is not a component's, so "
+                    "it is never removed by this tooling.")
+USERS_NOT_READ_LINE = "The database users were not read: the shared instance is %s."
+ACCESS_UNREAD_LINE = "The database access of %s was not read: nothing of it is removed."
+USERS_UNREAD_LINE = "The database user of %s was not read: it is not removed."
+DATABASE_UNREAD_LINE = "The database %s was not read: it is not removed."
+IMAGES_UNREAD_LINE = "The images of the repository %s were not read: none is removed."
+# The proposal of a change that takes the database off a component, or takes out the
+# last component with it.
+ACCESS_FOLDER_LINE = ("Applying this after the merge removes the database access of %s (its "
+                      "roles, its database user), under confirmRemove.")
+DATABASE_FOLDER_LINE = ("Applying this after the merge removes the database %s, after a copy "
+                        "kept 30 days, under confirmRemove.")
 CLOSED_AT_ONCE_LINE = "Its service is closed at once by this run."
 NOTHING_TO_DO = "nothing to do"
 NOTHING_FOR_DATABASE = "Nothing can be made for the database until the shared platform is ready."
@@ -982,6 +1020,18 @@ class Reads(object):
         self.services_listed = None
         self.undeclared_describe = None
         self.undeclared_removals = []
+        # Step 13f (stage 6.1c-1), after 13e: what a component that used the database
+        # leaves and its images. gcp-cloud-sql_access-remove mode=plan, five components
+        # a call, part=roles then part=users: [(components, result)]; gcp_deploy-remove
+        # mode=plan of the accounts left with no service: [(components, result)];
+        # gcp-cloud-sql_database-remove mode=plan; gcp-artifact-registry_images-remove
+        # list=yes, then mode=plan with the images it may remove.
+        self.access_roles = []
+        self.access_users = []
+        self.account_removals = []
+        self.database_removal = None
+        self.images_listed = None
+        self.images_removal = None
         # .claude/settings.json in this folder (settings_file_state); as declared until
         # the folder is read.
         self.settings_file = SETTINGS_AS_DECLARED
@@ -1147,7 +1197,11 @@ def read_declaration(r, caller):
         if d.components:
             wanted += [("maxInstances", "project.deploy.maxInstances", "scalar"),
                        ("cpu", "project.deploy.cpu", "scalar"),
-                       ("memory", "project.deploy.memory", "scalar")]
+                       ("memory", "project.deploy.memory", "scalar"),
+                       # Stage 6.1c-1: step 12a reads the shared project for every
+                       # declaration with a component (a removal needs its id).
+                       ("sharedProject", "platform.shared.project", "str"),
+                       ("instance", "platform.database.instance", "str")]
     if d.database_components:
         wanted += [("modules", "stacks.go.database.modules", "list"),
                    ("minVersion", "stacks.go.database.minVersion", "version"),
@@ -1461,18 +1515,19 @@ def read_environment(r, caller):
         # Step 13 is not run: go straight to step 14.
         return read_secrets(r, caller)
 
-    # Step 12a
-    if d.database_components and not too_long_users(r):
+    # Step 12a: for every declaration with a component (stage 6.1c-1: a removal needs
+    # the shared project's id). A failed read ends the plan here for a declaration with
+    # a database component; for one without, it is kept, and ends the plan only where a
+    # read needs the shared project (step 13b, step 13f), with the same sentence.
+    if not too_long_users(r):
         rows_so_far = [environment_row(r), apis_row(r), registry_row(r), identity_row(r)]
         if all(row[2] == NONE for row in rows_so_far):
             r.shared = caller.call(CLOUD, "gcp_environment-describe",
                                    {"project": r.values["sharedProject"], "platform": "shared"})
-            if _failed(r.shared):
-                sentence = (SHARED_AMBIGUOUS if cause(r.shared).startswith(
-                    "More than one GCP project") else SHARED_UNREADABLE)
-                r.failure = Failure(sentence, "database", _how(sentence))
+            if _failed(r.shared) and d.database_components:
+                r.failure = shared_failure(r.shared, "database")
                 return False
-            shared = _out(r.shared)
+            shared = _out(r.shared) if not _failed(r.shared) else {}
             services = shared.get("enabledServices")
             if (shared.get("exists") is True and isinstance(services, list)
                     and "sqladmin.googleapis.com" in services):
@@ -1484,7 +1539,7 @@ def read_environment(r, caller):
          "maxInstances": _scalar_text(r.values["maxInstances"]),
          "cpu": _scalar_text(r.values["cpu"]), "memory": _scalar_text(r.values["memory"]),
          "ciAccount": _out(r.identity).get("account"), "environment": "dev"}
-    if r.shared_project_id:
+    if r.shared_project_id and d.database_components:
         a["env"] = database_settings(d.name, d.database_names, r.shared_project_id,
                                      d.region, r.values["instance"], project_id)
         r.deploy_env = True
@@ -1510,7 +1565,7 @@ def read_environment(r, caller):
 
     # Step 13a
     missing = _out(r.deploy).get("missing") or []
-    if (r.shared_project_id and not any(n in missing for n in d.database_names)
+    if (r.shared_project_id and d.database_components and not any(n in missing for n in d.database_names)
             and services_row(r)[2] == NONE):
         accounts = ",".join(d.account(n, project_id) for n in d.database_names)
         r.database = caller.call(DB, "gcp-cloud-sql_database-describe", {
@@ -1524,6 +1579,12 @@ def read_environment(r, caller):
                     return read_secrets(r, caller)
             r.failure = _call_failure(r.database, "database")
             return False
+
+    # Step 13f (stage 6.1c-1), after 13e and 13a: what a component that used the
+    # database leaves, the database no longer used, and the images of the components no
+    # longer declared
+    if not read_leftovers(r, caller, a):
+        return False
 
     # Step 14
     return read_secrets(r, caller)
@@ -1553,11 +1614,9 @@ def read_addresses(r, caller):
         shared = r.address_shared = caller.call(
             CLOUD, "gcp_environment-describe",
             {"project": r.values["sharedProject"], "platform": "shared"})
-        if _failed(shared):
-            sentence = (SHARED_AMBIGUOUS if cause(shared).startswith(
-                "More than one GCP project") else SHARED_UNREADABLE)
-            r.failure = Failure(sentence, "addresses", _how(sentence))
-            return False
+    if _failed(shared):
+        r.failure = shared_failure(shared, "addresses")
+        return False
     shared_id = _out(shared).get("projectId")
     if _out(shared).get("exists") is not True or not shared_id:
         # No shared project: no secret holds the key.
@@ -1579,6 +1638,13 @@ def read_addresses(r, caller):
         return False
     r.dns_key = "ready"
     return True
+
+
+def shared_failure(result, item):
+    """The Failure of a read of the shared project that failed (steps 12a, 13b, 13f)."""
+    sentence = (SHARED_AMBIGUOUS if cause(result).startswith("More than one GCP project")
+                else SHARED_UNREADABLE)
+    return Failure(sentence, item, _how(sentence))
 
 
 def _host_states(listed, names, field, allowed):
@@ -1680,7 +1746,8 @@ def read_undeclared(r, caller, deploy_args):
     ended."""
     d = r.decl
     result = caller.call(CLOUD, "gcp_deploy-list",
-                         {"projectId": r.project_id, "project": d.name, "region": d.region})
+                         {"projectId": r.project_id, "project": d.name, "region": d.region,
+                          "accounts": "yes"})
     r.services_listed = result if isinstance(result, dict) else {"status": "failed"}
     if listed_services(r) is None:
         r.failure = _call_failure(r.services_listed, "services")
@@ -1926,15 +1993,19 @@ def component_hosts(r, component):
 
 
 def held_components(r):
-    """{component: why} of the components gcp_deploy-remove calls removable that the plan
-    does not remove: HOSTS_UNREAD when the mappings were not read (the addresses of a
-    component go before it, so they must be known), or the sorted hosts pointing at
-    it that the plan does not remove (a component goes only once every address of it
-    is removed or absent)."""
+    """{component: why} of the components no longer declared that the plan would remove
+    something of and does not: HOSTS_UNREAD when the mappings were not read (the
+    addresses of a component go before it, so they must be known), or the sorted hosts
+    pointing at it that the plan does not remove (a component goes only once every
+    address of it is removed or absent). A component with a service is one
+    gcp_deploy-remove calls removable; one with no service (stage 6.1c-1: an account
+    left, an image) is held by the same rule."""
     hosts_removed = set(removes(r))
+    candidates = removal_candidates(r)
+    entries = component_removals(r)
     out = {}
-    for n, x in component_removals(r).items():
-        if x.get("state") != REMOVABLE or n not in removal_candidates(r):
+    for n in leftover_names(r):
+        if n in candidates and (entries.get(n) or {}).get("state") != REMOVABLE:
             continue
         hosts = component_hosts(r, n)
         if hosts is None:
@@ -1947,22 +2018,383 @@ def held_components(r):
 
 
 def removed_components(r):
-    """The components the plan removes, sorted: the tooling's, no longer declared here
-    nor in the repository's copy, that gcp_deploy-remove calls removable, every
-    address of which the plan removes (or that has none). With the hosts of
-    removes(r), what confirmRemove must name, exactly."""
-    if r.failure:
-        return []
-    held = held_components(r)
-    candidates = removal_candidates(r)
-    return sorted(n for n, x in component_removals(r).items()
-                  if x.get("state") == REMOVABLE and n in candidates and n not in held)
+    """The components no longer declared that the plan removes something of, sorted:
+    the tooling's, no longer declared here nor in the repository's copy, every address
+    of which the plan removes (or that has none), with their pieces (leftover_pieces).
+    With the declared components whose database access goes, the database and the
+    hosts of removes(r), what confirmRemove must name, exactly."""
+    pieces = leftover_pieces(r)
+    return sorted(n for n in pieces if n not in r.decl.names)
+
+
+def access_removed(r):
+    """The declared components whose database access the plan removes, sorted (stage
+    6.1c-1)."""
+    pieces = leftover_pieces(r)
+    return sorted(n for n in pieces if n in r.decl.names)
 
 
 def removal_entries(r):
-    """outputs.removes: the components the plan removes, then its hosts, each sorted, as
-    confirmRemove names them."""
-    return removed_components(r) + removes(r)
+    """outputs.removes: the components the plan removes something of (those no longer
+    declared, and the declared ones whose database access goes), sorted, then the
+    database, then the hosts, sorted, as confirmRemove names them."""
+    database = database_removed(r)
+    return (sorted(removed_components(r) + access_removed(r))
+            + ([database] if database else []) + removes(r))
+
+
+# ---------------------------------------------------------------------------
+# Step 13f (stage 6.1c-1): what a component that used the database leaves (its two
+# roles on the shared project, its database user, its account), its images, and the
+# database no longer used.
+
+
+def read_leftovers(r, caller, deploy_args):
+    """Step 13f, after 13e and 13a, whenever 13e's list was read and the row services
+    has no action (as the addresses' own reads: a component no longer declared goes
+    only once its addresses are known, and a declared one loses its access only once
+    its service is as declared; that service keeps its database settings all the same,
+    DB_INSTANCE, DB_NAME and DB_USER, since no deploy takes a setting off, and the
+    plan says so: SETTINGS_KEPT_LINE). With the shared project found by step 12a
+    and components to look at (access_components): gcp-cloud-sql_access-remove
+    part=roles mode=plan, five a call (the shared project's policy, readable while the
+    instance is stopped); gcp_deploy-remove mode=plan of the accounts left with no
+    service, with usersGone naming them, so that the skill judges each account as the
+    run judges it once its user is gone (a plan removes nothing); part=users mode=plan,
+    which reads the instance first and the users only while it runs (a first call that
+    finds it not running ends these calls), when there is evidence, when step 13a read
+    the instance running, or when step 13a did not read it (a declaration without the
+    database); then, when the database is no longer used
+    (database_unused) and the instance runs, or is stopped and the leftovers are
+    evidence (evidence()), gcp-cloud-sql_database-remove mode=plan. Then, whether the
+    shared project was found or not, gcp-artifact-registry_images-remove list=yes with
+    the components of both declarations, and mode=plan with the images it may remove.
+    A read of the shared project that failed in step 12a ends the plan here, with its
+    sentence, only when a component no longer declared is to be looked at (the declared
+    ones' access is then not read). Every other call ends no plan:
+    one that fails leaves its pieces not read. False when the plan ended."""
+    d = r.decl
+    if listed_services(r) is None or services_row(r)[2] != NONE:
+        return True
+    look = access_components(r)
+    if r.shared is not None and _failed(r.shared):
+        # A declaration without a database component whose shared project could not be
+        # read (step 12a): the plan ends only for a component no longer declared, whose
+        # roles and user may be left; the declared ones' access is read next time.
+        if any(n not in d.names for n in look):
+            r.failure = shared_failure(r.shared, "removals")
+            return False
+        look = []
+    if look and r.shared_project_id:
+        base = {"sharedProjectId": r.shared_project_id, "instance": r.values["instance"],
+                "project": d.name, "projectId": r.project_id, "environment": ENVIRONMENT}
+        for batch in removal_batches(look):
+            r.access_roles.append((batch, caller.call(
+                DB, "gcp-cloud-sql_access-remove",
+                dict(base, components=",".join(batch), part="roles", mode="plan"))))
+        for batch in removal_batches(leftover_accounts(r)):
+            r.account_removals.append((batch, caller.call(CLOUD, "gcp_deploy-remove", {
+                "projectId": r.project_id, "project": d.name, "region": d.region,
+                "components": ",".join(batch), "ciAccount": deploy_args["ciAccount"],
+                "sharedProjectId": r.shared_project_id, "usersGone": ",".join(batch),
+                "mode": "plan"})))
+        known = instance_state(r)  # step 13a's read, for a declaration with the database
+        if evidence(r) or known == "running" or (known is None and r.database is None):
+            for batch in removal_batches(look):
+                result = caller.call(DB, "gcp-cloud-sql_access-remove",
+                                     dict(base, components=",".join(batch), part="users",
+                                          mode="plan"))
+                r.access_users.append((batch, result))
+                if _out(result).get("instanceState") != "running":
+                    break
+        state = instance_state_read(r)
+        if database_unused(r) and (state == "running" or (state == "stopped"
+                                                          and evidence(r))):
+            r.database_removal = caller.call(DB, "gcp-cloud-sql_database-remove", {
+                "sharedProjectId": r.shared_project_id, "instance": r.values["instance"],
+                "project": d.name, "environment": ENVIRONMENT, "mode": "plan"})
+    copy = repository_names(r)
+    declared = ",".join(sorted(set(d.names) | set(copy or [])))
+    a = {"projectId": r.project_id, "project": d.name, "region": d.region,
+         "declared": declared}
+    r.images_listed = caller.call(REGISTRY, "gcp-artifact-registry_images-remove",
+                                  dict(a, list="yes"))
+    names = image_candidates(r)
+    if names:
+        r.images_removal = caller.call(REGISTRY, "gcp-artifact-registry_images-remove",
+                                       dict(a, components=",".join(names), mode="plan"))
+    return True
+
+
+def listed_accounts(r):
+    """The components of the accounts gcp_deploy-list found with no service of the same
+    name (`accounts`), sorted, or None when they were not read or are not the skill's
+    (each `<project>-<component>`, a component's name, never the CI account's)."""
+    result = r.services_listed
+    if result is None or _failed(result):
+        return None
+    items = _out(result).get("accounts")
+    if not isinstance(items, list):
+        return None
+    out = []
+    for x in items:
+        n = x.get("component") if isinstance(x, dict) else None
+        if (not isinstance(n, str) or n in out or n == "ci"
+                or aleogr_common.component_of_service(x.get("name"), r.decl.name) != n):
+            return None
+        out.append(n)
+    return sorted(out)
+
+
+def leftover_accounts(r):
+    """The components no longer declared, here nor in the repository's copy, whose
+    account gcp_deploy-list found with no service, sorted ([] when the copy could not
+    be read: a component only this folder's change takes out is never removed before
+    the merge)."""
+    copy = repository_names(r)
+    if copy is None:
+        return []
+    return [n for n in listed_accounts(r) or [] if n not in r.decl.names and n not in copy]
+
+
+def access_off(r):
+    """The declared components without `"database": true` that the repository's copy
+    declares without it too, in the declaration's order: their database access, if they
+    have any, goes. A component the copy does not have yet, or still declares with the
+    database, keeps it until the merge; when the copy could not be read, every one
+    does."""
+    if r.repository_components is None:
+        return []
+    copy = dict((c["name"], c) for c in r.repository_components)
+    return [c["name"] for c in r.decl.components
+            if c.get("database") is not True and c["name"] in copy
+            and not copy[c["name"]]["database"]]
+
+
+def access_components(r):
+    """The components whose database access step 13f reads, sorted: the tooling's no
+    longer declared (a service, an account left), and the declared ones without the
+    database (access_off). Only a name whose account the tooling can have made
+    (`<project>-<component>`, 6 to 30 characters)."""
+    d = r.decl
+    names = set(removal_candidates(r)) | set(leftover_accounts(r)) | set(access_off(r))
+    return sorted(n for n in names
+                  if aleogr_common.component_of_service("%s-%s" % (d.name, n), d.name) == n)
+
+
+def database_unused(r):
+    """The database of dev is no longer used: neither this folder's declaration nor the
+    repository's copy declares a component with `"database": true` (the copy read)."""
+    if r.decl.database_components or r.repository_database_components is None:
+        return False
+    return not r.repository_database_components
+
+
+def image_candidates(r):
+    """The images the plan may remove, sorted: gcp-artifact-registry_images-remove's
+    `undeclaredPackages` (named as a component, not a declared one), never one the
+    repository's copy declares ([] when the copy could not be read, or the list is not
+    the skill's)."""
+    copy = repository_names(r)
+    result = r.images_listed
+    if copy is None or result is None or _failed(result):
+        return []
+    names = _out(result).get("undeclaredPackages")
+    if not isinstance(names, list) or not all(
+            isinstance(n, str) and aleogr_common.component_name_ok(n) for n in names):
+        return []
+    return sorted(set(n for n in names if n not in r.decl.names and n not in copy))
+
+
+def leftover_names(r):
+    """Every component no longer declared that step 13e or 13f found something of
+    (a service, an account left, an image), sorted."""
+    return sorted(set(removal_candidates(r)) | set(leftover_accounts(r))
+                  | set(image_candidates(r)))
+
+
+ROLE_STATES = ("removable", "absent", ATTENTION)
+USER_STATES = ("removable", "absent", ATTENTION, "not-read")
+IMAGE_STATES = ("removable", "absent")
+INSTANCE_STATES = ("running", "stopped", "starting", "creating", "unknown")
+
+
+def _entries(calls, states, key="state"):
+    """{component: its entry} of one skill's answers in mode=plan: an entry must be one
+    of its call's components, once, with a state of the skill; a call that failed gives
+    none of its components (they are not read)."""
+    out = {}
+    for batch, result in calls:
+        if _failed(result):
+            continue
+        entries = _out(result).get("components")
+        for x in entries if isinstance(entries, list) else []:
+            if (isinstance(x, dict) and x.get("component") in batch
+                    and x["component"] not in out and x.get(key) in states):
+                out[x["component"]] = x
+    return out
+
+
+def roles_read(r):
+    return _entries(r.access_roles, ROLE_STATES)
+
+
+def users_read(r):
+    return _entries(r.access_users, USER_STATES)
+
+
+def accounts_read(r):
+    """{component: gcp_deploy-remove's entry} of the accounts left with no service."""
+    out = {}
+    for batch, result in r.account_removals:
+        entries = _out(result).get("components")
+        for x in entries if isinstance(entries, list) else []:
+            if (isinstance(x, dict) and x.get("component") in batch
+                    and x["component"] not in out
+                    and x.get("state") in COMPONENT_STATES
+                    and x.get("account") in ACCOUNT_PIECES):
+                out[x["component"]] = x
+    return out
+
+
+def images_read(r):
+    result = r.images_removal
+    if result is None or _failed(result):
+        return {}
+    return dict((n, x["state"]) for n, x in _entries(
+        [(image_candidates(r), result)], IMAGE_STATES).items())
+
+
+def instance_state_read(r):
+    """The shared instance's state as part=users read it, or None."""
+    for _batch, result in r.access_users:
+        state = _out(result).get("instanceState")
+        if not _failed(result) and state in INSTANCE_STATES:
+            return state
+    return None
+
+
+def evidence(r):
+    """The components whose leftovers, read while the instance is stopped, say that they
+    used the database, sorted: an account holding roles/cloudsql.client or
+    roles/cloudsql.instanceUser on the shared project as the tooling gives them
+    (`removable`; a role under a condition needs attention, is never removed, and is no
+    evidence), or an account left with no service (unless gcp_deploy-remove reads it as
+    holding more than the tooling gave it: it needs attention, and is no evidence). Only
+    on such evidence does a plan propose to start a stopped instance."""
+    look = set(access_components(r))
+    out = set(n for n, x in roles_read(r).items() if x["state"] == "removable")
+    accounts = accounts_read(r)
+    out |= set(n for n in leftover_accounts(r)
+               if (accounts.get(n) or {}).get("account") != "kept")
+    return sorted(out & look)
+
+
+def leftover_pieces(r):
+    """{component: its pieces} of every component the plan removes something of, each
+    in the order a run removes them: `service`, `roles`, `user`, `account`, `images`
+    (stage 6.1c-1). A component no longer declared, held by its addresses
+    (held_components), or whose service gcp_deploy-remove read as blocked or failed (or
+    did not name), gives nothing; a declared one (access_off) gives only its roles and
+    its user.
+
+    - `roles`: part=roles read them held;
+    - `user`: part=users read it (`removable`), or the instance is stopped and the
+      component's own leftovers are evidence (its user is then removed if it exists);
+    - `account`: gcp_deploy-remove calls the account of a service removable (6.1b's
+      rule); or it is `kept-database` (or an account left, `removable` or
+      `kept-database`) and its user goes or was read absent, and nothing of its access
+      needs attention: the run removes it after its user;
+    - `images`: the image is in the repository."""
+    if r.failure or r.decl is None:
+        return {}
+    candidates = removal_candidates(r)
+    entries = component_removals(r)
+    accounts = accounts_read(r)
+    held = held_components(r)
+    roles, users, images = roles_read(r), users_read(r), images_read(r)
+    state = instance_state_read(r)
+    own = set(evidence(r))
+    out = {}
+    for n in leftover_names(r) + access_off(r):
+        declared = n in r.decl.names
+        pieces = []
+        account = None
+        if not declared:
+            if n in held:
+                continue
+            if n in candidates:
+                x = entries.get(n)
+                if x is None or x.get("state") in ("failed", BLOCKED):
+                    continue
+                if x.get("service") == REMOVABLE:
+                    pieces.append("service")
+                account = x.get("account")
+            else:
+                x = accounts.get(n)
+                if x is not None and x.get("state") != "failed":
+                    account = x.get("account")
+        role = (roles.get(n) or {}).get("state")
+        if role == REMOVABLE:
+            pieces.append("roles")
+        user = (users.get(n) or {}).get("state")
+        cleared = user in (REMOVABLE, "absent")
+        if user == REMOVABLE:
+            pieces.append("user")
+        elif state == "stopped" and n in own and user in (None, "not-read"):
+            pieces.append("user")
+            cleared = True
+        attention = ATTENTION in (role, user)
+        if not declared:
+            if account == REMOVABLE and n in candidates:
+                pieces.append("account")
+            elif account in (REMOVABLE, "kept-database") and cleared and not attention:
+                pieces.append("account")
+            if images.get(n) == REMOVABLE:
+                pieces.append("images")
+        if pieces:
+            out[n] = pieces
+    return out
+
+
+def users_unsure(r):
+    """The components whose database user the plan removes without having read it (the
+    instance stopped): it is removed if it exists."""
+    users = users_read(r)
+    return sorted(n for n, pieces in leftover_pieces(r).items()
+                  if "user" in pieces and (users.get(n) or {}).get("state") != REMOVABLE)
+
+
+def database_removed(r):
+    """The database the plan removes (stage 6.1c-1), or None: gcp-cloud-sql_database-remove
+    read it `removable`, or did not read it (`not-read`, the instance stopped, with
+    evidence), with the copies bucket as declared."""
+    result = r.database_removal
+    if r.failure or result is None or _failed(result):
+        return None
+    o = _out(result)
+    if o.get("database") != r.decl.database or o.get("copies") != AS_DECLARED:
+        return None
+    if o.get("state") == REMOVABLE or (o.get("state") == "not-read"
+                                       and o.get("instanceState") == "stopped"):
+        return o["database"]
+    return None
+
+
+def database_unsure(r):
+    return bool(database_removed(r)) and _out(r.database_removal).get("state") != REMOVABLE
+
+
+def removal_start(r):
+    """A removal needs the stopped instance: a user or the database not read."""
+    return instance_state_read(r) == "stopped" and bool(users_unsure(r) or database_unsure(r))
+
+
+def removal_output(r):
+    """outputs.removal (stage 6.1c-1), beside outputs.removes: each component's pieces,
+    the database removed (or None) and whether the run starts the stopped instance."""
+    return {"pieces": leftover_pieces(r), "database": database_removed(r),
+            "start": removal_start(r)}
 
 
 def not_tooling(r):
@@ -2758,7 +3190,9 @@ def not_declared_lines(r):
     needs; then the hosts with a piece that is not the tooling's, what removes each,
     for the owner; then the hosts one of whose pieces was not read."""
     if r.listed is None:
-        return []
+        # Stage 6.1c-1: no host and no component no longer declared is removed without
+        # the mappings; a declared component's database access and the database are.
+        return removes_lines(r)
     out = []
     unread = []
     if listed_mappings(r) is None:
@@ -2801,29 +3235,106 @@ def not_declared_lines(r):
     return out
 
 
+PIECE_WORDS = (("service", "its service"), ("roles", "its roles"),
+               ("user", "its database user"), ("account", "its account"),
+               ("images", "its images"))
+
+
+def _pieces_text(r, n, pieces):
+    unsure = users_unsure(r)
+    words = []
+    for piece, word in PIECE_WORDS:
+        if piece in pieces:
+            words.append(word + (" if it exists" if piece == "user" and n in unsure
+                                 else ""))
+    return ", ".join(words)
+
+
 def removes_lines(r):
-    """The line of what the plan removes, with the confirmation it needs: the components
-    (stage 6.1b), each with what of it goes, and the hosts, in one sentence; then, for
-    each component, the sentence of an account that stays."""
+    """The lines of what the plan removes, with the confirmation it needs: the components
+    no longer declared (stage 6.1b), each with what of it goes, and the hosts, in one
+    sentence; the database access of each declared component that loses it (with the
+    line that its service keeps its database settings), and the database (stage
+    6.1c-1), each in its own; the start's cost line when the run starts
+    the stopped instance; then what stays, and why."""
     components, hosts = removed_components(r), removes(r)
-    if not components and not hosts:
+    pieces = leftover_pieces(r)
+    out = []
+    if components or hosts:
+        what = ["the component %s (%s)" % (n, _pieces_text(r, n, pieces[n]))
+                for n in components]
+        if hosts:
+            what.append(addresses_text(hosts))
+        out.append(REMOVES_LINE % (_and(what), ",".join(components + hosts)))
+    for n in access_removed(r):
+        out.append(ACCESS_REMOVES_LINE % (n, _pieces_text(r, n, pieces[n]), n))
+        out.append(SETTINGS_KEPT_LINE)
+    database = database_removed(r)
+    if database:
+        out.append((DATABASE_REMOVES_IF_LINE if database_unsure(r) else DATABASE_REMOVES_LINE)
+                   % (database, database))
+    if removal_start(r):
+        out.append(START_LINE)
+    return out + leftover_lines(r)
+
+
+def leftover_lines(r):
+    """What of the components no longer declared, of the declared ones' database access,
+    of the database and of the images stays, and why: an account that holds more than
+    the tooling gave it, an account that waits for its user, a role or a user that is
+    not the tooling's, a copies bucket that is not ready, a read that failed, an image
+    whose name is not a component's."""
+    if r.failure or r.decl is None:
         return []
-    what = []
+    d = r.decl
+    out = []
+    pieces = leftover_pieces(r)
+    held = held_components(r)
     entries = component_removals(r)
-    for n in components:
-        x = entries[n]
-        pieces = [p for p, key in (("its service", "service"), ("its account", "account"))
-                  if x.get(key) == REMOVABLE]
-        what.append("the component %s (%s)" % (n, ", ".join(pieces)))
-    if hosts:
-        what.append(addresses_text(hosts))
-    out = [REMOVES_LINE % (_and(what), ",".join(components + hosts))]
-    for n in components:
-        account = entries[n].get("account")
-        if account == "kept-database":
-            out.append(KEPT_DATABASE_LINE % n)
-        elif account == "kept":
+    accounts = accounts_read(r)
+    roles, users = roles_read(r), users_read(r)
+    own = evidence(r)
+    for n in leftover_names(r):
+        if n in held:
+            continue
+        x = entries.get(n) if n in removal_candidates(r) else accounts.get(n)
+        account = (x or {}).get("account")
+        if x is not None and n in removal_candidates(r) and x.get("state") in (
+                "failed", BLOCKED):
+            continue
+        if account == "kept":
             out.append(KEPT_LINE % n)
+        elif account in (REMOVABLE, "kept-database") and "account" not in pieces.get(n, []):
+            out.append(ACCOUNT_WAITS_LINE % n)
+    for n in access_components(r):
+        if (roles.get(n) or {}).get("state") == ATTENTION:
+            out.append(ROLES_CONDITION_LINE % n)
+        if (users.get(n) or {}).get("state") == ATTENTION:
+            out.append(USER_OTHER_TYPE_LINE % n)
+    unread = [n for batch, result in r.access_roles if _failed(result) for n in batch]
+    if unread:
+        out.append(ACCESS_UNREAD_LINE % ", ".join(unread))
+    state = instance_state_read(r)
+    if own and (state is None or state not in ("running", "stopped")):
+        # Evidence, and the users not read: said, never removed.
+        if state is None:
+            out.append(USERS_UNREAD_LINE % ", ".join(own))
+        else:
+            out.append(USERS_NOT_READ_LINE % state)
+    result = r.database_removal
+    if result is not None:
+        o = _out(result)
+        if _failed(result):
+            out.append(DATABASE_UNREAD_LINE % d.database)
+        elif o.get("state") in (REMOVABLE, "not-read") and o.get("copies") != AS_DECLARED:
+            out.append(COPIES_NOT_READY_LINE)
+    for result in (r.images_listed, r.images_removal):
+        if result is not None and _failed(result):
+            out.append(IMAGES_UNREAD_LINE % d.name)
+            break
+    others = _out(r.images_listed).get("otherPackages") if r.images_listed else None
+    if isinstance(others, list) and not _failed(r.images_listed):
+        out += [OTHER_IMAGE_LINE % (x, d.name) for x in others if isinstance(x, str)]
     return out
 
 
@@ -2857,6 +3368,14 @@ def undeclared_lines(r):
         elif (x.get("state") == BLOCKED and x.get("reason") == "not-closed"
               and n not in closing):
             out.append(UNDECLARED_NOT_CLOSED_LINE % service)
+    for n in leftover_names(r):
+        # Stage 6.1c-1: an account left or an image, of a component with no service.
+        if n in held and n not in removal_candidates(r):
+            if held[n] == HOSTS_UNREAD:
+                out.append(HELD_UNREAD_LINE % n)
+            else:
+                out.append(HELD_LINE % (n, addresses_text(held[n]),
+                                        "is" if len(held[n]) == 1 else "are"))
     listed = dict((x["name"], x) for x in undeclared_services(r))
     for name in not_tooling(r):
         out.append(NOT_TOOLING_LINE % name)
@@ -2873,14 +3392,21 @@ def removals_row(r):
     """The row of what the plan removes, or None when it removes nothing: the
     components (stage 6.1b), then the addresses."""
     c, n = len(removed_components(r)), len(removes(r))
-    if not c and not n:
+    access, database = access_removed(r), database_removed(r)
+    if not c and not n and not access and not database:
         return None
     parts = []
     if c:
         parts.append("%d component%s" % (c, "" if c == 1 else "s"))
     if n:
         parts.append("%d address%s" % (n, "" if n == 1 else "es"))
-    return ("removals", "%s no longer declared" % " and ".join(parts), "remove")
+    states = ["%s no longer declared" % " and ".join(parts)] if parts else []
+    if access:
+        # Stage 6.1c-1: a declared component that no longer uses the database.
+        states.append("the database access of %s" % ", ".join(access))
+    if database:
+        states.append("the database %s" % database)
+    return ("removals", ", ".join(states), "remove")
 
 
 def undeclared_row(r):
@@ -2941,6 +3467,25 @@ def folder_removes_lines(r):
     hosts = [h for h in r.folder_removes or [] if h not in theirs]
     if hosts:
         out.append(FOLDER_REMOVES_LINE % addresses_text(hosts))
+    return out + database_off_lines(r)
+
+
+def database_off_lines(r):
+    """Stage 6.1c-1: the proposal's sentences of a change that takes `"database": true`
+    off a component the repository's copy declares with it (its access goes), and of
+    one that leaves no component with it (the database goes, after its copy). Only when
+    both declarations have environments."""
+    d = r.decl
+    if (not r.repository_environments or not d.environments
+            or r.repository_components is None):
+        return []
+    out = []
+    for c in r.repository_components:
+        x = [y for y in d.components if y["name"] == c["name"]]
+        if c["database"] and x and x[0].get("database") is not True:
+            out.append(ACCESS_FOLDER_LINE % c["name"])
+    if r.repository_database_components and not d.database_components:
+        out.append(DATABASE_FOLDER_LINE % d.database)
     return out
 
 
@@ -2954,26 +3499,25 @@ def _and(words):
 
 def component_removes_lines(r):
     """For each component the change takes out, what applying it after the merge
-    removes, under confirmRemove: its service, its account (not a database
-    component's, whose account stays for part 6.1c, said in a sentence of its own) and
-    its addresses; and, when the repository's copy declares it public, that its service
-    is closed at once by this run (it is in `closes`). Only when both declarations
-    have environments: without one there is no service, or nothing removes it."""
+    removes, under confirmRemove: its service, a database component's roles and
+    database user (stage 6.1c-1), its account and its addresses; and, when the
+    repository's copy declares it public, that its service is closed at once by this
+    run (it is in `closes`). Only when both declarations have environments: without one
+    there is no service, or nothing removes it."""
     if not r.repository_environments or not r.decl.environments:
         return []
     out = []
     for c in components_removed(r):
         n = c["name"]
         parts = ["its service"]
-        if not c["database"]:
-            parts.append("its account")
+        if c["database"]:
+            parts += ["its roles", "its database user"]
+        parts.append("its account")
         hosts = r.copy_hosts.get(n, [])
         if hosts:
             parts.append("its address%s %s" % ("" if len(hosts) == 1 else "es",
                                                ", ".join(hosts)))
         out.append(COMPONENT_REMOVES_LINE % (n, _and(parts)))
-        if c["database"]:
-            out.append(DATABASE_STAYS_LINE)
         if c["public"] and n in closes(r):
             out.append(CLOSED_AT_ONCE_LINE)
     return out
@@ -3006,8 +3550,11 @@ def outputs(r, items):
             out["notDeclared"] = entries
         if removal_entries(r):
             # Only when the plan removes something: what confirmRemove must name, the
-            # components (stage 6.1b), then the hosts.
+            # components (stage 6.1b), then the database (stage 6.1c-1), then the hosts;
+            # and, beside it, each component's pieces, the database and whether the run
+            # starts the stopped instance for the removal.
             out["removes"] = removal_entries(r)
+            out["removal"] = removal_output(r)
         if closes_undeclared(r):
             # Stage 6.1b: the tooling's services no longer declared that are open.
             out["closesUndeclared"] = closes_undeclared(r)
@@ -3315,7 +3862,8 @@ def _lines_under(p):
             out.append(NOT_READ_UNKNOWN_LINE)
         if database[2] == "create":
             if state == "stopped" and components[1] != NEEDS_GO:
-                out.append(START_LINE)
+                if START_LINE not in out:  # said once, with a removal's start too
+                    out.append(START_LINE)
             elif state == "starting":
                 out.append(STARTING_LINE)
             elif state == "creating":

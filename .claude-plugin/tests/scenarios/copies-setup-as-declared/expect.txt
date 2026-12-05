@@ -1,0 +1,14 @@
+# The bucket as declared, Google's four legacy bindings beside the instance's two roles:
+# nothing is written.
+CALLED ^storage buckets list --project=aleogr-shared-ab12 --format=json$
+CALLED ^storage buckets get-iam-policy gs://aleogr-shared-ab12-aleogr-copies --format=json$
+NOT_CALLED ^storage buckets (create|add-iam-policy-binding)
+OUTPUT "status": "unchanged"
+OUTPUT "state": "as declared"
+OUTPUT ^The copies bucket of the shared project is as declared: the instance aleogr-shared writes a copy in it and reads it back, and a copy is kept 30 days\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^storage (buckets (update|delete|remove-iam-policy-binding|set-iam-policy)|objects|rm|cp)
+NOT_CALLED --role=roles/storage\.(objectAdmin|admin)|--member=(user|group|allUsers)
+OUTPUT_NOT ERROR:|404
+RESULT_NOT aleogr-shared-ab12|aleogr-copies|@|gserviceaccount|p123456789012
+OUTPUT_NOT aleogr-shared-ab12|gs://|gserviceaccount

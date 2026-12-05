@@ -1,0 +1,17 @@
+# Everything of the platform exists, the copies bucket of the shared project included
+# (stage 6.1c-1): its row, after the instance's, is as declared / none, and the plan has
+# nothing to do. The bucket and its policy are read; nothing is made, and the answer names
+# neither the bucket nor an account.
+CALLED ^storage buckets describe gs://aleogr-shared-zz99-aleogr-copies --format=json$
+CALLED ^storage buckets list --project=aleogr-shared-zz99 --format=json$
+CALLED ^storage buckets get-iam-policy gs://aleogr-shared-zz99-aleogr-copies --format=json$
+ORDER ^storage buckets describe >> ^storage buckets get-iam-policy
+NOT_CALLED ^storage buckets (create|add-iam-policy-binding|update|delete)
+NOT_CALLED (create|^services enable|patch|add-iam-policy-binding|update|^secrets versions add)
+OUTPUT ^\| copies \| as declared \| none \|$
+OUTPUT "item": "copies", "state": "as declared", "action": "none"
+OUTPUT "status": "unchanged"
+OUTPUT ^nothing to do$
+OUTPUT_NOT ^Copies of removed databases
+OUTPUT_NOT aleogr-copies
+OUTPUT_NOT gcp-sa-cloud-sql

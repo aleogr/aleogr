@@ -24,6 +24,13 @@ and its scenarios (deploy-list-*).
    any role. A policy that cannot be read is null, the service is named in
    `policyUnread` and its line says so; the list is still `unchanged`. For a service of
    the tooling's it is null: gcp_deploy-describe reads those.
+5. Only with `accounts=yes` (stage 6.1c-1), a second read, `gcloud iam service-accounts
+   list --project=... --format=json`, and the output `accounts`: the accounts of the GCP
+   project named `<project>-<component>` (the rule of component names, as a service's;
+   `<project>-ci` excluded) that no service of the list has the name of, sorted, each
+   `{"name", "component"}`; any other account is not named. A list that fails or is not
+   understood ends `failed`, with `accounts` null. Without the argument the output has
+   no `accounts` and the read does not run.
 
 The answer and the block hold the services' names and the components, and nothing else
 of what Google answers: never an account, a label's value, a setting's value, a member or
@@ -40,6 +47,7 @@ ACTION = "deploy-list"
 RESULT_MODE = "plan"  # the skill has no mode: its block always says plan
 
 REQUIRED = ("projectId", "project", "region")
+CI = "ci"
 
 _PROJECT_ID = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 _PROJECT = re.compile(r"[a-z](?:[a-z0-9-]{0,12}[a-z0-9])?")
@@ -65,6 +73,9 @@ TOOLING_LINE = "The service %s is this tooling's, of the component %s."
 OTHER_LINE = "The service %s is not this tooling's."
 OPEN_LINE = "It lets in everyone (allUsers or allAuthenticatedUsers)."
 POLICY_UNREAD = "Its access policy could not be read."
+ACCOUNT_LINE = "The account %s has no service: it is left from the component %s."
+ACCOUNTS_FAILED = ("The service accounts of %s could not be read. Check that the active gcloud "
+                   "account may read them.")
 
 
 def list_command(project_id, region):
@@ -75,6 +86,11 @@ def list_command(project_id, region):
 def policy_command(project_id, region, service):
     return ["gcloud", "run", "services", "get-iam-policy", service,
             "--project=%s" % project_id, "--region=%s" % region, "--format=json"]
+
+
+def accounts_command(project_id):
+    return ["gcloud", "iam", "service-accounts", "list", "--project=%s" % project_id,
+            "--format=json"]
 
 
 def validate(args):
@@ -95,6 +111,8 @@ def validate(args):
         ok = False
     if region and not _REGION.fullmatch(region):
         problems.append("region is not a Google Cloud region name (such as us-central1).")
+    if "accounts" in args and args["accounts"] != "yes":
+        problems.append("accounts must be yes.")
     environment = None
     if ok:
         environment = common.environment_of(project_id, project)
@@ -192,22 +210,60 @@ def read_policy(ctx, project_id, region, service):
     return data if isinstance(data, dict) else None
 
 
-def failed_outputs():
-    """`services` is null, never an empty list: nothing is known of the services."""
-    return {"services": None, "policyUnread": []}
+def parse_accounts(text, project_id):
+    """The ids of the accounts of `project_id` from the read's standard output (an empty
+    answer is no account); None for anything that is not a JSON list of objects."""
+    if not text.strip():
+        return []
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    suffix = "@%s.iam.gserviceaccount.com" % project_id
+    ids = []
+    for item in data:
+        if not isinstance(item, dict):
+            return None
+        email = item.get("email")
+        if isinstance(email, str) and email.endswith(suffix):
+            ids.append(email[:-len(suffix)])
+    return ids
+
+
+def left_accounts(ids, project, services):
+    """[{"name", "component"}], sorted: the accounts `<project>-<component>` with no
+    service of the same name, `<project>-ci` excluded."""
+    left = []
+    for name in sorted(set(ids)):
+        component = common.component_of_service(name, project)
+        if component is None or component == CI or name in services:
+            continue
+        left.append({"name": name, "component": component})
+    return left
 
 
 def run(args, ctx):
     problems, environment = validate(args)
+    with_accounts = args.get("accounts") == "yes"
+
+    def outputs(services, unread, accounts=None):
+        """`services` null (never an empty list) when nothing is known of them."""
+        o = {"services": services, "policyUnread": unread}
+        if with_accounts:
+            o["accounts"] = accounts
+        return o
+
     if problems:
-        return ctx.failed(problems, failed_outputs())
+        return ctx.failed(problems, outputs(None, []))
     project_id, project, region = args["projectId"], args["project"], args["region"]
     c = ctx.read(list_command(project_id, region))
     if not c.ok:
-        return ctx.failed(READ_FAILED % (project_id, region), failed_outputs())
+        return ctx.failed(READ_FAILED % (project_id, region), outputs(None, []))
     found = parse_services(c.out)
     if found is None:
-        return ctx.failed(ANSWER_FAILED % (project_id, region), failed_outputs())
+        return ctx.failed(ANSWER_FAILED % (project_id, region), outputs(None, []))
 
     services, unread, lines, resources = [], [], [], []
     for name in sorted(found):
@@ -232,5 +288,14 @@ def run(args, ctx):
         services.append(entry)
     if not services:
         lines.append(NONE_LINE % (project_id, region))
-    return ctx.result("unchanged", {"services": services, "policyUnread": unread},
+    accounts = None
+    if with_accounts:
+        a = ctx.read(accounts_command(project_id))
+        ids = parse_accounts(a.out, project_id) if a.ok else None
+        if ids is None:
+            return ctx.failed(lines + [ACCOUNTS_FAILED % project_id],
+                              outputs(services, unread), resources=resources)
+        accounts = left_accounts(ids, project, found)
+        lines += [ACCOUNT_LINE % (x["name"], x["component"]) for x in accounts]
+    return ctx.result("unchanged", outputs(services, unread, accounts),
                       resources=resources, lines=lines)

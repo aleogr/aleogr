@@ -1,0 +1,6 @@
+[
+  {
+    "storage_url": "gs://aleogr-shared-ab12-tfstate/",
+    "name": "aleogr-shared-ab12-tfstate"
+  }
+]

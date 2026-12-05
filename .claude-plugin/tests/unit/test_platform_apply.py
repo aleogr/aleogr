@@ -59,6 +59,15 @@ STOP_HOW = ("/aleogr-db-gcp-cloud-sql:gcp-cloud-sql_instance-stop projectId=%s "
             "instance=aleogr-shared" % PID)
 DESCRIBE_HOW = ("/aleogr-db-gcp-cloud-sql:gcp-cloud-sql_instance-describe projectId=%s "
                 "instance=aleogr-shared" % PID)
+COPIES_UNREAD = ("The copies bucket of the shared project could not be read; nothing was "
+                 "changed.")
+COPIES_ATTENTION = ("The copies bucket of the shared project needs attention: its access "
+                    "policy is not what this tooling makes. It is never changed by this "
+                    "tooling, and no copy is written to it.")
+COPIES_ITEM = {"item": "copies", "reason": "needs attention",
+               "how": "look at the copies bucket of the shared project in the Cloud Storage "
+                      "page of the shared project: its access policy is not what this tooling "
+                      "makes, and this tooling never changes it"}
 CREATE_ARGS = {"projectId": PID, "instance": "aleogr-shared", "platform": "shared",
                "mode": "apply", "confirm": "yes", "version": "POSTGRES_18",
                "tier": "db-f1-micro", "edition": "enterprise", "region": "us-central1",
@@ -90,6 +99,9 @@ class Cloud(object):
         # A platform with no project has no secret.
         self.secret = "stored" if state.get("project", True) else None
         self.key = "ready"
+        # The copies bucket: "as declared", None (missing), "incomplete" (a role missing),
+        # "attention", "unread". A platform with no instance has no bucket.
+        self.copies = "as declared" if state.get("instance", "stopped") is not None else None
         for k, v in state.items():
             setattr(self, k, v)
         self.calls = []  # (skill, args) of the steps (not the plan's reads)
@@ -141,7 +153,31 @@ class Cloud(object):
             if self.instance is None:
                 return res(exists=False, state=None)
             return res(exists=True, state=self.instance)
+        if name == "gcp-cloud-sql_copies-setup":
+            assert args == {"sharedProjectId": PID, "instance": "aleogr-shared",
+                            "region": "us-central1", "mode": "plan"}, args
+            return self.copies_result()
         raise AssertionError(name)
+
+    def copies_result(self):
+        if self.copies == "unread":
+            return res("failed", answer=[COPIES_UNREAD], state=None, bucketExists=None,
+                       missing=[], differs=[])
+        if self.copies == "attention":
+            return res("blocked", answer=[COPIES_ATTENTION], pending=[COPIES_ITEM],
+                       state="needs attention", bucketExists=True, missing=[],
+                       differs=["its access policy"])
+        if self.copies == "incomplete":
+            return res("would-update", answer=["A run with mode=apply would let ..."],
+                       state="missing", bucketExists=True,
+                       missing=["roles/storage.objectViewer"], differs=[])
+        if self.copies is None:
+            return res("would-update", answer=["The copies bucket of the shared project does "
+                                               "not exist."], state="missing",
+                       bucketExists=False, missing=["bucket", "roles/storage.objectCreator",
+                                                    "roles/storage.objectViewer"], differs=[])
+        return res(answer=["The copies bucket of the shared project is as declared."],
+                   state="as declared", bucketExists=True, missing=[], differs=[])
 
     # -- the steps -----------------------------------------------------------
     def step(self, name, args):
@@ -181,6 +217,16 @@ class Cloud(object):
             return res("created", answer=["Creating the instance takes several minutes.",
                                           "The Cloud SQL instance was created and is now "
                                           "stopped."], exists=True, state="stopped")
+        if name == "gcp-cloud-sql_copies-setup":
+            assert args == {"sharedProjectId": PID, "instance": "aleogr-shared",
+                            "region": "us-central1", "mode": "apply"}, args
+            assert self.instance is not None, "the bucket is made after the instance"
+            if self.copies in (None, "incomplete"):
+                self.copies = "as declared"
+                return res("updated", answer=["Made the copies bucket of the shared project "
+                                              "in us-central1, copies kept 30 days."],
+                           state="as declared", bucketExists=True, missing=[], differs=[])
+            return self.copies_result()
         if name == "gcp_login-setup":
             if self.login:
                 return res(prepared=True)
@@ -456,11 +502,12 @@ class TestSteps(unittest.TestCase):
         self.assertEqual(args["gcp_secret-setup"], SECRET_ARGS)
         # The key is not stored yet: pending, whatever the run created.
         self.assertEqual(h.block["status"], "pending")
-        self.assertEqual(h.lines[:7], ["%s: %s" % (n, s) for n, s in (
+        self.assertEqual(h.lines[:8], ["%s: %s" % (n, s) for n, s in (
             ("gcp_environment-create", "created"), ("gcp_services-enable", "updated"),
             ("gcp_budget-alert-setup", "created"), ("gcp-cloud-sql_instance-switch-setup",
                                                     "created"),
-            ("gcp-cloud-sql_instance-create", "created"), ("gcp_login-setup", "updated"),
+            ("gcp-cloud-sql_instance-create", "created"),
+            ("gcp-cloud-sql_copies-setup", "updated"), ("gcp_login-setup", "updated"),
             ("gcp_secret-setup", "created"))])
         self.assertEqual(h.block["pending"], [LOGIN_ITEM, DNS_ITEM])
         self.assertNotIn("nothing to do", h.lines)
@@ -479,7 +526,8 @@ class TestSteps(unittest.TestCase):
         cloud = Cloud(switch=False, instance=None)
         run(cloud)
         self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-switch-setup",
-                                        "gcp-cloud-sql_instance-create"])
+                                        "gcp-cloud-sql_instance-create",
+                                        "gcp-cloud-sql_copies-setup"])
 
     def test_a_pending_switch_stops_before_the_instance(self):
         cloud = Cloud(switch=False, instance=None)
@@ -626,16 +674,18 @@ class TestContinue(unittest.TestCase):
         self.assertTrue(carry["changed"])
 
     def test_a_continuation_plans_again_and_ends_as_one_command(self):
-        one = run(Cloud(project=False, services=False, budget=False, switch=False,
-                        instance=None, login=False))
-        cloud = Cloud(project=False, services=False, budget=False, switch=False,
-                      instance=None, login=False)
+        # The shared project exists: with the copies bucket's step, a run of one step per
+        # command from nothing would need nine commands (eight steps and the last plan).
+        one = run(Cloud(services=False, budget=False, switch=False, instance=None,
+                        login=False, secret=None))
+        cloud = Cloud(services=False, budget=False, switch=False, instance=None,
+                      login=False, secret=None)
         runs = until_done(cloud, lambda: FakeCtx(step=False))
         self.assertGreater(len(runs), 2)
         last = runs[-1]
         self.assertEqual(last.lines, one.lines)
         self.assertEqual(last.block, one.block)
-        self.assertEqual(names(cloud), list(skill.SKILLS))  # nothing made twice
+        self.assertEqual(names(cloud), list(skill.SKILLS[1:]))  # nothing made twice
 
     def test_login_is_not_run_again(self):
         cloud = Cloud(login=False)
@@ -1060,6 +1110,7 @@ class TestOnlyTheSecretApiMissing(unittest.TestCase):
             "budget alert": ("exists", "none"),
             "database switch": ("ready", "none"),
             "database instance": ("exists, stopped", "none"),
+            "copies": ("as declared", "none"),
             "login": ("prepared", "none"),
             "dns": ("not prepared", "prepare")})
         self.assertNotIn(skill.COST_LINE, h.lines)
@@ -1238,7 +1289,8 @@ class TestCreateAsked(unittest.TestCase):
                                  (PP.NOT_CHECKED_SERVICES, "create"))
                 cloud = Cloud(services=False, instance=state)
                 h = run(cloud)
-                self.assertEqual(names(cloud), self.BEFORE)  # no create invoked
+                # No create invoked; the bucket the plan did not read is read by its step.
+                self.assertEqual(names(cloud), self.BEFORE + ["gcp-cloud-sql_copies-setup"])
                 self.assertEqual(cloud.checks, [self.BEFORE])
                 self.assertFalse(h.carry["createAsked"])
                 self.assertFalse(h.carry["instanceCreated"])
@@ -1297,7 +1349,8 @@ class TestCreateAsked(unittest.TestCase):
         cloud = Cloud(instance=None)
         h = run(cloud)
         self.assertEqual(cloud.checks, [])
-        self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-create"])
+        self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-create",
+                                        "gcp-cloud-sql_copies-setup"])
         self.assertTrue(h.carry["createAsked"])
 
     def test_a_check_that_cannot_read_it_stops_before_the_create(self):
@@ -1384,7 +1437,7 @@ class TestInstance(unittest.TestCase):
         self.assertIn(skill.INSTANCE_MAY_RUN % ("aleogr-shared", PID, "aleogr-shared"),
                       first.ctx.abort)
         h = run(cloud, carry=carry)
-        self.assertEqual([a.get("resume") for _n, a in cloud.calls], [None, "yes"])
+        self.assertEqual([a.get("resume") for _n, a in cloud.calls], [None, "yes", None])
         self.assertEqual(cloud.calls[1][1], dict(CREATE_ARGS, resume="yes"))
         self.assertEqual(h.block["status"], "created")
         one = run(Cloud(instance=None))
@@ -1398,7 +1451,7 @@ class TestInstance(unittest.TestCase):
                 cloud.answers["gcp-cloud-sql_instance-create"] = [self.cut(state), None]
                 carry = run(cloud).ctx.continued[1]
                 run(cloud, carry=carry)
-                self.assertEqual(cloud.calls[-1][1].get("resume"), "yes")
+                self.assertEqual(cloud.calls[-2][1].get("resume"), "yes")
 
     def test_found_stopped_by_the_next_command(self):
         cloud = Cloud(instance=None)
@@ -1410,7 +1463,8 @@ class TestInstance(unittest.TestCase):
         cloud.answers["gcp-cloud-sql_instance-create"] = cut_after_stop
         carry = run(cloud).ctx.continued[1]
         h = run(cloud, carry=carry)
-        self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-create"])  # not again
+        self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-create",
+                                        "gcp-cloud-sql_copies-setup"])  # not again
         self.assertEqual(h.block["status"], "created")
         self.assertIn(skill.NIGHT_STOP_UNKNOWN, h.lines)
         self.assertIn("gcp-cloud-sql_instance-create: created", h.lines)
@@ -1566,6 +1620,146 @@ class TestInstance(unittest.TestCase):
         self.assertIn("The night-stop job did NOT stop the instance aleogr-shared.", h.lines)
         self.assertNotIn("Creating the instance takes several minutes.", h.lines)
         self.assertEqual(h.block["pending"][0]["item"], "night stop")
+
+
+class TestCopies(unittest.TestCase):
+    """Stage 6.1c-1: the copies bucket, made right after the instance under the same
+    confirmation, with no cost line; one that needs attention is never made."""
+
+    def test_missing_is_made_after_the_instance_with_its_arguments(self):
+        cloud = Cloud(copies=None)
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [("gcp-cloud-sql_copies-setup",
+                                        {"sharedProjectId": PID, "instance": "aleogr-shared",
+                                         "region": "us-central1", "mode": "apply"})])
+        self.assertEqual(h.block["status"], "updated")
+        self.assertEqual(h.lines[0], "gcp-cloud-sql_copies-setup: updated")
+        self.assertEqual(h.lines.count(skill.COPIES_LINE), 1)
+        self.assertEqual(skill.COPIES_LINE, "Copies of removed databases are kept 30 days in "
+                         "a bucket of the shared project.")
+        self.assertIn("nothing to do", h.lines)
+        self.assertEqual(table(h)["copies"], ("as declared", "none"))
+        self.assertNotIn(skill.COST_LINE, h.lines)  # no cost line of its own
+        self.assertEqual(len(h.plans), 2)
+
+    def test_a_role_missing_is_given(self):
+        cloud = Cloud(copies="incomplete")
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp-cloud-sql_copies-setup"])
+        self.assertEqual(h.block["status"], "updated")
+        self.assertIn(skill.COPIES_LINE, h.lines)
+
+    def test_without_confirm_nothing_is_made_and_the_line_is_said(self):
+        cloud = Cloud(copies=None)
+        h = run(cloud, args={})
+        self.assertEqual(cloud.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [{"item": "confirm", "reason": "manual",
+                                               "how": "/aleogr:platform-apply confirm=yes"}])
+        self.assertEqual(h.lines.count(skill.COPIES_LINE), 1)
+        self.assertEqual(table(h)["copies"], ("missing", "create"))
+
+    def test_a_new_platform_makes_it_after_the_instance(self):
+        cloud = Cloud(instance=None)
+        first = run(cloud, args={})
+        self.assertEqual(table(first)["copies"], (PP.NOT_CHECKED_INSTANCE, "create"))
+        self.assertIn(skill.COPIES_LINE, first.lines)
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp-cloud-sql_instance-create",
+                                        "gcp-cloud-sql_copies-setup"])
+        self.assertEqual(h.lines[:2], ["gcp-cloud-sql_instance-create: created",
+                                       "gcp-cloud-sql_copies-setup: updated"])
+        self.assertEqual(h.block["status"], "created")
+        self.assertEqual(h.lines.count(skill.COPIES_LINE), 1)
+
+    def test_as_declared_runs_nothing(self):
+        cloud = Cloud()
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])
+        self.assertNotIn(skill.COPIES_LINE, h.lines)
+
+    def test_needs_attention_alone_is_never_made(self):
+        for args in ({}, {"confirm": "yes"}):
+            with self.subTest(args=args):
+                cloud = Cloud(copies="attention")
+                h = run(cloud, args=args)
+                self.assertEqual(cloud.calls, [])
+                self.assertEqual(h.block["status"], "pending")
+                self.assertEqual(h.block["pending"], [COPIES_ITEM])
+                self.assertIn(COPIES_ATTENTION, h.lines)
+                self.assertIn(PP.ONLY_COPIES_ATTENTION, PP.answer_lines(h.apply.first))
+                self.assertNotIn(skill.COPIES_LINE, h.lines)
+                self.assertNotIn("/aleogr:platform-apply confirm=yes", h.lines)
+                self.assertEqual(table(h)["copies"], ("needs attention", "fix by hand"))
+
+    def test_needs_attention_does_not_hold_what_else_is_to_make(self):
+        cloud = Cloud(copies="attention", budget=False)
+        h = run(cloud)
+        self.assertEqual(names(cloud), ["gcp_budget-alert-setup"])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [COPIES_ITEM])
+        self.assertIn(COPIES_ATTENTION, h.lines)
+        self.assertIn("gcp_budget-alert-setup: created", h.lines)
+
+    def test_needs_attention_with_a_key_not_checked(self):
+        cloud = Cloud(copies="attention", key="failed")
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])
+        self.assertEqual(h.block["status"], "pending")
+        self.assertEqual(h.block["pending"], [
+            COPIES_ITEM, {"item": "dns", "reason": "manual", "how": PP.DNS_KEY_NOT_CHECKED_HOW}])
+
+    def test_a_step_that_does_not_make_it_stops_the_run(self):
+        cases = (
+            (res("failed", answer=["The copies bucket of the shared project could not be "
+                                   "made. Check that the active gcloud account may create "
+                                   "buckets in the shared project."],
+                 pending=[{"item": "copies", "reason": "failed", "how": "read the state"}]),
+             "failed", [{"item": "copies", "reason": "failed", "how": "read the state"}]),
+            (res("blocked", answer=[COPIES_ATTENTION], pending=[COPIES_ITEM]), "failed",
+             [COPIES_ITEM]),
+            (res("pending", answer=["Waited."], pending=[{"item": "wait", "reason": "manual",
+                                                          "how": "run it again"}]),
+             "pending", [{"item": "wait", "reason": "manual", "how": "run it again"}]),
+        )
+        for answer, status, pending in cases:
+            with self.subTest(status=answer["status"]):
+                cloud = Cloud(copies=None, login=False)
+                cloud.answers["gcp-cloud-sql_copies-setup"] = answer
+                h = run(cloud)
+                self.assertEqual(names(cloud), ["gcp-cloud-sql_copies-setup"])  # no login
+                self.assertEqual(h.block["status"], status)
+                self.assertEqual(h.block["pending"], pending)
+                self.assertIn(answer["answer"][0], h.lines)
+                self.assertEqual(table(h)["copies"], ("missing", "blocked"))
+                self.assertEqual(len(h.plans), 1)
+                self.assertNotIn(skill.COPIES_LINE, h.lines[:1])
+
+    def test_a_bucket_that_cannot_be_read_fails_the_plan(self):
+        cloud = Cloud(copies="unread")
+        h = run(cloud)
+        self.assertEqual(cloud.calls, [])
+        self.assertEqual(h.block["status"], "failed")
+        self.assertEqual(h.block["pending"][0]["item"], "copies")
+        self.assertIn("/aleogr:platform-apply confirm=yes", h.block["pending"][0]["how"])
+
+    def test_carried_over_commands_the_line_is_said_once_at_the_end(self):
+        cloud = Cloud(copies=None, login=False)
+        runs = until_done(cloud, lambda: FakeCtx(step=False))
+        self.assertEqual(len(runs), 3)  # the bucket, the login, the last plan
+        self.assertEqual(names(cloud), ["gcp-cloud-sql_copies-setup", "gcp_login-setup"])
+        last = runs[-1]
+        self.assertEqual(last.lines.count(skill.COPIES_LINE), 1)
+        self.assertEqual(last.lines[:2], ["gcp-cloud-sql_copies-setup: updated",
+                                          "gcp_login-setup: updated"])
+        self.assertTrue(skill._valid_carry(runs[0].ctx.continued[1]))
+
+    def test_the_block_names_no_bucket(self):
+        cloud = Cloud(copies=None)
+        h = run(cloud)
+        text = json.dumps(h.block) + h.text
+        self.assertNotIn("aleogr-copies", text)
+        self.assertNotIn("gs://", text)
 
 
 class TestSuites(unittest.TestCase):

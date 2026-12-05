@@ -3,8 +3,8 @@
 # secret, and ends pending with the section DNS.
 # Nothing of the database is touched: the switch and the instance do not need that API,
 # so the plan reads them as they are (ready; exists, stopped), their two skills are not
-# invoked (each plan reads the instance once: a create would read it a third time), and
-# no cost line is printed.
+# invoked (each plan reads the instance twice, once for the instance's row and once for
+# the copies bucket's: a create would read it a fifth time), and no cost line is printed.
 OUTPUT_NOT ^gcp-cloud-sql_instance-switch-setup:
 OUTPUT_NOT ^gcp-cloud-sql_instance-create:
 OUTPUT_NOT ^gcp_budget-alert-setup:
@@ -13,8 +13,8 @@ OUTPUT_NOT fixed cost
 OUTPUT_NOT not checked
 OUTPUT ^\| database switch \| ready \| none \|$
 OUTPUT ^\| database instance \| exists, stopped \| none \|$
-COUNT 2 ^sql instances describe
-AT_MOST 2 ^sql instances describe
+COUNT 4 ^sql instances describe
+AT_MOST 4 ^sql instances describe
 AT_MOST 2 ^iam roles describe
 NOT_CALLED ^sql operations
 NOT_CALLED ^sql instances (create|patch)

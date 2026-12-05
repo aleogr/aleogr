@@ -1,0 +1,11 @@
+# The plan reads the database and the copies bucket, and writes nothing.
+CALLED ^storage buckets get-iam-policy
+NOT_CALLED ^(sql export|sql databases delete|storage objects)
+OUTPUT "status": "would-remove"
+OUTPUT "state": "removable"
+OUTPUT ^A run with mode=apply would copy the database demo_dev to the copies bucket of the shared project, kept 30 days, read the copy back, then remove the database\.$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects|iam|run |artifacts|sql users|sql import|sql databases create|storage (buckets (create|update|delete|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy)|rm|cp))
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|gserviceaccount|@|ERROR:|p123456789012
+RESULT_NOT aleogr-shared-ab12|@|gserviceaccount

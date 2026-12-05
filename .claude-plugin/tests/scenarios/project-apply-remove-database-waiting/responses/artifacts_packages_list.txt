@@ -1,0 +1,5 @@
+[
+  {"name": "projects/aleogr-dev-demo-ab12/locations/us-central1/repositories/demo/packages/api"},
+  {"name": "projects/aleogr-dev-demo-ab12/locations/us-central1/repositories/demo/packages/old"},
+  {"name": "projects/aleogr-dev-demo-ab12/locations/us-central1/repositories/demo/packages/web"}
+]

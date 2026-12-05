@@ -1,0 +1,22 @@
+# The database there and the copies bucket as declared: the copy is written, read back,
+# and only then the database is deleted; the list read again decides.
+ORDER ^storage buckets list --project=aleogr-shared-ab12 --format=json$ >> ^storage buckets get-iam-policy
+ORDER ^storage buckets get-iam-policy >> ^sql export sql
+ORDER ^sql export sql >> ^storage objects describe
+ORDER ^storage objects describe >> ^sql databases delete
+CALLED ^sql export sql aleogr-shared gs://aleogr-shared-ab12-aleogr-copies/demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz --database=demo_dev --project=aleogr-shared-ab12$
+CALLED ^storage objects describe gs://aleogr-shared-ab12-aleogr-copies/demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz --format=json$
+CALLED ^sql databases delete demo_dev --instance=aleogr-shared --project=aleogr-shared-ab12 --quiet$
+COUNT 2 ^sql databases list
+OUTPUT "status": "removed"
+OUTPUT "state": "removed"
+OUTPUT "copy": "demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz"
+OUTPUT ^Removed the database demo_dev\.$
+OUTPUT ^The copy of the database demo_dev is demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz in the copies bucket of the shared project, kept until [0-9]{4}-[0-9]{2}-[0-9]{2}\.$
+OUTPUT ^gcloud sql databases create demo_dev --instance=aleogr-shared --project=<shared project id>$
+OUTPUT ^gcloud sql import sql aleogr-shared gs://<shared project id>-aleogr-copies/demo_dev/[0-9]{8}T[0-9]{6}Z\.sql\.gz --database=demo_dev --project=<shared project id>$
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects|iam|run |artifacts|sql users|sql import|sql databases create|storage (buckets (create|update|delete|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy)|rm|cp))
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|gserviceaccount|@|ERROR:|p123456789012
+RESULT_NOT aleogr-shared-ab12|@|gserviceaccount

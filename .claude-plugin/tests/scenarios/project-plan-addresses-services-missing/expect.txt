@@ -10,5 +10,7 @@ OUTPUT "status": "would-update"
 NOT_CALLED domain-mappings
 NOT_CALLED ^curl
 NOT_CALLED ^secrets
-NOT_CALLED labels.aleogr-project=shared
+# Stage 6.1c-1: the shared project is read once, by step 12a, for every declaration with a
+# component; the addresses' read does not read it again.
+COUNT 1 labels.aleogr-project=shared
 NOT_CALLED --method|^gh pr create|^gh (variable|secret) set|^git (switch|add|commit|-c credential)|create|add-iam-policy-binding|set-iam-policy|update-oidc|set-cleanup-policies|services enable|^run (deploy|services (update|delete))

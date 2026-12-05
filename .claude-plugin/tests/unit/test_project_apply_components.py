@@ -51,7 +51,7 @@ def deploy_removed(*entries):
                                          else "unchanged")
         x = {"component": c, "service": service, "account": account, "state": state}
         if account == "kept-database":
-            x["note"] = PP.KEPT_DATABASE_LINE % c
+            x["note"] = "The account of %s stays until its database user is removed." % c
         comps.append(x)
     words = [x["state"] for x in comps]
     status = ("failed" if "failed" in words else "blocked" if "blocked" in words
@@ -310,7 +310,9 @@ class TestRemovalOfComponents(unittest.TestCase):
             deploy=deploy_removed(("old", "removed", "kept-database"))),
             args={"confirmRemove": "old"})
         self.assertIn("The component old was removed: the service demo-old.", h.lines)
-        self.assertEqual(h.lines.count(PP.KEPT_DATABASE_LINE % "old"), 1)
+        # Stage 6.1c-1: the account waits for its database user (6.1b's sentence of
+        # what stayed for part 6.1c is gone).
+        self.assertEqual(h.lines.count(PP.ACCOUNT_WAITS_LINE % "old"), 1)
         self.assertEqual(h.block["status"], "updated")
 
     def test_a_blocked_or_failed_component_says_why_and_holds_no_other(self):
@@ -339,11 +341,10 @@ class TestRemovalOfComponents(unittest.TestCase):
         self.assertIn("The service demo-old could not be read in x.", h.lines)
 
     def test_an_account_left_once_its_service_is_gone_needs_attention(self):
-        # No plan reads that account again (a plan reaches an account only through its
-        # service): the item says so, never "run project-plan".
-        left = ("The service of old is gone, so no plan reads its account again: the "
-                "account demo-old of %s was not removed and needs attention. Remove it, "
-                "or leave it: it costs nothing." % PID)
+        # The item names the account and where to remove it, never "run project-plan".
+        left = ("The service of old is gone, but the account demo-old of %s was not "
+                "removed and needs attention: a later plan reads it again. Remove it, or "
+                "leave it: it costs nothing." % PID)
         deploy = res("failed", answer=["Removed the service demo-old.", "The account of "
                                        "old could not be removed, and it is still there.",
                                        left],
@@ -434,6 +435,11 @@ class TestRemovalWaiting(unittest.TestCase):
         self.assertEqual(h.calls, [])
 
 
+# Stage 6.1c-1: the proposal's sentence of the database no component uses any more, said
+# after its component's (6.1b's sentence of what stayed for part 6.1c is gone).
+DATABASE_LINE = PP.DATABASE_FOLDER_LINE % "demo_dev"
+
+
 class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
     def proposed(self, go, decl_components=None, **outputs):
         d = dict(DECL, components=decl_components or [
@@ -447,7 +453,7 @@ class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
         original = PP.folder_removes_lines
         PP.folder_removes_lines = lambda r: [
             "Applying this after the merge removes the component web: its service, under "
-            "confirmRemove.", PP.DATABASE_STAYS_LINE]
+            "confirmRemove.", DATABASE_LINE]
         try:
             return Harness([p], {"go_setup": go, "github_pull-request-open": PR}).run()
         finally:
@@ -464,11 +470,11 @@ class TestTheFilesOfAComponentTakenOut(unittest.TestCase):
         self.assertTrue(a["paths"].endswith(",web/go.mod,web/main.go,web/main_test.go"))
         self.assertEqual(a["title"], "Remove the component web")
         self.assertEqual(a["note"], "Applying this after the merge removes the component "
-                         "web: its service, under confirmRemove. " + PP.DATABASE_STAYS_LINE)
+                         "web: its service, under confirmRemove. " + DATABASE_LINE)
         self.assertIn("go_setup component=web: removed", h.lines)
         self.assertIn("The folder web stays and is no longer built or deployed: it is the "
                       "owner's to remove.", h.lines)
-        self.assertIn(PP.DATABASE_STAYS_LINE, h.lines)
+        self.assertIn(DATABASE_LINE, h.lines)
         self.assertEqual(h.block["status"], "updated")
 
     def test_a_path_outside_the_folder_is_never_named(self):

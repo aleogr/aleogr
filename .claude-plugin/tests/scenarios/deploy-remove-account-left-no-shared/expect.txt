@@ -4,9 +4,9 @@
 NOT_CALLED delete
 NOT_CALLED ^projects get-iam-policy
 OUTPUT "status": "unchanged"
-OUTPUT \{ "component": "old", "service": "absent", "account": "kept-database", "state": "unchanged", "note": "The account, the database user and the roles of old stay: their removal is part 6\.1c\." \}
+OUTPUT \{ "component": "old", "service": "absent", "account": "kept-database", "state": "unchanged", "note": "The account of old stays until its database user is removed\." \}
 OUTPUT ^The service demo-old does not exist\.$
-OUTPUT ^The account, the database user and the roles of old stay: their removal is part 6\.1c\.$
+OUTPUT ^The account of old stays until its database user is removed\.$
 OUTPUT ^This run changed nothing\.$
 NOT_CALLED ^(run deploy|run services (update|add-iam-policy-binding|remove-iam-policy-binding)|iam service-accounts (create|add-iam-policy-binding|describe|disable|keys)|iap web|projects (add|remove))
 NOT_CALLED ^sleep

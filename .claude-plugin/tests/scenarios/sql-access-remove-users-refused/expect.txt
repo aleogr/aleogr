@@ -1,0 +1,13 @@
+# The delete is refused (the user owns objects): the user is kept, with Google's first
+# line, its name and the shared project's id taken out of it.
+CALLED ^sql users delete demo-old@aleogr-dev-demo-ab12\.iam
+OUTPUT "status": "blocked"
+OUTPUT \{ "component": "old", "state": "kept" \}
+OUTPUT "kept": \["old"\]
+OUTPUT ^The database user of old could not be removed and needs attention: HTTPError 400: Invalid request: failed to delete user <user>: role "<user>" cannot be dropped because some objects depend on it\.$
+OUTPUT_NOT Details|owner of table
+NOT_CALLED ^sql instances (patch|restart|delete|create)
+NOT_CALLED ^(projects add-iam-policy-binding|sql users (create|set-password|patch)|sql databases|iam service-accounts|run |artifacts|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT aleogr-shared-ab12|aleogr-dev-demo-ab12|gserviceaccount|@|ERROR:|example\.com
+RESULT_NOT aleogr-shared-ab12|@

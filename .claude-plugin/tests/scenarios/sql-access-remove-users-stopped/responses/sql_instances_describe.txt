@@ -1,0 +1,8 @@
+{
+  "name": "aleogr-shared",
+  "project": "aleogr-shared-ab12",
+  "state": "STOPPED",
+  "settings": {
+    "activationPolicy": "NEVER"
+  }
+}

@@ -1,0 +1,13 @@
+# The image of a component taken out: removed with every version and tag, then the
+# packages read again.
+CALLED ^artifacts packages list --repository=demo --location=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^artifacts packages delete old --repository=demo --location=us-central1 --project=aleogr-dev-demo-ab12 --quiet$
+NOT_CALLED ^artifacts packages delete web
+COUNT 2 ^artifacts packages list
+OUTPUT "status": "removed"
+OUTPUT "removed": \["old"\]
+OUTPUT ^Removed the image old, with every version and tag\.$
+NOT_CALLED ^artifacts (repositories|versions|tags|docker)
+NOT_CALLED ^(projects|iam|run |sql|storage)
+NOT_CALLED ^sleep
+OUTPUT_NOT ERROR:

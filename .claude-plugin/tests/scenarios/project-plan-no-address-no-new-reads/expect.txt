@@ -48,7 +48,9 @@ ORDER ^beta run domain-mappings list >> ^gh secret list
 OUTPUT_NOT Not declared, still there|notDeclared|could not be read|DNS records
 NOT_CALLED ^curl
 NOT_CALLED ^secrets
-NOT_CALLED labels.aleogr-project=shared
+# Stage 6.1c-1: the shared project is read once, by step 12a, for every declaration with a
+# component (a removal needs its id), and nothing is said of it.
+COUNT 1 labels.aleogr-project=shared
 OUTPUT ^\| services \| as declared \| none \|$
 OUTPUT "item": "services", "state": "as declared", "action": "none" \},\s*$
 OUTPUT "item": "ci secrets", "state": "as declared", "action": "none" \}\s*$

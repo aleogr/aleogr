@@ -440,6 +440,22 @@ READS = {
          _exactly(lambda: (DOMAIN_FLAG, REGION_FLAG, PROJECT_FLAG, "--format=json"))),
         ("beta", "run", "domain-mappings", "list",
          _exactly(lambda: (REGION_FLAG, PROJECT_FLAG, "--format=json"))),
+        # Stage 6.1c-1: the packages of a project's repository (its components' images),
+        # and the copies bucket of the shared project, its policy and one copy in it;
+        # each read one exact command.
+        ("artifacts", "packages", "list",
+         _exactly(lambda: (_F("--repository", _PROJECT_NAME, "project"),
+                           _F("--location", _REGION, "region"), PROJECT_FLAG,
+                           "--format=json"))),
+        ("storage", "buckets", "describe",
+         _exactly(lambda: (COPIES_BUCKET_ARG, "--format=json"))),
+        ("storage", "buckets", "get-iam-policy",
+         _exactly(lambda: (COPIES_BUCKET_ARG, "--format=json"))),
+        ("storage", "objects", "describe",
+         _exactly(lambda: (COPY_OBJECT_ARG, "--format=json"))),
+        # The buckets of one project (the shared one): the copies bucket is that
+        # project's only when it is among them (gcp-cloud-sql_copies-setup).
+        ("storage", "buckets", "list", _exactly(lambda: (PROJECT_FLAG, "--format=json"))),
     ],
     "gh": [
         ("--version",),
@@ -603,13 +619,15 @@ class _T(object):
 
 
 class _PluginFile(object):
-    """One argument that is exactly `<prefix><plugin root>/files/<one of names>`: the
-    path alone (`--input <file>`), or after a flag written with it (`prefix`
-    `--message-body-from-file=`). Real paths are compared."""
+    """One argument that is exactly `<prefix><plugin root>/<folder>/<one of names>`, the
+    folder `files` unless `folder` says another (the lifecycle rule of the copies is
+    `scripts/copies-lifecycle.json`): the path alone (`--input <file>`), or after a flag
+    written with it (`prefix` `--message-body-from-file=`). Real paths are compared."""
 
     def __init__(self, *names, **kw):
         self.names = names
         self.prefix = kw.get("prefix", "")
+        self.folder = kw.get("folder", "files")
         self.name = self.prefix + "a file of the plugin: " + ", ".join(names)
 
     def match(self, arg, env):
@@ -617,7 +635,8 @@ class _PluginFile(object):
         if not root or not arg.startswith(self.prefix):
             return False
         path = arg[len(self.prefix):]
-        return any(os.path.realpath(path) == os.path.realpath(os.path.join(root, "files", n))
+        return any(os.path.realpath(path)
+                   == os.path.realpath(os.path.join(root, self.folder, n))
                    for n in self.names)
 
 
@@ -1204,6 +1223,22 @@ _STOP_PATCH = ("sql", "instances", "patch", INSTANCE_ARG, PROJECT_FLAG,
                "--activation-policy=NEVER", "--quiet")
 _BUDGET_AMOUNT = r"(?=[0-9.]*[1-9])[0-9]{1,15}(?:\.[0-9]{1,9})?[A-Z]{3}"
 _THRESHOLD = r"percent=(?:0\.[0-9]{0,8}[1-9][0-9]{0,8}|1(?:\.0{1,9})?)"
+# Stage 6.1c-1. A project's database on the shared instance, `<project>_<environment>`
+# (the project's `-` written `_`), as gcp-cloud-sql_database-create makes it.
+_DATABASE = r"[a-z][a-z0-9_]{0,13}_(?:dev|hom|prd)"
+# The copies bucket of the shared project, `gs://<shared project id>-aleogr-copies`, and
+# one copy in it, `<database>/<UTC time as YYYYMMDDTHHMMSSZ>.sql.gz`.
+COPIES_BUCKET_SUFFIX = "-aleogr-copies"
+_COPIES_BUCKET = "gs://" + _PID + re.escape(COPIES_BUCKET_SUFFIX)
+_COPY_TIME = r"[0-9]{8}T[0-9]{6}Z"
+COPIES_BUCKET_ARG = _T(_COPIES_BUCKET, "gs://<shared project id>-aleogr-copies")
+COPY_OBJECT_ARG = _T(_COPIES_BUCKET + "/" + _DATABASE + "/" + _COPY_TIME + r"\.sql\.gz",
+                     "gs://<shared project id>-aleogr-copies/<database>/<time>.sql.gz")
+# The lifecycle rule of the copies bucket ships with aleogr-db-gcp-cloud-sql.
+COPIES_LIFECYCLE_FILE_ARG = _PluginFile("copies-lifecycle.json", prefix="--lifecycle-file=",
+                                        folder="scripts")
+# The instance's own service account, as Google names it.
+_CLOUD_SQL_SA = r"p[0-9]{1,20}-[a-z0-9]{1,30}@gcp-sa-cloud-sql\.iam\.gserviceaccount\.com"
 
 WRITE_SHAPES.update({
     # aleogr-db-gcp-cloud-sql
@@ -1283,6 +1318,22 @@ WRITE_SHAPES.update({
                check=_SWITCH_JOB_CHECK),
         ("scheduler", "jobs", "resume", _SWITCH_JOB, PROJECT_FLAG,
          _F("--location", _LOCATION, "region"), "--quiet"),
+    ],
+    # Stage 6.1c-1: the copies bucket of the shared project, made once, with its rule of
+    # 30 days and no soft delete, and the instance's account with the two roles of a
+    # copy (objectCreator writes it, objectViewer brings it back), never another member.
+    "gcp-cloud-sql_copies-setup": [
+        _Shape("storage", "buckets", "create", COPIES_BUCKET_ARG, PROJECT_FLAG,
+               _F("--location", _REGION, "region"), "--uniform-bucket-level-access",
+               "--public-access-prevention", "--soft-delete-duration=0",
+               COPIES_LIFECYCLE_FILE_ARG,
+               check=_agree("the bucket and --project",
+                            _after("gs://(.*)" + re.escape(COPIES_BUCKET_SUFFIX), _arg(3)),
+                            _flag("--project"))),
+        ("storage", "buckets", "add-iam-policy-binding", COPIES_BUCKET_ARG,
+         _F("--member", "serviceAccount:" + _CLOUD_SQL_SA, "the instance's account"),
+         _F("--role", r"roles/storage\.objectCreator|roles/storage\.objectViewer", "role"),
+         "--format=none"),
     ],
     "gcp-cloud-sql_database-create": [
         ("sql", "databases", "create", _T(r"[a-z][a-z0-9_]{0,13}_(?:dev|hom|prd)", "<database>"),
@@ -1675,11 +1726,15 @@ def _gcloud_refused(rest):
     - a flag before the command (`gcloud --project=x config set ...`), but `--version`;
     - `delete`, `set-iam-policy` or `set-password` (`sql users set-password`) among the
       first five words;
+    - `sql export` and `sql import` (a database's data written out, or written over):
+      the one copy of gcp-cloud-sql_database-remove is an exception of always_refused
+      (REMOVALS), not of this function;
     - `remove-iam-policy-binding`, except with exactly one `--member`, `allUsers` or
       `allAuthenticatedUsers` (the security pass of gcp_deploy-setup, which only closes
       a service that is open to everyone); the one removal of a person, of
-      gcp_access-remove, is an exception of always_refused (REMOVALS), not of this
-      function;
+      gcp_access-remove, and the two roles of a component's account on the shared
+      project, of gcp-cloud-sql_access-remove, are exceptions of always_refused
+      (REMOVALS), not of this function;
     - `allUsers` or `allAuthenticatedUsers` as a member of anything else;
     - a primitive role (`roles/owner`, `roles/editor`, `roles/viewer`) in an
       `add-iam-policy-binding`;
@@ -1695,7 +1750,7 @@ def _gcloud_refused(rest):
       `delete`): a mapping is created and never changed; it is removed only by the one
       `delete` of gcp_address-remove, an exception of always_refused (REMOVALS), not of
       this function; so are the two `delete` of gcp_deploy-remove (a service, its
-      account).
+      account), and those of stage 6.1c-1 (a database user, a database, a package).
 
     A release track written first (`gcloud beta ...`, `gcloud alpha ...`) is not a word
     of the command: every rule above looks at the command after it, so nothing refused
@@ -1714,6 +1769,8 @@ def _gcloud_refused(rest):
         return "gcloud ... set-iam-policy"
     if "set-password" in lead:
         return "gcloud ... set-password"
+    if words[:2] in (["sql", "export"], ["sql", "import"]):
+        return "gcloud sql %s" % words[1]
     for a in rest:
         if not a.startswith("-"):
             continue
@@ -2009,7 +2066,7 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 
 
 # ---------------------------------------------------------------------------
-# The removals (stages 6.1a and 6.1b)
+# The removals (stages 6.1a, 6.1b and 6.1c-1)
 #
 # Commands that the rules of always_refused refuse for every skill (a `DELETE` of
 # `curl`, a `delete` of gcloud, a `remove-iam-policy-binding` of a member that is not
@@ -2037,6 +2094,25 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 #   --project=<project id> --quiet`, the account's project id being the value of
 #   `--project` (_account_remove_check). The component is a name by the rule of
 #   component names (component_name_ok), so the CI account `<project>-ci` is never one.
+# - gcp-cloud-sql_access-remove (stage 6.1c-1), two shapes: `gcloud projects
+#   remove-iam-policy-binding <shared id> --member=serviceAccount:<project>-<component>@
+#   <project id>.iam.gserviceaccount.com --role=<roles/cloudsql.client or
+#   roles/cloudsql.instanceUser> --condition=None --format=none`, and `gcloud sql users
+#   delete <project>-<component>@<project id>.iam --instance=<instance>
+#   --project=<shared id> --quiet`: the account (or the user) is `<project>-<component>`
+#   with `<project id>` the GCP project of an environment of that `<project>`
+#   (_cloud_sql_access_check), so never the CI account, an account of another project
+#   or Google's, never `postgres`, and the shared id is not an environment's;
+# - gcp-cloud-sql_database-remove (stage 6.1c-1), two shapes: `gcloud sql export sql
+#   <instance> gs://<shared id>-aleogr-copies/<database>/<time>.sql.gz
+#   --database=<database> --project=<shared id>`, the bucket's prefix the value of
+#   `--project` and the object's folder the database (_export_check); and `gcloud sql
+#   databases delete <database> --instance=<instance> --project=<shared id> --quiet`,
+#   the database `<project>_<environment>` by the rule of names (never `postgres`);
+# - gcp-artifact-registry_images-remove (stage 6.1c-1): `gcloud artifacts packages
+#   delete <component> --repository=<project> --location=<region> --project=<project
+#   id> --quiet`, `<project id>` the GCP project of an environment of `<project>` and the
+#   package a component's name (_package_remove_check).
 #
 # REMOVALS is the whole exception: always_refused(argv, skill) lets a command through
 # only when `skill` is a key of it and the command matches one of that skill's shapes in
@@ -2128,6 +2204,65 @@ def _account_remove_check(args):
     return None
 
 
+def _cloud_sql_access_check(getter):
+    """A removal of gcp-cloud-sql_access-remove: the account that `getter` gives
+    (`<id>@<project id>`, its prefix and suffix taken away) is `<project>-<component>`
+    with `<project id>` the GCP project of an environment of that `<project>`
+    (component_of_service: never the CI account `<project>-ci`), and the shared project
+    (the binding's project, or the user's `--project`) is not a project's environment."""
+    def check(args):
+        local, _at, pid = (getter(args) or "").partition("@")
+        project = _after(_ENVIRONMENT_PROJECT_ID, lambda a: pid)(args)
+        if project is None:
+            return "the account is not of a project's environment"
+        if component_of_service(local, project) is None:
+            return "the account is not <project>-<component> for the project of its GCP project"
+        shared = args[2] if args[1:2] == ["remove-iam-policy-binding"] else \
+            _flag_value(args, "--project")
+        if shared is None or re.fullmatch(_ENVIRONMENT_PROJECT_ID, shared):
+            return "the shared project is a project's environment"
+        return None
+    return check
+
+
+def _member_account(args):
+    v = _flag_value(args, "--member") or ""
+    m = re.fullmatch(r"serviceAccount:(.*)\.iam\.gserviceaccount\.com", v)
+    return m.group(1) if m else None
+
+
+def _user_account(args):
+    v = _arg(3)(args) or ""
+    return v[:-len(".iam")] if v.endswith(".iam") else None
+
+
+def _export_check(args):
+    """The copy of gcp-cloud-sql_database-remove: the bucket is the copies bucket of the
+    project that `--project` names, and the object is under the folder of the database
+    that `--database` names."""
+    m = re.fullmatch("gs://(" + _PID + ")" + re.escape(COPIES_BUCKET_SUFFIX) + "/("
+                     + _DATABASE + ")/" + _COPY_TIME + r"\.sql\.gz", _arg(4)(args) or "")
+    if m is None or m.group(1) != _flag_value(args, "--project"):
+        return "the bucket is not the copies bucket of the project --project names"
+    if m.group(2) != _flag_value(args, "--database"):
+        return "the copy is not under the database --database names"
+    return None
+
+
+def _package_remove_check(args):
+    """The delete of gcp-artifact-registry_images-remove: `--project` is the GCP project
+    of an environment of the project that `--repository` names, and the package is a
+    component's name (component_name_ok)."""
+    project = _after(_ENVIRONMENT_PROJECT_ID, _flag("--project"))(args)
+    if project is None:
+        return "--project is not the GCP project of a project's environment"
+    if _flag_value(args, "--repository") != project:
+        return "the repository is not the project --project names"
+    if not component_name_ok(_arg(3)(args)):
+        return "the package is not a component's name"
+    return None
+
+
 REMOVALS = {
     "cloudflare_record-remove": ("curl", [CURL_DELETE + (
         _T(_RECORDS_URL_RE + "/" + RECORD_ID_RE, "<a record of a zone>"),)]),
@@ -2144,6 +2279,27 @@ REMOVALS = {
                check=_service_remove_check),
         _Shape("iam", "service-accounts", "delete", SA_ARG, PROJECT_FLAG, "--quiet",
                check=_account_remove_check),
+    ]),
+    "gcp-cloud-sql_access-remove": ("gcloud", [
+        _Shape("projects", "remove-iam-policy-binding", _T(_PID, "<sharedProjectId>"),
+               _F("--member", "serviceAccount:" + _SA, "account"),
+               _F("--role", r"roles/cloudsql\.client|roles/cloudsql\.instanceUser", "role"),
+               "--condition=None", "--format=none",
+               check=_cloud_sql_access_check(_member_account)),
+        _Shape("sql", "users", "delete", _T(_SA_ID + "@" + _PID + r"\.iam", "<user>"),
+               _F("--instance", _INSTANCE, "instance"), PROJECT_FLAG, "--quiet",
+               check=_cloud_sql_access_check(_user_account)),
+    ]),
+    "gcp-cloud-sql_database-remove": ("gcloud", [
+        _Shape("sql", "export", "sql", INSTANCE_ARG, COPY_OBJECT_ARG,
+               _F("--database", _DATABASE, "database"), PROJECT_FLAG, check=_export_check),
+        ("sql", "databases", "delete", _T(_DATABASE, "<database>"),
+         _F("--instance", _INSTANCE, "instance"), PROJECT_FLAG, "--quiet"),
+    ]),
+    "gcp-artifact-registry_images-remove": ("gcloud", [
+        _Shape("artifacts", "packages", "delete", _T(_COMPONENT, "<component>"),
+               _F("--repository", _PROJECT_NAME, "project"), _F("--location", _REGION, "region"),
+               PROJECT_FLAG, "--quiet", check=_package_remove_check),
     ]),
 }
 for _skill, (_tool, _shapes) in REMOVALS.items():

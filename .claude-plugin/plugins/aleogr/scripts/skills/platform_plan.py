@@ -1,6 +1,6 @@
 """platform-plan: compare the owner's defaults with the shared platform in Google Cloud
 (the shared project with billing, its APIs, the budget alert, the database switch, the
-shared Cloud SQL instance), with the login of the organization and with the key of the
+shared Cloud SQL instance, the copies bucket of the shared project), with the login of the organization and with the key of the
 DNS provider (whether it is stored in the shared project's secret and whether Cloudflare
 accepts it for the domain); print a table of items, state and action. Read-only: it runs no provider command of its own except
 tools-check's reads (in this plugin, called as a function), and it invokes the other
@@ -15,7 +15,7 @@ same items, states, actions, lines and result block.
 The module keeps three things apart, so that platform-apply calls the plan as a
 function and gets the same object:
 
-- reading: gather(args, caller) runs steps 1 to 7 and returns a Reads, which holds every
+- reading: gather(args, caller) runs steps 1 to 8 and returns a Reads, which holds every
   input (the defaults' values, each called skill's result) and, when a step ended the
   plan, its Failure;
 - deciding: items(), status(), outputs(), pending(), resources() are pure functions of
@@ -29,6 +29,14 @@ right after the login's. First gcp_secret-describe, which never reads a value; o
 it says `stored`, cloudflare_zone-describe of the DNS plugin, which reads the key hidden
 and asks Cloudflare for the zone. Neither the key nor the zone's id is in any result
 this module receives, so nothing of them can be in its answer.
+
+The copies bucket (stage 6.1c-1, docs/plans/2026-12-04-stage-6-1c-1.md): step 8, once the
+instance exists, gcp-cloud-sql_copies-setup in mode=plan reads the bucket where a database
+is copied before it is removed. Its row `copies` comes after the instance's. A bucket that
+needs attention is never made or changed: its row says `fix by hand`, the skill's line is
+under the table, and platform-apply does not count it among what it makes. The bucket's
+name, the shared project's id and the instance's account are in no line of that skill, so
+none can be in this answer.
 """
 
 import importlib.util
@@ -78,7 +86,7 @@ TC = _tools_check()
 # Items, states and actions (word for word)
 
 ITEMS = ("shared project", "services", "budget alert", "database switch",
-         "database instance", "login", "dns")
+         "database instance", "copies", "login", "dns")
 NONE = "none"
 CREATE = "create"
 UPDATE = "update"
@@ -89,6 +97,7 @@ UNKNOWN = "unknown"
 NOT_CHECKED_PROJECT = "not checked, will be checked after the project exists"
 NOT_CHECKED_SERVICES = "not checked, will be checked after the services are enabled"
 NOT_CHECKED_SWITCH = "not checked, the database switch is blocked"
+NOT_CHECKED_INSTANCE = "not checked, will be checked after the instance exists"
 NOT_CHECKED = "not checked"
 NOT_PREPARED = "not prepared"
 READY = "ready"
@@ -154,6 +163,16 @@ DNS_API_LINE = ("The DNS key waits for the Secret Manager API (%s), which is not
                 "the shared project yet: /aleogr:platform-apply confirm=yes enables it, then "
                 "creates the empty secret.") % SECRET_API
 NOTHING_TO_DO = "nothing to do"
+# The copies bucket (step 8): said whenever platform-apply makes it; no cost line (an
+# empty bucket costs nothing measurable).
+COPIES_LINE = "Copies of removed databases are kept 30 days in a bucket of the shared project."
+# The bucket needs attention and nothing else is to be made: platform-apply has nothing to
+# make, so the line never sends the owner to it.
+ONLY_COPIES_ATTENTION = ("Nothing is to be made by /aleogr:platform-apply: the copies bucket "
+                         "of the shared project needs attention, by hand.")
+COPIES_ATTENTION_HOW = ("look at the copies bucket of the shared project in the Cloud Storage "
+                        "page of the shared project: it is not what this tooling makes, and "
+                        "this tooling never changes it")
 
 # Fixed here (the SKILL.md leaves their wording to the answer).
 ONLY_GCP = "Only GCP is implemented: cloud.provider in defaults.json is not gcp."
@@ -348,7 +367,8 @@ class Reads(object):
         self.budget_checked = False  # step 5 was reached (run or skipped by its rule)
         self.switch = None  # step 6
         self.instance = None  # step 7
-        self.reached = 0  # the last step reached (3 to 7)
+        self.copies = None  # step 8 (only once the instance exists)
+        self.reached = 0  # the last step reached (3 to 8)
 
     @property
     def exists(self):
@@ -392,6 +412,12 @@ class Reads(object):
         if missing is None:
             return False
         return not any(n in SWITCH_SERVICES or n in INSTANCE_SERVICES for n in missing)
+
+    @property
+    def copies_attention(self):
+        """The copies bucket was read and needs attention: never made or changed."""
+        return (self.copies is not None and _status(self.copies) == "blocked"
+                and _out(self.copies).get("state") == "needs attention")
 
     @property
     def key_not_checked(self):
@@ -448,7 +474,7 @@ def _call_failure(result, item, again):
 
 
 def gather(args, caller, again=None, wanted=PLAN_VALUES):
-    """Steps 1 to 7. Returns a Reads; r.failure is set when a step ended the plan.
+    """Steps 1 to 8. Returns a Reads; r.failure is set when a step ended the plan.
     `again`: the command the owner ran (by default this plan's own), named in a `how`.
     `wanted`: the defaults' values to take (platform-apply takes more). A command of
     another suite ends the plan at once with its sentence."""
@@ -588,6 +614,16 @@ def _gather(args, caller, r, wanted):
         r.failure = _call_failure(r.instance, "database instance", r.again)
         return
 
+    # Step 8: the copies bucket, once the instance exists (its own account is the one
+    # the bucket lets write a copy).
+    if _out(r.instance).get("exists") is not True:
+        return
+    r.reached = 8
+    r.copies = caller.call(DB, "gcp-cloud-sql_copies-setup", copies_args(v, pid, "plan"))
+    if not (_status(r.copies) in ("unchanged", "would-update") or r.copies_attention):
+        r.failure = _call_failure(r.copies, "copies", r.again)
+        return
+
 
 def secret_state(r):
     """What gcp_secret-describe read: `missing`, `empty` or `stored`; None when it was not
@@ -596,6 +632,21 @@ def secret_state(r):
         return None
     s = _out(r.secret).get("secret")
     return s if s in ("missing", "empty", "stored") else None
+
+
+def copies_args(v, project_id, mode):
+    """The copies bucket's arguments, as step 8 (plan) and platform-apply write them."""
+    return {"sharedProjectId": project_id, "instance": v["instance"], "region": v["region"],
+            "mode": mode}
+
+
+def copies_pending(r):
+    """The pending items of a copies bucket that needs attention, as its skill gave them
+    (one with this module's own `how` when it gave none)."""
+    items = [x for x in (r.copies.get("pending") or []) if isinstance(x, dict)
+             and x.get("how")] if isinstance(r.copies, dict) else []
+    return items or [{"item": "copies", "reason": "needs attention",
+                      "how": COPIES_ATTENTION_HOW}]
 
 
 def switch_args(v, project_id, mode):
@@ -692,6 +743,37 @@ def instance_row(r):
     return ("database instance", "exists, %s" % o.get("state"), NONE)
 
 
+def copies_row(r):
+    """The copies bucket: read only once the instance exists (step 8); before, it waits
+    for what the instance waits for, and is made after it."""
+    if r.environment is not None and not r.exists and r.failure is None:
+        return ("copies", NOT_CHECKED_PROJECT, CREATE)
+    if not r.budget_checked or (r.failure is not None and r.reached < 6):
+        return None
+    if not r.database_services_enabled:
+        return ("copies", NOT_CHECKED_SERVICES, CREATE)
+    if r.reached < 7:
+        return ("copies", NOT_CHECKED_SWITCH, BLOCKED)
+    if r.failure is not None and r.failure.item == "database instance":
+        return ("copies", NOT_CHECKED, BLOCKED)
+    if _out(r.instance).get("exists") is False:
+        return ("copies", NOT_CHECKED_INSTANCE, CREATE)
+    if r.failure is not None and r.failure.item == "copies":
+        return ("copies", UNKNOWN, BLOCKED)
+    if r.copies_attention:
+        return ("copies", "needs attention", FIX_BY_HAND)
+    o = _out(r.copies)
+    st = _status(r.copies)
+    if st == "unchanged" and o.get("state") == "as declared":
+        return ("copies", "as declared", NONE)
+    if st == "would-update" and o.get("bucketExists") is True:
+        roles = [x for x in (o.get("missing") or []) if isinstance(x, str) and x != "bucket"]
+        return ("copies", "incomplete: %s" % ", ".join(roles), UPDATE)
+    if st == "would-update":
+        return ("copies", "missing", CREATE)
+    return ("copies", UNKNOWN, BLOCKED)
+
+
 def login_row(r):
     if r.environment is not None and not r.exists and r.failure is None:
         return ("login", NOT_CHECKED_PROJECT, PREPARE)
@@ -730,7 +812,7 @@ def items(r):
     if r.failure is not None and r.failure.item == "plugins":
         return []
     rows = [f(r) for f in (project_row, services_row, budget_row, switch_row, instance_row,
-                           login_row, dns_row)]
+                           copies_row, login_row, dns_row)]
     return [row for row in rows if row is not None]
 
 
@@ -848,6 +930,10 @@ def lines_under(p):
         out.append(p.failure.sentence)
     if p.action("database instance") == CREATE:
         out.append(COST_LINE)
+    if p.action("copies") in (CREATE, UPDATE):
+        out.append(COPIES_LINE)
+    elif r.copies_attention:
+        out.append(cause(r.copies))
     failed_jobs = _out(r.switch).get("lastRunFailed") or [] if r.switch is not None else []
     if failed_jobs:
         names = [JOB_NAMES.get(j, j) for j in failed_jobs]
@@ -875,13 +961,19 @@ def last_line(p):
     if not acting:
         return NOTHING_TO_DO
     dns = p.action("dns")
+    if p.reads.copies_attention:
+        # A copies bucket that needs attention is never made or changed: it is not
+        # counted, and its own line (the skill's) says what is not as this tooling makes.
+        acting = [x for x in acting if x[0] != "copies"]
+        if not acting:
+            return ONLY_COPIES_ATTENTION
     if p.reads.key_not_checked:
         # A stored key that could not be checked is nothing platform-apply can make: it
         # is not counted, and its own line says to run the plan again later.
         acting = [x for x in acting if x[0] != "dns"]
         dns = None
         if not acting:
-            return ONLY_KEY_NOT_CHECKED
+            return ONLY_COPIES_ATTENTION if p.reads.copies_attention else ONLY_KEY_NOT_CHECKED
     n = len(acting)
     made = [x for x in acting if x[0] not in ("login", "dns")]
     login = any(x[0] == "login" for x in acting)

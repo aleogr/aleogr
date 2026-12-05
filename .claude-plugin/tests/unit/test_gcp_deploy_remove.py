@@ -255,13 +255,49 @@ class TestTheAccount(unittest.TestCase):
         self.assertFalse(any("service-accounts describe" in line for line in ctx.ran))
 
     def test_the_service_absent_and_the_account_left_is_removed(self):
-        # With the shared project given and read, holding no role of the account.
+        # With the shared project given and read, holding no role of the account, and its
+        # database user gone (usersGone).
         a = component(service=None)
         a[SHARED_POLICY] = [ok({"bindings": []})]
-        r, ctx = run(a, sharedProjectId=SHARED)
+        r, ctx = run(a, sharedProjectId=SHARED, usersGone="old")
         self.assertEqual(ctx.writes, [delete_account()])
         self.assertEqual(entry(r), {"component": "old", "service": "absent",
                                     "account": "removed", "state": "removed"})
+
+    def test_the_service_absent_without_users_gone_keeps_the_account(self):
+        # Its database user may still be on the shared instance: the account stays.
+        for over in ({}, {"usersGone": ""}):
+            for mode in ("plan", "apply"):
+                with self.subTest(mode=mode, over=over):
+                    a = component(service=None)
+                    a[SHARED_POLICY] = [ok({"bindings": []})]
+                    r, ctx = run(a, mode=mode, **over)
+                    self.assertEqual(ctx.writes, [])
+                    self.assertEqual(entry(r), {
+                        "component": "old", "service": "absent", "account": "kept-database",
+                        "state": "unchanged", "note": skill.KEPT_DATABASE_LINE % "old"})
+                    self.assertEqual(skill.KEPT_DATABASE_LINE % "old",
+                                     "The account of old stays until its database user is "
+                                     "removed.")
+
+    def test_users_gone_never_overrides_a_role_or_the_own_policy(self):
+        a = component(service=None)
+        a[SHARED_POLICY] = [ok({"bindings": [
+            {"role": "roles/cloudsql.client", "members": ["serviceAccount:" + account()]}]})]
+        r, ctx = run(a, usersGone="old")
+        self.assertEqual((ctx.writes, entry(r)["account"]), ([], "kept-database"))
+        a = component(service=None, acc_policy={"bindings": [
+            {"role": "roles/owner", "members": ["user:someone@example.com"]}]})
+        a[SHARED_POLICY] = [ok({"bindings": []})]
+        r, ctx = run(a, usersGone="old")
+        self.assertEqual((ctx.writes, entry(r)["account"]), ([], "kept"))
+        r, ctx = run(component(service=None), usersGone="old", sharedProjectId=None)
+        self.assertEqual((ctx.writes, entry(r)["account"]), ([], "kept-database"))
+
+    def test_users_gone_does_not_touch_a_service_s_db_user(self):
+        a = component(service=svc("demo-old", env=[("DB_USER", "u")]))
+        r, ctx = run(a, usersGone="old")
+        self.assertEqual(entry(r)["account"], "kept-database")
 
     def test_the_service_absent_without_the_shared_project_keeps_the_account(self):
         # Its DB_USER can no longer be seen: a second run that lacks the shared project
@@ -398,7 +434,7 @@ class TestAnotherServiceRunsAsIt(unittest.TestCase):
         # The service absent: the list holds no other running as it.
         a = component(service=None)
         a[SERVICES] = [ok([])]
-        r, ctx = run(a)
+        r, ctx = run(a, usersGone="old")
         self.assertEqual(entry(r)["account"], "removed")
 
     def test_a_list_that_cannot_be_read_keeps_it(self):
@@ -501,10 +537,10 @@ class TestAfterTheDeletes(unittest.TestCase):
                                  ("removed", "failed"))
                 left = skill.ACCOUNT_LEFT % ("old", "demo-old", P)
                 self.assertEqual(r.lines[-2:], [first, left])
-                self.assertEqual(left, "The service of old is gone, so no plan reads its "
-                                 "account again: the account demo-old of %s was not removed "
-                                 "and needs attention. Remove it, or leave it: it costs "
-                                 "nothing." % P)
+                self.assertEqual(left, "The service of old is gone, but the account "
+                                 "demo-old of %s was not removed and needs attention: a "
+                                 "later plan reads it again. Remove it, or leave it: it "
+                                 "costs nothing." % P)
                 self.assertEqual(r.block["pending"], [{
                     "item": "old", "reason": "failed",
                     "how": skill.HOW_ACCOUNT_LEFT % ("demo-old", P, P)}])
@@ -544,6 +580,9 @@ class TestTheArguments(unittest.TestCase):
                                                        "gserviceaccount.com")
         self.refused("sharedProjectId is not a GCP project id.", sharedProjectId="X")
         self.refused("mode must be plan or apply.", mode="yes")
+        self.refused(skill.USERS_GONE_FORM, usersGone="web")
+        self.refused(skill.USERS_GONE_FORM, usersGone="old,old")
+        self.refused(skill.USERS_GONE_FORM, usersGone="old,")
         self.refused("public is not an argument of gcp_deploy-remove.", public="old")
         self.refused(L.skill.PROJECT_ID_FORM % ("demo", "demo"),
                      projectId="aleogr-dev-other-ab12")
