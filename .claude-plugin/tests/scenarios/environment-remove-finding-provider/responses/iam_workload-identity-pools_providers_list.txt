@@ -1,0 +1,23 @@
+[
+  {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/github/providers/github",
+    "state": "ACTIVE",
+    "oidc": {
+      "issuerUri": "https://token.actions.githubusercontent.com"
+    }
+  },
+  {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/github/providers/gitlab",
+    "state": "ACTIVE",
+    "oidc": {
+      "issuerUri": "https://token.actions.githubusercontent.com"
+    }
+  },
+  {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/github/providers/old",
+    "state": "DELETED",
+    "oidc": {
+      "issuerUri": "https://token.actions.githubusercontent.com"
+    }
+  }
+]

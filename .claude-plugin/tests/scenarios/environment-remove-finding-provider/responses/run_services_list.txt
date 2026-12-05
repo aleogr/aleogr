@@ -1,0 +1,31 @@
+[
+  {
+    "apiVersion": "serving.knative.dev/v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "demo-web",
+      "namespace": "123456789012",
+      "labels": {
+        "cloud.googleapis.com/location": "us-central1",
+        "aleogr-project": "demo",
+        "aleogr-environment": "dev",
+        "aleogr-component": "web"
+      },
+      "annotations": {
+        "run.googleapis.com/ingress": "all"
+      }
+    },
+    "spec": {
+      "template": {
+        "spec": {
+          "serviceAccountName": "demo-web@aleogr-dev-demo-ab12.iam.gserviceaccount.com",
+          "containers": [
+            {
+              "image": "us-docker.pkg.dev/cloudrun/container/hello:latest"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

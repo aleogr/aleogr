@@ -1,0 +1,2 @@
+ERROR: (gcloud.projects.delete) [demo-user@example.com] does not have permission to access projects instance [aleogr-dev-demo-ab12:delete] (or it may not exist): The caller does not have permission.
+This command is authenticated as demo-user@example.com.

@@ -1,0 +1,12 @@
+{
+  "bindings": [
+    {
+      "role": "roles/cloudsql.client",
+      "members": [
+        "serviceAccount:other-web@aleogr-dev-other-cd34.iam.gserviceaccount.com",
+        "serviceAccount:demo-web@aleogr-dev-demo-ab12.iam.gserviceaccount.com"
+      ]
+    }
+  ],
+  "etag": "BwYxxxxxxxx="
+}

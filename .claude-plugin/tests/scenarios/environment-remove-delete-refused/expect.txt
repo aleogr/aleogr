@@ -1,0 +1,32 @@
+# The delete is refused and the project is still active: failed, with
+# Google's first line, its e-mail address taken out.
+CALLED ^projects describe aleogr-dev-demo-ab12 --format=json$
+CALLED ^services list --enabled --project=aleogr-dev-demo-ab12 --format=value\(config\.name\)$
+CALLED ^storage buckets list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^run services list --region=us-central1 --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam service-accounts list --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^artifacts repositories list --project=aleogr-dev-demo-ab12 --location=all --format=json$
+CALLED ^iam workload-identity-pools list --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^iam workload-identity-pools providers list --workload-identity-pool=github --location=global --project=aleogr-dev-demo-ab12 --format=json$
+CALLED ^projects get-iam-policy demo-shared-1 --format=json$
+ORDER ^projects describe >> ^services list
+ORDER ^services list >> ^storage buckets list
+ORDER ^storage buckets list >> ^run services list
+ORDER ^run services list >> ^iam service-accounts list
+ORDER ^iam service-accounts list >> ^artifacts repositories list
+ORDER ^artifacts repositories list >> ^iam workload-identity-pools list
+ORDER ^iam workload-identity-pools list >> ^iam workload-identity-pools providers list
+ORDER ^iam workload-identity-pools providers list >> ^projects get-iam-policy
+OUTPUT "mode": "apply"
+OUTPUT "status": "failed"
+OUTPUT "state": "failed"
+CALLED ^projects delete aleogr-dev-demo-ab12 --quiet$
+COUNT 1 ^projects delete
+COUNT 2 ^projects describe
+OUTPUT ^The GCP project aleogr-dev-demo-ab12 could not be removed: \[<account>\] does not have permission to access projects instance \[aleogr-dev-demo-ab12:delete\] \(or it may not exist\): The caller does not have permission\.$
+OUTPUT "reason": "failed"
+OUTPUT_NOT demo-user|example\.com|undelete|Removed
+NOT_CALLED ^sleep
+NOT_CALLED ^(gh|git|go|curl) 
+OUTPUT_NOT @|demo-shared-1|ERROR:|PERMISSION_DENIED|other-web|BwYxxxxxxxx
+RESULT_NOT gserviceaccount|demo-shared-1

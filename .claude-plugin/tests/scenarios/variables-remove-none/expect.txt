@@ -1,0 +1,15 @@
+# None of the four is there: nothing is asked for, unchanged.
+CALLED ^gh secret list --repo example-org/example-repo --json name$
+NOT_CALLED ^gh api
+COUNT 1 ^gh secret list
+OUTPUT "mode": "apply"
+OUTPUT "status": "unchanged"
+OUTPUT "removed": \[\]
+OUTPUT "GCP_PROJECT_ID": "absent"
+OUTPUT ^None of the four CI secrets exists: GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_CI_ACCOUNT, GCP_IMAGE_PATH\.$
+NOT_CALLED ^gh (secret (delete|remove|set)|variable|repo)
+NOT_CALLED ^gh api .*(variables|OTHER_TOKEN|DEPLOY_KEY)
+NOT_CALLED ^(sleep|git|go|curl) 
+NOT_CALLED ^(projects|services|iam|run|storage|artifacts) 
+OUTPUT_NOT OTHER_TOKEN|DEPLOY_KEY|HTTP|No Content|Resource not accessible|403
+RESULT_NOT OTHER_TOKEN|DEPLOY_KEY

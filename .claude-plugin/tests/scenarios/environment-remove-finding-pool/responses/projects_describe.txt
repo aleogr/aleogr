@@ -1,0 +1,15 @@
+{
+  "createTime": "2026-11-20T12:00:00.000Z",
+  "labels": {
+    "aleogr-project": "demo",
+    "aleogr-environment": "dev"
+  },
+  "lifecycleState": "ACTIVE",
+  "name": "demo dev",
+  "parent": {
+    "id": "111111111111",
+    "type": "folder"
+  },
+  "projectId": "aleogr-dev-demo-ab12",
+  "projectNumber": "123456789012"
+}
