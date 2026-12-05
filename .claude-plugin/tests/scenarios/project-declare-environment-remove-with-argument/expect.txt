@@ -1,0 +1,9 @@
+# Stage 6.1c-2: the environment's removal takes no other argument beside the two: it is
+# refused, and the declaration is unchanged.
+OUTPUT "status": "failed"
+OUTPUT ^.remove=yes. takes the environment .dev. out: give no other argument with it \(.cloudRoot.\)\.$
+OUTPUT "changes": \[\]
+FILE .aleogr/project.json ^  "environments": \{ "dev": \{ "tenants": \["acme"\] \} \}$
+FILE .aleogr/project.json "address": "project"
+FILE_NOT .aleogr/project.json "root"
+NOT_CALLED .

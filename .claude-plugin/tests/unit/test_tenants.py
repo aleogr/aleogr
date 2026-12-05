@@ -326,7 +326,7 @@ class TestDeclare(TD.Folder):
     def test_remove_only_beside_a_tenant_and_only_as_yes(self):
         self.put(decl(["acme"]))
         self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes")
-        self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes", environment="dev")
+        self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes", description="Another one")
         # Stage 6.1b: component= alone takes the component out; the last one is refused.
         self.failed(declare.REMOVE_LAST_COMPONENT % "web", remove="yes", component="web")
         for value in ("no", "", "true", "Yes", "YES", "1", "acme"):
@@ -440,10 +440,10 @@ class TestComponentRemoval(TD.Folder):
         self.assertEqual(r.block["outputs"]["changes"], ["repo.description",
                                                          "components.api"])
 
-    def test_the_last_component_is_part_6_1c(self):
+    def test_the_last_component_is_never_removed(self):
         self.put(decl(None, [WEB]))
-        self.failed("`component=web` is the last component of the declaration: removing it "
-                    "is part 6.1c.", component="web", remove="yes")
+        self.failed("`component=web` is the last component of the declaration: it is never "
+                    "removed, the declaration keeps one.", component="web", remove="yes")
 
     def test_the_holder_of_the_project_s_address_while_there_are_tenants(self):
         self.put(decl(["acme"], [API, WEB]))
@@ -480,6 +480,138 @@ class TestComponentRemoval(TD.Folder):
         self.assertEqual(r.status, "updated")
         self.assertEqual(self.components(), ["api", "web"])  # the tenant went, not api
         self.assertEqual(json.loads(self.content())["environments"], {"dev": {}})
+
+
+class TestEnvironmentRemoval(TD.Folder):
+    """Stage 6.1c-2: `project-declare environment=dev remove=yes` takes the environment out
+    of the declaration, and of every component what it has in an environment; `cloud`
+    stays. Nothing else is given beside the two."""
+
+    LAST = ("Nothing is removed in the cloud by this: /aleogr:project-apply confirm=yes "
+            "proposes the change, and after the merge shows what it would remove.")
+    DB = dict(TD.WEB, name="api", path="api", database=True, address="component",
+              public=True)
+    JOB = dict(TD.WEB, name="job", path="job")
+
+    def tail(self, r):
+        """The answer's lines after the file's block."""
+        return r.lines[r.lines.index("```") + 1:]
+
+    def test_it_takes_the_environment_out(self):
+        d = decl(["globex", "acme"], [self.DB, self.JOB, WEB])
+        d["cloud"]["root"] = "tst"
+        d["notes"] = "a note"
+        self.put(d)
+        r, ctx = self.run_skill(environment="dev", remove="yes")
+        self.assertEqual(r.status, "updated", r.lines)
+        changed = ["components.api", "components.web", "environments.dev"]
+        self.assertEqual(r.block["outputs"]["changes"], changed)
+        self.assertEqual(r.lines[0], "The declaration .aleogr/project.json was updated; "
+                                     "these keys changed: %s." % ", ".join(changed))
+        after = json.loads(self.content())
+        self.assertNotIn("environments", after)
+        self.assertEqual(after["cloud"], {"provider": "gcp", "region": "us-central1",
+                                          "root": "tst"})
+        self.assertEqual(after["components"],
+                         [dict(TD.WEB, name="api", path="api"), self.JOB, TD.WEB])
+        self.assertEqual(after["notes"], "a note")
+        self.assertEqual(after["repo"], d["repo"])
+        self.assertEqual(r.block["outputs"]["declaration"], after)
+        self.assertEqual(len(ctx.files), 1)
+        self.assertEqual(self.tail(r), [
+            "",
+            "The environment `dev` left the declaration, with its tenants: `globex`, "
+            "`acme`.",
+            "The component `api` lost `database`, `address`, `public`.",
+            "The component `web` lost `address`.",
+            "",
+            self.LAST])
+        # The result is a declaration the rules accept, and the plan's reader too.
+        PP.check_declaration(after, "1.26")
+        self.assertIn('  "cloud": { "provider": "gcp", "region": "us-central1", '
+                      '"root": "tst" },\n  "notes"', self.content())
+
+    def test_an_environment_with_nothing_in_it(self):
+        self.put(TD.decl([TD.WEB], environments=True))
+        r, _ = self.run_skill(environment="dev", remove="yes")
+        self.assertEqual((r.status, r.block["outputs"]["changes"]),
+                         ("updated", ["environments.dev"]))
+        self.assertEqual(self.tail(r), ["", "The environment `dev` left the declaration.",
+                                        "", self.LAST])
+        self.assertTrue(self.content().endswith(
+            '  "cloud": { "provider": "gcp", "region": "us-central1" }\n}\n'))
+
+    def test_one_not_declared_is_nothing_to_do(self):
+        line = "The declaration has no environment `dev`: nothing to do."
+        self.assertEqual(declare.REMOVE_ENVIRONMENT_NOT_DECLARED % "dev", line)
+        first = TD.decl([TD.WEB])
+        # A second time: the declaration the first removal left, `cloud` without
+        # `environments`.
+        second = TD.decl([TD.WEB], cloud={"provider": "gcp", "region": "us-central1"})
+        # A project name too short for an environment asks for nothing here.
+        short = TD.decl([TD.WEB], name="ab")
+        for d in (first, second, short):
+            text = self.put(d)
+            r, ctx = self.run_skill(environment="dev", remove="yes")
+            self.assertEqual((r.status, r.lines), ("unchanged", [line]))
+            self.assertEqual(r.block["outputs"]["changes"], [])
+            self.assertEqual(ctx.files, [])
+            self.assertEqual(self.content(), text)
+
+    def test_no_other_argument_beside_the_two(self):
+        self.put(decl(["acme"], [self.DB, WEB]))
+        for k, v in (("description", "Another one"), ("cloudRoot", "tst"), ("notes", "n"),
+                     ("topics", "more"), ("visibility", "private"), ("wiki", "true"),
+                     ("name", "demo"), ("owner", "example-org"), ("repoName", "demo")):
+            with self.subTest(argument=k):
+                self.failed("`remove=yes` takes the environment `dev` out: give no other "
+                            "argument with it (`%s`)." % k,
+                            environment="dev", remove="yes", **{k: v})
+        self.failed("`remove=yes` takes the environment `dev` out: give no other argument "
+                    "with it (`notes`, `cloudRoot`).",
+                    environment="dev", remove="yes", notes="n", cloudRoot="tst")
+        # A component's setting has its own sentence first, and nothing is written.
+        r = self.failed(environment="dev", remove="yes", public="no")
+        self.assertEqual(r.lines[0], declare.DESCRIBE_COMPONENT % "`public`")
+        # Beside a tenant or a component it is their removal, as before.
+        r, _ = self.run_skill(environment="dev", remove="yes", tenant="acme")
+        self.assertEqual(r.block["outputs"]["changes"], ["environments.dev.tenants"])
+        r, _ = self.run_skill(environment="dev", remove="yes", component="api")
+        self.assertEqual(r.block["outputs"]["changes"], ["components.api"])
+        self.assertIn("environments", json.loads(self.content()))
+
+    def test_remove_must_be_yes_and_the_environment_dev(self):
+        self.put(decl(["acme"]))
+        for value in ("no", "", "true", "Yes", "YES", "1", "dev"):
+            self.failed(declare.REMOVE_VALUE % value, environment="dev", remove=value)
+        self.failed(declare.ENVIRONMENT_VALUE % "hom", environment="hom", remove="yes")
+        self.failed(declare.REMOVE_NEEDS_TENANT, remove="yes")
+
+    def test_no_declaration_at_all(self):
+        r = self.failed(environment="dev", remove="yes")
+        self.assertEqual(r.lines, ["These required arguments are missing: `name`, `owner`, "
+                                   "`description`."])
+        self.assertFalse(os.path.exists(TD.PATH))
+
+    def test_the_three_uses_of_remove(self):
+        self.assertEqual(
+            declare.REMOVE_NEEDS_TENANT,
+            "`remove` given without `tenant`, `component` or `environment`: it takes a "
+            "tenant out of an environment (`environment=dev tenant=<name>`), a component "
+            "out of the declaration (`component=<name>`) or the environment out of it "
+            "(`environment=dev`), one per call, and nothing else is removed by "
+            "project-declare.")
+        self.assertEqual(declare.REMOVE_ENVIRONMENT_LINE, self.LAST)
+
+    def test_declared_again_it_comes_back_empty(self):
+        self.put(decl(["acme"], [self.DB, WEB]))
+        self.run_skill(environment="dev", remove="yes")
+        r, _ = self.run_skill(environment="dev")
+        self.assertEqual((r.status, r.block["outputs"]["changes"]),
+                         ("updated", ["environments.dev"]))
+        after = json.loads(self.content())
+        self.assertEqual(after["environments"], {"dev": {}})
+        self.assertEqual(after["components"], [dict(TD.WEB, name="api", path="api"), TD.WEB])
 
 
 class TestTheRuleOfNames(unittest.TestCase):

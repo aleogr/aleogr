@@ -1,0 +1,15 @@
+# Stage 6.1c-2: the environment taken out takes "database": true off every component (the
+# declaration's rules refuse it without an environment). The components stay declared, and
+# so does `cloud`, with its root. A component with nothing in the environment is not named.
+OUTPUT "status": "updated"
+OUTPUT these keys changed: components\.api, environments\.dev\.$
+OUTPUT ^The environment .dev. left the declaration\.$
+OUTPUT ^The component .api. lost .database.\.$
+OUTPUT_NOT The component .web. lost|with its tenants
+OUTPUT ^Nothing is removed in the cloud by this: /aleogr:project-apply confirm=yes proposes the change, and after the merge shows what it would remove\.$
+OUTPUT "changes": \["components\.api", "environments\.dev"\]
+FILE .aleogr/project.json ^    \{ "name": "api", "stack": "go", "path": "api", "version": "1\.27" \},$
+FILE .aleogr/project.json ^    \{ "name": "web", "stack": "go", "path": "web", "version": "1\.27" \}$
+FILE .aleogr/project.json ^  "cloud": \{ "provider": "gcp", "region": "us-central1", "root": "tst" \}$
+FILE_NOT .aleogr/project.json environments|database
+NOT_CALLED .
