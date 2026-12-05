@@ -6,7 +6,7 @@ Read this first. The design is in [`docs/DESIGN.md`](docs/DESIGN.md): section 17
 
 - Talk to the owner in **Portuguese**, in plain words. Everything versioned is in **English**.
 - The owner does not write code. Lead with the outcome, use tables and lists, say what was verified and what was not, and name your own mistakes plainly.
-- **One command at a time**: give one command or step, wait for its result, then give the next.
+- **One command at a time**: give one command or step, wait for its result, then give the next. Commands that can be chained with `&&` (updates, reads, nothing that costs or cannot be undone) go together in one line.
 - Check the real state (a pull request, a branch, a merge) before stating it.
 - The tooling must stay simple, fluid, automated and easy to use.
 
