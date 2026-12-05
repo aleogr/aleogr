@@ -1750,7 +1750,9 @@ def _gcloud_refused(rest):
       `delete`): a mapping is created and never changed; it is removed only by the one
       `delete` of gcp_address-remove, an exception of always_refused (REMOVALS), not of
       this function; so are the two `delete` of gcp_deploy-remove (a service, its
-      account), and those of stage 6.1c-1 (a database user, a database, a package).
+      account), those of stage 6.1c-1 (a database user, a database, a package) and the
+      one of stage 6.1c-2 (`projects delete` of an environment's GCP project, of
+      gcp_environment-remove).
 
     A release track written first (`gcloud beta ...`, `gcloud alpha ...`) is not a word
     of the command: every rule above looks at the command after it, so nothing refused
@@ -2066,7 +2068,7 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 
 
 # ---------------------------------------------------------------------------
-# The removals (stages 6.1a, 6.1b and 6.1c-1)
+# The removals (stages 6.1a, 6.1b, 6.1c-1 and 6.1c-2)
 #
 # Commands that the rules of always_refused refuse for every skill (a `DELETE` of
 # `curl`, a `delete` of gcloud, a `remove-iam-policy-binding` of a member that is not
@@ -2112,7 +2114,15 @@ WRITE_TOOLS["cloudflare_record-add"] = "curl"
 # - gcp-artifact-registry_images-remove (stage 6.1c-1): `gcloud artifacts packages
 #   delete <component> --repository=<project> --location=<region> --project=<project
 #   id> --quiet`, `<project id>` the GCP project of an environment of `<project>` and the
-#   package a component's name (_package_remove_check).
+#   package a component's name (_package_remove_check);
+# - github_variables-remove (stage 6.1c-2): `gh api -i -X DELETE
+#   repos/<owner>/<repo>/actions/secrets/<name>`, `<name>` one of the four CI secrets the
+#   tooling sets (CI_SECRET_NAMES) and no other (_secret_remove_check): never a fifth
+#   secret, a variable, `gh secret delete` or another path of the repository;
+# - gcp_environment-remove (stage 6.1c-2): `gcloud projects delete <project id> --quiet`,
+#   `<project id>` the GCP project of a project's environment,
+#   `aleogr-<dev|hom|prd>-<project>-<random>` (_project_remove_check): never the shared
+#   project's, never an id of another form, never with another flag.
 #
 # REMOVALS is the whole exception: always_refused(argv, skill) lets a command through
 # only when `skill` is a key of it and the command matches one of that skill's shapes in
@@ -2263,6 +2273,34 @@ def _package_remove_check(args):
     return None
 
 
+# The four Actions secrets the tooling sets in a project's repository (project-apply,
+# through github_variables-set kind=secrets): the only ones github_variables-remove
+# names, reads as its own or deletes.
+CI_SECRET_NAMES = ("GCP_PROJECT_ID", "GCP_WIF_PROVIDER", "GCP_CI_ACCOUNT", "GCP_IMAGE_PATH")
+_SECRET_PATH = "repos/" + _OWNER_RE + "/" + _NAME_RE + "/actions/secrets/"
+
+
+def _secret_remove_check(args):
+    """The delete of github_variables-remove: the path is a repository's Actions secret
+    and its last segment is one of the four names the tooling sets (CI_SECRET_NAMES),
+    written exactly so."""
+    path = _arg(4)(args) or ""
+    if re.fullmatch(_SECRET_PATH + "[A-Z][A-Z0-9_]{0,63}", path) is None:
+        return "the path is not an Actions secret of a repository"
+    if path.rsplit("/", 1)[1] not in CI_SECRET_NAMES:
+        return "the secret is not one of the four the tooling sets"
+    return None
+
+
+def _project_remove_check(args):
+    """The delete of gcp_environment-remove: the project is the GCP project of a
+    project's environment (`aleogr-<environment>-<project>-<random>`), so never the
+    shared project's and never an id of another form."""
+    if re.fullmatch(_ENVIRONMENT_PROJECT_ID, _arg(2)(args) or "") is None:
+        return "the project is not the GCP project of a project's environment"
+    return None
+
+
 REMOVALS = {
     "cloudflare_record-remove": ("curl", [CURL_DELETE + (
         _T(_RECORDS_URL_RE + "/" + RECORD_ID_RE, "<a record of a zone>"),)]),
@@ -2300,6 +2338,16 @@ REMOVALS = {
         _Shape("artifacts", "packages", "delete", _T(_COMPONENT, "<component>"),
                _F("--repository", _PROJECT_NAME, "project"), _F("--location", _REGION, "region"),
                PROJECT_FLAG, "--quiet", check=_package_remove_check),
+    ]),
+    "github_variables-remove": ("gh", [
+        _Shape("api", "-i", "-X", "DELETE",
+               _T(_SECRET_PATH + VARIABLE_ARG.re.pattern,
+                  "repos/<owner>/<name>/actions/secrets/<NAME>"),
+               check=_secret_remove_check),
+    ]),
+    "gcp_environment-remove": ("gcloud", [
+        _Shape("projects", "delete", _T(_PID, "<projectId>"), "--quiet",
+               check=_project_remove_check),
     ]),
 }
 for _skill, (_tool, _shapes) in REMOVALS.items():

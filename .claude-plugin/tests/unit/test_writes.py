@@ -589,9 +589,19 @@ GCLOUD_ALLOWED["gcp-cloud-sql_access-remove"] = [ROLE_REMOVE, ROLE_REMOVE_2, USE
 GCLOUD_ALLOWED["gcp-cloud-sql_database-remove"] = [COPY_EXPORT, DATABASE_REMOVE]
 GCLOUD_ALLOWED["gcp-artifact-registry_images-remove"] = [PACKAGE_REMOVE]
 GCLOUD_ALLOWED["gcp-cloud-sql_copies-setup"] = [BUCKET_CREATE, BUCKET_WRITER, BUCKET_READER]
+# Stage 6.1c-2: an environment's ground, each removal in its one shape (the plan of
+# 6.1c-2, word for word): the GCP project of an environment, and the four CI secrets.
+PROJECT_REMOVE = g("projects delete %s --quiet" % P)
+GCLOUD_ALLOWED["gcp_environment-remove"] = [PROJECT_REMOVE]
+CI_SECRETS = ["GCP_PROJECT_ID", "GCP_WIF_PROVIDER", "GCP_CI_ACCOUNT", "GCP_IMAGE_PATH"]
+SECRET_REMOVES = [
+    ["gh", "api", "-i", "-X", "DELETE",
+     "repos/example-org/example-repo/actions/secrets/" + n] for n in CI_SECRETS]
+SECRET_REMOVE = SECRET_REMOVES[0]
 
 GCLOUD_SKILLS = sorted(GCLOUD_ALLOWED)
 ALLOWED.update(GCLOUD_ALLOWED)
+ALLOWED["github_variables-remove"] = SECRET_REMOVES
 
 ALWAYS_REFUSED += [
     # any delete
@@ -1148,10 +1158,10 @@ del _s
 
 
 class TestGoogleCloudWrites(unittest.TestCase):
-    def test_twenty_three_skills_have_gcloud_shapes(self):
-        # The sixteen of part 2b, the two removals of stage 6.1a, the one of 6.1b and the
-        # four of 6.1c-1.
-        self.assertEqual(len(GCLOUD_SKILLS), 23)
+    def test_twenty_four_skills_have_gcloud_shapes(self):
+        # The sixteen of part 2b, the two removals of stage 6.1a, the one of 6.1b, the
+        # four of 6.1c-1 and the one of 6.1c-2.
+        self.assertEqual(len(GCLOUD_SKILLS), 24)
         for s in GCLOUD_SKILLS:
             self.assertEqual(common.WRITE_TOOLS[s], "gcloud", s)
             self.assertTrue(common.WRITE_SHAPES[s], s)
@@ -2794,7 +2804,8 @@ class TestTheExceptionsAreTheseThree(unittest.TestCase):
         self.assertEqual(sorted(common.REMOVALS), [
             "cloudflare_record-remove", "gcp-artifact-registry_images-remove",
             "gcp-cloud-sql_access-remove", "gcp-cloud-sql_database-remove",
-            "gcp_access-remove", "gcp_address-remove", "gcp_deploy-remove"])
+            "gcp_access-remove", "gcp_address-remove", "gcp_deploy-remove",
+            "gcp_environment-remove", "github_variables-remove"])
         two = ("gcp_deploy-remove", "gcp-cloud-sql_access-remove",
                "gcp-cloud-sql_database-remove")
         for skill, (tool, shapes) in common.REMOVALS.items():
@@ -3067,6 +3078,219 @@ class TestTheReadsOfPart6c1(unittest.TestCase):
             for cmd in self.NEIGHBOURS:
                 with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
                     self.assertIsNotNone(common.read_refusal(cmd, plugin))
+
+
+class TestTheRemovalsOfPart6c2(unittest.TestCase):
+    """Stage 6.1c-2: the four CI secrets of github_variables-remove and the GCP project
+    of gcp_environment-remove, each in its one shape, refused for every other skill,
+    without a skill and in any other shape."""
+    OWN = [("github_variables-remove", cmd, "gh api DELETE", "method DELETE")
+           for cmd in SECRET_REMOVES] + [
+        ("gcp_environment-remove", PROJECT_REMOVE, "gcloud ... delete", "gcloud ... delete")]
+
+    def test_the_golden_commands(self):
+        self.assertEqual(list(common.CI_SECRET_NAMES), CI_SECRETS)
+        self.assertEqual(SECRET_REMOVE, [
+            "gh", "api", "-i", "-X", "DELETE",
+            "repos/example-org/example-repo/actions/secrets/GCP_PROJECT_ID"])
+        self.assertEqual(PROJECT_REMOVE,
+                         ["gcloud", "projects", "delete", "aleogr-dev-demo-ab12", "--quiet"])
+        for skill, cmd, _why, _read in self.OWN:
+            with self.subTest(cmd=" ".join(cmd)):
+                self.assertIsNone(refusal(skill, cmd))
+                self.assertIsNone(common.always_refused(cmd, skill))
+        for env in ("dev", "hom", "prd"):
+            cmd = g("projects delete aleogr-%s-demo-ab12 --quiet" % env)
+            self.assertIsNone(refusal("gcp_environment-remove", cmd))
+
+    def test_refused_for_every_other_skill_and_without_a_skill(self):
+        for own, cmd, why, read_why in self.OWN:
+            for skill in EVERY_SKILL + ["project-apply", "project-plan", "platform-apply",
+                                        "github_variables-set", "gcp_environment-create"]:
+                if skill == own:
+                    continue
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertEqual(common.always_refused(cmd, skill), why)
+                    if skill is not None:
+                        self.assertIsNotNone(common.write_refusal(skill, cmd))
+            self.assertEqual(common.always_refused(cmd), why)
+            for plugin in (None, "aleogr", "aleogr-cloud-gcp", "aleogr-repo-github"):
+                self.assertEqual(common.read_refusal(cmd, plugin), read_why)
+
+    def test_another_shape_is_refused_for_its_own_skill(self):
+        s, d = SECRET_REMOVE, PROJECT_REMOVE
+        path = "repos/example-org/example-repo/actions/"
+        refused = {"github_variables-remove": [
+            # A fifth secret name, a variable, `gh secret delete`, another path.
+            s[:5] + [path + "secrets/OTHER_TOKEN"],
+            s[:5] + [path + "secrets/GCP_REGION"],
+            s[:5] + [path + "secrets/GCP_PROJECT_ID0"],
+            s[:5] + [path + "secrets/gcp_project_id"],
+            s[:5] + [path + "secrets/GCP_PROJECT_ID/"],
+            s[:5] + [path + "secrets/"], s[:5] + [path + "secrets"],
+            s[:5] + [path + "variables/GCP_PROJECT_ID"],
+            s[:5] + [path + "variables/GCP_REGION"],
+            s[:5] + ["repos/example-org/example-repo"],
+            s[:5] + ["repos/example-org/example-repo/environments/dev/secrets/GCP_PROJECT_ID"],
+            s[:5] + ["repos/example-org/example-repo/dependabot/secrets/GCP_PROJECT_ID"],
+            s[:5] + ["repos/example-org/example-repo/codespaces/secrets/GCP_PROJECT_ID"],
+            s[:5] + ["orgs/example-org/actions/secrets/GCP_PROJECT_ID"],
+            s[:5] + ["/" + s[5]], s[:5] + [s[5] + "?x=1"],
+            s[:5] + ["repos/example-org/../other-org/example-repo/actions/secrets/"
+                     "GCP_PROJECT_ID"],
+            s[:5] + ["repos/example-org/example-repo/actions/runners/1"],
+            s[:5] + ["repos/example-org/example-repo/rulesets/1"],
+            s[:5] + ["repos/example-org/example-repo/git/refs/heads/main"],
+            s[:5], s + ["x"], s + [s[5]], s + ["--paginate"],
+            s[:2] + s[3:], s[:2] + ["-X", "DELETE", "-i", s[5]],
+            s[:2] + ["-i", "--method", "DELETE", s[5]], s[:2] + ["-i", "-XDELETE", s[5]],
+            s[:2] + ["-iX", "DELETE", s[5]], s[:2] + ["-i", "-X", "delete", s[5]],
+            s[:2] + ["-i", "-X", "PUT", s[5]], s[:2] + ["-i", "-X", "PATCH", s[5]],
+            ["gh", "secret", "delete", "GCP_PROJECT_ID", "--repo", "example-org/example-repo"],
+            ["gh", "secret", "remove", "GCP_PROJECT_ID", "--repo", "example-org/example-repo"],
+            ["gh", "variable", "delete", "GCP_PROJECT_ID", "--repo",
+             "example-org/example-repo"],
+            ["gh", "repo", "delete", "example-org/example-repo", "--yes"],
+            ["gh", "secret", "set", "GCP_PROJECT_ID", "--repo", "example-org/example-repo",
+             "--body", "x"]],
+            "gcp_environment-remove": [
+            # The shared project's, an id of another form, another flag.
+            d[:3] + [S] + d[4:], d[:3] + ["demo-shared-1"] + d[4:],
+            d[:3] + ["aleogr-shared"] + d[4:], d[:3] + ["aleogr-dev-demo"] + d[4:],
+            d[:3] + ["aleogr-qa-demo-ab12"] + d[4:], d[:3] + ["aleogr-dev-demo-ab1"] + d[4:],
+            d[:3] + ["aleogr-dev-demo-ab123"] + d[4:], d[:3] + ["aleogr-dev--ab12"] + d[4:],
+            d[:3] + ["Aleogr-dev-demo-ab12"] + d[4:], d[:3] + ["x-aleogr-dev-demo-ab12"] + d[4:],
+            d[:3] + ["projects/" + P] + d[4:], d[:3] + ["123456789012"] + d[4:],
+            d[:3] + [P, P] + d[4:], d[:-1], d[:3] + d[4:], d + ["--quiet"],
+            d + ["--format=json"], d + ["--async"], d[:-1] + ["--no-user-output-enabled"],
+            d[:-1] + ["--format=json"], [d[0], d[1], d[2], "--quiet", P],
+            ["gcloud", "beta"] + d[1:], ["gcloud", "alpha"] + d[1:],
+            g("projects undelete %s" % P), g("projects update %s --name=x" % P),
+            g("projects remove-iam-policy-binding %s --member=user:demo-user@example.com "
+              "--role=roles/viewer" % P),
+            g("resource-manager folders delete 123456789012"),
+            g("projects delete --project=%s --quiet" % P)],
+        }
+        for skill, cmds in refused.items():
+            for cmd in cmds:
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertIsNotNone(refusal(skill, cmd))
+                    # What removes is refused before any shape is looked at.
+                    if "DELETE" in cmd or "delete" in cmd:
+                        self.assertIsNotNone(common.always_refused(cmd, skill))
+
+    def test_the_skills_have_no_other_write(self):
+        for skill in ("github_variables-remove", "gcp_environment-remove"):
+            self.assertEqual(len(common.WRITE_SHAPES[skill]), 1)
+            for other, cmds in ALLOWED.items():
+                if other == skill:
+                    continue
+                for cmd in cmds:
+                    with self.subTest(skill=skill, cmd=" ".join(words(cmd))):
+                        self.assertIsNotNone(common.write_refusal(
+                            skill, words(cmd), root=root_of(other)))
+
+    def test_the_context_runs_them_only_as_their_skill_s_write(self):
+        class Remover(object):
+            DEFAULT_MODE = "plan"
+            WRITES = True
+
+        def ctx(plugin, root, skill, mode="apply"):
+            return common.Context(plugin, root, skill, Remover, mode, {})
+
+        cases = (("aleogr-repo-github", REPO_GITHUB, "github_variables-remove",
+                  SECRET_REMOVE, "github_variables-set"),
+                 ("aleogr-cloud-gcp", CLOUD, "gcp_environment-remove", PROJECT_REMOVE,
+                  "gcp_deploy-remove"))
+        with StandIns() as s, contextlib.redirect_stderr(io.StringIO()):
+            for plugin, root, skill, cmd, other in cases:
+                with self.assertRaises(common.ReadRefused):
+                    ctx(plugin, root, skill).read(cmd)
+                with self.assertRaises(common.WriteRefused):
+                    ctx(plugin, root, skill, mode="plan").write(cmd)
+                with self.assertRaises(common.WriteRefused):
+                    ctx(plugin, root, other).write(cmd)
+                with self.assertRaises(common.WriteRefused):
+                    ctx("aleogr", os.path.join(PLUGINS, "aleogr"), "project-apply").write(cmd)
+            self.assertEqual(s.ran(), [])
+            for plugin, root, skill, cmd, _other in cases:
+                self.assertEqual(ctx(plugin, root, skill).write(cmd).code, 3)
+            self.assertEqual(len(s.ran()), 2)
+
+
+class TestTheReadsOfPart6c2(unittest.TestCase):
+    """Stage 6.1c-2: the eight reads of the check before a GCP project is deleted (the
+    pools' read with its providers') and the read of the secrets' names; each passes the
+    read-only runner, with any plugin, and its write neighbour does not."""
+    REPO = "example-org/example-repo"
+    READS = [
+        g("projects describe %s --format=json" % P),
+        g("services list --enabled --project=%s --format=value(config.name)" % P),
+        g("storage buckets list --project=%s --format=json" % P),
+        g("run services list --region=us-central1 --project=%s --format=json" % P),
+        g("iam service-accounts list --project=%s --format=json" % P),
+        g("artifacts repositories list --project=%s --location=all --format=json" % P),
+        g("iam workload-identity-pools list --location=global --project=%s --format=json"
+          % P),
+        g("iam workload-identity-pools providers list --workload-identity-pool=github "
+          "--location=global --project=%s --format=json" % P),
+        g("projects get-iam-policy %s --format=json" % S),
+        ["gh", "secret", "list", "--repo", REPO, "--json", "name"],
+    ]
+    NEIGHBOURS = [
+        PROJECT_REMOVE, g("projects delete %s" % P), g("projects undelete %s" % P),
+        g("projects update %s --update-labels=aleogr-project=demo" % P),
+        g("projects create %s --format=json" % P),
+        g("services enable run.googleapis.com --project=%s" % P),
+        g("services disable run.googleapis.com --project=%s" % P),
+        g("storage buckets delete gs://demo-bucket --project=%s" % P),
+        g("storage buckets create gs://demo-bucket --project=%s --format=json" % P),
+        g("storage buckets list --project=%s" % P),
+        g("storage rm --recursive gs://demo-bucket"),
+        g("run services delete demo-web --region=us-central1 --project=%s --quiet" % P),
+        g("run services update demo-web --region=us-central1 --project=%s --format=json" % P),
+        g("iam service-accounts delete demo-web@%s.iam.gserviceaccount.com --project=%s "
+          "--quiet" % (P, P)),
+        g("iam service-accounts create demo-x --project=%s --format=json" % P),
+        g("artifacts repositories delete demo --project=%s --location=us-central1 --quiet"
+          % P),
+        g("artifacts repositories create demo --project=%s --location=us-central1 "
+          "--repository-format=docker" % P),
+        g("iam workload-identity-pools delete github --location=global --project=%s --quiet"
+          % P),
+        g("iam workload-identity-pools undelete github --location=global --project=%s" % P),
+        g("iam workload-identity-pools providers delete github "
+          "--workload-identity-pool=github --location=global --project=%s --quiet" % P),
+        g("iam workload-identity-pools providers update-oidc github "
+          "--workload-identity-pool=github --location=global --project=%s" % P),
+        g("projects set-iam-policy %s policy.json" % S),
+        g("projects add-iam-policy-binding %s --member=user:demo-user@example.com "
+          "--role=roles/cloudsql.client" % S),
+        g("projects remove-iam-policy-binding %s --member=user:demo-user@example.com "
+          "--role=roles/cloudsql.client" % S),
+        ["gh", "secret", "delete", "GCP_PROJECT_ID", "--repo", REPO],
+        ["gh", "secret", "set", "GCP_PROJECT_ID", "--repo", REPO, "--body", "x"],
+        ["gh", "variable", "delete", "GCP_PROJECT_ID", "--repo", REPO],
+    ] + SECRET_REMOVES
+
+    def test_each_read_passes_and_its_neighbour_does_not(self):
+        for plugin in (None, "aleogr", "aleogr-cloud-gcp", "aleogr-repo-github"):
+            for cmd in self.READS:
+                with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
+                    self.assertIsNone(common.read_refusal(cmd, plugin))
+            for cmd in self.NEIGHBOURS:
+                with self.subTest(plugin=plugin, cmd=" ".join(cmd)):
+                    self.assertIsNotNone(common.read_refusal(cmd, plugin))
+
+    def test_a_neighbour_is_no_write_of_the_two_skills_but_their_own(self):
+        own = {"github_variables-remove": SECRET_REMOVES,
+               "gcp_environment-remove": [PROJECT_REMOVE]}
+        for skill, mine in own.items():
+            for cmd in self.NEIGHBOURS + self.READS:
+                if cmd in mine:
+                    continue
+                with self.subTest(skill=skill, cmd=" ".join(cmd)):
+                    self.assertIsNotNone(refusal(skill, cmd))
 
 
 if __name__ == "__main__":
