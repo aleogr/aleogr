@@ -1,5 +1,6 @@
 # The bucket as declared, Google's four legacy bindings beside the instance's two roles:
 # nothing is written.
+CALLED ^storage buckets list --project=aleogr-shared-ab12 --format=json$
 CALLED ^storage buckets get-iam-policy gs://aleogr-shared-ab12-aleogr-copies --format=json$
 NOT_CALLED ^storage buckets (create|add-iam-policy-binding)
 OUTPUT "status": "unchanged"

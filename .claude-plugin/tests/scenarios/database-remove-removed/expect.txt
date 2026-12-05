@@ -1,5 +1,6 @@
 # The database there and the copies bucket as declared: the copy is written, read back,
 # and only then the database is deleted; the list read again decides.
+ORDER ^storage buckets list --project=aleogr-shared-ab12 --format=json$ >> ^storage buckets get-iam-policy
 ORDER ^storage buckets get-iam-policy >> ^sql export sql
 ORDER ^sql export sql >> ^storage objects describe
 ORDER ^storage objects describe >> ^sql databases delete

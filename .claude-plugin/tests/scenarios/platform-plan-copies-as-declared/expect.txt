@@ -3,6 +3,7 @@
 # nothing to do. The bucket and its policy are read; nothing is made, and the answer names
 # neither the bucket nor an account.
 CALLED ^storage buckets describe gs://aleogr-shared-zz99-aleogr-copies --format=json$
+CALLED ^storage buckets list --project=aleogr-shared-zz99 --format=json$
 CALLED ^storage buckets get-iam-policy gs://aleogr-shared-zz99-aleogr-copies --format=json$
 ORDER ^storage buckets describe >> ^storage buckets get-iam-policy
 NOT_CALLED ^storage buckets (create|add-iam-policy-binding|update|delete)

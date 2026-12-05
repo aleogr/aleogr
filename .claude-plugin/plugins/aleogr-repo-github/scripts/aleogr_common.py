@@ -453,6 +453,9 @@ READS = {
          _exactly(lambda: (COPIES_BUCKET_ARG, "--format=json"))),
         ("storage", "objects", "describe",
          _exactly(lambda: (COPY_OBJECT_ARG, "--format=json"))),
+        # The buckets of one project (the shared one): the copies bucket is that
+        # project's only when it is among them (gcp-cloud-sql_copies-setup).
+        ("storage", "buckets", "list", _exactly(lambda: (PROJECT_FLAG, "--format=json"))),
     ],
     "gh": [
         ("--version",),

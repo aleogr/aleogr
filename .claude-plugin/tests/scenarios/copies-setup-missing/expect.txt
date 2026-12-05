@@ -6,6 +6,7 @@ CALLED ^storage buckets add-iam-policy-binding gs://aleogr-shared-ab12-aleogr-co
 CALLED ^storage buckets add-iam-policy-binding gs://aleogr-shared-ab12-aleogr-copies --member=serviceAccount:p123456789012-abc123@gcp-sa-cloud-sql\.iam\.gserviceaccount\.com --role=roles/storage\.objectViewer --format=none$
 ORDER ^storage buckets create >> ^storage buckets add-iam-policy-binding
 COUNT 2 ^storage buckets describe gs://aleogr-shared-ab12-aleogr-copies --format=json$
+CALLED ^storage buckets list --project=aleogr-shared-ab12 --format=json$
 CALLED ^storage buckets get-iam-policy gs://aleogr-shared-ab12-aleogr-copies --format=json$
 NOT_CALLED ^sleep
 OUTPUT "status": "updated"

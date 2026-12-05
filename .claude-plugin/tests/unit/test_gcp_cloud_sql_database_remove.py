@@ -44,6 +44,7 @@ OPS = ("gcloud sql operations list --instance=%s --project=%s --filter=status!=D
 LIST = "gcloud sql databases list --instance=%s --project=%s --format=value(name)" % (I, S)
 DESCRIBE = "gcloud storage buckets describe %s --format=json" % BUCKET
 POLICY = "gcloud storage buckets get-iam-policy %s --format=json" % BUCKET
+BUCKETS = "gcloud storage buckets list --project=%s --format=json" % S
 EXPORT = "gcloud sql export sql %s %s --database=%s --project=%s" % (I, OBJECT, DB, S)
 OBJ = "gcloud storage objects describe %s --format=json" % OBJECT
 DELETE = "gcloud sql databases delete %s --instance=%s --project=%s --quiet" % (DB, I, S)
@@ -61,8 +62,7 @@ RUNNING = {"name": I, "state": "RUNNABLE", "region": "us-central1",
            "serviceAccountEmailAddress": SA, "settings": {"activationPolicy": "ALWAYS"}}
 STOPPED = dict(RUNNING, state="STOPPED", settings={"activationPolicy": "NEVER"})
 RULE = {"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}
-GOOD = {"name": "%s-aleogr-copies" % S, "project_number": "123456789012",
-        "location": "US-CENTRAL1",
+GOOD = {"name": "%s-aleogr-copies" % S, "location": "US-CENTRAL1",
         "uniform_bucket_level_access": True, "public_access_prevention": "enforced",
         "lifecycle_config": RULE}
 POLICY_OK = {"bindings": [
@@ -98,7 +98,7 @@ def present():
     """The database there, the bucket as declared; after the delete, the database gone."""
     return {INSTANCE: [ok(RUNNING)], OPS: [ok("")],
             LIST: [ok("postgres\n%s\n" % DB), ok("postgres\n")],
-            DESCRIBE: [ok(GOOD)], POLICY: [ok(POLICY_OK)],
+            DESCRIBE: [ok(GOOD)], BUCKETS: [ok([GOOD])], POLICY: [ok(POLICY_OK)],
             EXPORT: [ok("Exported [x] to [y].")], OBJ: [ok({"size": 456})],
             DELETE: [ok("Deleted database [%s]." % DB)]}
 
@@ -126,8 +126,8 @@ class TestTheGoldenWrites(unittest.TestCase):
     def test_copied_read_back_then_removed(self):
         r, ctx = run(present())
         self.assertEqual(ctx.writes, [EXPORT, DELETE])
-        self.assertEqual(ctx.ran, [INSTANCE, OPS, LIST, DESCRIBE, POLICY, EXPORT, OBJ, DELETE,
-                                   LIST])
+        self.assertEqual(ctx.ran, [INSTANCE, OPS, LIST, DESCRIBE, BUCKETS, POLICY, EXPORT, OBJ,
+                                   DELETE, LIST])
         self.assertEqual(skill.export_command(S, I, DB, COPY), EXPORT.split(" "))
         self.assertEqual(skill.delete_command(S, I, DB), DELETE.split(" "))
         self.assertEqual((r.status, out(r)), ("removed", {
@@ -163,7 +163,7 @@ class TestTheGoldenWrites(unittest.TestCase):
     def test_the_plan_writes_nothing(self):
         r, ctx = run(present(), mode=None)
         self.assertEqual(ctx.writes, [])
-        self.assertEqual(ctx.ran, [INSTANCE, OPS, LIST, DESCRIBE, POLICY])
+        self.assertEqual(ctx.ran, [INSTANCE, OPS, LIST, DESCRIBE, BUCKETS, POLICY])
         self.assertEqual((r.status, r.block["mode"]), ("would-remove", "plan"))
         self.assertEqual(out(r)["state"], "removable")
         self.assertEqual(r.lines, [skill.WOULD % DB])
@@ -239,11 +239,7 @@ class TestTheStates(unittest.TestCase):
     def test_the_bucket_not_ready_blocks_in_both_modes(self):
         for desc, pol in ((err("gs://x not found: 404."), None),
                           (ok(dict(GOOD, location="EU")), ok(POLICY_OK)),
-                          # A bucket of that name in another project, or one whose
-                          # project cannot be read, or that keeps copies past 30 days.
-                          (ok(dict(GOOD, project_number="999999999999")), ok(POLICY_OK)),
-                          (ok({k: v for k, v in GOOD.items() if k != "project_number"}),
-                           ok(POLICY_OK)),
+                          # Kept past 30 days.
                           (ok(dict(GOOD, versioning_enabled=True)), ok(POLICY_OK)),
                           (ok(dict(GOOD, retention_policy={"retentionPeriod": "1"})),
                            ok(POLICY_OK)),
@@ -260,6 +256,16 @@ class TestTheStates(unittest.TestCase):
                     self.assertEqual(r.lines, [skill.NOT_READY])
                     self.assertEqual(r.block["pending"][0]["item"], "copies")
 
+    def test_a_bucket_of_another_project_blocks_in_both_modes(self):
+        # Found by describe, absent from the shared project's buckets: another project's.
+        for mode in ("plan", "apply"):
+            with self.subTest(mode=mode):
+                a = present()
+                a[BUCKETS] = [ok([])]
+                r, ctx = run(a, mode=mode)
+                self.assertEqual((ctx.writes, r.status, r.lines),
+                                 ([], "blocked", [skill.NOT_READY]))
+
     def test_a_bucket_that_cannot_be_read_fails(self):
         a = present()
         a[DESCRIBE] = [err("PERMISSION_DENIED")]
@@ -271,7 +277,7 @@ class TestTheStates(unittest.TestCase):
         a[INSTANCE] = [ok(STOPPED)]
         a[LIST] = [NOT_RUNNING]
         r, ctx = run(a, mode=None)
-        self.assertEqual(ctx.ran, [INSTANCE, DESCRIBE, POLICY])
+        self.assertEqual(ctx.ran, [INSTANCE, DESCRIBE, BUCKETS, POLICY])
         self.assertEqual((r.status, out(r)["state"], out(r)["instanceState"]),
                          ("unchanged", "not-read", "stopped"))
         r, ctx = run(a)

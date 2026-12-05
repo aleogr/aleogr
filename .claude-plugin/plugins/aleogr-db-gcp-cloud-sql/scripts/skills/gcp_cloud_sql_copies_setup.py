@@ -15,11 +15,14 @@ The rules are this module's, pinned by its unit tests
    - the bucket `gs://<sharedProjectId>-aleogr-copies` (`gcloud storage buckets
      describe`): absent when the read fails with `404` or `not found`; any other failure
      ends `failed`;
+   - when it exists, the shared project's buckets (`gcloud storage buckets list
+     --project=<sharedProjectId>`): a read that fails or is not a JSON list ends
+     `failed`;
    - when it exists, its policy (`gcloud storage buckets get-iam-policy`).
 3. The state:
-   - `as declared`: `project_number` the number inside the instance's account (a
-     bucket name is global: a bucket of that name in another project, or one whose
-     project number cannot be read, is not this tooling's), uniform access `true`,
+   - `as declared`: among the shared project's buckets (a bucket name is global: a
+     bucket of that name found by describe but absent from that list is another
+     project's, `its project`), uniform access `true`,
      public access prevention `enforced`, `location` the region in capitals, the
      lifecycle rule exactly the plugin's (`scripts/copies-lifecycle.json`: objects
      deleted at 30 days), soft delete `0` or absent, no object versioning and no
@@ -46,8 +49,7 @@ The rules are this module's, pinned by its unit tests
    `updated`), or `failed`. On `as declared` nothing runs (`unchanged`); on `needs
    attention` nothing runs (`blocked`).
 
-The answer and the block never hold the shared project's id or number, the bucket's
-name, an account, a member or an error text: the bucket is `the copies bucket of the shared
+The answer and the block never hold the shared project's id, the bucket's name, an account, a member or an error text: the bucket is `the copies bucket of the shared
 project`."""
 
 import json
@@ -96,6 +98,9 @@ ACCOUNT_UNKNOWN = ("The instance %s does not give its own service account in the
 BUCKET_FAILED = ("The copies bucket of the shared project could not be read; nothing was "
                  "changed. Check that the active gcloud account may read the buckets of the "
                  "shared project.")
+LIST_FAILED = ("The buckets of the shared project could not be listed; nothing was changed. "
+               "Check that the active gcloud account may list the buckets of the shared "
+               "project.")
 POLICY_FAILED = ("The access policy of the copies bucket of the shared project could not be "
                  "read; nothing was changed.")
 ABSENT_LINE = "The copies bucket of the shared project does not exist."
@@ -174,6 +179,12 @@ def bucket_command(shared):
     return ["gcloud", "storage", "buckets", "describe", bucket_of(shared), "--format=json"]
 
 
+def list_command(shared):
+    """The buckets of the shared project only: a bucket name is global, so the copies
+    bucket is the shared project's only when it is among them."""
+    return ["gcloud", "storage", "buckets", "list", "--project=%s" % shared, "--format=json"]
+
+
 def policy_command(shared):
     return ["gcloud", "storage", "buckets", "get-iam-policy", bucket_of(shared),
             "--format=json"]
@@ -244,30 +255,27 @@ def _zero(value):
         return False
 
 
-def project_number_of(account):
-    """The number of the shared project inside the instance's own account
-    (`p<number>-<id>@gcp-sa-cloud-sql...`), or None."""
-    m = re.match(r"p([0-9]{1,20})-", account or "")
-    return m.group(1) if m else None
+def shared_buckets(ctx, shared):
+    """The names of the shared project's buckets (`gcloud storage buckets list
+    --project=<shared>`; an empty answer is none), or None when the read fails or its
+    answer is not a JSON list of objects."""
+    c = ctx.read(list_command(shared))
+    if not c.ok:
+        return None
+    if not c.out.strip():
+        return []
+    try:
+        data = json.loads(c.out)
+    except ValueError:
+        return None
+    if not isinstance(data, list) or not all(isinstance(x, dict) for x in data):
+        return None
+    return [x.get("name") for x in data]
 
 
-def _same_number(value, number):
-    """True only when the bucket's project number, as a string of digits or a whole
-    number, is the given one."""
-    if number is None or isinstance(value, bool):
-        return False
-    if isinstance(value, int):
-        value = str(value)
-    return isinstance(value, str) and value.isdigit() and value == number
-
-
-def settings_differ(data, region, rule, account=None):
-    """The settings of the bucket that are not this tooling's, as words. A bucket whose
-    project number is not the one inside the instance's account (bucket names are
-    global: it would be another project's), or cannot be read, is not this tooling's."""
+def settings_differ(data, region, rule):
+    """The settings of the bucket that are not this tooling's, as words."""
     differ = []
-    if not _same_number(data.get("project_number"), project_number_of(account)):
-        differ.append("its project")
     if data.get("uniform_bucket_level_access") is not True:
         differ.append("its uniform access")
     if data.get("public_access_prevention") != "enforced":
@@ -330,7 +338,12 @@ def judge(ctx, args, account, rule):
         o["state"] = MISSING
         o["missing"] = ["bucket"] + list(ROLES)
         return MISSING, o, [], None
-    differ = settings_differ(data, region, rule, account)
+    names = shared_buckets(ctx, shared)
+    if names is None:
+        return None, o, [], LIST_FAILED
+    differ = settings_differ(data, region, rule)
+    if bucket_of(shared)[len("gs://"):] not in names:
+        differ.insert(0, "its project")
     policy = _json(ctx.read(policy_command(shared)))
     if policy is None:
         return None, o, [], POLICY_FAILED

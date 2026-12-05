@@ -501,7 +501,7 @@ what a database component leaves, its images and the database
 under another skill or in another shape, in `test_writes.py` and `test_refusals.py`; `accounts` in
 `test_gcp_deploy_list.py` and `usersGone` in `test_gcp_deploy_remove.py`; the row `copies` in
 `test_platform_plan.py` and `test_platform_apply.py`; step 13f, `TestLeftovers`, of
-`test_project_plan.py`), 2438 tests at the end of the build of stage 6.1c-1 (with the fixes of its review):
+`test_project_plan.py`), 2439 tests at the end of the build of stage 6.1c-1 (with the fixes of its review):
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .claude-plugin/tests/unit

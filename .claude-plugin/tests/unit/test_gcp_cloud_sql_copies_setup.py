@@ -36,6 +36,7 @@ ARGS = {"sharedProjectId": S, "instance": "aleogr-shared", "region": R, "mode": 
 INSTANCE = "gcloud sql instances describe aleogr-shared --project=%s --format=json" % S
 DESCRIBE = "gcloud storage buckets describe %s --format=json" % BUCKET
 POLICY = "gcloud storage buckets get-iam-policy %s --format=json" % BUCKET
+BUCKETS = "gcloud storage buckets list --project=%s --format=json" % S
 CREATE = ("gcloud storage buckets create %s --project=%s --location=%s "
           "--uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 "
           "--lifecycle-file=%s" % (BUCKET, S, R, LIFECYCLE))
@@ -59,7 +60,7 @@ DENIED = err("(gcloud.x) PERMISSION_DENIED: secret-text")
 THE_INSTANCE = {"name": "aleogr-shared", "state": "STOPPED", "serviceAccountEmailAddress": SA,
                 "settings": {"activationPolicy": "NEVER"}}
 RULE = {"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}
-GOOD = {"name": "%s-aleogr-copies" % S, "project_number": "123456789012",
+GOOD = {"name": "%s-aleogr-copies" % S, "storage_url": "%s/" % BUCKET,
         "location": "US-CENTRAL1", "location_type": "region",
         "uniform_bucket_level_access": True, "public_access_prevention": "enforced",
         "lifecycle_config": RULE, "default_storage_class": "STANDARD"}
@@ -73,6 +74,11 @@ LEGACY = [
 ]
 OURS = [{"role": "roles/storage.objectCreator", "members": ["serviceAccount:" + SA]},
         {"role": "roles/storage.objectViewer", "members": ["serviceAccount:" + SA]}]
+
+
+# The shared project's buckets, as `gcloud storage buckets list --format=json` gives them.
+THE_LIST = [{"name": "%s-other" % S, "storage_url": "gs://%s-other/" % S},
+            dict(GOOD)]
 
 
 def policy(*extra):
@@ -103,12 +109,13 @@ class FakeContext(common.Context):
 
 
 def as_declared():
-    return {INSTANCE: [ok(THE_INSTANCE)], DESCRIBE: [ok(GOOD)], POLICY: [ok(policy())]}
+    return {INSTANCE: [ok(THE_INSTANCE)], DESCRIBE: [ok(GOOD)], BUCKETS: [ok(THE_LIST)],
+            POLICY: [ok(policy())]}
 
 
 def missing():
     """No bucket; after the creation and the two bindings, the bucket as declared."""
-    return {INSTANCE: [ok(THE_INSTANCE)], DESCRIBE: [ABSENT, ok(GOOD)],
+    return {INSTANCE: [ok(THE_INSTANCE)], DESCRIBE: [ABSENT, ok(GOOD)], BUCKETS: [ok(THE_LIST)],
             POLICY: [ok(policy())], CREATE: [ok("Creating %s/..." % BUCKET)],
             WRITER: [ok("")], READER: [ok("")]}
 
@@ -132,7 +139,8 @@ class TestTheGoldenWrites(unittest.TestCase):
     def test_missing_made_argument_for_argument_and_read_back(self):
         r, ctx = run(missing())
         self.assertEqual(ctx.writes, [CREATE, WRITER, READER])
-        self.assertEqual(ctx.ran, [INSTANCE, DESCRIBE, CREATE, WRITER, READER, DESCRIBE, POLICY])
+        self.assertEqual(ctx.ran, [INSTANCE, DESCRIBE, CREATE, WRITER, READER, DESCRIBE, BUCKETS,
+                                   POLICY])
         self.assertEqual(skill.create_command(S, R, LIFECYCLE), CREATE.split(" "))
         self.assertEqual(skill.binding_command(S, SA, "roles/storage.objectCreator"),
                          WRITER.split(" "))
@@ -181,7 +189,7 @@ class TestTheStates(unittest.TestCase):
             with self.subTest(mode=mode):
                 r, ctx = run(as_declared(), mode=mode)
                 self.assertEqual(ctx.writes, [])
-                self.assertEqual(ctx.ran, [INSTANCE, DESCRIBE, POLICY])
+                self.assertEqual(ctx.ran, [INSTANCE, DESCRIBE, BUCKETS, POLICY])
                 self.assertEqual((r.status, out(r)["state"]), ("unchanged", "as declared"))
                 self.assertEqual(r.lines, [skill.AS_DECLARED_LINE % "aleogr-shared"])
 
@@ -223,29 +231,30 @@ class TestTheStates(unittest.TestCase):
                     self.assertEqual(r.block["pending"][0]["reason"], "needs attention")
 
     def test_a_bucket_of_another_project_needs_attention(self):
-        # The bucket's project number must be the one inside the instance's account.
-        for number in (None, "", "999999999999", "1234567890123", "x123456789012", [1]):
+        # A bucket name is global: one that describe finds but that is not among the
+        # shared project's buckets is another project's.
+        for buckets in ([], [{"name": "%s-other" % S}], [{"storage_url": BUCKET + "/"}]):
             for mode in ("plan", "apply"):
-                with self.subTest(number=number, mode=mode):
+                with self.subTest(buckets=buckets, mode=mode):
                     a = as_declared()
-                    bad = dict(GOOD)
-                    if number is None:
-                        del bad["project_number"]
-                    else:
-                        bad["project_number"] = number
-                    a[DESCRIBE] = [ok(bad)]
+                    a[BUCKETS] = [ok(buckets)]
                     r, ctx = run(a, mode=mode)
                     self.assertEqual(ctx.writes, [])
                     self.assertEqual((r.status, out(r)["state"], out(r)["differs"]),
                                      ("blocked", "needs attention", ["its project"]))
                     self.assertEqual(r.lines, [skill.ATTENTION_LINE % "its project is"])
-                    for word in ("123456789012", "999999999999"):
-                        self.assertNotIn(word, text_of(r))
-        # The same number given as a whole number is the same project.
+                    self.assertNotIn(S, text_of(r))
+        # An empty answer is no bucket.
         a = as_declared()
-        a[DESCRIBE] = [ok(dict(GOOD, project_number=123456789012))]
+        a[BUCKETS] = [ok("")]
         r, ctx = run(a)
-        self.assertEqual(out(r)["state"], "as declared")
+        self.assertEqual(out(r)["differs"], ["its project"])
+        # Named first, beside a setting that differs.
+        a = as_declared()
+        a[BUCKETS] = [ok([])]
+        a[DESCRIBE] = [ok(dict(GOOD, versioning_enabled=True))]
+        r, ctx = run(a)
+        self.assertEqual(out(r)["differs"], ["its project", "its object versioning"])
 
     def test_versioning_or_retention_needs_attention(self):
         for key, value, words in (("versioning_enabled", True, "its object versioning"),
@@ -412,6 +421,10 @@ class TestTheRun(unittest.TestCase):
                                skill.ACCOUNT_UNKNOWN % "aleogr-shared"),
                               ({DESCRIBE: [DENIED]}, skill.BUCKET_FAILED),
                               ({DESCRIBE: [ok("not json")]}, skill.BUCKET_FAILED),
+                              ({BUCKETS: [DENIED]}, skill.LIST_FAILED),
+                              ({BUCKETS: [ok("not json")]}, skill.LIST_FAILED),
+                              ({BUCKETS: [ok({"name": "x"})]}, skill.LIST_FAILED),
+                              ({BUCKETS: [ok(["x"])]}, skill.LIST_FAILED),
                               ({POLICY: [DENIED]}, skill.POLICY_FAILED)):
             with self.subTest(line=line):
                 a = as_declared()

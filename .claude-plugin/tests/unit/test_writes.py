@@ -3025,6 +3025,8 @@ class TestTheReadsOfPart6c1(unittest.TestCase):
         g("storage buckets describe %s --format=json" % COPIES),
         g("storage buckets get-iam-policy %s --format=json" % COPIES),
         g("storage objects describe %s --format=json" % COPY),
+        # The buckets of the shared project: the copies bucket must be among them.
+        g("storage buckets list --project=%s --format=json" % S),
     ]
     NEIGHBOURS = [
         ROLE_REMOVE, g("sql instances patch aleogr-shared --project=%s "
@@ -3041,6 +3043,13 @@ class TestTheReadsOfPart6c1(unittest.TestCase):
         # The reads themselves, in another shape or of another bucket.
         g("storage buckets describe gs://other-bucket --format=json"),
         g("storage buckets describe %s" % COPIES),
+        g("storage buckets list --format=json"),
+        g("storage buckets list --project=%s" % S),
+        g("storage buckets list --project=%s --format=json --raw" % S),
+        g("storage buckets list gs://other-bucket --project=%s --format=json" % S),
+        g("storage buckets list --project=Not_A_Project --format=json"),
+        g("storage buckets create gs://x --project=%s" % S),
+        g("storage buckets delete %s --quiet" % COPIES),
         g("storage objects describe gs://other-bucket/x.sql.gz --format=json"),
         g("storage objects describe %s/x --format=json" % COPIES),
         g("artifacts packages list --repository=demo --location=us-central1 --project=%s"
