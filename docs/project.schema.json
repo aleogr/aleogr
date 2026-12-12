@@ -23,7 +23,7 @@
       "minLength": 1
     },
     "test": {
-      "description": "True for a test project. The central shows test projects apart.",
+      "description": "True for a test project. The console shows test projects apart.",
       "type": "boolean"
     },
     "repo": {
@@ -40,7 +40,7 @@
         },
         "description": { "type": "string" },
         "topics": {
-          "description": "Extra topics, besides the ones the central always sets.",
+          "description": "Extra topics, besides the ones the console always sets.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
