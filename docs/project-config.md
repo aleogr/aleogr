@@ -29,7 +29,7 @@ Each project keeps its configuration in its own repository, at
 | `displayName` | text | Name shown on screens |
 | `test` | boolean | `true` for a test project; shown apart and created in the test area |
 | `repo` | object | The repository family |
-| `cloud` | object | The cloud family: `provider` and `region`. One cloud for all environments |
+| `cloud` | object | The cloud family: `provider`. One cloud for all environments; the region is per environment |
 | `database` | object | The database family: `provider` |
 | `registry` | object | The image registry family: `provider` |
 | `components` | list | The programs of the project, at least one |
@@ -71,6 +71,7 @@ always writes every property.
 | Key | Values | Meaning |
 |---|---|---|
 | `name` | short name | Environment name; unique in the project |
+| `region` | text | The region of the project's cloud where this environment runs |
 | `versions.source` | `latest`, `promoted` | `latest`: always runs the newest version. `promoted`: receives a version when the operator promotes it |
 | `versions.from` | environment name | Only with `promoted`: the environment the version comes from |
 | `versions.confirm` | boolean | Only with `promoted`: `true` asks for its own confirmation |

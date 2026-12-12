@@ -20,7 +20,7 @@
     }
   },
 
-  "cloud":    { "provider": "gcp", "region": "us-central1" },
+  "cloud":    { "provider": "gcp" },
   "database": { "provider": "gcp-cloud-sql" },
   "registry": { "provider": "gcp-artifact-registry" },
 
@@ -33,6 +33,7 @@
   "environments": [
     {
       "name": "dev",
+      "region": "us-central1",
       "versions": {"source": "latest"},
       "database": {"instance": "shared"},
       "access": "closed",
@@ -42,6 +43,7 @@
     },
     {
       "name": "uat",
+      "region": "us-central1",
       "versions": {"source": "promoted", "from": "dev", "confirm": false},
       "database": {"instance": "shared"},
       "access": "closed",
@@ -51,6 +53,7 @@
     },
     {
       "name": "prd",
+      "region": "southamerica-east1",
       "versions": {"source": "promoted", "from": "uat", "confirm": true},
       "database": {"instance": "own"},
       "access": "open",

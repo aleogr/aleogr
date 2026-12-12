@@ -127,22 +127,17 @@
       }
     },
     "cloud": {
-      "description": "One cloud for all environments of the project.",
+      "description": "One cloud for all environments of the project. The region is chosen per environment.",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "provider",
-        "region"
+        "provider"
       ],
       "properties": {
         "provider": {
           "enum": [
             "gcp"
           ]
-        },
-        "region": {
-          "type": "string",
-          "minLength": 1
         }
       }
     },
@@ -215,6 +210,7 @@
       "additionalProperties": false,
       "required": [
         "name",
+        "region",
         "versions",
         "database",
         "access",
@@ -225,6 +221,11 @@
       "properties": {
         "name": {
           "$ref": "#/$defs/environmentName"
+        },
+        "region": {
+          "description": "The region of the project's cloud where this environment runs.",
+          "type": "string",
+          "minLength": 1
         },
         "versions": {
           "description": "How the environment receives versions.",
