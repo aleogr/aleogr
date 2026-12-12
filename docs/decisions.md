@@ -1,6 +1,6 @@
 # Design decisions
 
-All 38 decisions below were approved by the operator. A change to any of them
+All 41 decisions below were approved by the operator. A change to any of them
 is agreed with the operator first and then recorded here.
 
 ## Product
@@ -51,6 +51,14 @@ is agreed with the operator first and then recorded here.
 |---|---|---|
 | 17 | **Every DNS record is shown as it is at the provider**, grouped by what it does. | The console explains each record (project addresses, e-mail, domain proofs) and only changes the ones it created. Records made outside are shown and never touched. |
 | 37 | **The console lives at `aleogr.dev/console`.** | It is the name vendors themselves give to this kind of screen. |
+
+## Screens
+
+| # | Decision | Why / details |
+|---|---|---|
+| 39 | **The interface is in English by default and is built ready for other languages.** | Every text on screen comes from translation files from the first delivery on; nothing is written directly in the screens. The language is chosen in the top bar. Portuguese is the first additional language, added later. The choice is kept in the browser. |
+| 40 | **Three themes: light, dark and system.** | Chosen in the top bar; system is the default and follows the device. The choice is kept in the browser. |
+| 41 | **A top bar instead of a side menu; the home screen is one card per project.** | The console has few sections, so a top bar is enough. Each card shows the three environments with the state of each one: running, offline or absent. There is no phase label: having `prd` or not already tells it. |
 
 ## Environments, names and labels
 
@@ -125,7 +133,8 @@ Stated from memory or not yet proven. Check each one before building on it.
 
 ## Open points
 
-1. The layout of the screens.
+1. The rest of the layout of the screens (the top bar and the project cards are
+   decided: decision 41).
 2. Which composite actions and devcontainer features come first (delivery 2).
 3. What to do with what the previous project left in the cloud: a separate
    task, with a stop before each removal.
