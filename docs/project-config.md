@@ -54,7 +54,8 @@ Each project keeps its configuration in its own repository, at
 ### `components[]`
 
 Every component has `name`, `kind` and `path`. The other keys depend on the
-kind.
+kind. A fourth kind, `app` (a native application or firmware, built and
+delivered instead of hosted), is reserved and not accepted yet; see decision 54.
 
 | Key | Kinds | Values | Meaning |
 |---|---|---|---|

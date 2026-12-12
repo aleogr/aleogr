@@ -390,7 +390,7 @@
       }
     },
     "component": {
-      "description": "A program or site of the project. The kind says what it is.",
+      "description": "A program or site of the project. The kind says what it is. A fourth kind, app (a native application or firmware, built and delivered instead of hosted), is reserved and not accepted yet.",
       "oneOf": [
         {
           "type": "object",
