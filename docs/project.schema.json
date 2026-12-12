@@ -429,7 +429,8 @@
       "required": [
         "name",
         "services",
-        "database"
+        "database",
+        "versions"
       ],
       "properties": {
         "name": {
@@ -445,6 +446,12 @@
           "description": "shared: the tenant's data lives in the environment's database. A dedicated mode is reserved and not accepted yet.",
           "enum": [
             "shared"
+          ]
+        },
+        "versions": {
+          "description": "system: the tenant runs the version of the environment. A mode with its own version is reserved, and will require dedicated services and a dedicated database.",
+          "enum": [
+            "system"
           ]
         }
       }

@@ -49,7 +49,7 @@
       "access": "closed",
       "address": {"kind": "aleogr"},
       "alias": false,
-      "tenants": [{"name": "acme", "services": "shared", "database": "shared"}]
+      "tenants": [{"name": "acme", "services": "shared", "database": "shared", "versions": "system"}]
     },
     {
       "name": "prd",
@@ -59,7 +59,7 @@
       "access": "open",
       "address": {"kind": "own", "domain": "loja.com.br", "dns": {"provider": "cloudflare"}},
       "alias": true,
-      "tenants": [{"name": "acme", "services": "shared", "database": "shared"}]
+      "tenants": [{"name": "acme", "services": "shared", "database": "shared", "versions": "system"}]
     }
   ]
 }

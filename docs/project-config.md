@@ -85,6 +85,7 @@ always writes every property.
 | `tenants[].name` | short name | Tenant name |
 | `tenants[].services` | `shared` | One more address for the project's services. A dedicated mode is reserved |
 | `tenants[].database` | `shared` | Data in the environment's database. A dedicated mode is reserved |
+| `tenants[].versions` | `system` | Runs the version of the environment. A mode with its own version is reserved; it will require dedicated services and a dedicated database |
 
 ## Rules the schema enforces
 
