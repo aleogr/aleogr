@@ -156,8 +156,8 @@ Stated from memory or not yet proven. Check each one before building on it.
 
 ## Open points
 
-1. The layout of the screens. Nothing is decided beyond the visual language
-   (decision 53); it is a conversation of its own, after the information and the features are settled.
+1. The layout of the screens. In progress: the map of the screens is approved
+   and each screen is approved one by one; see [layout.md](layout.md).
 2. Which composite actions and devcontainer features come first (delivery 2).
 3. What to do with what the previous project left in the cloud: a separate
    task, with a stop before each removal.
