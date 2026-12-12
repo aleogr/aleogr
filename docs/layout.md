@@ -196,3 +196,49 @@ Rules:
   the same way.
 - Places kept for deliveries 2 and 3: "Promote" and "Add environment" by the
   table; "Change", "Launch" and "Remove" in the header.
+
+### 5. Environment
+
+Approved by the operator. It answers "how is this environment?". Here status
+stops being a summary and becomes the status of each resource (decision 46).
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | The environment name and its project. Then its properties as name and value pairs: how it receives versions, region, access, database (shared or own), whether the clean alias points to it, the cost of the month, the version (one for all components, or "Mixed") and the name of its box in the cloud, with a link to the vendor's console. |
+| 2 | Needs attention | Only for this environment. Absent when there is nothing. |
+| 3 | Whole environment | The resources that belong to no single component: the main address (with its certificate), the database and the clean alias when it points here. Each with its own status. |
+| 4 | Components | One block per component; see below. |
+| 5 | Tenants | Apart. One row per tenant: name (a link to the Tenant screen), address, model and the summary of the status of the resources for that tenant. Without tenants, one line saying so. |
+| 6 | Made outside, in this box | What exists in the box of this environment without the labels of the console, marked as never touched. Absent when there is nothing. |
+
+A component block:
+
+- Header: component name, kind, version, status and its address (or "No
+  address", or the schedule of a job).
+- The block can be collapsed; collapsed, only the header shows.
+- Open, two small tables: **Resources** (resource, kind, status, details) and
+  **Variables and secrets** (name, kind, value).
+
+Rules:
+
+- Each resource shows its own status and leads to the Resource screen, where
+  every property is.
+- A variable shows its name and value. A secret shows its name and the mark
+  "Secret"; its value never shows (decision 43).
+- A job shows the result and time of its last run and the time of the next.
+- A static site, or a service without an address, shows only what it has.
+- Shared instance stopped: a notice at the top says the environment is offline
+  because of it and when the instance starts, with a link to Shared platform.
+  Components show as offline with the "stopped" sign, and nothing enters
+  "Needs attention".
+- An environment that is in the project file and not in the cloud: the header
+  shows what the file says, "Needs attention" says it was not found, and parts
+  3 to 6 give way to a short explanation.
+- Many components or tenants: blocks collapse; the tenants table stays compact.
+- Places kept for deliveries 2 and 3: "Promote", "Initialize", "Change" and
+  "Remove" in the header; the guest list as a new part right after Tenants.
+- To verify during construction: what each resource really reports while the
+  shared instance is stopped (the sketch assumed the database shows as stopped
+  and the address still answers).
