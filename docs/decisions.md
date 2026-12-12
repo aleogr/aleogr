@@ -7,7 +7,7 @@ is agreed with the operator first and then recorded here.
 
 | # | Decision | Why / details |
 |---|---|---|
-| 1 | **A web console at `aleogr.dev`, used only by the operator.** | Overview of all projects and environments, a wizard to create from scratch, screens to change and remove. |
+| 1 | **A web console at `aleogr.dev`, used only by the operator.** | Overview of all projects and environments, a wizard to create from scratch, screens to change and remove. Only one person ever enters the console: there is one allowed identity, no list of people, no roles, and no place reserved for them (confirmed in the flexibility review). |
 | 2 | **Clean start.** New code in this repository. | The previous project (`aleogr-backup`) is memory only: its rules and lessons are consulted, nothing is copied. |
 | 3 | **One application (SPA).** Public presentation at the root, the console under a path after login. | Fewer pieces, one look, one address. Search visibility does not matter. |
 | 4 | **One small service behind it, which sleeps when unused.** | Holds the rules, finishes long tasks even with the tab closed, keeps the Cloudflare token. |
