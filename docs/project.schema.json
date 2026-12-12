@@ -182,59 +182,11 @@
       }
     },
     "environments": {
-      "description": "dev first; uat only with dev; prd only with uat.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "dev"
-      ],
-      "dependentRequired": {
-        "prd": [
-          "uat"
-        ]
-      },
-      "properties": {
-        "dev": {
-          "$ref": "#/$defs/environment"
-        },
-        "uat": {
-          "$ref": "#/$defs/environment"
-        },
-        "prd": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "tenants",
-            "domain",
-            "dns"
-          ],
-          "properties": {
-            "tenants": {
-              "$ref": "#/$defs/tenants"
-            },
-            "domain": {
-              "description": "The project's own domain.",
-              "type": "string",
-              "format": "hostname",
-              "minLength": 1
-            },
-            "dns": {
-              "description": "Who hosts the DNS of the project's own domain.",
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "provider"
-              ],
-              "properties": {
-                "provider": {
-                  "enum": [
-                    "cloudflare"
-                  ]
-                }
-              }
-            }
-          }
-        }
+      "description": "The environments of the project, each with a free name and its own properties. dev, uat and prd are ready-made templates, not fixed names.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/environment"
       }
     }
   },
@@ -262,11 +214,161 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "name",
+        "versions",
+        "database",
+        "access",
+        "address",
+        "alias",
         "tenants"
       ],
       "properties": {
+        "name": {
+          "$ref": "#/$defs/environmentName"
+        },
+        "versions": {
+          "description": "How the environment receives versions.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source"
+              ],
+              "properties": {
+                "source": {
+                  "description": "Always runs the newest version.",
+                  "const": "latest"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "from",
+                "confirm"
+              ],
+              "properties": {
+                "source": {
+                  "description": "Receives a version when the operator promotes it.",
+                  "const": "promoted"
+                },
+                "from": {
+                  "description": "The environment the version comes from.",
+                  "$ref": "#/$defs/environmentName"
+                },
+                "confirm": {
+                  "description": "True asks for its own confirmation before promoting.",
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "instance"
+          ],
+          "properties": {
+            "instance": {
+              "description": "shared: the database lives in the shared instance, which stops at night and on weekends. own: the environment has its own instance, always on.",
+              "enum": [
+                "shared",
+                "own"
+              ]
+            }
+          }
+        },
+        "access": {
+          "description": "closed: only guests. open: anyone; allowed only on the project's own domain.",
+          "enum": [
+            "closed",
+            "open"
+          ]
+        },
+        "address": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "description": "Under aleogr.dev.",
+                  "const": "aleogr"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "domain",
+                "dns"
+              ],
+              "properties": {
+                "kind": {
+                  "description": "On the project's own domain.",
+                  "const": "own"
+                },
+                "domain": {
+                  "type": "string",
+                  "format": "hostname",
+                  "minLength": 1
+                },
+                "dns": {
+                  "description": "Who hosts the DNS of that domain.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "provider"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "enum": [
+                        "cloudflare"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "alias": {
+          "description": "True makes the clean alias (<project>.aleogr.dev) point to this environment. At most one environment (checked by the console).",
+          "type": "boolean"
+        },
         "tenants": {
           "$ref": "#/$defs/tenants"
+        }
+      },
+      "if": {
+        "properties": {
+          "access": {
+            "const": "open"
+          }
+        },
+        "required": [
+          "access"
+        ]
+      },
+      "then": {
+        "properties": {
+          "address": {
+            "properties": {
+              "kind": {
+                "const": "own"
+              }
+            }
+          }
         }
       }
     },
@@ -343,6 +445,17 @@
             "shared"
           ]
         }
+      }
+    },
+    "environmentName": {
+      "description": "Same rule as a short name. Project name plus environment name have at most 17 characters together (checked by the console).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{2,13}$",
+      "not": {
+        "enum": [
+          "shared",
+          "aleogr"
+        ]
       }
     }
   }

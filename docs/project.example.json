@@ -30,13 +30,33 @@
     { "name": "worker", "stack": "go", "version": "1.27", "path": "worker", "address": "none", "database": false, "public": false }
   ],
 
-  "environments": {
-    "dev": { "tenants": [] },
-    "uat": { "tenants": [{ "name": "acme", "services": "shared", "database": "shared" }] },
-    "prd": {
-      "tenants": [{ "name": "acme", "services": "shared", "database": "shared" }],
-      "domain": "loja.com.br",
-      "dns": { "provider": "cloudflare" }
+  "environments": [
+    {
+      "name": "dev",
+      "versions": {"source": "latest"},
+      "database": {"instance": "shared"},
+      "access": "closed",
+      "address": {"kind": "aleogr"},
+      "alias": false,
+      "tenants": []
+    },
+    {
+      "name": "uat",
+      "versions": {"source": "promoted", "from": "dev", "confirm": false},
+      "database": {"instance": "shared"},
+      "access": "closed",
+      "address": {"kind": "aleogr"},
+      "alias": false,
+      "tenants": [{"name": "acme", "services": "shared", "database": "shared"}]
+    },
+    {
+      "name": "prd",
+      "versions": {"source": "promoted", "from": "uat", "confirm": true},
+      "database": {"instance": "own"},
+      "access": "open",
+      "address": {"kind": "own", "domain": "loja.com.br", "dns": {"provider": "cloudflare"}},
+      "alias": true,
+      "tenants": [{"name": "acme", "services": "shared", "database": "shared"}]
     }
-  }
+  ]
 }

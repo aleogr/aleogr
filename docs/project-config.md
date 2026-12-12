@@ -14,7 +14,7 @@ Each project keeps its configuration in its own repository, at
 | | Anything born in the cloud: the suffix, running or stopped | In the cloud (labels and services) |
 | | The version running in each environment | Read live from the cloud |
 | | The guest list | In the cloud, never in a repository |
-| | The phase (Incubation or Launched) | Told by having `prd` or not |
+| | The phase (Incubation or Launched) | Told by having an open environment on its own domain or not |
 | | The DNS of `aleogr.dev` | Belongs to the console |
 | | Free-text notes | Nowhere |
 
@@ -33,7 +33,7 @@ Each project keeps its configuration in its own repository, at
 | `database` | object | The database family: `provider` |
 | `registry` | object | The image registry family: `provider` |
 | `components` | list | The programs of the project, at least one |
-| `environments` | object | `dev`, `uat` and `prd`, each present only if the project has it |
+| `environments` | list | The environments of the project, at least one, each with a free name and its own properties |
 
 ### `repo`
 
@@ -63,35 +63,54 @@ Each project keeps its configuration in its own repository, at
 | `database` | boolean | Whether it uses the project's database |
 | `public` | boolean | `true` opens it to anyone in every environment |
 
-### `environments`
+### `environments[]`
 
-| Key | Meaning |
-|---|---|
-| `dev.tenants`, `uat.tenants`, `prd.tenants` | List of tenants of that environment |
-| `tenants[].name` | Tenant short name |
-| `tenants[].services` | `shared`: one more address for the project's services. A dedicated mode is reserved |
-| `tenants[].database` | `shared`: data in the environment's database. A dedicated mode is reserved |
-| `prd.domain` | The project's own domain |
-| `prd.dns.provider` | Who hosts the DNS of that domain (`cloudflare`) |
+`dev`, `uat` and `prd` are ready-made templates the console offers; the file
+always writes every property.
+
+| Key | Values | Meaning |
+|---|---|---|
+| `name` | short name | Environment name; unique in the project |
+| `versions.source` | `latest`, `promoted` | `latest`: always runs the newest version. `promoted`: receives a version when the operator promotes it |
+| `versions.from` | environment name | Only with `promoted`: the environment the version comes from |
+| `versions.confirm` | boolean | Only with `promoted`: `true` asks for its own confirmation |
+| `database.instance` | `shared`, `own` | `shared`: in the shared instance, which stops at night and on weekends. `own`: its own instance, always on |
+| `access` | `closed`, `open` | `closed`: only guests. `open`: anyone |
+| `address.kind` | `aleogr`, `own` | Under `aleogr.dev`, or on the project's own domain |
+| `address.domain` | hostname | Only with `own`: the domain |
+| `address.dns.provider` | `cloudflare` | Only with `own`: who hosts the DNS of that domain |
+| `alias` | boolean | `true`: the clean alias (`<project>.aleogr.dev`) points to this environment |
+| `tenants` | list | The tenants of this environment |
+| `tenants[].name` | short name | Tenant name |
+| `tenants[].services` | `shared` | One more address for the project's services. A dedicated mode is reserved |
+| `tenants[].database` | `shared` | Data in the environment's database. A dedicated mode is reserved |
 
 ## Rules the schema enforces
 
 - Short names: 3 to 14 characters, lowercase letters and digits, starting
-  with a letter; never `dev`,
-  `uat` or `prd`. The project name is also never `shared` or `aleogr`.
+  with a letter. Project, component and tenant are never `dev`, `uat` or
+  `prd`. Project and environment are never `shared` or `aleogr`.
 - Every key is required: the file writes every choice.
 - No unknown keys.
-- `dev` is required; `prd` requires `uat`.
-- `prd` requires `domain` and `dns`; `dev` and `uat` do not accept them.
+- At least one environment.
+- `versions`: `latest` alone, or `promoted` with `from` and `confirm`.
+- `address`: `aleogr` alone, or `own` with `domain` and `dns`.
+- Open access only with an address of kind `own`.
 
 ## Rules the schema cannot express
 
 The console checks these itself:
 
 - Component names are unique within the project.
+- Environment names are unique within the project.
 - Tenant names are unique within an environment.
 - A component's `path` equals its `name`.
 - At most one component has `address: "main"`.
+- Project name plus environment name have at most 17 characters together.
+- `versions.from` names another environment of the project, and the chain has
+  no loop.
+- At most one environment has `alias: true`.
+- No two environments share the same own domain.
 
 ## Provider values
 

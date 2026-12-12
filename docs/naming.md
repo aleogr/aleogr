@@ -10,6 +10,7 @@ labels. All values below are fictitious examples.
 | Project (short name) | 3 to 14 characters, lowercase letters and digits only, starting with a letter, no hyphen. Never changes. Not `shared`, `aleogr`, `dev`, `uat` or `prd`. |
 | Component | Same rule. Not `dev`, `uat` or `prd`. |
 | Tenant | Same rule. Not `dev`, `uat` or `prd`. |
+| Environment | Same rule. Not `shared` or `aleogr`. Project name plus environment name: at most 17 characters together. |
 | Display name | Free text. Shown only on screens; can change at will. |
 | Suffix | 4 random characters, generated when the environment box is created. Lives in the cloud, not in the project file. |
 
@@ -18,14 +19,19 @@ Because no name contains a hyphen, no address is ambiguous.
 
 ## Environments
 
-| Environment | Purpose | Notes |
-|---|---|---|
-| `dev` | Gathers the day's work; where risky things are tried | Always runs the newest version |
-| `uat` | Guests use and validate the product | Offline while the shared database instance is stopped |
-| `prd` | Real customers | Own database instance and own domain; having it means the project is launched |
+Environments are a free list per project. Each one has a name and its own
+properties; `dev`, `uat` and `prd` are ready-made templates.
 
-One of each per project, no copies. Order: `dev` first; `uat` only with `dev`;
-`prd` only with `uat`.
+| Property | Options | `dev` template | `uat` template | `prd` template |
+|---|---|---|---|---|
+| How it receives versions | Always the newest, or promoted from another environment | Newest | Promoted from `dev` | Promoted from `uat`, with its own confirmation |
+| Database | Shared instance (stops at night and on weekends) or its own (always on) | Shared | Shared | Own |
+| Access | Closed (guests) or open | Closed | Closed | Open |
+| Address | Under `aleogr.dev` or on its own domain | `aleogr.dev` | `aleogr.dev` | Own domain |
+| Clean alias points to it | Yes or no; at most one per project | No | Yes, until launch | Yes, after launch |
+
+Open access is allowed only on the project's own domain. A project is launched
+when it has an open environment on its own domain.
 
 ## Resource names
 
@@ -38,8 +44,9 @@ One of each per project, no copies. Order: `dev` first; `uat` only with `dev`;
 | Dedicated service of a tenant (reserved) | `<project>-<tenant>-<component>` | `loja-acme-api` |
 | Dedicated database of a tenant (reserved) | `<project>_<environment>_<tenant>_<suffix>` | `loja_uat_acme_a4d2` |
 
-The longest possible box name is 30 characters
-(`aleogr-` + 3 + `-` + 14 + `-` + 4).
+The cloud limits a box name to 30 characters. `aleogr-`, the two hyphens and
+the suffix take 13, so project name plus environment name have at most 17
+characters together.
 
 ## Addresses
 
@@ -51,11 +58,11 @@ hostname.
 | Project (its `main` component) | `<project>-<environment>.aleogr.dev` | `loja-uat.aleogr.dev` |
 | Component by path | the project address plus `/<component>` | `loja-uat.aleogr.dev/api` |
 | Tenant | `<tenant>-<project>-<environment>.aleogr.dev` | `acme-loja-uat.aleogr.dev`, `acme-loja-uat.aleogr.dev/api` |
-| Clean alias (points to `uat` until launch) | the same, without the environment | `loja.aleogr.dev`, `loja.aleogr.dev/api` |
-| Production of a launched project | the project's own domain; component in the path; tenant as subdomain | `loja.com.br`, `loja.com.br/api`, `acme.loja.com.br` |
+| Clean alias (points to the environment marked for it) | the same, without the environment | `loja.aleogr.dev`, `loja.aleogr.dev/api` |
+| An environment on its own domain | the project's own domain; component in the path; tenant as subdomain | `loja.com.br`, `loja.com.br/api`, `acme.loja.com.br` |
 
-After launch, the clean alias redirects to the project's own domain. `dev` and
-`uat` stay under `aleogr.dev`.
+When the environment marked for the clean alias is on its own domain, the alias
+redirects to that domain.
 
 A component's address kind is one of:
 
@@ -70,7 +77,7 @@ A component's address kind is one of:
 | Address | Access |
 |---|---|
 | Anything under `aleogr.dev` | Closed, guest list |
-| `prd` on the project's own domain | Open |
+| An environment on the project's own domain | Open or closed, as the environment says |
 | A component marked `public` | Open, in every environment |
 | The console's public presentation (`aleogr.dev/`) | Open |
 | The console (`aleogr.dev/console`) | Only the operator |
