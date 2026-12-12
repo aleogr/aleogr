@@ -63,6 +63,37 @@ screen.
   project of the console and needs a place. DNS records made outside stay on
   the Domain screen, marked.
 
+## The frame
+
+Approved by the operator. The frame is what stays fixed around every screen of
+the console.
+
+In order:
+
+| Part | What it holds |
+|---|---|
+| 1. Side navigation (left) | The product name, then the places across projects, icon and name side by side: Overview, a divider, Shared platform, Domain, Made outside, Costs, Connections. The current place is highlighted. |
+| 2. Top bar | The path of where the operator is (for example Overview › Loja do Bairro › uat › acme); each step is a link back. On the right: the time of the last reading ("Read at 14:32"), a button to read again, and the preferences (language, theme, sign out). |
+| 3. Connection warning | Only when a connection is down or expired: a strip under the top bar, on any screen, saying which connection, since when, and linking to Connections. |
+| 4. Screen area | The content of the current screen. |
+
+Rules:
+
+- Project, Environment, Tenant and Resource are not in the side navigation.
+  They are reached by going down from the Overview; the path in the top bar
+  shows where the operator is and leads back.
+- Costs is in the navigation only if reading costs proves possible (roadmap
+  step 1.2).
+- Deliveries 2 and 3 add to the frame without moving anything: the main action
+  ("New project"), a prominent button at the top of the side navigation and
+  the only Material 3 Expressive element of the frame; and the place Tasks,
+  right after Overview. Delivery 1 has neither.
+- Narrow screens (phones): the side navigation becomes a panel opened by a
+  menu button; the path shrinks to "back to the level above" plus the current
+  name; the reading time shows without its label.
+- Light and dark themes come from one Material 3 color scheme. The sketches
+  used a blue-green base color; the base color is not decided.
+
 ## Screens
 
 None approved yet.
