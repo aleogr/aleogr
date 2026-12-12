@@ -268,3 +268,35 @@ Rules:
 - Places kept: the guest list of the tenant, after the tables (delivery 2); a
   dedicated tenant (reserved, decision 45) will have its own services,
   database and version in the "Only this tenant" table.
+
+### 7. Resource
+
+Approved by the operator. It answers "what is there to know about this
+resource?" and fulfils decision 43: every property is available and secret
+values never show. It is a full page, with its own step in the path. It is
+reached from Environment, Tenant, Made outside, Domain and Shared platform. A
+resource may be a service, a job, a static site, a database, an address or a
+DNS record.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | Name, whom it serves (component, environment, project and, when it applies, tenant), kind, status, the mark "Created by the console" or "Made outside, never touched", and a link to the vendor's console. |
+| 2 | Explained fields | The fields the console chose, in a table of three columns: field, value and what it is, in one short sentence. They change with the kind of resource. |
+| 3 | Variables and secrets | Only for a service or a job. The same table as on the Environment screen. |
+| 4 | Labels | The `aleogr-*` labels and any other the resource has, each with its meaning. |
+| 5 | All other properties | Everything else the vendor returns, in a table of two columns (property and value) with a filter. It starts collapsed and says how many there are. It can also be seen as the vendor returned it. |
+
+Rules:
+
+- Where the vendor returns a secret value, the screen shows "Value never
+  shown", in the table and in the text as returned.
+- A resource made outside: part 2 shows only the fields the console can
+  explain for that kind; parts 4 and 5 always show.
+- The path follows where the resource belongs: a resource of an environment
+  sits under that environment; a DNS record sits under Domain.
+- Places kept for delivery 3: "Change" and "Remove" in the header, never on a
+  resource made outside.
+- Open: how the console recognizes a DNS record it created, since DNS records
+  have no labels. It is settled with the Domain screen.
