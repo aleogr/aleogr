@@ -142,18 +142,26 @@
       }
     },
     "database": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "provider"
-      ],
-      "properties": {
-        "provider": {
-          "enum": [
-            "gcp-cloud-sql"
-          ]
+      "description": "The database family, or null when the project has no database: then nothing is created and nothing is charged for it.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider"
+          ],
+          "properties": {
+            "provider": {
+              "enum": [
+                "gcp-cloud-sql"
+              ]
+            }
+          }
         }
-      }
+      ]
     },
     "registry": {
       "type": "object",
@@ -269,20 +277,28 @@
           ]
         },
         "database": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "instance"
-          ],
-          "properties": {
-            "instance": {
-              "description": "shared: the database lives in the shared instance, which stops at night and on weekends. own: the environment has its own instance, always on.",
-              "enum": [
-                "shared",
-                "own"
-              ]
+          "description": "Where the environment's database lives; null when the project has no database.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "instance"
+              ],
+              "properties": {
+                "instance": {
+                  "description": "shared: the database lives in the shared instance, which stops at night and on weekends. own: the environment has its own instance, always on.",
+                  "enum": [
+                    "shared",
+                    "own"
+                  ]
+                }
+              }
             }
-          }
+          ]
         },
         "access": {
           "description": "closed: only guests. open: anyone; allowed only on the project's own domain.",
@@ -422,8 +438,11 @@
               ]
             },
             "database": {
-              "description": "Whether the component uses the project's database.",
-              "type": "boolean"
+              "description": "project: uses the project's database, shared by its components. none: uses no database. A database of its own for one component is reserved.",
+              "enum": [
+                "project",
+                "none"
+              ]
             },
             "public": {
               "description": "True opens the component to anyone, in every environment.",
@@ -475,8 +494,11 @@
               "minLength": 1
             },
             "database": {
-              "description": "Whether the component uses the project's database.",
-              "type": "boolean"
+              "description": "project: uses the project's database, shared by its components. none: uses no database. A database of its own for one component is reserved.",
+              "enum": [
+                "project",
+                "none"
+              ]
             }
           }
         },
@@ -538,9 +560,10 @@
           ]
         },
         "database": {
-          "description": "shared: the tenant's data lives in the environment's database. A dedicated mode is reserved and not accepted yet.",
+          "description": "shared: data in the environment's database. none: the project has no database. A dedicated mode is reserved.",
           "enum": [
-            "shared"
+            "shared",
+            "none"
           ]
         },
         "versions": {
@@ -560,6 +583,69 @@
           "shared",
           "aleogr"
         ]
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "database": {
+        "type": "null"
+      }
+    },
+    "required": [
+      "database"
+    ]
+  },
+  "then": {
+    "properties": {
+      "components": {
+        "items": {
+          "properties": {
+            "database": {
+              "const": "none"
+            }
+          }
+        }
+      },
+      "environments": {
+        "items": {
+          "properties": {
+            "database": {
+              "type": "null"
+            },
+            "tenants": {
+              "items": {
+                "properties": {
+                  "database": {
+                    "const": "none"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "environments": {
+        "items": {
+          "properties": {
+            "database": {
+              "type": "object"
+            },
+            "tenants": {
+              "items": {
+                "properties": {
+                  "database": {
+                    "const": "shared"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

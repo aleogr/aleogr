@@ -42,6 +42,7 @@ when it has an open environment on its own domain.
 | Resource of a component | `<project>-<component>` | `loja-api` |
 | Database on the shared instance | `<project>_<environment>_<suffix>` | `loja_uat_a4d2` |
 | Dedicated service of a tenant (reserved) | `<project>-<tenant>-<component>` | `loja-acme-api` |
+| Database of one component only (reserved) | `<project>_<environment>_<component>_<suffix>` | `loja_uat_api_a4d2` |
 | Dedicated database of a tenant (reserved) | `<project>_<environment>_<tenant>_<suffix>` | `loja_uat_acme_a4d2` |
 
 The cloud limits a box name to 30 characters. `aleogr-`, the two hyphens and

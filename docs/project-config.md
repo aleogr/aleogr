@@ -30,7 +30,7 @@ Each project keeps its configuration in its own repository, at
 | `test` | boolean | `true` for a test project; shown apart and created in the test area |
 | `repo` | object | The repository family |
 | `cloud` | object | The cloud family: `provider`. One cloud for all environments; the region is per environment |
-| `database` | object | The database family: `provider` |
+| `database` | object or `null` | The database family: `provider`. `null` when the project has no database |
 | `registry` | object | The image registry family: `provider` |
 | `components` | list | The programs and sites of the project, at least one |
 | `environments` | list | The environments of the project, at least one, each with a free name and its own properties |
@@ -65,7 +65,7 @@ kind.
 | `version` | service, job | text | Language version, for example `1.27` |
 | `address` | service, static | `main`, `path`, `host`, `none` | How it is reached; see [naming.md](naming.md). A static site cannot be `none` |
 | `public` | service, static | boolean | `true` opens it to anyone in every environment |
-| `database` | service, job | boolean | Whether it uses the project's database |
+| `database` | service, job | `project`, `none` | `project`: uses the project's database. `none`: uses no database. A database of its own for one component is reserved |
 | `schedule` | job | cron expression or `null` | When it starts by itself, in UTC; `null` when it only runs on demand |
 
 ### `environments[]`
@@ -80,6 +80,7 @@ always writes every property.
 | `versions.source` | `latest`, `promoted` | `latest`: always runs the newest version. `promoted`: receives a version when the operator promotes it |
 | `versions.from` | environment name | Only with `promoted`: the environment the version comes from |
 | `versions.confirm` | boolean | Only with `promoted`: `true` asks for its own confirmation |
+| `database` | object or `null` | `null` when the project has no database |
 | `database.instance` | `shared`, `own` | `shared`: in the shared instance, which stops at night and on weekends. `own`: its own instance, always on |
 | `access` | `closed`, `open` | `closed`: only guests. `open`: anyone |
 | `address.kind` | `aleogr`, `own` | Under `aleogr.dev`, or on the project's own domain |
@@ -89,7 +90,7 @@ always writes every property.
 | `tenants` | list | The tenants of this environment |
 | `tenants[].name` | short name | Tenant name |
 | `tenants[].services` | `shared` | One more address for the project's services. A dedicated mode is reserved |
-| `tenants[].database` | `shared` | Data in the environment's database. A dedicated mode is reserved |
+| `tenants[].database` | `shared`, `none` | `shared`: data in the environment's database. `none`: the project has no database. A dedicated mode is reserved |
 | `tenants[].versions` | `system` | Runs the version of the environment. A mode with its own version is reserved; it will require dedicated services and a dedicated database |
 
 ## Rules the schema enforces
@@ -103,6 +104,10 @@ always writes every property.
 - `versions`: `latest` alone, or `promoted` with `from` and `confirm`.
 - `address`: `aleogr` alone, or `own` with `domain` and `dns`.
 - Open access only with an address of kind `own`.
+- Without a database (`database: null`): every component has `database: "none"`,
+  every environment has `database: null` and every tenant has
+  `database: "none"`. With a database: every environment has its `database`
+  block and every tenant has `database: "shared"`.
 
 ## Rules the schema cannot express
 
