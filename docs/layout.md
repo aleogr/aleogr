@@ -300,3 +300,34 @@ Rules:
   resource made outside.
 - Open: how the console recognizes a DNS record it created, since DNS records
   have no labels. It is settled with the Domain screen.
+
+### 8. Shared platform
+
+Approved by the operator. It answers "is the instance on or stopped?", "who
+uses it?" and "what does it cost?".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | "Shared platform", the cloud, the name of its box and a link to the vendor's console. |
+| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped. Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, automatic start (on or off), automatic shutdown, the cost of the month, and that the cost is not split among projects. |
+| 3 | Who uses it | A table with one row per environment that chose the instance: project, environment (a link), database name, region of the environment and status. |
+| 4 | The rest of the platform | A table with the other resources of the box: the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
+| 5 | Made outside, in this box | As on the Environment screen. Absent when there is nothing. |
+
+Rules:
+
+- The cost is of the whole platform and is not split among projects
+  (decision 48).
+- In part 3, an environment in another region carries a warning on its row:
+  the program is far from the database and the data stays in the region of the
+  instance (decision 26).
+- With the instance stopped, part 3 shows the environments as offline with the
+  "stopped" sign; it is not an error.
+- Not created yet: the screen says the platform is created with the first
+  project and what it will hold, and that a database instance made outside is
+  not the shared platform, with a link to Made outside.
+- Places kept for delivery 3: the "Turn on" button in part 2, the main action
+  of this screen, and the setting of the automatic start, with its cost shown
+  first.
