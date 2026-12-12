@@ -1,6 +1,6 @@
 # Design decisions
 
-All 43 decisions below were approved by the operator. A change to any of them
+All 44 decisions below were approved by the operator. A change to any of them
 is agreed with the operator first and then recorded here.
 
 ## Product
@@ -61,6 +61,7 @@ is agreed with the operator first and then recorded here.
 | 41 | **A top bar instead of a side menu; the home screen is one card per project.** | The console has few sections, so a top bar is enough. Each card shows the three environments with the state of each one: running, offline or absent. There is no phase label: having `prd` or not already tells it. |
 | 42 | **The console is complete: anything relevant to administering the platform and the projects that a vendor's API can provide is shown, organized, in an appropriate place.** | It is a premise, not a closed list: not everything can be foreseen now, and each delivery adds more. When choosing what a screen shows, the default is to show it. |
 | 43 | **Three levels of detail, the same everywhere: summary, page and resource sheet.** | Summary: what is needed at a glance (a project card). Page: everything chosen to be shown, in blocks by subject. Resource sheet: opened from any resource; the chosen and explained fields on top and, below, every other property the vendor's API returns, rendered automatically. The sheet is what guarantees completeness without foreseeing everything. Secret values (passwords, tokens, secret contents) are never shown, even when an API returns them; the sheet only shows that they exist. |
+| 44 | **The project page is organized in tabs by subject.** | Initial list, not closed: overview, components, repository, database, addresses, access, pipelines, costs and configuration. Each subject will grow, and a new subject is one more tab. A tab only queries its vendor when it is opened, which keeps the screen fast. The resource sheet opens beside the page, without leaving it. |
 
 ## Environments, names and labels
 
