@@ -1,0 +1,160 @@
+# Design decisions
+
+The decisions below were approved by the operator. A change to any of them
+is agreed with the operator first and then recorded here.
+
+## Product
+
+| # | Decision | Why / details |
+|---|---|---|
+| 1 | **A web console at `aleogr.dev`, used only by the operator.** | Overview of all projects and environments, a wizard to create from scratch, screens to change and remove. Only one person ever enters the console: there is one allowed identity, no list of people, no roles, and no place reserved for them (confirmed in the flexibility review). |
+| 2 | **Clean start.** New code in this repository. | The previous project (`aleogr-backup`) is memory only: its rules and lessons are consulted, nothing is copied. |
+| 3 | **One application (SPA).** Public presentation at the root, the console under a path after login. | Fewer pieces, one look, one address. Search visibility does not matter. |
+| 4 | **One small service behind it, which sleeps when unused.** | Holds the rules, finishes long tasks even with the tab closed, keeps the Cloudflare token. |
+
+## Access
+
+| # | Decision | Why / details |
+|---|---|---|
+| 5 | **Login with the open standard (OpenID Connect).** | A ready-made provider is the provisional doorkeeper now. When the operator's own IAM exists, it is swapped by configuration. |
+| 6 | **Identity is separate from connections.** Each vendor is a connection the operator authorizes. | Access is borrowed while the session lasts; no strong key is stored. The one exception is the Cloudflare token, kept in a secret store. |
+| 38 | **The provisional doorkeeper is Google** ("Sign in with Google"). | It speaks the full open standard, is free and adds no new piece. The single allowed identity is kept in the service configuration by the account's internal subject number, never by e-mail and never in the repository. Signing in with Google gives no access to Google Cloud: that remains a separate connection. |
+
+## Data
+
+| # | Decision | Why / details |
+|---|---|---|
+| 7 | **No database of its own.** Configuration lives in each project's repository; state is read live. | Zero cost when idle, nothing to watch, nothing to lose. If the dashboard gets slow, a temporary summary. |
+| 8 | **An erasable notebook** for task progress and history. | Arrives with delivery 2, when tasks exist. Free storage, nothing to switch on. Erasing it loses nothing about the projects. |
+
+## Engine
+
+| # | Decision | Why / details |
+|---|---|---|
+| 9 | **APIs directly.** No terminal program underneath. | Faster (many queries at once), structured errors, a light service. |
+| 10 | **Families with a contract.** Each vendor is a module that fulfils its family's contract. | Before closing each contract, check on paper how AWS would fit, so it is not born shaped like Google Cloud. The family map comes from section 9 of the previous project's design document. |
+| 11 | **No Terraform.** Each representative is written natively. | It would cover only the infrastructure families and bring a second way of working, a state file and a terminal program. A representative may use it internally later without anything else changing. |
+
+## Technique and cost
+
+| # | Decision | Why / details |
+|---|---|---|
+| 12 | **Service in Go, screen in TypeScript with React.** | Go is the language of the operator's projects. |
+| 13 | **A single Cloud Run service** serves the screen and the API, in its own cloud project. DNS at Cloudflare. | One deployment, free tier, a container that runs the same on any cloud. The console's first environment is assembled by hand, with guidance. |
+| 14 | **Minimum cost.** A shared platform with one database instance split among the environments that choose it, stopped when unused. | With the templates, `dev` and `uat` use the shared one and `prd` has its own. |
+| 15 | **Names and the shared platform are redesigned without looking at what exists.** | Only afterwards compare: if the current shared platform fits, adopt it; if not, recreate it. |
+| 16 | **First delivery: login and a read-only dashboard.** | The simplest option. Proves login, connections and hosting without writing anywhere. |
+
+## What the console shows
+
+| # | Decision | Why / details |
+|---|---|---|
+| 17 | **Every DNS record is shown as it is at the provider**, grouped by what it does. | The console explains each record (project addresses, e-mail, domain proofs) and only changes the ones it created. Records made outside are shown and never touched. |
+| 37 | **The console lives at `aleogr.dev/console`.** | It is the name vendors themselves give to this kind of screen. |
+
+## Interface and completeness
+
+| # | Decision | Why / details |
+|---|---|---|
+| 39 | **The interface is in English by default and is built ready for other languages.** | Every text on screen comes from translation files from the first delivery on; nothing is written directly in the screens. The operator can choose the language. Portuguese is the first additional language, added later. The choice is kept in the browser. |
+| 40 | **Three themes: light, dark and system.** | The operator can choose; system is the default and follows the device. The choice is kept in the browser. |
+| 41 | *Withdrawn.* | Was a layout decision. The layout is open: see the open points. |
+| 42 | **The console is complete: anything relevant to administering the platform and the projects that a vendor's API can provide is shown, organized, in an appropriate place.** | It is a premise, not a closed list: not everything can be foreseen now, and each delivery adds more. When choosing what a screen shows, the default is to show it. |
+| 43 | **Every property of a resource is available.** | For any resource the console shows, the operator can see the fields the console chose and explains and, besides them, every other property the vendor's API returns. This is what guarantees completeness without foreseeing everything. Secret values (passwords, tokens, secret contents) are never shown, even when an API returns them; the console only shows that they exist. |
+| 44 | *Withdrawn.* | Was a layout decision. The layout is open: see the open points. |
+
+## Environments, names and labels
+
+Patterns and examples are in [naming.md](naming.md).
+
+| # | Decision | Why / details |
+|---|---|---|
+| 18 | **Environments are a free list per project: each has a name and its own properties. `dev`, `uat` and `prd` are ready-made templates.** | The properties: how it receives versions (always the newest, or promoted from which environment, with or without its own confirmation), database (shared instance or its own), access (closed or open), address (under `aleogr.dev` or on its own domain), whether the clean alias points to it, and its tenants. The templates: `dev` gathers the day's work and always runs the newest version; `uat` (User Acceptance Testing) is where guests use and validate the product; `prd` is for real customers, open, on its own domain, with its own database. An extra environment (a demo, a training one) is created in the console, with its cost shown first. Automatic temporary copies stay out of the design. |
+| 19 | **Short project name: 3 to 14 characters, lowercase letters and digits only, starting with a letter, no hyphen, never changes.** Free display name. | The short name goes into resources. It starts with a letter because service and database names must. `shared` and `aleogr` are reserved. Component, tenant and environment names follow the same rule. Project, component and tenant are never `dev`, `uat` or `prd`. Project name plus environment name have at most 17 characters together, because the name of the box in the cloud is limited to 30. The display name appears only on screens and can change at will. |
+| 20 | **A hyphen separates everything; underscore only in database names.** | Google and DNS do not accept underscores; PostgreSQL is awkward with hyphens. |
+| 21 | **Every environment box carries a random 4-character suffix.** | Google does not allow reusing the name of a removed box for 30 days: rebuilding an environment needs a new name. |
+| 22 | **The console recognizes what is its own by labels:** `aleogr-project`, `aleogr-environment`, `aleogr-component`, `aleogr-managed=true`. | Without the labels a resource is "made outside" and is never touched. |
+| 23 | **Addresses have a single level under `aleogr.dev`; the component goes in the path or, with its own hostname, in front of the name.** | One level allows Cloudflare's free proxy. By path: `loja-uat.aleogr.dev/api`. Own hostname: `api-loja-uat.aleogr.dev`, still a single level. The clean alias (`loja.aleogr.dev`) points to the environment marked for it; if that environment is on its own domain, the alias redirects to the domain. With the templates: it points to `uat` until launch and to `prd` afterwards. |
+| 24 | **Two phases, Incubation and Launched, told by having or not an open environment on its own domain.** There is no phase field. | Launching is an operation of the console, with costs shown first: it creates the environment from the `prd` template, with its own database and domain, and points the domain. It is born with an empty database. Nothing is removed: the other environments stay. |
+| 25 | **An environment on the shared instance is offline while the instance is stopped.** | Nights and weekends. It is for demonstrating, not for real customers. The console makes this visible. |
+| 26 | **One shared platform per cloud, created with the first project on that cloud.** | Holds the database instance, the automatic shutdown, the backup bucket (30 days) and the spending alert. Named `aleogr-shared-<suffix>`, labelled `aleogr-project=shared`. The domain at Cloudflare and the console itself are outside it. The platform has one database instance per cloud, in one region; an environment in another region can still choose it, and the console warns that the program is far from the database and that the data stays in the instance's region. Reserved, not built: one shared instance per region used, created when the first environment of that region asks for it, with the cost shown before. The instance's name already carries its region (`aleogr-shared-<region>`), so a second one needs no renaming. |
+| 27 | **The instance is started by a button on the dashboard, with an optional automatic schedule.** | The schedule starts disabled; the monthly cost is shown before enabling it. Shutdown at night and on weekends is always automatic. |
+| 28 | **A component's address is `main`, `path`, `host` or `none`.** | `main`: the project address. `path`: the project address plus `/<component>`, made by a Cloudflare rule the console creates (free up to 100 thousand requests a day on the account; then US$ 5 a month). `host`: its own hostname, `api-loja-uat.aleogr.dev`; on the project's own domain, `api.loja.com.br`. `none`: no address. Components by path share cookies on the same address; anything sensitive, or anything a third party must call on a hostname of its own, uses `host`. `host` is also the way out if the Cloudflare rule does not work. A tenant cannot have the name of a component of the project, because both go in front of the name. With a tenant: `acme-api-loja-uat.aleogr.dev`; on the project's own domain, to define during construction. |
+| 29 | **Tenant in front, on a single level:** `acme-loja-uat.aleogr.dev`; launched, `acme.loja.com.br`. | A tenant is one more address for the same program and reaches the components at its own address (`acme-loja-uat.aleogr.dev/api`). Different code per tenant is out of the design: that is another project. A tenant with its own running instance or its own database is reserved, not built: see decision 45. |
+| 32 | **Everything under `aleogr.dev` is closed, with a guest list.** Open: only an environment on its own domain. | The reason is cost: robots find any public address and every visit wakes the service. Exceptions: a component marked public (for example an API that receives payment notifications) and the console's public presentation. |
+| 33 | **The version running in each environment stays out of the file; promoting is a button.** | The version belongs to each component within the environment. Promoting takes all components together or a single component alone, chosen at that moment; when all are on the same version, that is the version of the environment. Each environment says in the file how it receives versions: always the newest, or promoted from which environment, with or without its own confirmation. With the templates: `dev` always runs the newest, `uat` receives from `dev`, and `prd` receives from `uat` and asks for its own confirmation. |
+
+## The project file
+
+Field by field in [project-config.md](project-config.md).
+
+| # | Decision | Why / details |
+|---|---|---|
+| 30 | **The file keeps only what the operator chose.** | What is calculated (resource names, addresses) is written nowhere. What is born in the cloud (suffix, running or stopped) lives there. |
+| 31 | **The file writes every choice, including accepted defaults and every "no".** | Accepting a default is a choice made that day. Changing a default of the console only applies to new projects. |
+| 34 | **The file names the vendor of each family used, spelled out, and the choice is per project.** | Repository, cloud, database, image registry and, for each environment on its own domain, the DNS of that domain. A project has one cloud for all its environments, so that tests and production never run on different clouds; the region is chosen per environment (tests in a cheap region, production near the customers or in the country the data must stay in). The shared database instance lives in one region; the console warns when an environment in another region chooses it. The DNS of `aleogr.dev` belongs to the console and is not in the file. |
+| 45 | **Two tenant models, shared and dedicated, for services and for the database. Shared is built now; dedicated is reserved.** | Shared: the tenant is one more address for the same services and its data lives in the environment's database. Dedicated: the same code running as the tenant's own instance, or the tenant's own database. The file, the names and the `aleogr-tenant` label already have the place for dedicated, but only shared is accepted until a real project needs it. Versions are a choice per tenant: it follows the system, or it has its own. A shared tenant always follows the system, because the program is one. A tenant has its own version only with dedicated services and a dedicated database: two versions of the program on the same database only work while every database change stays compatible with the older version. A tenant with its own version receives versions only when the operator promotes to it (all components or one alone), from the same source as its environment and with the same confirmation. To define when it is built: whether a dedicated database is a database in the same instance or an instance of its own, and whether a tenant can change model after it is created. |
+| 46 | **Status is always specific: of that resource, in that environment; in an environment with tenants, of that resource, of that tenant, in that environment.** | What has status is the resource (service, database, address), and it is always stated together with whom the resource serves. There is always the status of the system: environment and resource ("the api of uat", the address `loja.com.br`), whether tenants exist or not. In an environment with tenants there is, apart from it, the status per tenant: environment, tenant and resource ("the api of acme in prd", the address `acme.loja.com.br`). In the shared model the same service appears once for each tenant, with the same status; in the dedicated model each tenant has its own. Having tenants is seen per environment: a project may have tenants in `prd` and none in `dev`. Any summary (of a tenant, of an environment) is only a way of showing these statuses and is part of the layout, which is open. |
+| 47 | **The guest list is per environment and, apart from it, per tenant.** | Each closed environment has the list of the system: whoever is on it opens every address of that environment, including the tenants'. In an environment with tenants, each tenant also has its own list: a guest of `acme` opens `acme-loja-uat.aleogr.dev` and does not open `beta-loja-uat.aleogr.dev` nor the address of the system. The lists live in the cloud, never in the project file or in a repository. |
+| 48 | **Costs are per environment; the shared platform apart, not split; per tenant only what is dedicated.** | The cloud bills per box, and each environment is a box. The shared database instance is a cost of the platform and is not divided among projects, because it is not possible to say exactly how much belongs to each. The `prd` instance is a cost of the project's `prd`. A shared tenant has no separable cost; a dedicated one (reserved) will have the cost of its own resources. |
+| 49 | **Variables and secrets belong to each component within the environment.** | The api of `uat` has its own, the web of `uat` has its own, and the same component has different values in `dev`, `uat` and `prd`. It is how the cloud keeps them, and a component does not see a secret it does not need. A shared tenant has no variables or secrets in the console: what is specific to a customer is data of the program and lives in the project's database. The service of a dedicated tenant (reserved) will have its own. The console shows the name of each secret and never its value. |
+| 50 | **Premise: the greatest flexibility.** It is not yet known which systems will be created; the design supports different scenarios whenever possible. | When in doubt between two forms, choose the one that leaves room for more scenarios. When building everything now is expensive, use "reserve now, build later": the file, the names and the labels are born with the place, and construction waits for a real project (as with the dedicated tenant and the "any name" mark). Flexibility does not override minimum cost nor the rule of showing the amount before spending. |
+| 51 | **A component has a kind: service, job or static site.** | Service: a program that waits for requests or for work, with or without an address. Job: a program that runs, finishes and stops; it starts by a schedule or on demand, and has no address. Static site: only files, with no program behind it; it always has an address. All three follow the same rules for names, labels, versions and promotion. The status of a job is the result of its last run. To define during construction: how a static site is hosted and built, and whether a job's schedule can differ per environment. |
+| 52 | **The database is optional per project; a database of its own for one component is reserved.** | A project says whether it has a database. Without one, no environment gets a database, nothing is created and nothing is charged for it; adding one later is an operation of the console, with the cost shown before. With one, each environment has one database, shared by the components that use it; each component says whether it uses it. Reserved, not built: a component with a database only for itself, separate from the others. The file and the names already have its place (`<project>_<environment>_<component>_<suffix>`). |
+| 53 | **The visual language follows Material Design 3.** | It sets how buttons, colors, type, spacing and messages look; it does not decide the layout, which stays open. Light and dark schemes come from it (decision 40). Elements of Material 3 Expressive enter only where they help to find the main action; which ones is decided in the layout conversation. The library is chosen during construction, after checking the current state of each one; if none fits, the rules are followed with components of our own. Material 3 has no data table specification, so tables are designed by us in the same style, in a compact density. |
+| 35 | **Tenants are a list per environment.** | Each entry says the tenant's name and its model for services and for the database. A test tenant should not exist in production, and a real customer need not exist in the test environments. Reserved for later, only in an environment on its own domain: an "any name" mark, for products where the customer signs up alone. |
+| 36 | **The file is `.aleogr/project.json`, in JSON, with keys in English.** | Repository block: visibility (private by default; public asks for its own confirmation), description, extra topics and 5 settings. A `test` key at the top for test projects. No free-text note. A project has one repository, with all its components inside, each in its own folder; a component in a separate repository is out of the design, with no reserved place (confirmed in the flexibility review). The folder of a component is a free choice, written in the file; the default is the component's name, and `.` is the root of the repository. Two components never share a folder, and one is never inside another's. The guest list never goes in the file. |
+
+## Families
+
+The console knows only each family's contract. The wizard offers, in each one,
+the available representatives. **Bold** ones are built first; the others arrive
+when a real project needs them.
+
+| Family | Representatives |
+|---|---|
+| Repository | **github**, gitlab, bitbucket |
+| Cloud | **gcp**, aws, azure |
+| DNS | **cloudflare**, aws-route53, gcp-cloud-dns |
+| Database | **gcp-cloud-sql**, aws-rds, azure-sql |
+| Image registry | **gcp-artifact-registry**, ghcr, aws-ecr |
+| Language | **go**, typescript, python, java |
+| Secrets, storage, cache, CDN, hosting, monitoring, e-mail, SMS, payments… | As needed |
+
+## Deliveries
+
+| # | Name | Content |
+|---|---|---|
+| 1 | **See** | Login and a read-only dashboard with every project and environment. |
+| 2 | **Create** | The wizard and the "initialize environment" button. Task progress and history arrive here. |
+| 3 | **Change and remove** | Change what exists and remove, with confirmation before each removal. |
+
+## To verify during construction
+
+Stated from memory or not yet proven. Check each one before building on it.
+
+1. Delivery 2 **starts** with a free test: the Cloudflare rule in front of
+   Cloud Run services protected by login. Also check whether it removes the
+   need to map the hostname to Cloud Run (and the wait of about one hour for
+   the certificate) and whether it can apply to the path only. If it does not
+   work, talk again before building.
+2. How login to closed environments works with the rule in front.
+   Also whether access can be blocked per tenant address when one service
+   answers all tenants; if it cannot, the guest list per tenant stays reserved,
+   like the dedicated tenant.
+3. Cloudflare's free certificate covers `*.domain` (one level).
+4. Cloud Run publishes a test revision of a service at no cost while idle.
+5. Merging by rebase on GitHub loses the commit signature.
+6. Whether the cloud lets costs be read with borrowed access, and with what
+   delay.
+7. A scheduled job costs nothing while it is not running.
+8. Which web libraries implement Material Design 3 today, how complete and
+   maintained each one is, and whether any brings Material 3 Expressive.
+
+## Open points
+
+1. The layout of the screens. Nothing is decided beyond the visual language
+   (decision 53); it is a conversation of its own, after the information and the features are settled.
+2. Which composite actions and devcontainer features come first (delivery 2).
+3. What to do with what the previous project left in the cloud: a separate
+   task, with a stop before each removal.

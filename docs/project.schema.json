@@ -1,0 +1,658 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aleogr project file",
+  "description": "The file .aleogr/project.json in a project's repository. It keeps only what the operator chose, and writes every choice, including accepted defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "name",
+    "displayName",
+    "test",
+    "repo",
+    "cloud",
+    "database",
+    "registry",
+    "components",
+    "environments"
+  ],
+  "properties": {
+    "version": {
+      "description": "Version of this file format.",
+      "const": 1
+    },
+    "name": {
+      "description": "Short project name. Goes into resource names and never changes.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/shortName"
+        },
+        {
+          "not": {
+            "enum": [
+              "shared",
+              "aleogr"
+            ]
+          }
+        }
+      ]
+    },
+    "displayName": {
+      "description": "Free name shown on screens. Can change at will.",
+      "type": "string",
+      "minLength": 1
+    },
+    "test": {
+      "description": "True for a test project. The console shows test projects apart.",
+      "type": "boolean"
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "owner",
+        "name",
+        "visibility",
+        "description",
+        "topics",
+        "settings"
+      ],
+      "properties": {
+        "provider": {
+          "enum": [
+            "github"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visibility": {
+          "description": "Private by default. Public asks for its own confirmation.",
+          "enum": [
+            "private",
+            "public"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "topics": {
+          "description": "Extra topics, besides the ones the console always sets.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "merge",
+            "deleteBranchOnMerge",
+            "issues",
+            "wiki",
+            "projects"
+          ],
+          "properties": {
+            "merge": {
+              "description": "The single merge method allowed in the repository.",
+              "enum": [
+                "squash",
+                "mergeCommit",
+                "rebase"
+              ]
+            },
+            "deleteBranchOnMerge": {
+              "type": "boolean"
+            },
+            "issues": {
+              "type": "boolean"
+            },
+            "wiki": {
+              "type": "boolean"
+            },
+            "projects": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "cloud": {
+      "description": "One cloud for all environments of the project. The region is chosen per environment.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider"
+      ],
+      "properties": {
+        "provider": {
+          "enum": [
+            "gcp"
+          ]
+        }
+      }
+    },
+    "database": {
+      "description": "The database family, or null when the project has no database: then nothing is created and nothing is charged for it.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider"
+          ],
+          "properties": {
+            "provider": {
+              "enum": [
+                "gcp-cloud-sql"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider"
+      ],
+      "properties": {
+        "provider": {
+          "enum": [
+            "gcp-artifact-registry"
+          ]
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "environments": {
+      "description": "The environments of the project, each with a free name and its own properties. dev, uat and prd are ready-made templates, not fixed names.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/environment"
+      }
+    }
+  },
+  "$defs": {
+    "shortName": {
+      "description": "3 to 14 characters, lowercase letters and digits only, starting with a letter. Never an environment name.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{2,13}$",
+      "not": {
+        "enum": [
+          "dev",
+          "uat",
+          "prd"
+        ]
+      }
+    },
+    "tenants": {
+      "description": "Tenants of one environment. Names are unique within the list (checked by the console).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/tenant"
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "region",
+        "versions",
+        "database",
+        "access",
+        "address",
+        "alias",
+        "tenants"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/environmentName"
+        },
+        "region": {
+          "description": "The region of the project's cloud where this environment runs.",
+          "type": "string",
+          "minLength": 1
+        },
+        "versions": {
+          "description": "How the environment receives versions.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source"
+              ],
+              "properties": {
+                "source": {
+                  "description": "Always runs the newest version.",
+                  "const": "latest"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "from",
+                "confirm"
+              ],
+              "properties": {
+                "source": {
+                  "description": "Receives a version when the operator promotes it.",
+                  "const": "promoted"
+                },
+                "from": {
+                  "description": "The environment the version comes from.",
+                  "$ref": "#/$defs/environmentName"
+                },
+                "confirm": {
+                  "description": "True asks for its own confirmation before promoting.",
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "database": {
+          "description": "Where the environment's database lives; null when the project has no database.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "instance"
+              ],
+              "properties": {
+                "instance": {
+                  "description": "shared: the database lives in the shared instance, which stops at night and on weekends. own: the environment has its own instance, always on.",
+                  "enum": [
+                    "shared",
+                    "own"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "access": {
+          "description": "closed: only guests. open: anyone; allowed only on the project's own domain.",
+          "enum": [
+            "closed",
+            "open"
+          ]
+        },
+        "address": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "description": "Under aleogr.dev.",
+                  "const": "aleogr"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "domain",
+                "dns"
+              ],
+              "properties": {
+                "kind": {
+                  "description": "On the project's own domain.",
+                  "const": "own"
+                },
+                "domain": {
+                  "type": "string",
+                  "format": "hostname",
+                  "minLength": 1
+                },
+                "dns": {
+                  "description": "Who hosts the DNS of that domain.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "provider"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "enum": [
+                        "cloudflare"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "alias": {
+          "description": "True makes the clean alias (<project>.aleogr.dev) point to this environment. At most one environment (checked by the console).",
+          "type": "boolean"
+        },
+        "tenants": {
+          "$ref": "#/$defs/tenants"
+        }
+      },
+      "if": {
+        "properties": {
+          "access": {
+            "const": "open"
+          }
+        },
+        "required": [
+          "access"
+        ]
+      },
+      "then": {
+        "properties": {
+          "address": {
+            "properties": {
+              "kind": {
+                "const": "own"
+              }
+            }
+          }
+        }
+      }
+    },
+    "component": {
+      "description": "A program or site of the project. The kind says what it is.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "stack",
+            "version",
+            "path",
+            "address",
+            "database",
+            "public"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/shortName"
+            },
+            "kind": {
+              "description": "A program that waits for requests or for work.",
+              "const": "service"
+            },
+            "stack": {
+              "description": "The language family representative.",
+              "enum": [
+                "go"
+              ]
+            },
+            "version": {
+              "description": "Version of the stack, for example 1.27.",
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "description": "The component's folder. The default is the component's name.",
+              "$ref": "#/$defs/folder"
+            },
+            "address": {
+              "description": "main: the project address. path: the project address plus /<name>. host: its own hostname, with the component name in front. none: no address.",
+              "enum": [
+                "main",
+                "path",
+                "host",
+                "none"
+              ]
+            },
+            "database": {
+              "description": "project: uses the project's database, shared by its components. none: uses no database. A database of its own for one component is reserved.",
+              "enum": [
+                "project",
+                "none"
+              ]
+            },
+            "public": {
+              "description": "True opens the component to anyone, in every environment.",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "stack",
+            "version",
+            "path",
+            "schedule",
+            "database"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/shortName"
+            },
+            "kind": {
+              "description": "A program that runs, finishes and stops.",
+              "const": "job"
+            },
+            "stack": {
+              "description": "The language family representative.",
+              "enum": [
+                "go"
+              ]
+            },
+            "version": {
+              "description": "Version of the stack, for example 1.27.",
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "description": "The component's folder. The default is the component's name.",
+              "$ref": "#/$defs/folder"
+            },
+            "schedule": {
+              "description": "When it starts by itself, as a cron expression in UTC; null when it only runs on demand.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "database": {
+              "description": "project: uses the project's database, shared by its components. none: uses no database. A database of its own for one component is reserved.",
+              "enum": [
+                "project",
+                "none"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "path",
+            "address",
+            "public"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/shortName"
+            },
+            "kind": {
+              "description": "A site made only of files, with no program behind it.",
+              "const": "static"
+            },
+            "path": {
+              "description": "The component's folder. The default is the component's name.",
+              "$ref": "#/$defs/folder"
+            },
+            "address": {
+              "description": "main, path or host; a site always has an address.",
+              "enum": [
+                "main",
+                "path",
+                "host"
+              ]
+            },
+            "public": {
+              "description": "True opens the component to anyone, in every environment.",
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "tenant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "services",
+        "database",
+        "versions"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/shortName"
+        },
+        "services": {
+          "description": "shared: the tenant is one more address for the project's services. A dedicated mode is reserved and not accepted yet.",
+          "enum": [
+            "shared"
+          ]
+        },
+        "database": {
+          "description": "shared: data in the environment's database. none: the project has no database. A dedicated mode is reserved.",
+          "enum": [
+            "shared",
+            "none"
+          ]
+        },
+        "versions": {
+          "description": "system: the tenant runs the version of the environment. A mode with its own version is reserved, and will require dedicated services and a dedicated database.",
+          "enum": [
+            "system"
+          ]
+        }
+      }
+    },
+    "environmentName": {
+      "description": "Same rule as a short name. Project name plus environment name have at most 17 characters together (checked by the console).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{2,13}$",
+      "not": {
+        "enum": [
+          "shared",
+          "aleogr"
+        ]
+      }
+    },
+    "folder": {
+      "description": "A folder of the repository, relative to its root; . alone is the root.",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^(\\.|[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)$"
+    }
+  },
+  "if": {
+    "properties": {
+      "database": {
+        "type": "null"
+      }
+    },
+    "required": [
+      "database"
+    ]
+  },
+  "then": {
+    "properties": {
+      "components": {
+        "items": {
+          "properties": {
+            "database": {
+              "const": "none"
+            }
+          }
+        }
+      },
+      "environments": {
+        "items": {
+          "properties": {
+            "database": {
+              "type": "null"
+            },
+            "tenants": {
+              "items": {
+                "properties": {
+                  "database": {
+                    "const": "none"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "environments": {
+        "items": {
+          "properties": {
+            "database": {
+              "type": "object"
+            },
+            "tenants": {
+              "items": {
+                "properties": {
+                  "database": {
+                    "const": "shared"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "name": "loja",
+  "displayName": "Loja do Bairro",
+  "test": false,
+
+  "repo": {
+    "provider": "github",
+    "owner": "example-org",
+    "name": "loja",
+    "visibility": "private",
+    "description": "Loja online do bairro",
+    "topics": [],
+    "settings": {
+      "merge": "squash",
+      "deleteBranchOnMerge": true,
+      "issues": true,
+      "wiki": false,
+      "projects": false
+    }
+  },
+
+  "cloud":    { "provider": "gcp" },
+  "database": { "provider": "gcp-cloud-sql" },
+  "registry": { "provider": "gcp-artifact-registry" },
+
+  "components": [
+    { "name": "web",    "kind": "service", "stack": "go", "version": "1.27", "path": "web",    "address": "main", "database": "project", "public": false },
+    { "name": "api",    "kind": "service", "stack": "go", "version": "1.27", "path": "api",    "address": "path", "database": "project", "public": false },
+    { "name": "worker", "kind": "service", "stack": "go", "version": "1.27", "path": "worker", "address": "none", "database": "none",    "public": false },
+    { "name": "cleanup", "kind": "job",    "stack": "go", "version": "1.27", "path": "cleanup", "schedule": "0 3 * * *", "database": "project" },
+    { "name": "help",    "kind": "static", "path": "help", "address": "path", "public": false }
+  ],
+
+  "environments": [
+    {
+      "name": "dev",
+      "region": "us-central1",
+      "versions": {"source": "latest"},
+      "database": {"instance": "shared"},
+      "access": "closed",
+      "address": {"kind": "aleogr"},
+      "alias": false,
+      "tenants": []
+    },
+    {
+      "name": "uat",
+      "region": "us-central1",
+      "versions": {"source": "promoted", "from": "dev", "confirm": false},
+      "database": {"instance": "shared"},
+      "access": "closed",
+      "address": {"kind": "aleogr"},
+      "alias": false,
+      "tenants": [{"name": "acme", "services": "shared", "database": "shared", "versions": "system"}]
+    },
+    {
+      "name": "prd",
+      "region": "southamerica-east1",
+      "versions": {"source": "promoted", "from": "uat", "confirm": true},
+      "database": {"instance": "own"},
+      "access": "open",
+      "address": {"kind": "own", "domain": "loja.com.br", "dns": {"provider": "cloudflare"}},
+      "alias": true,
+      "tenants": [{"name": "acme", "services": "shared", "database": "shared", "versions": "system"}]
+    }
+  ]
+}
