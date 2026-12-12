@@ -405,10 +405,11 @@
           "$ref": "#/$defs/shortName"
         },
         "address": {
-          "description": "main: the project address. path: the project address plus /<name>. none: no address.",
+          "description": "main: the project address. path: the project address plus /<name>. host: its own hostname, with the component name in front. none: no address.",
           "enum": [
             "main",
             "path",
+            "host",
             "none"
           ]
         },

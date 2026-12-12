@@ -9,7 +9,7 @@ labels. All values below are fictitious examples.
 |---|---|
 | Project (short name) | 3 to 14 characters, lowercase letters and digits only, starting with a letter, no hyphen. Never changes. Not `shared`, `aleogr`, `dev`, `uat` or `prd`. |
 | Component | Same rule. Not `dev`, `uat` or `prd`. |
-| Tenant | Same rule. Not `dev`, `uat` or `prd`. |
+| Tenant | Same rule. Not `dev`, `uat` or `prd`, nor the name of a component of the project. |
 | Environment | Same rule. Not `shared` or `aleogr`. Project name plus environment name: at most 17 characters together. |
 | Display name | Free text. Shown only on screens; can change at will. |
 | Suffix | 4 random characters, generated when the environment box is created. Lives in the cloud, not in the project file. |
@@ -50,16 +50,18 @@ characters together.
 
 ## Addresses
 
-One level under `aleogr.dev`. The component goes in the path, never in the
-hostname.
+One level under `aleogr.dev`. The component goes in the path or, with its own
+hostname, in front of the name.
 
 | What | Pattern | Example |
 |---|---|---|
 | Project (its `main` component) | `<project>-<environment>.aleogr.dev` | `loja-uat.aleogr.dev` |
 | Component by path | the project address plus `/<component>` | `loja-uat.aleogr.dev/api` |
+| Component with its own hostname | `<component>-<project>-<environment>.aleogr.dev` | `api-loja-uat.aleogr.dev` |
+| Tenant, component with its own hostname | `<tenant>-<component>-<project>-<environment>.aleogr.dev` | `acme-api-loja-uat.aleogr.dev` |
 | Tenant | `<tenant>-<project>-<environment>.aleogr.dev` | `acme-loja-uat.aleogr.dev`, `acme-loja-uat.aleogr.dev/api` |
 | Clean alias (points to the environment marked for it) | the same, without the environment | `loja.aleogr.dev`, `loja.aleogr.dev/api` |
-| An environment on its own domain | the project's own domain; component in the path; tenant as subdomain | `loja.com.br`, `loja.com.br/api`, `acme.loja.com.br` |
+| An environment on its own domain | the project's own domain; component in the path or as subdomain; tenant as subdomain | `loja.com.br`, `loja.com.br/api`, `api.loja.com.br`, `acme.loja.com.br` |
 
 When the environment marked for the clean alias is on its own domain, the alias
 redirects to that domain.
@@ -70,6 +72,7 @@ A component's address kind is one of:
 |---|---|
 | `main` | Answers at the project address |
 | `path` | Answers at the project address plus `/<component>` |
+| `host` | Answers at its own hostname, with the component name in front |
 | `none` | Has no address (for example a worker) |
 
 ### Who can open an address

@@ -59,7 +59,7 @@ Each project keeps its configuration in its own repository, at
 | `stack` | `go` | Language |
 | `version` | text | Language version, for example `1.27` |
 | `path` | short name | Always equal to `name` |
-| `address` | `main`, `path`, `none` | How the component is reached; see [naming.md](naming.md) |
+| `address` | `main`, `path`, `host`, `none` | How the component is reached; see [naming.md](naming.md) |
 | `database` | boolean | Whether it uses the project's database |
 | `public` | boolean | `true` opens it to anyone in every environment |
 
@@ -107,6 +107,7 @@ The console checks these itself:
 - Tenant names are unique within an environment.
 - A component's `path` equals its `name`.
 - At most one component has `address: "main"`.
+- A tenant does not have the name of a component of the project.
 - Project name plus environment name have at most 17 characters together.
 - `versions.from` names another environment of the project, and the chain has
   no loop.
