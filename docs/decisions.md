@@ -1,0 +1,131 @@
+# Design decisions
+
+All 38 decisions below were approved by the operator. A change to any of them
+is agreed with the operator first and then recorded here.
+
+## Product
+
+| # | Decision | Why / details |
+|---|---|---|
+| 1 | **A web central at `aleogr.dev`, used only by the operator.** | Overview of all projects and environments, a wizard to create from scratch, screens to change and remove. |
+| 2 | **Clean start.** New code in this repository. | The previous project (`aleogr-backup`) is memory only: its rules and lessons are consulted, nothing is copied. |
+| 3 | **One application (SPA).** Public presentation at the root, the central under a path after login. | Fewer pieces, one look, one address. Search visibility does not matter. |
+| 4 | **One small service behind it, which sleeps when unused.** | Holds the rules, finishes long tasks even with the tab closed, keeps the Cloudflare token. |
+
+## Access
+
+| # | Decision | Why / details |
+|---|---|---|
+| 5 | **Login with the open standard (OpenID Connect).** | A ready-made provider is the provisional doorkeeper now. When the operator's own IAM exists, it is swapped by configuration. |
+| 6 | **Identity is separate from connections.** Each vendor is a connection the operator authorizes. | Access is borrowed while the session lasts; no strong key is stored. The one exception is the Cloudflare token, kept in a secret store. |
+| 38 | **The provisional doorkeeper is Google** ("Sign in with Google"). | It speaks the full open standard, is free and adds no new piece. The single allowed identity is kept in the service configuration by the account's internal subject number, never by e-mail and never in the repository. Signing in with Google gives no access to Google Cloud: that remains a separate connection. |
+
+## Data
+
+| # | Decision | Why / details |
+|---|---|---|
+| 7 | **No database of its own.** Configuration lives in each project's repository; state is read live. | Zero cost when idle, nothing to watch, nothing to lose. If the dashboard gets slow, a temporary summary. |
+| 8 | **An erasable notebook** for task progress and history. | Arrives with delivery 2, when tasks exist. Free storage, nothing to switch on. Erasing it loses nothing about the projects. |
+
+## Engine
+
+| # | Decision | Why / details |
+|---|---|---|
+| 9 | **APIs directly.** No terminal program underneath. | Faster (many queries at once), structured errors, a light service. |
+| 10 | **Families with a contract.** Each vendor is a module that fulfils its family's contract. | Before closing each contract, check on paper how AWS would fit, so it is not born shaped like Google Cloud. The family map comes from section 9 of the previous project's design document. |
+| 11 | **No Terraform.** Each representative is written natively. | It would cover only the infrastructure families and bring a second way of working, a state file and a terminal program. A representative may use it internally later without anything else changing. |
+
+## Technique and cost
+
+| # | Decision | Why / details |
+|---|---|---|
+| 12 | **Service in Go, screen in TypeScript with React.** | Go is the language of the operator's projects. |
+| 13 | **A single Cloud Run service** serves the screen and the API, in its own cloud project. DNS at Cloudflare. | One deployment, free tier, a container that runs the same on any cloud. The central's first environment is assembled by hand, with guidance. |
+| 14 | **Minimum cost.** A shared platform with one database instance split between `dev` and `uat`, stopped when unused. | `prd` has its own. |
+| 15 | **Names and the shared platform are redesigned without looking at what exists.** | Only afterwards compare: if the current shared platform fits, adopt it; if not, recreate it. |
+| 16 | **First delivery: login and a read-only dashboard.** | The simplest option. Proves login, connections and hosting without writing anywhere. |
+
+## What the central shows
+
+| # | Decision | Why / details |
+|---|---|---|
+| 17 | **Every DNS record is shown as it is at the provider**, grouped by what it does. | The central explains each record (project addresses, e-mail, domain proofs) and only changes the ones it created. Records made outside are shown and never touched. |
+| 37 | **The central lives at `aleogr.dev/console`.** | It is the name vendors themselves give to this kind of screen. |
+
+## Environments, names and labels
+
+Patterns and examples are in [naming.md](naming.md).
+
+| # | Decision | Why / details |
+|---|---|---|
+| 18 | **Fixed environments: `dev`, `uat` and `prd`.** One of each per project, no copies. | `dev` gathers the day's work and is where risky things are tried. `uat` (User Acceptance Testing) is where guests use and validate the product, before launch and for every new version. `prd` is for real customers. Each environment has fixed behaviour. Temporary copies were dropped: no use case justified them, and seeing a change before merging fits in a test revision of the service. |
+| 19 | **Short project name: 3 to 14 characters, lowercase letters and digits only, no hyphen, never changes.** Free display name. | The short name goes into resources. `shared` and `aleogr` are reserved. Component and tenant names follow the same rule. None of the three is `dev`, `uat` or `prd`. The display name appears only on screens and can change at will. |
+| 20 | **A hyphen separates everything; underscore only in database names.** | Google and DNS do not accept underscores; PostgreSQL is awkward with hyphens. |
+| 21 | **Every environment box carries a random 4-character suffix.** | Google does not allow reusing the name of a removed box for 30 days: rebuilding an environment needs a new name. |
+| 22 | **The central recognizes what is its own by labels:** `aleogr-project`, `aleogr-environment`, `aleogr-component`, `aleogr-managed=true`. | Without the labels a resource is "made outside" and is never touched. |
+| 23 | **Addresses have a single level under `aleogr.dev`; the component goes in the path, never in the name.** | One level allows Cloudflare's free proxy. While the project has no `prd`, the clean alias (`loja.aleogr.dev`) points to `uat`; after launch it redirects to the project's own domain. |
+| 24 | **Two phases, Incubation and Launched, told by having `prd` or not.** There is no phase field. | Launching is an operation of the central, with costs shown first: it creates `prd` with its own database and domain and points the domain. `prd` is born with an empty database. Nothing is removed: `uat` stays. |
+| 25 | **`uat` is offline while the shared instance is stopped.** | Nights and weekends. It is for demonstrating, not for real customers. The dashboard makes this visible. |
+| 26 | **One shared platform per cloud, created with the first project on that cloud.** | Holds the database instance, the automatic shutdown, the backup bucket (30 days) and the spending alert. Named `aleogr-shared-<suffix>`, labelled `aleogr-project=shared`. The domain at Cloudflare and the central itself are outside it. |
+| 27 | **The instance is started by a button on the dashboard, with an optional automatic schedule.** | The schedule starts disabled; the monthly cost is shown before enabling it. Shutdown at night and on weekends is always automatic. |
+| 28 | **A component's address is `main`, `path` or `none`.** There is no per-component hostname. | `path` is made by a Cloudflare rule the central creates (free up to 100 thousand requests a day on the account; then US$ 5 a month). A hostname per component is plan B if the rule does not work. Accepted loss: components share cookies on the same address; anything sensitive becomes a separate project. |
+| 29 | **Tenant in front, on a single level:** `acme-loja-uat.aleogr.dev`; launched, `acme.loja.com.br`. | A tenant is one more address for the same program and reaches the components at its own address (`acme-loja-uat.aleogr.dev/api`). A separate program per tenant is out of the design. |
+| 32 | **Everything under `aleogr.dev` is closed, with a guest list.** Open: only `prd` on its own domain. | The reason is cost: robots find any public address and every visit wakes the service. Exceptions: a component marked public (for example an API that receives payment notifications) and the central's public presentation. |
+| 33 | **The version running in each environment stays out of the file; promoting is a button.** | `dev` always runs the newest. Taking a version to `uat` or `prd` is a click; `prd` asks for its own confirmation. Order: `dev` first; `uat` only with `dev`; `prd` only with `uat`. |
+
+## The project file
+
+Field by field in [project-config.md](project-config.md).
+
+| # | Decision | Why / details |
+|---|---|---|
+| 30 | **The file keeps only what the operator chose.** | What is calculated (resource names, addresses) is written nowhere. What is born in the cloud (suffix, running or stopped) lives there. |
+| 31 | **The file writes every choice, including accepted defaults and every "no".** | Accepting a default is a choice made that day. Changing a default of the central only applies to new projects. |
+| 34 | **The file names the vendor of each family used, spelled out, and the choice is per project.** | Repository, cloud and region, database, image registry and, only with `prd`, the DNS of the project's own domain. A project has one cloud for all its environments. The DNS of `aleogr.dev` belongs to the central and is not in the file. |
+| 35 | **Tenants are a list per environment.** | A test tenant should not exist in `prd`, and a real customer need not exist in `dev` and `uat`. Reserved for later, only in `prd`: an "any name" mark, for products where the customer signs up alone. |
+| 36 | **The file is `.aleogr/project.json`, in JSON, with keys in English.** | Repository block: visibility (private by default; public asks for its own confirmation), description, extra topics and 5 settings. A `test` key at the top for test projects. No free-text note. A component's path is always its name. The guest list never goes in the file. |
+
+## Families
+
+The central knows only each family's contract. The wizard offers, in each one,
+the available representatives. **Bold** ones are built first; the others arrive
+when a real project needs them.
+
+| Family | Representatives |
+|---|---|
+| Repository | **github**, gitlab, bitbucket |
+| Cloud | **gcp**, aws, azure |
+| DNS | **cloudflare**, aws-route53, gcp-cloud-dns |
+| Database | **gcp-cloud-sql**, aws-rds, azure-sql |
+| Image registry | **gcp-artifact-registry**, ghcr, aws-ecr |
+| Language | **go**, typescript, python, java |
+| Secrets, storage, cache, CDN, hosting, monitoring, e-mail, SMS, payments… | As needed |
+
+## Deliveries
+
+| # | Name | Content |
+|---|---|---|
+| 1 | **See** | Login and a read-only dashboard with every project and environment. |
+| 2 | **Create** | The wizard and the "initialize environment" button. Task progress and history arrive here. |
+| 3 | **Change and remove** | Change what exists and remove, with confirmation before each removal. |
+
+## To verify during construction
+
+Stated from memory or not yet proven. Check each one before building on it.
+
+1. Delivery 2 **starts** with a free test: the Cloudflare rule in front of
+   Cloud Run services protected by login. Also check whether it removes the
+   need to map the hostname to Cloud Run (and the wait of about one hour for
+   the certificate) and whether it can apply to the path only. If it does not
+   work, talk again before building.
+2. How login to closed environments works with the rule in front.
+3. Cloudflare's free certificate covers `*.domain` (one level).
+4. Cloud Run publishes a test revision of a service at no cost while idle.
+5. Merging by rebase on GitHub loses the commit signature.
+
+## Open points
+
+1. The layout of the screens.
+2. Which composite actions and devcontainer features come first (delivery 2).
+3. What to do with what the previous project left in the cloud: a separate
+   task, with a stop before each removal.

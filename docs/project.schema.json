@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aleogr project file",
+  "description": "The file .aleogr/project.json in a project's repository. It keeps only what the operator chose, and writes every choice, including accepted defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "displayName", "test", "repo", "cloud", "database", "registry", "components", "environments"],
+  "properties": {
+    "version": {
+      "description": "Version of this file format.",
+      "const": 1
+    },
+    "name": {
+      "description": "Short project name. Goes into resource names and never changes.",
+      "allOf": [
+        { "$ref": "#/$defs/shortName" },
+        { "not": { "enum": ["shared", "aleogr"] } }
+      ]
+    },
+    "displayName": {
+      "description": "Free name shown on screens. Can change at will.",
+      "type": "string",
+      "minLength": 1
+    },
+    "test": {
+      "description": "True for a test project. The central shows test projects apart.",
+      "type": "boolean"
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "owner", "name", "visibility", "description", "topics", "settings"],
+      "properties": {
+        "provider": { "enum": ["github"] },
+        "owner": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "visibility": {
+          "description": "Private by default. Public asks for its own confirmation.",
+          "enum": ["private", "public"]
+        },
+        "description": { "type": "string" },
+        "topics": {
+          "description": "Extra topics, besides the ones the central always sets.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["merge", "deleteBranchOnMerge", "issues", "wiki", "projects"],
+          "properties": {
+            "merge": {
+              "description": "The single merge method allowed in the repository.",
+              "enum": ["squash", "mergeCommit", "rebase"]
+            },
+            "deleteBranchOnMerge": { "type": "boolean" },
+            "issues": { "type": "boolean" },
+            "wiki": { "type": "boolean" },
+            "projects": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "cloud": {
+      "description": "One cloud for all environments of the project.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "region"],
+      "properties": {
+        "provider": { "enum": ["gcp"] },
+        "region": { "type": "string", "minLength": 1 }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": { "enum": ["gcp-cloud-sql"] }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": { "enum": ["gcp-artifact-registry"] }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/component" }
+    },
+    "environments": {
+      "description": "dev first; uat only with dev; prd only with uat.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dev"],
+      "dependentRequired": { "prd": ["uat"] },
+      "properties": {
+        "dev": { "$ref": "#/$defs/environment" },
+        "uat": { "$ref": "#/$defs/environment" },
+        "prd": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tenants", "domain", "dns"],
+          "properties": {
+            "tenants": { "$ref": "#/$defs/tenants" },
+            "domain": {
+              "description": "The project's own domain.",
+              "type": "string",
+              "format": "hostname",
+              "minLength": 1
+            },
+            "dns": {
+              "description": "Who hosts the DNS of the project's own domain.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["provider"],
+              "properties": {
+                "provider": { "enum": ["cloudflare"] }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "shortName": {
+      "description": "3 to 14 characters, lowercase letters and digits only. Never an environment name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]{3,14}$",
+      "not": { "enum": ["dev", "uat", "prd"] }
+    },
+    "tenants": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/shortName" },
+      "uniqueItems": true
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenants"],
+      "properties": {
+        "tenants": { "$ref": "#/$defs/tenants" }
+      }
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "stack", "version", "path", "address", "database", "public"],
+      "properties": {
+        "name": { "$ref": "#/$defs/shortName" },
+        "stack": {
+          "description": "The language family representative.",
+          "enum": ["go"]
+        },
+        "version": {
+          "description": "Version of the stack, for example 1.27.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "description": "Always equal to the component's name.",
+          "$ref": "#/$defs/shortName"
+        },
+        "address": {
+          "description": "main: the project address. path: the project address plus /<name>. none: no address.",
+          "enum": ["main", "path", "none"]
+        },
+        "database": {
+          "description": "Whether the component uses the project's database.",
+          "type": "boolean"
+        },
+        "public": {
+          "description": "True opens the component to anyone, in every environment.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

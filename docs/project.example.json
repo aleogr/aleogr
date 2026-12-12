@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "name": "loja",
+  "displayName": "Loja do Bairro",
+  "test": false,
+
+  "repo": {
+    "provider": "github",
+    "owner": "example-org",
+    "name": "loja",
+    "visibility": "private",
+    "description": "Loja online do bairro",
+    "topics": [],
+    "settings": {
+      "merge": "squash",
+      "deleteBranchOnMerge": true,
+      "issues": true,
+      "wiki": false,
+      "projects": false
+    }
+  },
+
+  "cloud":    { "provider": "gcp", "region": "us-central1" },
+  "database": { "provider": "gcp-cloud-sql" },
+  "registry": { "provider": "gcp-artifact-registry" },
+
+  "components": [
+    { "name": "web",    "stack": "go", "version": "1.27", "path": "web",    "address": "main", "database": true,  "public": false },
+    { "name": "api",    "stack": "go", "version": "1.27", "path": "api",    "address": "path", "database": true,  "public": false },
+    { "name": "worker", "stack": "go", "version": "1.27", "path": "worker", "address": "none", "database": false, "public": false }
+  ],
+
+  "environments": {
+    "dev": { "tenants": [] },
+    "uat": { "tenants": ["acme"] },
+    "prd": { "tenants": ["acme"], "domain": "loja.com.br", "dns": { "provider": "cloudflare" } }
+  }
+}
