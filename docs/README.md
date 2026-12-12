@@ -1,6 +1,6 @@
-# The central: design
+# The console: design
 
-The **central** is a web system at `aleogr.dev`, used by a single operator. It
+The **console** is a web system at `aleogr.dev`, used by a single operator. It
 shows every project and environment and replaces terminal plugins for creating,
 changing and removing them.
 
@@ -21,7 +21,7 @@ All example values (`loja`, `acme`, `example-org`, `loja.com.br`, the suffix
 operator's browser ──► aleogr.dev (one Cloud Run service)
                          ├─ the screen (one SPA)
                          │    /          public presentation
-                         │    /console   the central, after login
+                         │    /console   the console, after login
                          └─ the service behind it (Go)
                               ├─► repository vendor   (GitHub)
                               ├─► cloud vendor        (Google Cloud)
@@ -38,7 +38,7 @@ connecting. Each vendor is a connection, separate from the login.
 |---|---|---|
 | A project's configuration | In the project's repository, `.aleogr/project.json` | Written by the wizard, changed by pull request |
 | The real state of environments | In the vendors' services | Read live each time; changes made outside always show |
-| What the central did | In an erasable notebook (from delivery 2) | Task progress and history; no secrets, no configuration |
+| What the console did | In an erasable notebook (from delivery 2) | Task progress and history; no secrets, no configuration |
 
-The central has no database of its own. If it disappears, it is deployed again
+The console has no database of its own. If it disappears, it is deployed again
 and sees everything.

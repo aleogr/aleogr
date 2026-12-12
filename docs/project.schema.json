@@ -130,9 +130,9 @@
   },
   "$defs": {
     "shortName": {
-      "description": "3 to 14 characters, lowercase letters and digits only. Never an environment name.",
+      "description": "3 to 14 characters, lowercase letters and digits only, starting with a letter. Never an environment name.",
       "type": "string",
-      "pattern": "^[a-z0-9]{3,14}$",
+      "pattern": "^[a-z][a-z0-9]{2,13}$",
       "not": { "enum": ["dev", "uat", "prd"] }
     },
     "tenants": {

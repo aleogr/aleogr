@@ -15,7 +15,7 @@ Each project keeps its configuration in its own repository, at
 | | The version running in each environment | Read live from the cloud |
 | | The guest list | In the cloud, never in a repository |
 | | The phase (Incubation or Launched) | Told by having `prd` or not |
-| | The DNS of `aleogr.dev` | Belongs to the central |
+| | The DNS of `aleogr.dev` | Belongs to the console |
 | | Free-text notes | Nowhere |
 
 ## Fields
@@ -73,7 +73,8 @@ Each project keeps its configuration in its own repository, at
 
 ## Rules the schema enforces
 
-- Short names: 3 to 14 characters, lowercase letters and digits; never `dev`,
+- Short names: 3 to 14 characters, lowercase letters and digits, starting
+  with a letter; never `dev`,
   `uat` or `prd`. The project name is also never `shared` or `aleogr`.
 - Every key is required: the file writes every choice.
 - No unknown keys.
@@ -82,7 +83,7 @@ Each project keeps its configuration in its own repository, at
 
 ## Rules the schema cannot express
 
-The central checks these itself:
+The console checks these itself:
 
 - Component names are unique within the project.
 - A component's `path` equals its `name`.

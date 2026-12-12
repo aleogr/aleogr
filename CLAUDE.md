@@ -1,6 +1,6 @@
 # Working agreements
 
-This repository holds the **central**: a web system at `aleogr.dev`, used by a
+This repository holds the **console**: a web system at `aleogr.dev`, used by a
 single operator, that shows every project and environment and creates, changes
 and removes them. The design lives in [`docs/`](docs/README.md); read it before
 proposing anything.
@@ -30,7 +30,7 @@ errors; the `dev` environment shows what only appears in the cloud; guests in
 - **Root `README.md`**: do not change it. It is the GitHub profile page.
 - **`aleogr-backup`**: the previous, closed project. It is memory only (rules
   and lessons from real runs). Search it, never copy from it, never write to it.
-- **Resources made outside the central**: anything without the `aleogr-*`
+- **Resources made outside the console**: anything without the `aleogr-*`
   labels is shown but never touched. See [`docs/naming.md`](docs/naming.md).
 - **Removals**: stop and confirm before each one.
 
@@ -49,7 +49,7 @@ errors; the `dev` environment shows what only appears in the cloud; guests in
 README.md        GitHub profile (do not change)
 CLAUDE.md        these agreements
 docs/            the design: decisions, naming, project file schema
-web/             the screen: public presentation + the central (TypeScript, React)
+web/             the screen: public presentation + the console (TypeScript, React)
 api/             the service behind it, organized by families (Go)
 .github/         composite actions and reusable workflows
 .devcontainer/   devcontainer features distributed to projects

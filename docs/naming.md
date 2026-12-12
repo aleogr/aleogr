@@ -1,13 +1,13 @@
 # Names, addresses and labels
 
-The central has no database: it recognizes each resource by its name and its
+The console has no database: it recognizes each resource by its name and its
 labels. All values below are fictitious examples.
 
 ## Name rules
 
 | Name | Rule |
 |---|---|
-| Project (short name) | 3 to 14 characters, lowercase letters and digits only, no hyphen. Never changes. Not `shared`, `aleogr`, `dev`, `uat` or `prd`. |
+| Project (short name) | 3 to 14 characters, lowercase letters and digits only, starting with a letter, no hyphen. Never changes. Not `shared`, `aleogr`, `dev`, `uat` or `prd`. |
 | Component | Same rule. Not `dev`, `uat` or `prd`. |
 | Tenant | Same rule. Not `dev`, `uat` or `prd`. |
 | Display name | Free text. Shown only on screens; can change at will. |
@@ -70,8 +70,8 @@ A component's address kind is one of:
 | Anything under `aleogr.dev` | Closed, guest list |
 | `prd` on the project's own domain | Open |
 | A component marked `public` | Open, in every environment |
-| The central's public presentation (`aleogr.dev/`) | Open |
-| The central (`aleogr.dev/console`) | Only the operator |
+| The console's public presentation (`aleogr.dev/`) | Open |
+| The console (`aleogr.dev/console`) | Only the operator |
 
 ## Labels
 
@@ -80,7 +80,7 @@ A component's address kind is one of:
 | `aleogr-project` | `loja` (or `shared`) | Which project it belongs to |
 | `aleogr-environment` | `uat` | Which environment |
 | `aleogr-component` | `api` | Which component, when it belongs to one only |
-| `aleogr-managed` | `true` | Created by the central, which may change it |
+| `aleogr-managed` | `true` | Created by the console, which may change it |
 
 A resource without these labels is "made outside": it is shown and never
 touched.
@@ -88,5 +88,5 @@ touched.
 ## DNS records
 
 Every record of `aleogr.dev` is shown as it is at the provider, grouped by what
-it does (project addresses, e-mail, domain proofs). The central only changes
+it does (project addresses, e-mail, domain proofs). The console only changes
 the records it created.
