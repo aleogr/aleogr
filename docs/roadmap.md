@@ -33,7 +33,7 @@ before work on them starts.
 | 0.1 | Record the decisions, names, labels and the project file | Decisions 1 to 54 are in `docs/`, the example passes the schema | Done |
 | 0.2 | Working agreements in `CLAUDE.md` | The file is in the repository | Done |
 | 0.3 | Review of the design under the flexibility premise | The six points were answered and recorded | Done |
-| 0.4 | The operator merges the design pull request | The pull request is merged | Waiting |
+| 0.4 | The operator merges the design pull request | The pull request is merged | Done |
 | 0.5 | Layout of the screens, in a conversation of its own | The layout of the delivery 1 screens is recorded in `docs/` | To do |
 
 ## Phase 1: delivery 1, See
