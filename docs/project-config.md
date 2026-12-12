@@ -32,7 +32,7 @@ Each project keeps its configuration in its own repository, at
 | `cloud` | object | The cloud family: `provider`. One cloud for all environments; the region is per environment |
 | `database` | object | The database family: `provider` |
 | `registry` | object | The image registry family: `provider` |
-| `components` | list | The programs of the project, at least one |
+| `components` | list | The programs and sites of the project, at least one |
 | `environments` | list | The environments of the project, at least one, each with a free name and its own properties |
 
 ### `repo`
@@ -53,15 +53,20 @@ Each project keeps its configuration in its own repository, at
 
 ### `components[]`
 
-| Key | Values | Meaning |
-|---|---|---|
-| `name` | short name | Component name; unique in the project |
-| `stack` | `go` | Language |
-| `version` | text | Language version, for example `1.27` |
-| `path` | short name | Always equal to `name` |
-| `address` | `main`, `path`, `host`, `none` | How the component is reached; see [naming.md](naming.md) |
-| `database` | boolean | Whether it uses the project's database |
-| `public` | boolean | `true` opens it to anyone in every environment |
+Every component has `name`, `kind` and `path`. The other keys depend on the
+kind.
+
+| Key | Kinds | Values | Meaning |
+|---|---|---|---|
+| `name` | all | short name | Component name; unique in the project |
+| `kind` | all | `service`, `job`, `static` | Service: waits for requests or for work. Job: runs, finishes and stops. Static: a site made only of files |
+| `path` | all | short name | Always equal to `name` |
+| `stack` | service, job | `go` | Language |
+| `version` | service, job | text | Language version, for example `1.27` |
+| `address` | service, static | `main`, `path`, `host`, `none` | How it is reached; see [naming.md](naming.md). A static site cannot be `none` |
+| `public` | service, static | boolean | `true` opens it to anyone in every environment |
+| `database` | service, job | boolean | Whether it uses the project's database |
+| `schedule` | job | cron expression or `null` | When it starts by itself, in UTC; `null` when it only runs on demand |
 
 ### `environments[]`
 

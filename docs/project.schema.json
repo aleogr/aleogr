@@ -374,54 +374,149 @@
       }
     },
     "component": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "stack",
-        "version",
-        "path",
-        "address",
-        "database",
-        "public"
-      ],
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/shortName"
-        },
-        "stack": {
-          "description": "The language family representative.",
-          "enum": [
-            "go"
-          ]
-        },
-        "version": {
-          "description": "Version of the stack, for example 1.27.",
-          "type": "string",
-          "minLength": 1
-        },
-        "path": {
-          "description": "Always equal to the component's name.",
-          "$ref": "#/$defs/shortName"
-        },
-        "address": {
-          "description": "main: the project address. path: the project address plus /<name>. host: its own hostname, with the component name in front. none: no address.",
-          "enum": [
-            "main",
+      "description": "A program or site of the project. The kind says what it is.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "stack",
+            "version",
             "path",
-            "host",
-            "none"
-          ]
+            "address",
+            "database",
+            "public"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/shortName"
+            },
+            "kind": {
+              "description": "A program that waits for requests or for work.",
+              "const": "service"
+            },
+            "stack": {
+              "description": "The language family representative.",
+              "enum": [
+                "go"
+              ]
+            },
+            "version": {
+              "description": "Version of the stack, for example 1.27.",
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "description": "Always equal to the component's name.",
+              "$ref": "#/$defs/shortName"
+            },
+            "address": {
+              "description": "main: the project address. path: the project address plus /<name>. host: its own hostname, with the component name in front. none: no address.",
+              "enum": [
+                "main",
+                "path",
+                "host",
+                "none"
+              ]
+            },
+            "database": {
+              "description": "Whether the component uses the project's database.",
+              "type": "boolean"
+            },
+            "public": {
+              "description": "True opens the component to anyone, in every environment.",
+              "type": "boolean"
+            }
+          }
         },
-        "database": {
-          "description": "Whether the component uses the project's database.",
-          "type": "boolean"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "stack",
+            "version",
+            "path",
+            "schedule",
+            "database"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/shortName"
+            },
+            "kind": {
+              "description": "A program that runs, finishes and stops.",
+              "const": "job"
+            },
+            "stack": {
+              "description": "The language family representative.",
+              "enum": [
+                "go"
+              ]
+            },
+            "version": {
+              "description": "Version of the stack, for example 1.27.",
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "description": "Always equal to the component's name.",
+              "$ref": "#/$defs/shortName"
+            },
+            "schedule": {
+              "description": "When it starts by itself, as a cron expression in UTC; null when it only runs on demand.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "database": {
+              "description": "Whether the component uses the project's database.",
+              "type": "boolean"
+            }
+          }
         },
-        "public": {
-          "description": "True opens the component to anyone, in every environment.",
-          "type": "boolean"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "path",
+            "address",
+            "public"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/shortName"
+            },
+            "kind": {
+              "description": "A site made only of files, with no program behind it.",
+              "const": "static"
+            },
+            "path": {
+              "description": "Always equal to the component's name.",
+              "$ref": "#/$defs/shortName"
+            },
+            "address": {
+              "description": "main, path or host; a site always has an address.",
+              "enum": [
+                "main",
+                "path",
+                "host"
+              ]
+            },
+            "public": {
+              "description": "True opens the component to anyone, in every environment.",
+              "type": "boolean"
+            }
+          }
         }
-      }
+      ]
     },
     "tenant": {
       "type": "object",
