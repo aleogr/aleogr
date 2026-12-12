@@ -40,6 +40,7 @@ when it has an open environment on its own domain.
 | Environment box | `aleogr-<environment>-<project>-<suffix>` | `aleogr-uat-loja-a4d2` |
 | Shared platform box (one per cloud) | `aleogr-shared-<suffix>` | `aleogr-shared-k7m2` |
 | Resource of a component | `<project>-<component>` | `loja-api` |
+| Shared database instance (one per cloud now; one per region reserved) | `aleogr-shared-<region>` | `aleogr-shared-us-central1` |
 | Database on the shared instance | `<project>_<environment>_<suffix>` | `loja_uat_a4d2` |
 | Dedicated service of a tenant (reserved) | `<project>-<tenant>-<component>` | `loja-acme-api` |
 | Database of one component only (reserved) | `<project>_<environment>_<component>_<suffix>` | `loja_uat_api_a4d2` |
