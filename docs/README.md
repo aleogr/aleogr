@@ -7,6 +7,7 @@ changing and removing them.
 | Document | What it holds |
 |---|---|
 | [decisions.md](decisions.md) | The design decisions, the deliveries, what must still be verified and what is open |
+| [roadmap.md](roadmap.md) | What is done, what is being done now and what is left |
 | [naming.md](naming.md) | Name patterns, addresses and labels |
 | [project-config.md](project-config.md) | The project file `.aleogr/project.json`, field by field |
 | [project.schema.json](project.schema.json) | JSON Schema of the project file |

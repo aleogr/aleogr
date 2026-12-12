@@ -43,6 +43,13 @@ errors; the `dev` environment shows what only appears in the cloud; guests in
   on them.
 - Before closing a family contract, check on paper how AWS would fit it.
 
+## Roadmap
+
+[`docs/roadmap.md`](docs/roadmap.md) says what is done, what is being done now
+and what is left. Change the status of a step in the same pull request that
+starts or finishes it. A step is done only after it was checked. Add a new step
+there before working on it.
+
 ## Repository layout
 
 ```
