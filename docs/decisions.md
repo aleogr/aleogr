@@ -1,6 +1,6 @@
 # Design decisions
 
-All 45 decisions below were approved by the operator. A change to any of them
+The decisions below were approved by the operator. A change to any of them
 is agreed with the operator first and then recorded here.
 
 ## Product
@@ -52,16 +52,16 @@ is agreed with the operator first and then recorded here.
 | 17 | **Every DNS record is shown as it is at the provider**, grouped by what it does. | The console explains each record (project addresses, e-mail, domain proofs) and only changes the ones it created. Records made outside are shown and never touched. |
 | 37 | **The console lives at `aleogr.dev/console`.** | It is the name vendors themselves give to this kind of screen. |
 
-## Screens
+## Interface and completeness
 
 | # | Decision | Why / details |
 |---|---|---|
-| 39 | **The interface is in English by default and is built ready for other languages.** | Every text on screen comes from translation files from the first delivery on; nothing is written directly in the screens. The language is chosen in the top bar. Portuguese is the first additional language, added later. The choice is kept in the browser. |
-| 40 | **Three themes: light, dark and system.** | Chosen in the top bar; system is the default and follows the device. The choice is kept in the browser. |
-| 41 | **A top bar instead of a side menu; the home screen is one card per project.** | The console has few sections, so a top bar is enough. Each card shows the three environments with the state of each one: running, offline or absent. There is no phase label: having `prd` or not already tells it. |
+| 39 | **The interface is in English by default and is built ready for other languages.** | Every text on screen comes from translation files from the first delivery on; nothing is written directly in the screens. The operator can choose the language. Portuguese is the first additional language, added later. The choice is kept in the browser. |
+| 40 | **Three themes: light, dark and system.** | The operator can choose; system is the default and follows the device. The choice is kept in the browser. |
+| 41 | *Withdrawn.* | Was a layout decision. The layout is open: see the open points. |
 | 42 | **The console is complete: anything relevant to administering the platform and the projects that a vendor's API can provide is shown, organized, in an appropriate place.** | It is a premise, not a closed list: not everything can be foreseen now, and each delivery adds more. When choosing what a screen shows, the default is to show it. |
-| 43 | **Three levels of detail, the same everywhere: summary, page and resource sheet.** | Summary: what is needed at a glance (a project card). Page: everything chosen to be shown, in blocks by subject. Resource sheet: opened from any resource; the chosen and explained fields on top and, below, every other property the vendor's API returns, rendered automatically. The sheet is what guarantees completeness without foreseeing everything. Secret values (passwords, tokens, secret contents) are never shown, even when an API returns them; the sheet only shows that they exist. |
-| 44 | **The project page is organized in tabs by subject.** | Initial list, not closed: overview, components, repository, database, addresses, access, pipelines, costs and configuration. Each subject will grow, and a new subject is one more tab. A tab only queries its vendor when it is opened, which keeps the screen fast. The resource sheet opens beside the page, without leaving it. |
+| 43 | **Every property of a resource is available.** | For any resource the console shows, the operator can see the fields the console chose and explains and, besides them, every other property the vendor's API returns. This is what guarantees completeness without foreseeing everything. Secret values (passwords, tokens, secret contents) are never shown, even when an API returns them; the console only shows that they exist. |
+| 44 | *Withdrawn.* | Was a layout decision. The layout is open: see the open points. |
 
 ## Environments, names and labels
 
@@ -137,8 +137,8 @@ Stated from memory or not yet proven. Check each one before building on it.
 
 ## Open points
 
-1. The rest of the layout of the screens (the top bar and the project cards are
-   decided: decision 41).
+1. The layout of the screens. Nothing is decided; it is a conversation of its
+   own, after the information and the features are settled.
 2. Which composite actions and devcontainer features come first (delivery 2).
 3. What to do with what the previous project left in the cloud: a separate
    task, with a stop before each removal.
