@@ -149,3 +149,50 @@ Rules:
   whole list.
 - Phones: the table scrolls sideways inside the project block.
 - How a version is written (the sketches used `1.9.2`) is not decided.
+
+### 4. Project
+
+Approved by the operator. It answers "how is this project?". Everything is on
+one page, one part below the other.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | Display name, short name, phase, the "Test project" mark, the repository (owner, name, visibility, with a link) and whether the project file is valid. |
+| 2 | Needs attention | As on the Overview, only for this project. Absent when there is nothing. |
+| 3 | Environments and components | One single table; see below. |
+| 4 | Configuration | The rest of the project file as name and value pairs: the vendor of each family, the format version and the repository settings; a link to the file in the repository and a way to see the whole file as written. |
+
+The single table:
+
+- One column per environment, in the order versions travel (`dev`, `uat`,
+  `prd` with the templates); an environment outside the chain goes last. The
+  column title is the environment name, a link to the Environment screen.
+- Upper rows, about the environment: how it receives versions, status of the
+  system (the same summary as on the Overview), tenants (how many and their
+  status, apart), address, database, region, access, whether the clean alias
+  points to it, and the cost of the month.
+- A band separates the upper rows from the lower ones.
+- Lower rows, one per component. The first cell has the component name and,
+  under it in small type, its properties: kind, language, folder, address,
+  whether it uses the database, whether it is public and, for a job, its
+  schedule. Each environment cell has the status sign and the version of that
+  component in that environment; a job adds the result of its last run.
+
+So a column tells everything about one environment and a row tells everything
+about one component. There are no separate Versions, Environments or
+Components tables.
+
+Rules:
+
+- Invalid project file: a box under the header lists each problem. The table
+  shows what was found in the cloud by its labels; component properties and
+  Configuration say they could not be read.
+- An environment that is in the project file and not in the cloud keeps its
+  column, with "Not in the cloud" in its cells.
+- With many environments the columns narrow and long addresses wrap; beyond
+  that the table scrolls sideways with the first column fixed. Phones scroll
+  the same way.
+- Places kept for deliveries 2 and 3: "Promote" and "Add environment" by the
+  table; "Change", "Launch" and "Remove" in the header.
