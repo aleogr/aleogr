@@ -96,4 +96,56 @@ Rules:
 
 ## Screens
 
-None approved yet.
+### 3. Overview
+
+Approved by the operator. It answers "is everything fine?" and "what needs
+attention?".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Summary line | Four short items, each a link to its place: connections (how many of how many are connected), the shared instance (on or stopped, and when it stops or starts), made outside (how many resources) and the cost of the month (with its delay stated). |
+| 2 | Needs attention | Only what asks for action, one line each: what, where ("cleanup of prd, Loja do Bairro") and why; each line leads to the place. With nothing to show it becomes a single line, "Nothing needs attention". |
+| 3 | Projects | One block per project, one row per environment. |
+| 4 | Test projects | The same form as part 3, apart and below. Absent when there are none. |
+
+A project block:
+
+- Header: display name (link to the Project screen), short name, phase
+  (Incubation or Launched), repository, and whether the project file is valid.
+- The block can be collapsed; collapsed, the header shows a summary
+  ("3 environments, all running").
+- Open, a compact table with one row per environment and these columns:
+
+| Column | What it shows |
+|---|---|
+| Environment | The name; a link to the Environment screen. |
+| Status of the system | A summary of the status of its resources, as a count ("Running, 5 of 5", "1 of 5 needs attention", "Not in the cloud"). The status of each resource is on the Environment screen. |
+| Version | The version when every component runs the same one; otherwise "Mixed" and how many versions. |
+| Tenants | How many, and their status, apart from the status of the system. |
+| Address | The address of the environment. |
+| Database | Shared, own or none. |
+| Cost | The cost of the month so far. |
+
+Rules:
+
+- What counts as needing attention: a resource that failed, an invalid project
+  file, an environment that is in the project file and not in the cloud (or
+  the reverse), a connection that is down, an address without a valid
+  certificate.
+- An environment that is offline because the shared instance is stopped does
+  not need attention: it is the expected state at night and on weekends, and
+  shows as a normal status on the environment's row.
+- Status has three signs that differ in shape, not only in color: fine (filled
+  circle), needs attention (triangle), stopped or absent (hollow circle).
+- The cost column and the cost item of the summary exist only if reading costs
+  proves possible (roadmap step 1.2).
+- No projects: part 3 says no repository with a project file was found and how
+  a project comes to show; the summary line stays, because what was made
+  outside exists without any project. The shared platform item says "Not
+  created yet" until the console creates one.
+- Many projects: blocks collapse, and "Needs attention" spares reading the
+  whole list.
+- Phones: the table scrolls sideways inside the project block.
+- How a version is written (the sketches used `1.9.2`) is not decided.
