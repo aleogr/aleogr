@@ -242,3 +242,29 @@ Rules:
 - To verify during construction: what each resource really reports while the
   shared instance is stopped (the sketch assumed the database shows as stopped
   and the address still answers).
+
+### 6. Tenant
+
+Approved by the operator. It answers "how is this tenant in this environment?".
+It is a full page, with its own step in the path (Overview › Loja do Bairro ›
+uat › acme). In the shared model a tenant is one more address for the same
+services, so the screen is small.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | The tenant name, and which environment and project it belongs to. Then its properties as name and value pairs: model for services, model for the database, version (follows the system) and its main address. |
+| 2 | Needs attention | Only for this tenant. Absent when there is nothing. |
+| 3 | Shared with the system | A table of the resources the tenant shares with the system: services, jobs, static sites and the database. Columns: resource, kind, component, status for this tenant, version. |
+| 4 | Only this tenant | A table of what belongs to this tenant alone: its addresses. Columns: resource, kind, component, status. |
+
+Rules:
+
+- The two tables are separate, shared first. There is no "belongs to" column:
+  the title of each table says it.
+- A shared resource shows the same status it has for the system (decision 46).
+- Each resource leads to the Resource screen.
+- Places kept: the guest list of the tenant, after the tables (delivery 2); a
+  dedicated tenant (reserved, decision 45) will have its own services,
+  database and version in the "Only this tenant" table.
