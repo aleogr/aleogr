@@ -1,6 +1,6 @@
 # Design decisions
 
-All 41 decisions below were approved by the operator. A change to any of them
+All 42 decisions below were approved by the operator. A change to any of them
 is agreed with the operator first and then recorded here.
 
 ## Product
@@ -59,6 +59,7 @@ is agreed with the operator first and then recorded here.
 | 39 | **The interface is in English by default and is built ready for other languages.** | Every text on screen comes from translation files from the first delivery on; nothing is written directly in the screens. The language is chosen in the top bar. Portuguese is the first additional language, added later. The choice is kept in the browser. |
 | 40 | **Three themes: light, dark and system.** | Chosen in the top bar; system is the default and follows the device. The choice is kept in the browser. |
 | 41 | **A top bar instead of a side menu; the home screen is one card per project.** | The console has few sections, so a top bar is enough. Each card shows the three environments with the state of each one: running, offline or absent. There is no phase label: having `prd` or not already tells it. |
+| 42 | **The console is complete: anything relevant to administering the platform and the projects that a vendor's API can provide is shown, organized, in an appropriate place.** | It is a premise, not a closed list: not everything can be foreseen now, and each delivery adds more. When choosing what a screen shows, the default is to show it. |
 
 ## Environments, names and labels
 
