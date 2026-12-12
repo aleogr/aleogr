@@ -60,7 +60,7 @@ kind.
 |---|---|---|---|
 | `name` | all | short name | Component name; unique in the project |
 | `kind` | all | `service`, `job`, `static` | Service: waits for requests or for work. Job: runs, finishes and stops. Static: a site made only of files |
-| `path` | all | short name | Always equal to `name` |
+| `path` | all | folder | The component's folder in the repository, relative to the root, such as `api` or `services/api`; `.` is the root. The default is the component's name |
 | `stack` | service, job | `go` | Language |
 | `version` | service, job | text | Language version, for example `1.27` |
 | `address` | service, static | `main`, `path`, `host`, `none` | How it is reached; see [naming.md](naming.md). A static site cannot be `none` |
@@ -100,6 +100,8 @@ always writes every property.
   `prd`. Project and environment are never `shared` or `aleogr`.
 - Every key is required: the file writes every choice.
 - No unknown keys.
+- `path`: a relative folder, with no `..`, no hidden folder, and no slash at
+  the start or the end; or `.` alone.
 - At least one environment.
 - `versions`: `latest` alone, or `promoted` with `from` and `confirm`.
 - `address`: `aleogr` alone, or `own` with `domain` and `dns`.
@@ -116,7 +118,8 @@ The console checks these itself:
 - Component names are unique within the project.
 - Environment names are unique within the project.
 - Tenant names are unique within an environment.
-- A component's `path` equals its `name`.
+- Two components never share a folder, and one component's folder is never
+  inside another's.
 - At most one component has `address: "main"`.
 - A tenant does not have the name of a component of the project.
 - Project name plus environment name have at most 17 characters together.

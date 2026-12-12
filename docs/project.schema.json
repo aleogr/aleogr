@@ -425,8 +425,8 @@
               "minLength": 1
             },
             "path": {
-              "description": "Always equal to the component's name.",
-              "$ref": "#/$defs/shortName"
+              "description": "The component's folder. The default is the component's name.",
+              "$ref": "#/$defs/folder"
             },
             "address": {
               "description": "main: the project address. path: the project address plus /<name>. host: its own hostname, with the component name in front. none: no address.",
@@ -482,8 +482,8 @@
               "minLength": 1
             },
             "path": {
-              "description": "Always equal to the component's name.",
-              "$ref": "#/$defs/shortName"
+              "description": "The component's folder. The default is the component's name.",
+              "$ref": "#/$defs/folder"
             },
             "schedule": {
               "description": "When it starts by itself, as a cron expression in UTC; null when it only runs on demand.",
@@ -521,8 +521,8 @@
               "const": "static"
             },
             "path": {
-              "description": "Always equal to the component's name.",
-              "$ref": "#/$defs/shortName"
+              "description": "The component's folder. The default is the component's name.",
+              "$ref": "#/$defs/folder"
             },
             "address": {
               "description": "main, path or host; a site always has an address.",
@@ -584,6 +584,12 @@
           "aleogr"
         ]
       }
+    },
+    "folder": {
+      "description": "A folder of the repository, relative to its root; . alone is the root.",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^(\\.|[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)$"
     }
   },
   "if": {
