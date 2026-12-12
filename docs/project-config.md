@@ -67,7 +67,10 @@ Each project keeps its configuration in its own repository, at
 
 | Key | Meaning |
 |---|---|
-| `dev.tenants`, `uat.tenants`, `prd.tenants` | List of tenant short names for that environment |
+| `dev.tenants`, `uat.tenants`, `prd.tenants` | List of tenants of that environment |
+| `tenants[].name` | Tenant short name |
+| `tenants[].services` | `shared`: one more address for the project's services. A dedicated mode is reserved |
+| `tenants[].database` | `shared`: data in the environment's database. A dedicated mode is reserved |
 | `prd.domain` | The project's own domain |
 | `prd.dns.provider` | Who hosts the DNS of that domain (`cloudflare`) |
 
@@ -86,6 +89,7 @@ Each project keeps its configuration in its own repository, at
 The console checks these itself:
 
 - Component names are unique within the project.
+- Tenant names are unique within an environment.
 - A component's `path` equals its `name`.
 - At most one component has `address: "main"`.
 

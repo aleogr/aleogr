@@ -32,7 +32,11 @@
 
   "environments": {
     "dev": { "tenants": [] },
-    "uat": { "tenants": ["acme"] },
-    "prd": { "tenants": ["acme"], "domain": "loja.com.br", "dns": { "provider": "cloudflare" } }
+    "uat": { "tenants": [{ "name": "acme", "services": "shared", "database": "shared" }] },
+    "prd": {
+      "tenants": [{ "name": "acme", "services": "shared", "database": "shared" }],
+      "domain": "loja.com.br",
+      "dns": { "provider": "cloudflare" }
+    }
   }
 }

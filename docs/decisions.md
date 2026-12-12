@@ -1,6 +1,6 @@
 # Design decisions
 
-All 44 decisions below were approved by the operator. A change to any of them
+All 45 decisions below were approved by the operator. A change to any of them
 is agreed with the operator first and then recorded here.
 
 ## Product
@@ -80,7 +80,7 @@ Patterns and examples are in [naming.md](naming.md).
 | 26 | **One shared platform per cloud, created with the first project on that cloud.** | Holds the database instance, the automatic shutdown, the backup bucket (30 days) and the spending alert. Named `aleogr-shared-<suffix>`, labelled `aleogr-project=shared`. The domain at Cloudflare and the console itself are outside it. |
 | 27 | **The instance is started by a button on the dashboard, with an optional automatic schedule.** | The schedule starts disabled; the monthly cost is shown before enabling it. Shutdown at night and on weekends is always automatic. |
 | 28 | **A component's address is `main`, `path` or `none`.** There is no per-component hostname. | `path` is made by a Cloudflare rule the console creates (free up to 100 thousand requests a day on the account; then US$ 5 a month). A hostname per component is plan B if the rule does not work. Accepted loss: components share cookies on the same address; anything sensitive becomes a separate project. |
-| 29 | **Tenant in front, on a single level:** `acme-loja-uat.aleogr.dev`; launched, `acme.loja.com.br`. | A tenant is one more address for the same program and reaches the components at its own address (`acme-loja-uat.aleogr.dev/api`). A separate program per tenant is out of the design. |
+| 29 | **Tenant in front, on a single level:** `acme-loja-uat.aleogr.dev`; launched, `acme.loja.com.br`. | A tenant is one more address for the same program and reaches the components at its own address (`acme-loja-uat.aleogr.dev/api`). Different code per tenant is out of the design: that is another project. A tenant with its own running instance or its own database is reserved, not built: see decision 45. |
 | 32 | **Everything under `aleogr.dev` is closed, with a guest list.** Open: only `prd` on its own domain. | The reason is cost: robots find any public address and every visit wakes the service. Exceptions: a component marked public (for example an API that receives payment notifications) and the console's public presentation. |
 | 33 | **The version running in each environment stays out of the file; promoting is a button.** | `dev` always runs the newest. Taking a version to `uat` or `prd` is a click; `prd` asks for its own confirmation. Order: `dev` first; `uat` only with `dev`; `prd` only with `uat`. |
 
@@ -93,7 +93,8 @@ Field by field in [project-config.md](project-config.md).
 | 30 | **The file keeps only what the operator chose.** | What is calculated (resource names, addresses) is written nowhere. What is born in the cloud (suffix, running or stopped) lives there. |
 | 31 | **The file writes every choice, including accepted defaults and every "no".** | Accepting a default is a choice made that day. Changing a default of the console only applies to new projects. |
 | 34 | **The file names the vendor of each family used, spelled out, and the choice is per project.** | Repository, cloud and region, database, image registry and, only with `prd`, the DNS of the project's own domain. A project has one cloud for all its environments. The DNS of `aleogr.dev` belongs to the console and is not in the file. |
-| 35 | **Tenants are a list per environment.** | A test tenant should not exist in `prd`, and a real customer need not exist in `dev` and `uat`. Reserved for later, only in `prd`: an "any name" mark, for products where the customer signs up alone. |
+| 45 | **Two tenant models, shared and dedicated, for services and for the database. Shared is built now; dedicated is reserved.** | Shared: the tenant is one more address for the same services and its data lives in the environment's database. Dedicated: the same code running as the tenant's own instance, or the tenant's own database. The file, the names, the `aleogr-tenant` label and the screens already have the place for dedicated, but only shared is accepted until a real project needs it. All tenants of an environment run the same version, shared or dedicated. To define when it is built: whether a dedicated database is a database in the same instance or an instance of its own, and whether a tenant can change model after it is created. |
+| 35 | **Tenants are a list per environment.** | Each entry says the tenant's name and its model for services and for the database. A test tenant should not exist in `prd`, and a real customer need not exist in `dev` and `uat`. Reserved for later, only in `prd`: an "any name" mark, for products where the customer signs up alone. |
 | 36 | **The file is `.aleogr/project.json`, in JSON, with keys in English.** | Repository block: visibility (private by default; public asks for its own confirmation), description, extra topics and 5 settings. A `test` key at the top for test projects. No free-text note. A component's path is always its name. The guest list never goes in the file. |
 
 ## Families

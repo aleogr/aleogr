@@ -35,6 +35,8 @@ One of each per project, no copies. Order: `dev` first; `uat` only with `dev`;
 | Shared platform box (one per cloud) | `aleogr-shared-<suffix>` | `aleogr-shared-k7m2` |
 | Resource of a component | `<project>-<component>` | `loja-api` |
 | Database on the shared instance | `<project>_<environment>_<suffix>` | `loja_uat_a4d2` |
+| Dedicated service of a tenant (reserved) | `<project>-<tenant>-<component>` | `loja-acme-api` |
+| Dedicated database of a tenant (reserved) | `<project>_<environment>_<tenant>_<suffix>` | `loja_uat_acme_a4d2` |
 
 The longest possible box name is 30 characters
 (`aleogr-` + 3 + `-` + 14 + `-` + 4).
@@ -80,6 +82,7 @@ A component's address kind is one of:
 | `aleogr-project` | `loja` (or `shared`) | Which project it belongs to |
 | `aleogr-environment` | `uat` | Which environment |
 | `aleogr-component` | `api` | Which component, when it belongs to one only |
+| `aleogr-tenant` | `acme` | Which tenant, when it is dedicated to one (reserved) |
 | `aleogr-managed` | `true` | Created by the console, which may change it |
 
 A resource without these labels is "made outside": it is shown and never
