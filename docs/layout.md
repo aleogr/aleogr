@@ -37,7 +37,7 @@ screen.
 |---|---|---|
 | 8 | Shared platform | Is the instance on or stopped? Who uses it? What does it cost? |
 | 9 | Domain | Which records does `aleogr.dev` have, what does each one do, and which belong to the console? |
-| 10 | Made outside | What exists in the cloud that the console did not create? Shown, marked, never touched. |
+| 10 | Not managed | What exists in the cloud that the console does not manage? Shown, marked, never touched. |
 | 11 | Costs | How much is being spent, per environment, the platform apart? Exists only if reading costs proves possible (roadmap step 1.2). |
 | 12 | Connections | Are the repository, cloud and DNS vendors connected? With what access, and until when? |
 | 13 | Preferences | Language, theme and sign out. |
@@ -59,8 +59,8 @@ screen.
 - **Tenant has its own screen.** With many tenants the environment would grow
   too long, and status per tenant stays apart from the status of the system
   (decision 46).
-- **Made outside has its own screen.** What was made outside belongs to no
-  project of the console and needs a place. DNS records made outside stay on
+- **Not managed has its own screen.** What the console does not manage belongs to no
+  project of the console and needs a place. DNS records that are not managed stay on
   the Domain screen, marked.
 
 ## The frame
@@ -72,7 +72,7 @@ In order:
 
 | Part | What it holds |
 |---|---|
-| 1. Side navigation (left) | The product name, then the places across projects, icon and name side by side: Overview, a divider, Shared platform, Domain, Made outside, Costs, Connections. The current place is highlighted. |
+| 1. Side navigation (left) | The product name, then the places across projects, icon and name side by side: Overview, a divider, Shared platform, Domain, Not managed, Costs, Connections. The current place is highlighted. |
 | 2. Top bar | The path of where the operator is (for example Overview › Loja do Bairro › uat › acme); each step is a link back. On the right: the time of the last reading ("Read at 14:32"), a button to read again, and the preferences (language, theme, sign out). |
 | 3. Connection warning | Only when a connection is down or expired: a strip under the top bar, on any screen, saying which connection, since when, and linking to Connections. |
 | 4. Screen area | The content of the current screen. |
@@ -94,6 +94,19 @@ Rules:
 - Light and dark themes come from one Material 3 color scheme. The sketches
   used a blue-green base color; the base color is not decided.
 
+### Words and tips (all screens)
+
+- **"Not managed"** is the word on the screen for what the documents call
+  "made outside the console": anything without the `aleogr-*` labels. It is
+  shown, marked and never touched. "Managed" is the opposite: created by the
+  console and carrying its labels. The concept and its rules do not change;
+  only the word the operator reads does.
+- **Tips.** A discreet sign sits beside the title of each part, the title of a
+  column that needs it, and each term of the console (box, tenant, clean alias,
+  not managed, and so on). The tip opens on hover, on keyboard focus and on
+  tap. It has one or two sentences and no action. Names of the operator's own
+  things and values never carry a tip.
+
 ## Screens
 
 ### 3. Overview
@@ -105,7 +118,7 @@ In order:
 
 | # | Part | What it holds |
 |---|---|---|
-| 1 | Summary line | Four short items, each a link to its place: connections (how many of how many are connected), the shared instance (on or stopped, and when it stops or starts), made outside (how many resources) and the cost of the month (with its delay stated). |
+| 1 | Summary line | Four short items, each a link to its place: connections (how many of how many are connected), the shared instance (on or stopped, and when it stops or starts), not managed (how many resources) and the cost of the month (with its delay stated). |
 | 2 | Needs attention | Only what asks for action, one line each: what, where ("cleanup of prd, Loja do Bairro") and why; each line leads to the place. With nothing to show it becomes a single line, "Nothing needs attention". |
 | 3 | Projects | One block per project, one row per environment. |
 | 4 | Test projects | The same form as part 3, apart and below. Absent when there are none. |
@@ -211,7 +224,7 @@ In order:
 | 3 | Whole environment | The resources that belong to no single component: the main address (with its certificate), the database and the clean alias when it points here. Each with its own status. |
 | 4 | Components | One block per component; see below. |
 | 5 | Tenants | Apart. One row per tenant: name (a link to the Tenant screen), address, model and the summary of the status of the resources for that tenant. Without tenants, one line saying so. |
-| 6 | Made outside, in this box | What exists in the box of this environment without the labels of the console, marked as never touched. Absent when there is nothing. |
+| 6 | Not managed, in this box | What exists in the box of this environment without the labels of the console, marked as never touched. Absent when there is nothing. |
 
 A component block:
 
@@ -274,7 +287,7 @@ Rules:
 Approved by the operator. It answers "what is there to know about this
 resource?" and fulfils decision 43: every property is available and secret
 values never show. It is a full page, with its own step in the path. It is
-reached from Environment, Tenant, Made outside, Domain and Shared platform. A
+reached from Environment, Tenant, Not managed, Domain and Shared platform. A
 resource may be a service, a job, a static site, a database, an address or a
 DNS record.
 
@@ -282,7 +295,7 @@ In order:
 
 | # | Part | What it holds |
 |---|---|---|
-| 1 | Header | Name, whom it serves (component, environment, project and, when it applies, tenant), kind, status, the mark "Created by the console" or "Made outside, never touched", and a link to the vendor's console. |
+| 1 | Header | Name, whom it serves (component, environment, project and, when it applies, tenant), kind, status, the mark "Managed by the console" or "Not managed, never touched", and a link to the vendor's console. |
 | 2 | Explained fields | The fields the console chose, in a table of three columns: field, value and what it is, in one short sentence. They change with the kind of resource. |
 | 3 | Variables and secrets | Only for a service or a job. The same table as on the Environment screen. |
 | 4 | Labels | The `aleogr-*` labels and any other the resource has, each with its meaning. |
@@ -292,12 +305,12 @@ Rules:
 
 - Where the vendor returns a secret value, the screen shows "Value never
   shown", in the table and in the text as returned.
-- A resource made outside: part 2 shows only the fields the console can
+- A resource that is not managed: part 2 shows only the fields the console can
   explain for that kind; parts 4 and 5 always show.
 - The path follows where the resource belongs: a resource of an environment
   sits under that environment; a DNS record sits under Domain.
 - Places kept for delivery 3: "Change" and "Remove" in the header, never on a
-  resource made outside.
+  resource that is not managed.
 - Open: how the console recognizes a DNS record it created, since DNS records
   have no labels. It is settled with the Domain screen.
 
@@ -314,7 +327,7 @@ In order:
 | 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped. Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, automatic start (on or off), automatic shutdown, the cost of the month, and that the cost is not split among projects. |
 | 3 | Who uses it | A table with one row per environment that chose the instance: project, environment (a link), database name, region of the environment and status. |
 | 4 | The rest of the platform | A table with the other resources of the box: the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
-| 5 | Made outside, in this box | As on the Environment screen. Absent when there is nothing. |
+| 5 | Not managed, in this box | As on the Environment screen. Absent when there is nothing. |
 
 Rules:
 
@@ -326,8 +339,8 @@ Rules:
 - With the instance stopped, part 3 shows the environments as offline with the
   "stopped" sign; it is not an error.
 - Not created yet: the screen says the platform is created with the first
-  project and what it will hold, and that a database instance made outside is
-  not the shared platform, with a link to Made outside.
+  project and what it will hold, and that a database instance that the console does
+  not manage is not the shared platform, with a link to Not managed.
 - Places kept for delivery 3: the "Turn on" button in part 2, the main action
   of this screen, and the setting of the automatic start, with its cost shown
   first.
@@ -343,7 +356,7 @@ In order:
 
 | # | Part | What it holds |
 |---|---|---|
-| 1 | Header | The domain, the DNS provider, how many records there are, how many were made by the console and how many were made outside. A link to the provider's console. |
+| 1 | Header | The domain, the DNS provider, how many records there are, how many are managed by the console and how many are not. A link to the provider's console. |
 | 2 | Needs attention | For example a record of the console that points to an environment that is not in the cloud, or an environment address without its record. Absent when there is nothing. |
 | 3 | Domain proofs | A table of the records that prove ownership of the domain to some service. |
 | 4 | E-mail | A table of the e-mail records. |
@@ -354,15 +367,16 @@ Columns:
 
 | Group | Columns |
 |---|---|
-| Project addresses | Name, type, points to, proxy (on or off), project, environment, made by (console or outside). |
-| Domain proofs, e-mail and other | Name, type, content, what it is for (one sentence), made by. |
+| Project addresses | Name, type, points to, proxy (on or off), project, environment, managed (yes or no). |
+| Domain proofs, e-mail and other | Name, type, content, what it is for (one sentence), managed (yes or no). |
 
 Rules:
 
 - Each record leads to the Resource screen.
-- A record made outside carries the mark "Outside" and is never touched.
+- A record that is not managed shows "No" in the Managed column and is never
+  touched.
 - In project addresses, the project and the environment are links to their
-  screens; a record made outside has neither.
+  screens; a record that is not managed has neither.
 - Place kept: when a project is launched on its own domain (delivery 3), the
   header gains a switch between domains (for example `aleogr.dev` and
   `loja.com.br`), with the same screen for each. Delivery 1 has only
