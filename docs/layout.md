@@ -438,3 +438,37 @@ Rules:
 - No projects: the summary and the shared platform part stay; part 4 says
   there is no project.
 - Read only in delivery 1: no button to change the alert or a budget.
+
+### 12. Connections
+
+Answers: is the console able to talk to each vendor, and if not, what to do?
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Header | The name of the screen and the count ("3 of 3 connected"). |
+| 2 | One block per connection | GitHub, Google Cloud, Cloudflare, in this order, every block open. |
+| 3 | Signed in as | Apart, at the end: who is signed in, through which doorkeeper and since when, and a sentence saying that signing in gives no access to anything. Never an e-mail address. |
+
+Inside each connection block, in order:
+
+| # | Item | What it shows |
+|---|---|---|
+| 1 | First line | The vendor, the status (Connected, Expired or Not connected), one sentence on what the connection is for, and the button (Connect, Reconnect or Disconnect). |
+| 2 | Last error | Only when there is one: what failed, when, and from when the data on screen is. |
+| 3 | Properties | The account or organization, how the access is kept (borrowed for the session, or a token in the secret store), since when and until when. |
+| 4 | What the console can do with it | The permissions in plain words. In delivery 1, all of them read. |
+
+Rules:
+
+- This is the only screen of delivery 1 with action buttons. They change the
+  access of the console and nothing in the cloud. Disconnect asks for
+  confirmation.
+- The value of a stored token is never shown.
+- A connection that is down or expired moves to the top, carries an alert
+  border and its button becomes the prominent one. The warning strip of the
+  frame points here.
+- First time, nothing connected: the three blocks show "Not connected", a
+  sentence at the top says where to start (GitHub, where the projects are),
+  and that button is the prominent one.
+- A new vendor (AWS) is one more block; nothing moves.
+- The real list of permissions comes from roadmap steps 1.2 and 1.3.
