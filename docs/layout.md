@@ -331,3 +331,43 @@ Rules:
 - Places kept for delivery 3: the "Turn on" button in part 2, the main action
   of this screen, and the setting of the automatic start, with its cost shown
   first.
+
+### 9. Domain
+
+Approved by the operator. It answers "which records does `aleogr.dev` have?",
+"what does each one do?" and "which belong to the console?". It follows
+decision 17: every record shows as it is at the provider, grouped by what it
+does, and the console only changes the ones it created.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | The domain, the DNS provider, how many records there are, how many were made by the console and how many were made outside. A link to the provider's console. |
+| 2 | Needs attention | For example a record of the console that points to an environment that is not in the cloud, or an environment address without its record. Absent when there is nothing. |
+| 3 | Domain proofs | A table of the records that prove ownership of the domain to some service. |
+| 4 | E-mail | A table of the e-mail records. |
+| 5 | Project addresses | A table of the records that lead to environments, clean aliases and tenants, with a filter by project that is always present. |
+| 6 | Other | Any record the console could not classify. Always last. Absent when there is none. |
+
+Columns:
+
+| Group | Columns |
+|---|---|
+| Project addresses | Name, type, points to, proxy (on or off), project, environment, made by (console or outside). |
+| Domain proofs, e-mail and other | Name, type, content, what it is for (one sentence), made by. |
+
+Rules:
+
+- Each record leads to the Resource screen.
+- A record made outside carries the mark "Outside" and is never touched.
+- In project addresses, the project and the environment are links to their
+  screens; a record made outside has neither.
+- Place kept: when a project is launched on its own domain (delivery 3), the
+  header gains a switch between domains (for example `aleogr.dev` and
+  `loja.com.br`), with the same screen for each. Delivery 1 has only
+  `aleogr.dev`.
+- Not a layout matter, to settle in the DNS family contract (roadmap step 1.3)
+  after checking what the provider allows (step 1.2): how the console
+  recognizes a record it created, since DNS records have no labels. The layout
+  is the same whatever the answer.
