@@ -385,3 +385,26 @@ Rules:
   after checking what the provider allows (step 1.2): how the console
   recognizes a record it created, since DNS records have no labels. The layout
   is the same whatever the answer.
+
+### 10. Not managed
+
+Answers: what exists that the console does not manage? Everything here is
+shown and never touched.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Header | The name of the screen, "Shown, never touched", and the counts: boxes, resources, repositories and DNS records. |
+| 2 | Boxes not managed | One block per box (cloud project) without the labels of the console: its name, its folder and how many resources it has. A block opens into a table of its resources: resource, kind, region, status. |
+| 3 | Loose resources in boxes of the console | Resources without the labels inside boxes that the console manages: resource, kind, where it is (project and environment, a link), status. |
+| 4 | Repositories not managed | Repositories without a project file: repository, visibility, last change. |
+| 5 | DNS records not managed | Only the count and a link to the Domain screen, where the records are listed. |
+
+Rules:
+
+- Inside this screen no item repeats the mark "Not managed": the screen
+  already says it.
+- Each resource leads to the Resource screen. A box and a repository link to
+  the vendor's console.
+- A part with nothing is absent. With nothing at all, the screen says
+  "Everything is managed".
+- Many boxes: blocks collapse; the header counts stay.
