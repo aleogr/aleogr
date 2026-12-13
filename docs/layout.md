@@ -408,3 +408,33 @@ Rules:
 - A part with nothing is absent. With nothing at all, the screen says
   "Everything is managed".
 - Many boxes: blocks collapse; the header counts stay.
+
+### 11. Costs
+
+Answers: how much is being spent this month, and where? The screen exists only
+if reading costs proves possible (roadmap step 1.2). Numbers only; a chart of
+the spending per day may come later without moving the rest.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Header | The name of the screen, the month, the currency and "as of yesterday". |
+| 2 | Summary | The month so far, the whole previous month, and how much of the spending alert is used. |
+| 3 | Shared platform | Apart, not split among projects: one row per part of the platform (database instance, backup bucket) and a total row. Columns: part, month so far, previous month. |
+| 4 | By project and environment | One row per environment and a total row per project. Columns: project, environment, month so far, previous month. |
+| 5 | Dedicated to tenants | Only what is dedicated to one tenant: project, environment, tenant, what is dedicated, month so far. Absent when there is none. |
+| 6 | Not managed | One row per box that the console does not manage, and a total row. Absent when there is none. |
+
+Rules:
+
+- The total of the summary is the sum of parts 3, 4 and 6. Part 5 is already
+  counted in its environment and says so.
+- A total row is set apart from the rows above it in a subtle way: a neutral
+  band one tone above the table and medium-weight text. No strong color.
+- The titles say that the two periods differ: "so far" for the current month,
+  "whole month" for the previous one.
+- An environment leads to the Environment screen, the platform to Shared
+  platform, a box to Not managed.
+- An environment without spending shows zero; it does not disappear.
+- No projects: the summary and the shared platform part stay; part 4 says
+  there is no project.
+- Read only in delivery 1: no button to change the alert or a budget.
