@@ -472,3 +472,23 @@ Rules:
   and that button is the prominent one.
 - A new vendor (AWS) is one more block; nothing moves.
 - The real list of permissions comes from roadmap steps 1.2 and 1.3.
+
+### 13. Preferences
+
+Answers: how do I want to see the console, and how do I leave? A full page,
+reached from the button in the top bar; it is not in the side navigation.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Theme | Three options, one chosen: System (the default, "follows this device"), Light, Dark. |
+| 2 | Language | The list of languages, one chosen. In delivery 1, only English. |
+| 3 | A sentence | The choices are kept in this browser; another browser or device starts with System and English. |
+| 4 | Sign out | Apart, at the end, with a sentence: it ends the session and the access borrowed from the vendors; nothing in the cloud changes. |
+
+Rules:
+
+- A choice takes effect at once; there is no save button.
+- With a single language the Language part still shows, so the place exists
+  when Portuguese arrives.
+- Sign out does not ask for confirmation: leaving destroys nothing.
+- Who is signed in is not shown here; it is on Connections.
