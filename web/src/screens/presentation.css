@@ -1,0 +1,150 @@
+.presentation {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.presentation-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+}
+
+.presentation-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+
+.presentation-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.presentation-name {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.presentation-kind {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  color: var(--md-on-surface-variant);
+}
+
+.presentation-corner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.presentation-signin,
+.presentation-theme {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.presentation-signin {
+  padding: 0 12px;
+}
+
+.presentation-signin[aria-expanded="true"],
+.presentation-signin:hover,
+.presentation-theme:hover {
+  background: var(--md-surface-container-high);
+}
+
+.presentation-menu {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  width: 280px;
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--md-surface-container-high);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.presentation-message {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.presentation-message-title {
+  font-weight: 500;
+}
+
+.presentation-note {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+.presentation-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--md-on-surface-variant);
+}
+
+.presentation-center p {
+  margin: 0;
+}
+
+.presentation-foot {
+  display: flex;
+  justify-content: center;
+  padding: 8px 16px 16px;
+}
+
+.presentation-foot a {
+  font-size: 14px;
+  padding: 12px 8px;
+  color: var(--md-on-surface-variant);
+}
+
+/* Phones: the menu opens under the top, as wide as the screen. */
+@media (max-width: 480px) {
+  .presentation-corner {
+    position: static;
+  }
+  .presentation-top {
+    position: relative;
+  }
+  .presentation-menu {
+    top: 60px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+}
