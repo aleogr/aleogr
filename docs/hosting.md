@@ -87,9 +87,52 @@ gcloud run services add-iam-policy-binding console --region=us-central1 --projec
   --member="allUsers" --role="roles/run.invoker"
 ```
 
+## The sign-in
+
+Done by the operator once (roadmap step 1.31). It costs nothing.
+
+1. In the vendor's screen "Google Auth Platform", create the application
+   (external audience) and a client of type "Web application" whose only
+   redirect address is the service's address followed by `/api/auth/callback`.
+2. Keep the client's secret in the vault without showing it, and let the
+   service read it:
+
+   ```bash
+   read -r -s -p "Secret: " X && printf '%s' "$X" | gcloud secrets create console-oidc-secret \
+     --data-file=- --replication-policy=automatic --project="$P"; unset X
+   gcloud secrets add-iam-policy-binding console-oidc-secret --project="$P" \
+     --member="serviceAccount:console-run@$P.iam.gserviceaccount.com" \
+     --role="roles/secretmanager.secretAccessor"
+   ```
+
+3. Put the settings on the service:
+
+   ```bash
+   gcloud run services update console --region=us-central1 --project="$P" \
+     --update-env-vars="OIDC_ISSUER=https://accounts.google.com,OIDC_CLIENT_ID=CLIENT_ID,PUBLIC_URL=https://console.example.com" \
+     --update-secrets="OIDC_CLIENT_SECRET=console-oidc-secret:latest"
+   ```
+
+4. Sign in once. The console refuses, because no identity is allowed yet, and
+   writes the refused subject in the service's log. Take it from there and
+   allow it, only when the last hour holds exactly one refused subject (the
+   address is public, so somebody else may have tried):
+
+   ```bash
+   S=$(gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="console" AND textPayload:"sign-in refused"' \
+     --project="$P" --freshness=1h --format='value(textPayload)' \
+     | grep -o 'subject "[0-9]\+"' | grep -o '[0-9]\+' | sort -u)
+   [ "$(echo "$S" | grep -c .)" = 1 ] && gcloud run services update console \
+     --region=us-central1 --project="$P" --update-env-vars="OIDC_ALLOWED_SUBJECT=$S"
+   ```
+
+5. Sign in again: the console opens.
+
+When the console's address changes (roadmap step 1.25), the new redirect
+address is added to the client and `PUBLIC_URL` is changed.
+
 ## Not done yet
 
 - Cleaning old images automatically (a cleanup policy on the image store).
-- The sign-in with the real doorkeeper (roadmap step 1.31).
 - `aleogr.dev` pointing at the service (roadmap step 1.25); until then the
   service answers at the address the vendor gave it.
