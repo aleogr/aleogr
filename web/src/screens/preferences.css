@@ -1,0 +1,67 @@
+.preferences {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  box-sizing: border-box;
+}
+
+.preferences h1 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 16px 0 24px;
+}
+
+.preferences h2 {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  margin: 0 0 4px;
+}
+
+.preferences section {
+  margin-bottom: 24px;
+}
+
+.preferences-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.preferences-option input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--md-primary);
+}
+
+.preferences-hint,
+.preferences-note {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+}
+
+.preferences-note {
+  margin: 0 0 24px;
+}
+
+.preferences-leave {
+  border-top: 1px solid var(--md-outline-variant);
+  padding-top: 24px;
+}
+
+.preferences-signout {
+  font: inherit;
+  font-weight: 500;
+  min-height: 40px;
+  padding: 0 24px;
+  margin-bottom: 12px;
+  border-radius: 20px;
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-primary);
+  cursor: pointer;
+}
