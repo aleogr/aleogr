@@ -110,7 +110,7 @@ screen of the dashboard sits inside the frame.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1.30 | The frame of the console: side navigation, top bar with the path and the reading time, connection warning | Every place of the navigation opens; the path leads back; on a phone the navigation becomes a panel | Doing |
+| 1.30 | The frame of the console: side navigation, top bar with the path and the reading time, connection warning | Every place of the navigation opens; the path leads back; on a phone the navigation becomes a panel | Done |
 | 1.16 | Projects and environments, with test projects apart | Every project found is listed with its environments | Waiting |
 | 1.17 | Status specific to each resource and environment: the system always, tenants apart | The status shown matches the vendor's console | Waiting |
 | 1.18 | Version of each component in each environment | The version shown matches what is running | Waiting |
