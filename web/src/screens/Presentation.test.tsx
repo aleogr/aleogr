@@ -3,7 +3,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import { Presentation, SIGN_IN_PATH, refusalFrom, type Refusal } from "./Presentation";
+import {
+  Presentation,
+  SIGN_IN_PATH,
+  nextFrom,
+  refusalFrom,
+  signInPath,
+  type Refusal,
+} from "./Presentation";
 
 function open(refusal: Refusal | null = null) {
   return render(
@@ -106,4 +113,25 @@ test("the theme button goes through system, light and dark, and says where it is
   expect(document.documentElement.dataset.theme).toBe("dark");
   act(() => button().click());
   expect(button().getAttribute("aria-label")).toContain(en["theme.system"]);
+});
+
+test("the way back to the console goes along with the sign-in", () => {
+  render(
+    <I18nProvider>
+      <ThemeProvider>
+        <Presentation refusal="ended" next="/console/projects/loja" />
+      </ThemeProvider>
+    </I18nProvider>,
+  );
+  const link = screen.getByRole("link", { name: en["signin.ended.action"] });
+  expect(link.getAttribute("href")).toBe(`${SIGN_IN_PATH}?next=%2Fconsole%2Fprojects%2Floja`);
+});
+
+test("only a console page counts as a way back", () => {
+  expect(nextFrom("?next=/console")).toBe("/console");
+  expect(nextFrom("?signin=ended&next=%2Fconsole%2Fprojects%2Floja")).toBe("/console/projects/loja");
+  expect(nextFrom("?next=https://evil.example")).toBeNull();
+  expect(nextFrom("?next=/consolex")).toBeNull();
+  expect(nextFrom("")).toBeNull();
+  expect(signInPath(null)).toBe(SIGN_IN_PATH);
 });

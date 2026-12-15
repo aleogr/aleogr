@@ -17,6 +17,17 @@ export function refusalFrom(search: string): Refusal | null {
   return REFUSALS.includes(value as Refusal) ? (value as Refusal) : null;
 }
 
+// Where in the console to go back to after signing in. The service puts it
+// in the address when it sends the visitor here from a console page.
+export function nextFrom(search: string): string | null {
+  const value = new URLSearchParams(search).get("next");
+  return value === "/console" || value?.startsWith("/console/") ? value : null;
+}
+
+export function signInPath(next: string | null): string {
+  return next ? `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}` : SIGN_IN_PATH;
+}
+
 const THEME_TEXT: Record<Theme, TextKey> = {
   system: "theme.system",
   light: "theme.light",
@@ -25,7 +36,13 @@ const THEME_TEXT: Record<Theme, TextKey> = {
 
 // The public page at the root (layout, screens 1 and 2). Discreet: it shows
 // no data and invites nobody in.
-export function Presentation({ refusal = null }: { refusal?: Refusal | null }) {
+export function Presentation({
+  refusal = null,
+  next = null,
+}: {
+  refusal?: Refusal | null;
+  next?: string | null;
+}) {
   const { t } = useI18n();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(refusal !== null);
@@ -107,7 +124,7 @@ export function Presentation({ refusal = null }: { refusal?: Refusal | null }) {
                 <span className="presentation-note">{t("signin.operatorOnly")}</span>
               )}
               <GoogleButton
-                href={SIGN_IN_PATH}
+                href={signInPath(next)}
                 text={refusal ? t(`signin.${refusal}.action`) : t("signin.google")}
               />
             </div>

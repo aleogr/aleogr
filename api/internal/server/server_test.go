@@ -37,7 +37,7 @@ func TestHealthAnswers(t *testing.T) {
 }
 
 func TestUnknownAPIPathIsNotFoundInJSON(t *testing.T) {
-	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, "/api/nothing")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, "/api/auth/nothing")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
@@ -54,7 +54,7 @@ func TestHealthRefusesOtherMethods(t *testing.T) {
 }
 
 func TestScreenIsServed(t *testing.T) {
-	for _, target := range []string{"/", "/console", "/console/projects/loja"} {
+	for _, target := range []string{"/", "/about", "/some/public/route"} {
 		rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, target)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, want 200", target, rec.Code)
@@ -73,7 +73,7 @@ func TestAssetIsServedAsItself(t *testing.T) {
 }
 
 func TestScreenRefusesWrites(t *testing.T) {
-	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodPost, "/console")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodPost, "/")
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}

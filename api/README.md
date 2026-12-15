@@ -37,3 +37,20 @@ is compared by that number, never by e-mail address. Any other account lands on
 `/?signin=refused`, and the service log names the refused subject number: that
 is how the operator finds the number of their own account the first time.
 Without the variable every sign-in is refused.
+
+## Session
+
+After the allowed identity signs in, the service gives the browser a session
+cookie signed with `SESSION_KEY` (a long random value from the service
+configuration). Nothing is stored at the service. A session lasts 12 hours.
+Without `SESSION_KEY` the service makes a key at start, and every restart ends
+the sessions.
+
+| Without a valid session | What happens |
+|---|---|
+| A page under `/console` | The browser is sent to `/?next=<page>`; after a session that ended, to `/?signin=ended&next=<page>`. Signing in leads back to that page. |
+| A path under `/api/`, except `/api/health` and `/api/auth/` | `401` |
+
+`GET /api/session` tells the screen whether it is signed in.
+`POST /api/auth/logout` ends the session. Changing `OIDC_ALLOWED_SUBJECT` ends
+the sessions of the previous identity.

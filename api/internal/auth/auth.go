@@ -51,6 +51,10 @@ type Config struct {
 	// number at the issuer, never an e-mail address. Empty: nobody enters.
 	AllowedSubject string
 
+	// SessionKey signs the sessions. Empty: a key made at start, so every
+	// restart of the service ends the sessions.
+	SessionKey []byte
+
 	HTTP *http.Client     // nil: a client with a short timeout
 	Now  func() time.Time // nil: time.Now
 }
@@ -66,9 +70,8 @@ type Identity struct {
 type Auth struct {
 	cfg Config
 
-	// OnSignIn runs after a sign-in was proven and the identity is the
-	// allowed one. It answers the request.
-	OnSignIn func(w http.ResponseWriter, r *http.Request, who Identity)
+	// Entered, when set, is told each time the allowed identity signs in.
+	Entered func(who Identity)
 
 	mu        sync.Mutex
 	provider  *provider
@@ -90,6 +93,7 @@ type flow struct {
 	State    string `json:"s"`
 	Nonce    string `json:"n"`
 	Verifier string `json:"v"`
+	Next     string `json:"p"` // the console page to go back to
 }
 
 // New returns the sign-in for cfg.
@@ -101,11 +105,13 @@ func New(cfg Config) *Auth {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	a := &Auth{cfg: cfg}
-	a.OnSignIn = func(w http.ResponseWriter, r *http.Request, _ Identity) {
-		http.Redirect(w, r, pathAfterSignIn, http.StatusSeeOther)
+	if len(cfg.SessionKey) == 0 {
+		cfg.SessionKey = make([]byte, 32)
+		if _, err := rand.Read(cfg.SessionKey); err != nil {
+			panic(err)
+		}
 	}
-	return a
+	return &Auth{cfg: cfg}
 }
 
 // Configured tells whether every needed value was given.
@@ -125,7 +131,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	f := flow{State: random(), Nonce: random(), Verifier: random()}
+	f := flow{State: random(), Nonce: random(), Verifier: random(), Next: ReturnPath(r.URL.Query().Get("next"))}
 	a.setFlow(w, &f)
 
 	challenge := sha256.Sum256([]byte(f.Verifier))
@@ -190,7 +196,11 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, pathRefused, http.StatusSeeOther)
 		return
 	}
-	a.OnSignIn(w, r, who)
+	if a.Entered != nil {
+		a.Entered(who)
+	}
+	a.startSession(w, who)
+	http.Redirect(w, r, ReturnPath(f.Next), http.StatusSeeOther)
 }
 
 // allowed tells whether who is the one identity that may enter. The issuer

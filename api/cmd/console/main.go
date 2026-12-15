@@ -43,6 +43,7 @@ func main() {
 		RedirectURL:  strings.TrimRight(os.Getenv("PUBLIC_URL"), "/") + auth.CallbackPath,
 
 		AllowedSubject: os.Getenv("OIDC_ALLOWED_SUBJECT"),
+		SessionKey:     []byte(os.Getenv("SESSION_KEY")),
 	})
 	if os.Getenv("PUBLIC_URL") == "" || !signIn.Configured() {
 		log.Printf("sign-in is not configured (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, PUBLIC_URL): nobody can sign in")
@@ -51,6 +52,10 @@ func main() {
 
 	if os.Getenv("OIDC_ALLOWED_SUBJECT") == "" {
 		log.Printf("no allowed identity (OIDC_ALLOWED_SUBJECT): every sign-in is refused")
+	}
+
+	if os.Getenv("SESSION_KEY") == "" {
+		log.Printf("no session key (SESSION_KEY): sessions end when the service restarts")
 	}
 
 	srv := &http.Server{

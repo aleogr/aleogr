@@ -16,6 +16,8 @@
   "signin.ended.title": "Your session ended.",
   "signin.ended.detail": "Sign in again to go back to where you were.",
   "signin.ended.action": "Continue with Google",
+  "console.arriving": "You are signed in. The console arrives with the next steps.",
+  "signout": "Sign out",
   "theme.change": "Theme: {theme}. Change theme",
   "theme.system": "System",
   "theme.light": "Light",
