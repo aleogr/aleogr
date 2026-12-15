@@ -114,7 +114,7 @@ always writes every property.
 
 ## Rules the schema cannot express
 
-The console checks these itself:
+The console checks these itself, on a file the schema accepts:
 
 - Component names are unique within the project.
 - Environment names are unique within the project.

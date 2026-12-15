@@ -27,7 +27,7 @@ func newWorld(allowed string) *world {
 		SessionKey:     []byte("a key only for this test, 32 bytes long"),
 		Now:            func() time.Time { return w.now },
 	})
-	w.h = New(page, w.signIn)
+	w.h = New(page, w.signIn, Vendors{})
 	return w
 }
 
@@ -141,9 +141,14 @@ func TestSignOutEndsTheSession(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status %d", rec.Code)
 	}
+	// Signing out erases the session and what was borrowed with it.
 	cs := rec.Result().Cookies()
-	if len(cs) != 1 || cs[0].Name != c.Name || cs[0].MaxAge >= 0 || cs[0].Value != "" {
-		t.Errorf("the session cookie was not erased: %v", cs)
+	erased := map[string]bool{}
+	for _, got := range cs {
+		erased[got.Name] = got.MaxAge < 0 && got.Value == ""
+	}
+	if len(cs) != 2 || !erased[c.Name] || !erased[githubCookie] {
+		t.Errorf("the session and the borrowed access were not erased: %v", cs)
 	}
 	if rec := w.do("GET", LogoutPath, c); rec.Code == http.StatusNoContent {
 		t.Errorf("a plain link can sign out")

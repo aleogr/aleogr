@@ -441,3 +441,17 @@ func TestReturnPathStaysInsideTheConsole(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSessionTellsWhenItEnds(t *testing.T) {
+	d := newDoorkeeper(t)
+	c := newConsole(t, d)
+	r := httptest.NewRequest("GET", "/api/session", nil)
+	if _, ok := c.auth.SessionEnds(r); ok {
+		t.Fatal("no session, and yet it has an end")
+	}
+	r.AddCookie(SessionForTest(c.auth, "1234567890"))
+	ends, ok := c.auth.SessionEnds(r)
+	if left := time.Until(ends); !ok || left > SessionLength || left < SessionLength-time.Minute {
+		t.Fatalf("got %v, %v", ends, ok)
+	}
+}

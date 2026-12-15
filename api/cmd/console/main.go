@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"io/fs"
 	"log"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/aleogr/aleogr/api/internal/auth"
+	"github.com/aleogr/aleogr/api/internal/repository/github"
+	"github.com/aleogr/aleogr/api/internal/seal"
 	"github.com/aleogr/aleogr/api/internal/server"
 )
 
@@ -34,18 +37,32 @@ func main() {
 		log.Fatalf("reading %s: %v", dir, err)
 	}
 
+	public := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
+
+	// One key signs the sessions and, derived, seals what the browser keeps
+	// of the connections. Without it, a key made at start: every restart
+	// of the service ends the sessions and the connections.
+	key := []byte(os.Getenv("SESSION_KEY"))
+	if len(key) == 0 {
+		log.Printf("no session key (SESSION_KEY): sessions end when the service restarts")
+		key = make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			log.Fatal(err)
+		}
+	}
+
 	// The sign-in comes from the service configuration. The secret and the
 	// identifiers never live in the repository.
 	signIn := auth.New(auth.Config{
 		Issuer:       os.Getenv("OIDC_ISSUER"),
 		ClientID:     os.Getenv("OIDC_CLIENT_ID"),
 		ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
-		RedirectURL:  strings.TrimRight(os.Getenv("PUBLIC_URL"), "/") + auth.CallbackPath,
+		RedirectURL:  public + auth.CallbackPath,
 
 		AllowedSubject: os.Getenv("OIDC_ALLOWED_SUBJECT"),
-		SessionKey:     []byte(os.Getenv("SESSION_KEY")),
+		SessionKey:     key,
 	})
-	if os.Getenv("PUBLIC_URL") == "" || !signIn.Configured() {
+	if public == "" || !signIn.Configured() {
 		log.Printf("sign-in is not configured (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, PUBLIC_URL): nobody can sign in")
 		signIn = auth.New(auth.Config{})
 	}
@@ -54,13 +71,17 @@ func main() {
 		log.Printf("no allowed identity (OIDC_ALLOWED_SUBJECT): every sign-in is refused")
 	}
 
-	if os.Getenv("SESSION_KEY") == "" {
-		log.Printf("no session key (SESSION_KEY): sessions end when the service restarts")
+	// The connection with GitHub: a GitHub App that only reads.
+	vendors := server.Vendors{Sealer: seal.New(key), Secure: strings.HasPrefix(public, "https://")}
+	if id, secret := os.Getenv("GITHUB_APP_CLIENT_ID"), os.Getenv("GITHUB_APP_CLIENT_SECRET"); public != "" && id != "" && secret != "" {
+		vendors.GitHub = github.New(github.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GitHubCallbackPath})
+	} else {
+		log.Printf("the connection with GitHub is not configured (GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, PUBLIC_URL)")
 	}
 
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           server.New(web, signIn),
+		Handler:           server.New(web, signIn, vendors),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	log.Printf("listening on %s", srv.Addr)

@@ -54,3 +54,51 @@ the sessions.
 `GET /api/session` tells the screen whether it is signed in.
 `POST /api/auth/logout` ends the session. Changing `OIDC_ALLOWED_SUBJECT` ends
 the sessions of the previous identity.
+
+## Connections
+
+A connection is an access a vendor lends to the console in the operator's
+name (decision 6). The service keeps it in the browser, in a cookie sealed
+with a key derived from `SESSION_KEY`: the browser cannot read or change it,
+and nothing is stored at the service. It counts only inside the session it was
+borrowed in; signing out erases it and takes it back at the vendor.
+
+### GitHub
+
+The access comes from a GitHub App with "Contents: read" and "Metadata: read",
+whose return address is `PUBLIC_URL` + `/api/connections/github/callback`.
+Only the repositories the app is installed on are seen. The access lasts eight
+hours and is renewed while the session lasts.
+
+| Variable | What it is |
+|---|---|
+| `GITHUB_APP_CLIENT_ID` | The client identifier of the GitHub App |
+| `GITHUB_APP_CLIENT_SECRET` | The secret that goes with it |
+
+Without them the service runs and the connection shows as not configured.
+
+| Path | What it does |
+|---|---|
+| `GET /api/connections` | Each connection: status (`connected`, `expired`, `not connected`, `not configured`), account, since when, what it reaches, last error |
+| `GET /api/connections/github/connect` | Sends the browser to GitHub; it comes back to `/console/connections?github=connected`, `cancelled` or `failed` |
+| `POST /api/connections/github/disconnect` | Erases the access and takes it back at GitHub; the app stays installed |
+| `GET /api/repositories` | Every repository seen; `managed` says whether it has a project file |
+| `GET /api/repositories/{owner}/{name}/project` | The project file, the point in history it was read from, whether it is valid and, if not, each problem: where and what |
+
+Errors come in the common words of [families.md](../docs/families.md):
+`not connected` and `expired` (`409`), `refused` (`403`), `not found` (`404`),
+`too many calls` (`429`), `vendor unavailable` (`502`). The last error is
+remembered only while the service is awake.
+
+The service never asks GitHub to change anything, except taking back its own
+access; the tests fail if it does.
+
+## The project file
+
+`internal/project` validates `.aleogr/project.json`: first with the schema,
+then with the rules the schema cannot express
+([project-config.md](../docs/project-config.md)). The schema is a copy of
+`docs/project.schema.json`, because the image is built from this folder alone;
+a test fails when the two differ. The checker knows only the rules that schema
+uses and refuses a schema with any other, so that no rule is skipped in
+silence.
