@@ -298,6 +298,33 @@ and reading it is BigQuery usage, far inside what is free each month
 The account that connects to Google Cloud has to be able to read that dataset
 and to ask questions in that project; the operator, who owns both, is.
 
+### What the live check saw
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.15):
+
+- Before the table existed, and before the service was told where it is,
+  the console answered that it cannot read costs, and why.
+- With the table set and Google Cloud connected, the current month answered
+  with no amount: the vendor had not counted it yet.
+- October and November answered amounts in the currency of the account, each
+  project under "not managed", a project the account no longer sees and a
+  cost tied to no project under "other". Each total was the sum of its lines,
+  and the two months together matched the sum asked directly of the vendor.
+- No new consent was asked for: the connection reads costs with the access
+  it already had.
+
+One slip was seen there and fixed: with nothing counted, the lists and the
+total were left out of the answer instead of coming empty.
+
+Not seen there: a cost under a project and environment of the console, and
+the shared platform's, since nothing has the console's mark yet; the current
+month with amounts; an answer after the fix was published.
+
+Left for later: the question reads the whole table. It is small and the
+console sets a ceiling on each reading, so nothing is charged; reading only
+the days of the month asked for waits until the table is large enough to
+matter.
+
 ## The connection with Cloudflare
 
 Done by the operator once (roadmap step 1.14), on 15 December 2026. No amount

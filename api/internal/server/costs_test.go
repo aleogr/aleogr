@@ -124,6 +124,26 @@ func TestCostsOfAnotherMonth(t *testing.T) {
 	}
 }
 
+// A month with nothing counted still answers every list and the total,
+// empty: the screen tells "nothing spent" from "could not read".
+func TestAMonthWithNothingCountedAnswersEmptyLists(t *testing.T) {
+	h := newHosted(t)
+	h.connectCloud()
+	h.spend()
+	code, body, _ := h.call("GET", CostsPath+"?month=2025-10")
+	if code != 200 {
+		t.Fatalf("costs: %d %s", code, body)
+	}
+	for _, list := range []string{"projects", "platform", "mislabelled", "notManaged", "other", "total"} {
+		if !strings.Contains(body, `"`+list+`":[]`) {
+			t.Errorf("%s is missing from %s", list, body)
+		}
+	}
+	if strings.Contains(body, "countedUntil") {
+		t.Errorf("a time counted until, with nothing counted: %s", body)
+	}
+}
+
 func TestCostsNeedTheConnection(t *testing.T) {
 	h := newHosted(t)
 	h.wantError(CostsPath, http.StatusConflict, "not connected")

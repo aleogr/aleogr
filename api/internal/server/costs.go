@@ -82,18 +82,18 @@ type costsAnswer struct {
 	CountedUntil *time.Time `json:"countedUntil,omitempty"`
 	Delay        string     `json:"delay,omitempty"`
 
-	Projects []projectCost `json:"projects,omitempty"`
+	Projects []projectCost `json:"projects,omitzero"`
 	// Platform is the shared platform: a cost of its own, not split among
 	// the projects (decision 48).
-	Platform []boxCost `json:"platform,omitempty"`
+	Platform []boxCost `json:"platform,omitzero"`
 	// Mislabelled: boxes with the mark of the console that do not say
 	// which project and environment they are.
-	Mislabelled []boxCost `json:"mislabelled,omitempty"`
-	NotManaged  []boxCost `json:"notManaged,omitempty"`
+	Mislabelled []boxCost `json:"mislabelled,omitzero"`
+	NotManaged  []boxCost `json:"notManaged,omitzero"`
 	// Other: costs of boxes the account does not see any more, and costs
 	// not tied to a box.
-	Other []boxCost `json:"other,omitempty"`
-	Total []money   `json:"total,omitempty"`
+	Other []boxCost `json:"other,omitzero"`
+	Total []money   `json:"total,omitzero"`
 
 	ReadAt time.Time `json:"readAt"`
 }
