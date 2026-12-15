@@ -150,14 +150,44 @@ test("what is down comes first, with its error and the prominent button", async 
 
 test("the first time, the screen says where to start and GitHub is the prominent button", async () => {
   const none = (vendor: string, family: string): Connection => ({ vendor, family, status: "not connected" });
-  service([none("github", "repository"), none("gcp", "cloud"), { ...none("cloudflare", "dns"), status: "not configured" }]);
+  // The token in the secret store is already there: it does not count.
+  service([none("github", "repository"), none("gcp", "cloud"), cloudflare]);
   open();
   expect(await screen.findByText(en["connections.start"])).toBeTruthy();
   const hub = within(await block(en["connections.vendor.github"]));
   expect(hub.getByRole("link", { name: en["connections.connect"] }).className).toContain("connections-prominent");
   const cloud = within(await block(en["connections.vendor.gcp"]));
   expect(cloud.getByRole("link", { name: en["connections.connect"] }).className).not.toContain("connections-prominent");
-  expect(screen.getByText(en["connections.notSetUp"])).toBeTruthy();
+});
+
+test("with one borrowed connection made, the screen does not say where to start", async () => {
+  service([github, gcp, cloudflare]);
+  open();
+  await block(en["connections.vendor.github"]);
+  expect(screen.queryByText(en["connections.start"])).toBeNull();
+});
+
+test("a vendor the service was not set up for says so and has no button", async () => {
+  service([github, gcp, { family: "dns", vendor: "cloudflare", status: "not configured" }]);
+  open();
+  expect(await screen.findByText(en["connections.notSetUp"])).toBeTruthy();
+});
+
+test("the sentence of coming back is said once: the address is cleaned and an action takes it away", async () => {
+  let list = [github, gcp, cloudflare];
+  service(() => list);
+  window.history.replaceState(null, "", "/console/connections?github=connected");
+  open("?github=connected");
+  const said = text("connections.back.connected", { vendor: "GitHub" });
+  expect(await screen.findByText(said)).toBeTruthy();
+  expect(window.location.search).toBe("");
+
+  const hub = within(await block(en["connections.vendor.github"]));
+  fireEvent.click(hub.getByRole("button", { name: en["connections.disconnect"] }));
+  list = [{ family: "repository", vendor: "github", status: "not connected" }, gcp, cloudflare];
+  fireEvent.click(hub.getByRole("button", { name: text("connections.disconnect.yes", { vendor: "GitHub" }) }));
+  expect(await screen.findByText(text("connections.count", { connected: 1, total: 3 }))).toBeTruthy();
+  expect(screen.queryByText(said)).toBeNull();
 });
 
 test("coming back from the vendor, the screen says how it went", async () => {
