@@ -28,8 +28,14 @@ func New(web fs.FS, signIn *auth.Auth, vendors Vendors) http.Handler {
 		signIn.EndSession(w)
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("GET "+SessionPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"signedIn": true})
+	mux.HandleFunc("GET "+SessionPath, func(w http.ResponseWriter, r *http.Request) {
+		// Who is signed in has no name here: the sign-in asks the doorkeeper
+		// for the account's number and nothing else.
+		answer := map[string]any{"signedIn": true, "doorkeeper": "google"}
+		if ends, ok := signIn.SessionEnds(r); ok {
+			answer["since"], answer["until"] = ends.Add(-auth.SessionLength).UTC(), ends.UTC()
+		}
+		writeJSON(w, http.StatusOK, answer)
 	})
 	mux.HandleFunc("/api/", apiNotFound)
 	if web != nil {

@@ -6,7 +6,7 @@ import { Presentation, nextFrom, refusalFrom } from "./screens/Presentation";
 export function App() {
   const { pathname, search } = window.location;
   if (pathname === "/console" || pathname.startsWith("/console/")) {
-    return <Console path={pathname} />;
+    return <Console path={pathname} search={search} />;
   }
   return <Presentation refusal={refusalFrom(search)} next={nextFrom(search)} />;
 }

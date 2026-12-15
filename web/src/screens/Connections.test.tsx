@@ -1,0 +1,200 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { I18nProvider } from "../i18n/I18nProvider";
+import en from "../i18n/en.json";
+import { ThemeProvider } from "../theme/ThemeProvider";
+import { CONNECTIONS_API, Connections, backFrom, type Connection, type Session } from "./Connections";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const text = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
+  en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+
+const github: Connection = {
+  family: "repository",
+  vendor: "github",
+  status: "connected",
+  account: "operator",
+  since: "2026-01-01T09:00:00Z",
+  until: "with the session",
+  reach: { accounts: ["operator", "acme"], can: ["contents: read", "metadata: read"], sees: "Two repositories.", manage: "https://github.example/settings" },
+};
+const gcp: Connection = { family: "cloud", vendor: "gcp", status: "not connected" };
+const cloudflare: Connection = {
+  family: "dns",
+  vendor: "cloudflare",
+  status: "connected",
+  account: "loja.com.br",
+  since: "2025-12-01T10:00:00Z",
+  until: "no end",
+  reach: { accounts: ["loja.com.br"], can: ["DNS: read the records of one domain"], manage: "https://dash.example/tokens" },
+};
+
+// The service of the test: it answers the list (which a test may change
+// between readings) and remembers every call.
+function service(list: Connection[] | (() => Connection[]), disconnects = true) {
+  const calls: { url: string; method: string }[] = [];
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push({ url, method });
+    if (method === "POST") return Promise.resolve({ ok: disconnects });
+    const connections = typeof list === "function" ? list() : list;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ connections }) });
+  });
+  return calls;
+}
+
+function open(search = "", session: Session = {}) {
+  return render(
+    <I18nProvider>
+      <ThemeProvider>
+        <Connections search={search} session={session} />
+      </ThemeProvider>
+    </I18nProvider>,
+  );
+}
+
+const block = (name: string) => screen.findByRole("region", { name });
+
+test("each connection shows its status, what it is for, its properties and what it can do", async () => {
+  service([github, gcp, cloudflare]);
+  open();
+  expect(await screen.findByText(text("connections.count", { connected: 2, total: 3 }))).toBeTruthy();
+
+  const hub = within(await block(en["connections.vendor.github"]));
+  expect(hub.getByText(en["connections.status.connected"])).toBeTruthy();
+  expect(hub.getByText(en["connections.for.github"])).toBeTruthy();
+  expect(hub.getByText("operator")).toBeTruthy();
+  expect(hub.getByText("operator, acme")).toBeTruthy();
+  expect(hub.getByText(en["connections.kept.borrowed"])).toBeTruthy();
+  expect(hub.getByText(en["connections.until.session"])).toBeTruthy();
+  expect(hub.getByText("contents: read")).toBeTruthy();
+  expect(hub.getByText("Two repositories.")).toBeTruthy();
+  expect(hub.getByRole("button", { name: en["connections.disconnect"] })).toBeTruthy();
+
+  const cloud = within(await block(en["connections.vendor.gcp"]));
+  expect(cloud.getByText(en["connections.status.not connected"])).toBeTruthy();
+  const connect = cloud.getByRole("link", { name: en["connections.connect"] });
+  expect(connect.getAttribute("href")).toBe(`${CONNECTIONS_API}/gcp/connect`);
+});
+
+test("the connection kept in the secret store shows its state and where it is changed, and has no button", async () => {
+  service([github, gcp, cloudflare]);
+  open();
+  const dns = within(await block(en["connections.vendor.cloudflare"]));
+  expect(dns.getByText(en["connections.status.connected"])).toBeTruthy();
+  expect(dns.getByText(en["connections.kept.vault"])).toBeTruthy();
+  expect(dns.getByText(en["connections.until.never"])).toBeTruthy();
+  expect(dns.getByText(en["connections.vault.change"])).toBeTruthy();
+  const manage = dns.getByRole("link", { name: text("connections.manage", { vendor: "Cloudflare" }) });
+  expect(manage.getAttribute("href")).toBe("https://dash.example/tokens");
+  expect(dns.queryByRole("button")).toBeNull();
+  expect(dns.queryByRole("link", { name: en["connections.connect"] })).toBeNull();
+  expect(dns.queryByRole("link", { name: en["connections.reconnect"] })).toBeNull();
+});
+
+test("an expired token in the secret store still has no button", async () => {
+  service([github, gcp, { ...cloudflare, status: "expired", reach: undefined }]);
+  open();
+  const dns = within(await block(en["connections.vendor.cloudflare"]));
+  expect(dns.getByText(en["connections.status.expired"])).toBeTruthy();
+  expect(dns.queryByRole("button")).toBeNull();
+  expect(dns.queryByRole("link", { name: en["connections.reconnect"] })).toBeNull();
+});
+
+test("disconnect asks first, and only a yes ends the connection", async () => {
+  let list = [github, gcp, cloudflare];
+  const calls = service(() => list);
+  open();
+  const hub = within(await block(en["connections.vendor.github"]));
+  fireEvent.click(hub.getByRole("button", { name: en["connections.disconnect"] }));
+  expect(hub.getByText(text("connections.disconnect.ask", { vendor: "GitHub" }))).toBeTruthy();
+
+  // Keeping it calls nothing.
+  fireEvent.click(hub.getByRole("button", { name: en["connections.disconnect.no"] }));
+  expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+  expect(hub.queryByRole("alertdialog")).toBeNull();
+
+  fireEvent.click(hub.getByRole("button", { name: en["connections.disconnect"] }));
+  list = [{ family: "repository", vendor: "github", status: "not connected" }, gcp, cloudflare];
+  fireEvent.click(hub.getByRole("button", { name: text("connections.disconnect.yes", { vendor: "GitHub" }) }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === "POST")).toEqual([{ url: `${CONNECTIONS_API}/github/disconnect`, method: "POST" }]),
+  );
+  // The screen reads again and shows the new state.
+  expect(await screen.findByText(text("connections.count", { connected: 1, total: 3 }))).toBeTruthy();
+});
+
+test("a disconnect that fails says so", async () => {
+  service([github, gcp, cloudflare], false);
+  open();
+  const hub = within(await block(en["connections.vendor.github"]));
+  fireEvent.click(hub.getByRole("button", { name: en["connections.disconnect"] }));
+  fireEvent.click(hub.getByRole("button", { name: text("connections.disconnect.yes", { vendor: "GitHub" }) }));
+  expect(await screen.findByText(en["connections.disconnect.failed"])).toBeTruthy();
+});
+
+test("what is down comes first, with its error and the prominent button", async () => {
+  const expired: Connection = { ...gcp, status: "expired", lastError: { what: "the access ended", when: "2026-01-01T10:00:00Z" } };
+  service([github, expired, cloudflare]);
+  open();
+  await block(en["connections.vendor.gcp"]);
+  const names = screen.getAllByRole("region").map((r) => r.querySelector("h2")?.textContent);
+  expect(names.slice(0, 3)).toEqual(["Google Cloud", "GitHub", "Cloudflare"]);
+  const cloud = within(await block(en["connections.vendor.gcp"]));
+  expect(cloud.getByText(en["connections.error"])).toBeTruthy();
+  expect(cloud.getByText(/the access ended/)).toBeTruthy();
+  const again = cloud.getByRole("link", { name: en["connections.reconnect"] });
+  expect(again.className).toContain("connections-prominent");
+});
+
+test("the first time, the screen says where to start and GitHub is the prominent button", async () => {
+  const none = (vendor: string, family: string): Connection => ({ vendor, family, status: "not connected" });
+  service([none("github", "repository"), none("gcp", "cloud"), { ...none("cloudflare", "dns"), status: "not configured" }]);
+  open();
+  expect(await screen.findByText(en["connections.start"])).toBeTruthy();
+  const hub = within(await block(en["connections.vendor.github"]));
+  expect(hub.getByRole("link", { name: en["connections.connect"] }).className).toContain("connections-prominent");
+  const cloud = within(await block(en["connections.vendor.gcp"]));
+  expect(cloud.getByRole("link", { name: en["connections.connect"] }).className).not.toContain("connections-prominent");
+  expect(screen.getByText(en["connections.notSetUp"])).toBeTruthy();
+});
+
+test("coming back from the vendor, the screen says how it went", async () => {
+  service([github, gcp, cloudflare]);
+  open("?gcp=cancelled");
+  expect(await screen.findByText(text("connections.back.cancelled", { vendor: "Google Cloud" }))).toBeTruthy();
+  expect(backFrom("?github=connected")).toEqual({ vendor: "github", how: "connected" });
+  expect(backFrom("?github=anything")).toBeNull();
+  expect(backFrom("?other=connected")).toBeNull();
+});
+
+test("who is signed in shows apart, without a name or an address", async () => {
+  service([github, gcp, cloudflare]);
+  open("", { doorkeeper: "google", since: "2026-01-01T09:00:00Z" });
+  const who = within(await block(en["connections.signedIn"]));
+  expect(who.getByText(en["connections.signedIn.who"])).toBeTruthy();
+  expect(who.getByText(en["connections.signedIn.google"])).toBeTruthy();
+  expect(who.getByText(en["connections.signedIn.note"])).toBeTruthy();
+  expect(document.body.textContent).not.toContain("@");
+});
+
+test("a stored token never shows, whatever the service sends", async () => {
+  const leaking = { ...cloudflare, token: "secret-token-value", reach: { ...cloudflare.reach, token: "secret-token-value" } };
+  service([github, gcp, leaking as Connection]);
+  open();
+  await block(en["connections.vendor.cloudflare"]);
+  expect(document.body.innerHTML).not.toContain("secret-token-value");
+});
+
+test("when the connections cannot be read, the screen says so and reads again on request", async () => {
+  let ok = false;
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve({ ok, json: () => Promise.resolve({ connections: [github, gcp, cloudflare] }) }),
+  );
+  open();
+  expect(await screen.findByText(en["connections.unread"])).toBeTruthy();
+  ok = true;
+  fireEvent.click(screen.getByRole("button", { name: en["connections.again"] }));
+  expect(await screen.findByText(text("connections.count", { connected: 2, total: 3 }))).toBeTruthy();
+});

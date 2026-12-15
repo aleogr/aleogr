@@ -11,3 +11,16 @@ npm run build
 `npm run build` writes `dist/`, which the service in `api/` serves.
 `npm run dev` runs the screen on its own port and sends `/api` to the service
 on port `8080`.
+
+## Screens
+
+| Path | Screen |
+|---|---|
+| `/` | The public presentation, with the sign-in |
+| `/console` | The door of the console; the frame and the dashboard arrive with the next steps |
+| `/console/connections` | Connections (layout, screen 12): each vendor's state, access and last error; connect and disconnect for the borrowed ones |
+| `/console/preferences` | Preferences: theme, language, sign out |
+
+On Connections, the sentences that say what an access sees, the names of its
+permissions and the words of a last error come from the service as they are,
+in English; every other text comes from the translation file.
