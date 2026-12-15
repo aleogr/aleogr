@@ -102,6 +102,13 @@ func TestTheTokenIsCheckedAtTheVendor(t *testing.T) {
 	if _, err := c.Check(ctx); family.KindOf(err) != family.Expired {
 		t.Fatalf("a token taken back: %v", err)
 	}
+	// Each route says it its own way; all of them mean the same.
+	if _, err := c.Records(ctx); family.KindOf(err) != family.Expired {
+		t.Fatalf("records with a token taken back: %v", err)
+	}
+	if _, err := client(v).Domain(ctx); family.KindOf(err) != family.Expired {
+		t.Fatalf("the domain with a token taken back: %v", err)
+	}
 }
 
 func TestErrorsComeInCommonWordsAndNeverShowTheToken(t *testing.T) {
