@@ -21,7 +21,7 @@ before work on them starts.
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Design | Done |
-| 1 | Delivery 1, **See**: login and read-only dashboard | To do |
+| 1 | Delivery 1, **See**: login and read-only dashboard | Doing |
 | 2 | Delivery 2, **Create**: wizard and "initialize environment" | To do |
 | 3 | Delivery 3, **Change and remove** | To do |
 | — | Reserved: built when a real project needs it | Reserved |
@@ -45,7 +45,7 @@ console's own environment.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1.1 | Plan of delivery 1, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | To do |
+| 1.1 | Plan of delivery 1, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Doing |
 | 1.2 | Check the facts delivery 1 depends on: free tier and price of the hosting, name limits of the cloud, reading costs with borrowed access (item 6), Material Design 3 libraries (item 8) | Each fact has its source written in `docs/`, or a free test result | To do |
 | 1.3 | Family contracts on paper for repository, cloud and DNS, read-only part, with the check of how AWS would fit | Contracts recorded in `docs/` and approved | To do |
 
