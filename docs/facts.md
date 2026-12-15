@@ -134,7 +134,8 @@ document, on 2026-12-15.
 | Code flow with PKCE | `code` is supported; challenge method `S256` is supported | Same |
 | Scopes | `openid`, `email`, `profile`; the console asks only `openid` | Same |
 | How the secret is sent | In the request body or in the header, both accepted | Same |
-| Whether a real sign-in with Google works end to end | **Not confirmed**; settled in roadmap step 1.31, on the hosted console | — |
+| Whether a real sign-in with Google works end to end | **Yes.** On 2026-12-15 the operator signed in on the hosted console: account chooser, consent asking only for the identity, back to the console. An account that is not the allowed one was refused; the allowed one landed on `/console` | Real run, roadmap step 1.31 |
+| A "test user" or "access blocked" screen for the operator's own account | None appeared, with the application just created and nothing else set. Whether another account would see one was **not tried** | Same |
 
 ## Cloudflare
 
