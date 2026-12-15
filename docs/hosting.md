@@ -436,6 +436,26 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Project screen and the version
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.18):
+
+- On the Overview the name of the test project led to its screen.
+- The screen showed the names, the phase, the mark of a test project, the
+  repository with its visibility and the file as valid; one line in "Needs
+  attention"; the table with the one environment as a column, its nine
+  properties and, below the band, the one component with its small
+  properties and "Not in the cloud"; then the rest of the project file as
+  name and value pairs, the link to the file and the whole file.
+- The version was compared at its source, on the console's own service: the
+  image the service answered for it ended in the commit of the publication
+  made minutes before, the one of the merge of this step.
+
+Not seen there, because the console has created nothing in the cloud yet and
+only what it manages shows on these screens: a version written on a screen,
+"Mixed", several environments side by side, the result of a job, a file that
+is not valid, and a narrow window. These are covered by the automated tests.
+
 ## The Environment screen and the status
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.17):
