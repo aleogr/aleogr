@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import { CONNECTIONS_API, Connections, backFrom, type Connection, type Session } from "./Connections";
+import { CONNECTIONS_API, Connections, backFrom, useConnections, type Connection, type Session } from "./Connections";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,11 +44,16 @@ function service(list: Connection[] | (() => Connection[]), disconnects = true) 
   return calls;
 }
 
+// The screen with a reading of its own, as the console gives it one.
+function Alone({ search, session }: { search: string; session: Session }) {
+  return <Connections reading={useConnections()} search={search} session={session} />;
+}
+
 function open(search = "", session: Session = {}) {
   return render(
     <I18nProvider>
       <ThemeProvider>
-        <Connections search={search} session={session} />
+        <Alone search={search} session={session} />
       </ThemeProvider>
     </I18nProvider>,
   );

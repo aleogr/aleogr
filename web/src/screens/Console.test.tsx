@@ -1,21 +1,29 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import { CONNECTIONS_API, CONNECTIONS_PATH } from "./Connections";
+import { CONNECTIONS_API, CONNECTIONS_PATH, type Connection } from "./Connections";
 import { Console, PREFERENCES_PATH, SESSION_PATH, SIGN_OUT_PATH, endedPath } from "./Console";
+import { PLACES } from "./Frame";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function service(session: () => Promise<{ ok: boolean }>) {
+const text = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
+  en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+
+// The service of the test: the session, the connections, and every call.
+function service(session: () => Promise<{ ok: boolean }>, connections: Connection[] = []) {
   const calls: { url: string; method: string }[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? "GET" });
-    return url === SESSION_PATH ? session() : Promise.resolve({ ok: true });
+    if (url === SESSION_PATH) return session();
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ connections }) });
   });
   return calls;
 }
+const signedIn = () =>
+  Promise.resolve({ ok: true, json: () => Promise.resolve({ signedIn: true, doorkeeper: "google", since: "2026-01-01T09:00:00Z" }) });
 
 function open(path = "/console/projects/loja") {
   const left: string[] = [];
@@ -29,27 +37,32 @@ function open(path = "/console/projects/loja") {
   return left;
 }
 
-test("with a session the console opens", async () => {
-  service(() => Promise.resolve({ ok: true }));
-  const left = open();
-  expect(await screen.findByText(en["console.arriving"])).toBeTruthy();
+const places = () => within(screen.getByRole("navigation", { name: en["frame.places"] }));
+const path = () => within(screen.getByRole("navigation", { name: en["frame.path"] }));
+
+test("with a session the console opens on the Overview", async () => {
+  service(signedIn);
+  const left = open("/console");
+  expect(await screen.findByRole("heading", { name: en["place.overview"] })).toBeTruthy();
   expect(left).toEqual([]);
 });
 
-test("nothing of the console shows before the service confirms the session", async () => {
+test("nothing of the console shows, and nothing else is asked, before the service confirms the session", async () => {
   let answer: (v: { ok: boolean }) => void = () => {};
-  service(() => new Promise((resolve) => (answer = resolve)));
-  open();
+  const calls = service(() => new Promise((resolve) => (answer = resolve)));
+  open("/console");
   expect(document.body.textContent).toBe("");
+  expect(calls.map((c) => c.url)).toEqual([SESSION_PATH]);
   answer({ ok: true });
-  expect(await screen.findByText(en["console.arriving"])).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: en["place.overview"] })).toBeTruthy();
 });
 
 test("without a session it leaves for the presentation, with the way back", async () => {
-  service(() => Promise.resolve({ ok: false }));
+  const calls = service(() => Promise.resolve({ ok: false }));
   const left = open("/console/projects/loja");
   await waitFor(() => expect(left).toEqual(["/?signin=ended&next=%2Fconsole%2Fprojects%2Floja"]));
   expect(document.body.textContent).toBe("");
+  expect(calls.map((c) => c.url)).toEqual([SESSION_PATH]);
 });
 
 test("when the service does not answer it leaves too", async () => {
@@ -58,61 +71,127 @@ test("when the service does not answer it leaves too", async () => {
   await waitFor(() => expect(left).toEqual([endedPath("/console")]));
 });
 
-test("the door leads to Preferences, and the name leads back to the console", async () => {
-  service(() => Promise.resolve({ ok: true }));
+test("the navigation has the places across projects, in order, and each one opens", async () => {
+  service(signedIn);
   open("/console");
-  const link = await screen.findByRole("link", { name: en["preferences.title"] });
-  expect(link.getAttribute("href")).toBe(PREFERENCES_PATH);
-  expect(screen.getByRole("link", { name: /aleogr/ }).getAttribute("href")).toBe("/console");
+  await screen.findByRole("heading", { name: en["place.overview"] });
+  const links = places().getAllByRole("link");
+  expect(links.map((l) => l.textContent)).toEqual([
+    en["place.overview"],
+    en["place.platform"],
+    en["place.domain"],
+    en["place.notManaged"],
+    en["place.costs"],
+    en["connections.title"],
+  ]);
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(PLACES.map((p) => p.path));
+
+  for (const place of PLACES) {
+    document.body.innerHTML = "";
+    open(place.path);
+    const title = en[place.text];
+    expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeTruthy();
+    // The current place is the highlighted one, and the only one.
+    const current = places()
+      .getAllByRole("link")
+      .filter((l) => l.getAttribute("aria-current") === "page");
+    expect(current.map((l) => l.textContent)).toEqual([title]);
+    expect(path().getByRole("listitem", { current: "page" }).textContent).toBe(title);
+  }
 });
 
-test("Preferences shows nothing before the session is confirmed", async () => {
-  service(() => Promise.resolve({ ok: false }));
-  const left = open(PREFERENCES_PATH);
-  await waitFor(() => expect(left).toEqual([endedPath(PREFERENCES_PATH)]));
-  expect(screen.queryByRole("heading", { name: en["preferences.title"] })).toBeNull();
+test("below the Overview the path leads back", async () => {
+  service(signedIn);
+  open("/console/projects/loja");
+  expect(await screen.findByRole("heading", { name: en["place.unknown"] })).toBeTruthy();
+  const back = path().getByRole("link", { name: en["place.overview"] });
+  expect(back.getAttribute("href")).toBe("/console");
+  // The narrow screen's way up leads to the same place.
+  const up = path().getByRole("link", { name: text("frame.back", { place: en["place.overview"] }) });
+  expect(up.getAttribute("href")).toBe("/console");
+  // No place of the navigation is highlighted.
+  expect(places().getAllByRole("link").some((l) => l.getAttribute("aria-current"))).toBe(false);
+});
+
+test("the top bar leads to Preferences, which is not in the navigation", async () => {
+  service(signedIn);
+  open("/console");
+  await screen.findByRole("heading", { name: en["place.overview"] });
+  const link = screen.getByRole("link", { name: en["preferences.title"] });
+  expect(link.getAttribute("href")).toBe(PREFERENCES_PATH);
+  expect(places().queryByText(en["preferences.title"])).toBeNull();
+});
+
+test("the menu button opens the navigation as a panel, and it closes again", async () => {
+  service(signedIn);
+  open("/console");
+  await screen.findByRole("heading", { name: en["place.overview"] });
+  const menu = screen.getByRole("button", { name: en["frame.menu"] });
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector(".frame-open")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: en["frame.close"] }));
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".frame-open")).toBeNull();
+  // Escape closes it.
+  fireEvent.click(menu);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(document.querySelector(".frame-open")).toBeNull();
+  // Touching outside the panel closes it too.
+  fireEvent.click(menu);
+  fireEvent.click(document.querySelector(".frame-scrim")!);
+  expect(document.querySelector(".frame-open")).toBeNull();
+});
+
+test("the top bar says when it was read and reads again on request", async () => {
+  const calls = service(signedIn);
+  open("/console");
+  expect(await screen.findByText(/^Read at /)).toBeTruthy();
+  const before = calls.filter((c) => c.url === CONNECTIONS_API).length;
+  fireEvent.click(screen.getByRole("button", { name: en["frame.again"] }));
+  await waitFor(() => expect(calls.filter((c) => c.url === CONNECTIONS_API).length).toBe(before + 1));
+});
+
+test("a connection that is down warns on every screen and points to Connections", async () => {
+  const expired: Connection = { family: "cloud", vendor: "gcp", status: "expired", lastError: { what: "ended", when: "2026-01-01T10:00:00Z" } };
+  const fine: Connection = { family: "repository", vendor: "github", status: "connected" };
+  const never: Connection = { family: "dns", vendor: "cloudflare", status: "not connected" };
+  service(signedIn, [fine, expired, never]);
+  open("/console/domain");
+  const warning = within(await screen.findByRole("alert"));
+  expect(warning.getByText(new RegExp("^" + text("frame.warning.expired", { vendor: "Google Cloud" })))).toBeTruthy();
+  expect(warning.getByText(/Since /)).toBeTruthy();
+  // Only what is down warns: not what is fine, nor what was never connected.
+  expect(warning.queryByText(/GitHub/)).toBeNull();
+  expect(warning.queryByText(/Cloudflare/)).toBeNull();
+  expect(warning.getByRole("link", { name: en["frame.warning.link"] }).getAttribute("href")).toBe(CONNECTIONS_PATH);
+});
+
+test("with every connection fine, or none made, there is no warning", async () => {
+  service(signedIn, [
+    { family: "repository", vendor: "github", status: "connected" },
+    { family: "cloud", vendor: "gcp", status: "not connected" },
+  ]);
+  open("/console");
+  expect(await screen.findByText(/^Read at /)).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Connections opens inside the frame, with who is signed in, reading the connections once", async () => {
+  const calls = service(signedIn, [{ family: "cloud", vendor: "gcp", status: "not connected" }]);
+  open(CONNECTIONS_PATH);
+  expect(await screen.findByRole("heading", { name: en["connections.title"], level: 1 })).toBeTruthy();
+  expect(await screen.findByText(en["connections.signedIn.google"])).toBeTruthy();
+  expect(await screen.findByText(en["connections.status.not connected"])).toBeTruthy();
+  expect(calls.filter((c) => c.url === CONNECTIONS_API).length).toBe(1);
 });
 
 test("Sign out on Preferences ends the session at the service and leaves for the root", async () => {
-  const calls = service(() => Promise.resolve({ ok: true }));
+  const calls = service(signedIn);
   const left = open(PREFERENCES_PATH);
   expect(await screen.findByRole("heading", { name: en["preferences.title"] })).toBeTruthy();
   screen.getByRole("button", { name: en["signout"] }).click();
   await waitFor(() => expect(left).toEqual(["/"]));
   expect(calls).toContainEqual({ url: SIGN_OUT_PATH, method: "POST" });
-});
-
-test("the door leads to Connections, which opens with who is signed in", async () => {
-  const calls: string[] = [];
-  vi.stubGlobal("fetch", (url: string) => {
-    calls.push(url);
-    const body =
-      url === SESSION_PATH
-        ? { signedIn: true, doorkeeper: "google", since: "2026-01-01T09:00:00Z" }
-        : { connections: [{ family: "cloud", vendor: "gcp", status: "not connected" }] };
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
-  });
-  const first = render(
-    <I18nProvider>
-      <ThemeProvider>
-        <Console path="/console" leave={() => {}} />
-      </ThemeProvider>
-    </I18nProvider>,
-  );
-  const link = await screen.findByRole("link", { name: en["connections.title"] });
-  expect(link.getAttribute("href")).toBe(CONNECTIONS_PATH);
-  first.unmount();
-
-  open(CONNECTIONS_PATH);
-  expect(await screen.findByRole("heading", { name: en["connections.title"] })).toBeTruthy();
-  expect(await screen.findByText(en["connections.signedIn.google"])).toBeTruthy();
-  expect(calls).toContain(CONNECTIONS_API);
-});
-
-test("Connections shows nothing and asks nothing before the session is confirmed", async () => {
-  const calls = service(() => Promise.resolve({ ok: false }));
-  const left = open(CONNECTIONS_PATH);
-  await waitFor(() => expect(left).toEqual([endedPath(CONNECTIONS_PATH)]));
-  expect(screen.queryByRole("heading", { name: en["connections.title"] })).toBeNull();
-  expect(calls.map((c) => c.url)).toEqual([SESSION_PATH]);
 });
