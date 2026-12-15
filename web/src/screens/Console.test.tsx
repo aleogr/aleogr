@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
-import { Console, SESSION_PATH, SIGN_OUT_PATH, endedPath } from "./Console";
+import { ThemeProvider } from "../theme/ThemeProvider";
+import { Console, PREFERENCES_PATH, SESSION_PATH, SIGN_OUT_PATH, endedPath } from "./Console";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,7 +20,9 @@ function open(path = "/console/projects/loja") {
   const left: string[] = [];
   render(
     <I18nProvider>
-      <Console path={path} leave={(to) => left.push(to)} />
+      <ThemeProvider>
+        <Console path={path} leave={(to) => left.push(to)} />
+      </ThemeProvider>
     </I18nProvider>,
   );
   return left;
@@ -54,10 +57,26 @@ test("when the service does not answer it leaves too", async () => {
   await waitFor(() => expect(left).toEqual([endedPath("/console")]));
 });
 
-test("Sign out ends the session at the service and leaves for the root", async () => {
+test("the door leads to Preferences, and the name leads back to the console", async () => {
+  service(() => Promise.resolve({ ok: true }));
+  open("/console");
+  const link = await screen.findByRole("link", { name: en["preferences.title"] });
+  expect(link.getAttribute("href")).toBe(PREFERENCES_PATH);
+  expect(screen.getByRole("link", { name: /aleogr/ }).getAttribute("href")).toBe("/console");
+});
+
+test("Preferences shows nothing before the session is confirmed", async () => {
+  service(() => Promise.resolve({ ok: false }));
+  const left = open(PREFERENCES_PATH);
+  await waitFor(() => expect(left).toEqual([endedPath(PREFERENCES_PATH)]));
+  expect(screen.queryByRole("heading", { name: en["preferences.title"] })).toBeNull();
+});
+
+test("Sign out on Preferences ends the session at the service and leaves for the root", async () => {
   const calls = service(() => Promise.resolve({ ok: true }));
-  const left = open();
-  (await screen.findByRole("button", { name: en["signout"] })).click();
+  const left = open(PREFERENCES_PATH);
+  expect(await screen.findByRole("heading", { name: en["preferences.title"] })).toBeTruthy();
+  screen.getByRole("button", { name: en["signout"] }).click();
   await waitFor(() => expect(left).toEqual(["/"]));
   expect(calls).toContainEqual({ url: SIGN_OUT_PATH, method: "POST" });
 });

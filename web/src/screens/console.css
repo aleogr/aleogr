@@ -1,0 +1,10 @@
+.console-home,
+.console-link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.console-link {
+  display: inline-flex;
+  align-items: center;
+}
