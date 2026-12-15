@@ -101,7 +101,7 @@ step 1.25, with these amounts on the table.
 | Name of the table | `gcp_billing_export_v1_` followed by the billing account's identifier: it is a setting, never written in this repository | [Export tables](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables) |
 | Columns used | `project.id`, `cost`, `currency`, `credits` (a list, each with `amount`), `usage_start_time`, `usage_end_time` | [Standard usage cost table](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables) |
 | Price of a question | Per byte read: the first 1 TiB of the month is free; each question counts at least 10 MB | [BigQuery pricing](https://cloud.google.com/bigquery/pricing) |
-| Whether the table is split by date | **Not stated**; looked at on the real table once it exists | — |
+| Whether the table is split by date | Not stated in the documentation. The real table is split by day, by the time the vendor wrote each line, and does not demand a filter on it | Seen on the real table, 15 December 2026 |
 | Where the vendor suggests keeping the export | In a project only for it. The console's own project was used, to keep one project less | [Export to BigQuery](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery) |
 
 #### Tested against the vendor (step 1.15)
@@ -111,6 +111,14 @@ only `cloud-platform.read-only`: a question (`SELECT 1`) sent to `jobs.query`
 in the console's project answered `200`, finished, with zero bytes read and
 zero charged. So the connection needs no new scope and no new consent. The
 Playground's access was taken back afterwards.
+
+On the same day, some hours after the export was turned on, the table
+existed with 1,790 lines: the vendor filled the past first (October and the
+first day of November), and the current month had not arrived yet. The
+console's question for October and for November answered amounts in BRL, and
+the two gross totals added up to the sum of `cost` over the whole table, asked
+directly of the vendor. Credits cancelled the cost of each project to within a
+few millionths, on the negative side.
 
 Answer to item 6: costs can be read with borrowed access, with a delay of about
 a day, if the operator turns the billing export on. Without the export there
