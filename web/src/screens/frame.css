@@ -1,0 +1,270 @@
+.frame {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+}
+
+.frame-side {
+  width: 248px;
+  flex: none;
+  box-sizing: border-box;
+  padding: 8px 12px 24px;
+  background: var(--md-surface-container-low);
+  border-right: 1px solid var(--md-outline-variant);
+  /* It stays in place while the screen scrolls. */
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+}
+
+.frame-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 4px 8px;
+}
+
+.frame-side ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.frame-divided {
+  border-top: 1px solid var(--md-outline-variant);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.frame-side li a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: var(--md-on-surface-variant);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.frame-side li a:hover {
+  background: var(--md-surface-container-high);
+}
+
+.frame-side li a[aria-current="page"] {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.frame-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.frame-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.frame-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 4px 8px 4px 24px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.frame-path {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.frame-path ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+}
+
+.frame-path li + li::before {
+  content: "›";
+  margin: 0 8px;
+}
+
+.frame-path li[aria-current="page"] {
+  color: var(--md-on-surface);
+  font-weight: 500;
+}
+
+.frame-path li a {
+  color: inherit;
+}
+
+.frame-up,
+.frame-here,
+.frame-read-bare,
+.frame-menu,
+.frame-close,
+.frame-scrim {
+  display: none;
+}
+
+.frame-here {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-read {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.frame-button {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+
+.frame-button:not(.frame-menu, .frame-close, .frame-up) {
+  display: inline-flex;
+}
+
+.frame-button:hover,
+.frame-button[aria-current="page"] {
+  background: var(--md-surface-container-high);
+}
+
+.frame-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 24px;
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+  font-size: 14px;
+}
+
+.frame-warning ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.frame-warning a {
+  color: inherit;
+  font-weight: 500;
+}
+
+.frame-screen {
+  flex: 1;
+}
+
+.frame-place {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+}
+
+.frame-place h1 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 16px 0 8px;
+}
+
+.frame-place p {
+  color: var(--md-on-surface-variant);
+}
+
+/* Narrow screens: the navigation becomes a panel, the path shrinks to the
+   way up and the current name, the reading time loses its label. */
+@media (max-width: 840px) {
+  .frame-side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    height: auto;
+    width: min(304px, 86vw);
+    border-right: 0;
+    border-radius: 0 16px 16px 0;
+    background: var(--md-surface-container);
+    overflow-y: auto;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform 0.2s, visibility 0.2s;
+  }
+
+  .frame-open .frame-side {
+    visibility: visible;
+    transform: none;
+  }
+
+  .frame-open .frame-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: var(--md-on-surface);
+    opacity: 0.32;
+  }
+
+  .frame-menu,
+  .frame-close,
+  .frame-up {
+    display: inline-flex;
+  }
+
+  .frame-close {
+    margin-left: auto;
+  }
+
+  .frame-top {
+    padding-left: 4px;
+  }
+
+  .frame-path ol,
+  .frame-read-label {
+    display: none;
+  }
+
+  .frame-here,
+  .frame-read-bare {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-side {
+    transition: none;
+  }
+}

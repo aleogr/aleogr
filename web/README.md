@@ -17,7 +17,7 @@ on port `8080`.
 | Path | Screen |
 |---|---|
 | `/` | The public presentation, with the sign-in |
-| `/console` | The door of the console; the frame and the dashboard arrive with the next steps |
+| `/console` and the places of the navigation | Inside the frame (layout, "The frame"): side navigation, top bar with the path, the reading time, read again and Preferences, and the warning of a connection that is down. Overview, Shared platform, Domain, Not managed and Costs open and say they arrive with the next steps |
 | `/console/connections` | Connections (layout, screen 12): each vendor's state, access and last error; connect and disconnect for the borrowed ones |
 | `/console/preferences` | Preferences: theme, language, sign out |
 

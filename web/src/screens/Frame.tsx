@@ -1,0 +1,183 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import type { Connection } from "./Connections";
+import "./frame.css";
+
+// The places across projects, in the order of the side navigation (layout,
+// "The frame"). Project, Environment, Tenant and Resource are not here: they
+// are reached by going down from the Overview.
+export const PLACES = [
+  { path: "/console", text: "place.overview", icon: "overview" },
+  { path: "/console/platform", text: "place.platform", icon: "platform", divider: true },
+  { path: "/console/domain", text: "place.domain", icon: "domain" },
+  { path: "/console/not-managed", text: "place.notManaged", icon: "notManaged" },
+  { path: "/console/costs", text: "place.costs", icon: "costs" },
+  { path: "/console/connections", text: "connections.title", icon: "connections" },
+] as const satisfies readonly { path: string; text: TextKey; icon: IconName; divider?: boolean }[];
+
+export const PREFERENCES_PATH = "/console/preferences";
+
+// One step of the path in the top bar. The last one is where the operator
+// is; the others are links back.
+export type Step = { text: string; path?: string };
+
+type IconName = "overview" | "platform" | "domain" | "notManaged" | "costs" | "connections" | "menu" | "close" | "again" | "preferences" | "back";
+
+// Drawn here, in the current color: the screen loads nothing from outside.
+const ICONS: Record<IconName, string> = {
+  overview: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  platform: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3v12c0 1.7-3.6 3-8 3s-8-1.3-8-3zM4 6c0 1.7 3.6 3 8 3s8-1.3 8-3M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  domain: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18",
+  notManaged: "M4 4h6v6H4zM14 14h6v6h-6zM14 4l6 6M20 4l-6 6M4 14l6 6M10 14l-6 6",
+  costs: "M12 3a9 9 0 100 18 9 9 0 000-18zM14.5 9.5c-.4-.9-1.3-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.200 0-2.100-.6-2.500-1.500M12 6v2M12 16v2",
+  connections: "M9 3v5M15 3v5M7 8h10v3a5 5 0 01-10 0zM12 16v5",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  close: "M6 6l12 12M18 6L6 18",
+  again: "M20 12a8 8 0 11-2.300-5.600M20 4v5h-5",
+  preferences: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+  back: "M15 5l-7 7 7 7",
+};
+
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="frame-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const down = (c: Connection) => c.status === "expired" || c.status === "unknown";
+
+// The frame: what stays fixed around every screen of the console.
+export function Frame({
+  path,
+  steps,
+  connections = [],
+  readAt,
+  onReadAgain,
+  children,
+}: {
+  path: string;
+  steps: Step[];
+  connections?: Connection[];
+  readAt?: Date | null;
+  onReadAgain?: () => void;
+  children: ReactNode;
+}) {
+  const { t, language } = useI18n();
+  const [open, setOpen] = useState(false);
+  // The panel of a narrow screen also closes with Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  const time = (value: Date | string, withDay = false) =>
+    new Intl.DateTimeFormat(language, withDay ? { dateStyle: "medium", timeStyle: "short" } : { timeStyle: "short" }).format(
+      new Date(value),
+    );
+  const here = steps[steps.length - 1];
+  const above = steps.length > 1 ? steps[steps.length - 2] : undefined;
+  const warnings = connections.filter(down);
+
+  return (
+    <div className={"frame" + (open ? " frame-open" : "")}>
+      <nav className="frame-side" aria-label={t("frame.places")}>
+        <div className="frame-brand">
+          <span className="presentation-mark" aria-hidden="true">
+            {t("app.name").charAt(0)}
+          </span>
+          <span className="presentation-name">{t("app.name")}</span>
+          <span className="presentation-kind">{t("app.kind")}</span>
+          <button type="button" className="frame-button frame-close" aria-label={t("frame.close")} onClick={() => setOpen(false)}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <ul>
+          {PLACES.map((place) => (
+            <li key={place.path} className={"divider" in place && place.divider ? "frame-divided" : undefined}>
+              <a href={place.path} aria-current={place.path === path ? "page" : undefined}>
+                <Icon name={place.icon} />
+                {t(place.text)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {open && <div className="frame-scrim" onClick={() => setOpen(false)} />}
+
+      <div className="frame-main">
+        <header className="frame-top">
+          <button
+            type="button"
+            className="frame-button frame-menu"
+            aria-label={t("frame.menu")}
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="menu" />
+          </button>
+          <nav className="frame-path" aria-label={t("frame.path")}>
+            <ol>
+              {steps.map((step, at) => (
+                <li key={at} aria-current={step === here ? "page" : undefined}>
+                  {step.path && step !== here ? <a href={step.path}>{step.text}</a> : step.text}
+                </li>
+              ))}
+            </ol>
+            {/* On a narrow screen the path is the way up and the current name. */}
+            {above?.path && (
+              <a className="frame-button frame-up" href={above.path} aria-label={t("frame.back", { place: above.text })}>
+                <Icon name="back" />
+              </a>
+            )}
+            <span className="frame-here" aria-hidden="true">
+              {here.text}
+            </span>
+          </nav>
+          {readAt && (
+            <span className="frame-read">
+              <span className="frame-read-label">{t("frame.readAt", { time: time(readAt) })}</span>
+              <span className="frame-read-bare" aria-hidden="true">
+                {time(readAt)}
+              </span>
+            </span>
+          )}
+          {onReadAgain && (
+            <button type="button" className="frame-button" aria-label={t("frame.again")} title={t("frame.again")} onClick={onReadAgain}>
+              <Icon name="again" />
+            </button>
+          )}
+          <a
+            className="frame-button"
+            href={PREFERENCES_PATH}
+            aria-label={t("preferences.title")}
+            title={t("preferences.title")}
+            aria-current={path === PREFERENCES_PATH ? "page" : undefined}
+          >
+            <Icon name="preferences" />
+          </a>
+        </header>
+
+        {warnings.length > 0 && (
+          <div className="frame-warning" role="alert">
+            <ul>
+              {warnings.map((c) => (
+                <li key={c.vendor}>
+                  {t(c.status === "expired" ? "frame.warning.expired" : "frame.warning.unknown", {
+                    vendor: t(`connections.vendor.${c.vendor}` as TextKey),
+                  })}
+                  {c.lastError && " " + t("frame.warning.since", { when: time(c.lastError.when, true) })}
+                </li>
+              ))}
+            </ul>
+            {path !== "/console/connections" && <a href="/console/connections">{t("frame.warning.link")}</a>}
+          </div>
+        )}
+
+        <div className="frame-screen">{children}</div>
+      </div>
+    </div>
+  );
+}

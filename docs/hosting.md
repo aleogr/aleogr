@@ -375,8 +375,10 @@ Checked on the hosted console on 15 December 2026 (roadmap step 1.29):
 Two slips were seen there and fixed: the sentence said after coming back
 from a vendor stayed on screen after a disconnect, and the hint to start
 with GitHub never showed, because the token in the secret store always
-counts as connected. Both fixes are covered by tests; neither was seen again
-on the hosted console before this was written.
+counts as connected. Both fixes are covered by tests and were seen on the
+hosted console after they were published: the hint and the prominent button
+with nothing borrowed, and the address cleaned after coming back from GitHub.
+The sentence going away with the next action was seen only in tests.
 
 Not seen there: a connection that expired, and a last error.
 

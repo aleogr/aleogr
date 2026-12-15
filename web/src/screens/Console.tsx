@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { useI18n } from "../i18n/I18nProvider";
-import { CONNECTIONS_PATH, Connections, type Session } from "./Connections";
+import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./Connections";
+import { Frame, PLACES, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
 import "./presentation.css";
-import "./console.css";
 
+export { PREFERENCES_PATH };
 export const SESSION_PATH = "/api/session";
 export const SIGN_OUT_PATH = "/api/auth/logout";
-export const PREFERENCES_PATH = "/console/preferences";
+const OVERVIEW_PATH = "/console";
 
 // Where the browser goes when the session is not there any more: the
 // presentation, which says why and remembers the way back.
@@ -15,9 +16,7 @@ export function endedPath(path: string): string {
   return `/?signin=ended&next=${encodeURIComponent(path)}`;
 }
 
-// The console, for now its door, the Connections screen and the Preferences
-// page: it shows nothing before the service confirms the session. The frame
-// and the other screens arrive with the next steps.
+// The console shows nothing before the service confirms the session.
 export function Console({
   path,
   search = "",
@@ -27,9 +26,7 @@ export function Console({
   search?: string;
   leave?: (to: string) => void;
 }) {
-  const { t } = useI18n();
-  const [signedIn, setSignedIn] = useState(false);
-  const [session, setSession] = useState<Session>({});
+  const [session, setSession] = useState<Session | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -37,7 +34,7 @@ export function Console({
       .then((answer) => {
         if (!current) return;
         if (!answer.ok) return leave(endedPath(path));
-        setSignedIn(true);
+        setSession({});
         // Since when and through whom, for the Connections screen.
         Promise.resolve()
           .then(() => answer.json())
@@ -51,46 +48,60 @@ export function Console({
     // The check runs once, when the console opens.
   }, []);
 
-  if (!signedIn) return null;
+  if (!session) return null;
+  return <Inside path={path} search={search} session={session} leave={leave} />;
+}
 
+// Inside the frame. The places that are not built yet open and say so.
+function Inside({
+  path,
+  search,
+  session,
+  leave,
+}: {
+  path: string;
+  search: string;
+  session: Session;
+  leave: (to: string) => void;
+}) {
+  const { t } = useI18n();
+  const reading = useConnections();
   const signOut = () => {
     fetch(SIGN_OUT_PATH, { method: "POST", credentials: "same-origin" }).finally(() => leave("/"));
   };
-  const onPreferences = path === PREFERENCES_PATH;
-  const onConnections = path === CONNECTIONS_PATH;
+
+  const place = PLACES.find((p) => p.path === path);
+  const overview: Step = { text: t("place.overview"), path: OVERVIEW_PATH };
+  let steps: Step[];
+  let screen;
+  if (path === PREFERENCES_PATH) {
+    steps = [{ text: t("preferences.title") }];
+    screen = <Preferences onSignOut={signOut} />;
+  } else if (path === CONNECTIONS_PATH) {
+    steps = [{ text: t("connections.title") }];
+    screen = <Connections reading={reading} search={search} session={session} />;
+  } else if (place) {
+    steps = [{ text: t(place.text) }];
+    screen = <Arriving heading={place.text} detail="place.arriving" />;
+  } else {
+    // Below the Overview nothing exists yet: the path leads back to it.
+    steps = [overview, { text: t("place.unknown") }];
+    screen = <Arriving heading="place.unknown" detail="place.unknown.detail" />;
+  }
 
   return (
-    <div className="presentation">
-      <header className="presentation-top">
-        <a className="presentation-brand console-home" href="/console">
-          <span className="presentation-mark" aria-hidden="true">
-            {t("app.name").charAt(0)}
-          </span>
-          <span className="presentation-name">{t("app.name")}</span>
-          <span className="presentation-kind">{t("app.kind")}</span>
-        </a>
-        <nav className="presentation-corner">
-          {!onConnections && (
-            <a className="presentation-signin console-link" href={CONNECTIONS_PATH}>
-              {t("connections.title")}
-            </a>
-          )}
-          {!onPreferences && (
-            <a className="presentation-signin console-link" href={PREFERENCES_PATH}>
-              {t("preferences.title")}
-            </a>
-          )}
-        </nav>
-      </header>
-      {onPreferences ? (
-        <Preferences onSignOut={signOut} />
-      ) : onConnections ? (
-        <Connections search={search} session={session} />
-      ) : (
-        <main className="presentation-center">
-          <p>{t("console.arriving")}</p>
-        </main>
-      )}
-    </div>
+    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={reading.readAt} onReadAgain={reading.again}>
+      {screen}
+    </Frame>
+  );
+}
+
+function Arriving({ heading, detail }: { heading: TextKey; detail: TextKey }) {
+  const { t } = useI18n();
+  return (
+    <main className="frame-place">
+      <h1>{t(heading)}</h1>
+      <p>{t(detail)}</p>
+    </main>
   );
 }

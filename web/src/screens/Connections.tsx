@@ -40,21 +40,15 @@ const down = (c: Connection) => c.status === "expired" || c.status === "unknown"
 // the secret store is not (decision 6).
 const borrowed = (c: Connection) => c.vendor !== "cloudflare";
 
-export function Connections({ search = "", session = {} }: { search?: string; session?: Session }) {
-  const { t, language } = useI18n();
+// One reading of the connections, shared by the frame (for its warning and
+// its reading time) and by this screen.
+export type Reading = { list: Connection[] | null; failed: boolean; readAt: Date | null; again(): void };
+
+export function useConnections(): Reading {
   const [list, setList] = useState<Connection[] | null>(null);
   const [readAt, setReadAt] = useState<Date | null>(null);
   const [failed, setFailed] = useState(false);
-  const [asking, setAsking] = useState<string | null>(null);
-  const [notEnded, setNotEnded] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
-  // How a connection came back from the vendor is said once: the address is
-  // cleaned, so that reading the page again does not repeat it, and the
-  // sentence goes away with the next action on this screen.
-  const [back, setBack] = useState(() => backFrom(search));
-  useEffect(() => {
-    if (back) window.history.replaceState(null, "", window.location.pathname);
-  }, []);
 
   useEffect(() => {
     let current = true;
@@ -72,6 +66,30 @@ export function Connections({ search = "", session = {} }: { search?: string; se
     };
   }, [turn]);
 
+  return { list, failed, readAt, again: () => setTurn((n) => n + 1) };
+}
+
+export function Connections({
+  reading,
+  search = "",
+  session = {},
+}: {
+  reading: Reading;
+  search?: string;
+  session?: Session;
+}) {
+  const { t, language } = useI18n();
+  const { list, failed, readAt } = reading;
+  const [asking, setAsking] = useState<string | null>(null);
+  const [notEnded, setNotEnded] = useState<string | null>(null);
+  // How a connection came back from the vendor is said once: the address is
+  // cleaned, so that reading the page again does not repeat it, and the
+  // sentence goes away with the next action on this screen.
+  const [back, setBack] = useState(() => backFrom(search));
+  useEffect(() => {
+    if (back) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
   const moment = (value: string | Date) =>
     new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
   const name = (vendor: string) => t(`connections.vendor.${vendor}` as TextKey);
@@ -83,7 +101,7 @@ export function Connections({ search = "", session = {} }: { search?: string; se
     fetch(`${CONNECTIONS_API}/${vendor}/disconnect`, { method: "POST", credentials: "same-origin" })
       .then((answer) => (answer.ok ? undefined : Promise.reject()))
       .catch(() => setNotEnded(vendor))
-      .finally(() => setTurn((n) => n + 1));
+      .finally(reading.again);
   };
 
   if (failed && !list) {
@@ -91,7 +109,7 @@ export function Connections({ search = "", session = {} }: { search?: string; se
       <main className="connections">
         <h1>{t("connections.title")}</h1>
         <p role="alert">{t("connections.unread")}</p>
-        <button type="button" className="connections-button" onClick={() => setTurn((n) => n + 1)}>
+        <button type="button" className="connections-button" onClick={reading.again}>
           {t("connections.again")}
         </button>
       </main>
