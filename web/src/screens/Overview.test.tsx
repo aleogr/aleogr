@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
-import example from "../../../docs/project.example.json";
 import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, COSTS_PATH, type CostsAnswer } from "./Costs";
 import { CLOUD_API, Overview, PROJECTS_API, joined, type CloudAnswer, type ProjectsAnswer } from "./Overview";
@@ -11,6 +10,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 const text = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
   en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+
+// The parts of docs/project.example.json the screen reads. The file itself
+// is outside web/, and the container builds web/ alone.
+const example = {
+  version: 1,
+  name: "loja",
+  displayName: "Loja do Bairro",
+  test: false,
+  environments: [
+    { name: "dev", database: { instance: "shared" }, access: "closed", address: { kind: "aleogr" }, tenants: [] },
+    { name: "uat", database: { instance: "shared" }, access: "closed", address: { kind: "aleogr" }, tenants: [{ name: "acme" }] },
+    { name: "prd", database: { instance: "own" }, access: "open", address: { kind: "own", domain: "loja.com.br" }, tenants: [{ name: "acme" }] },
+  ],
+};
 
 const connected: Connection[] = [
   { family: "repository", vendor: "github", status: "connected" },
