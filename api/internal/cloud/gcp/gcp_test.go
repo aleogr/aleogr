@@ -19,7 +19,7 @@ var ctx = context.Background()
 
 func client(v *gcptest.Vendor) *gcp.GCP {
 	return gcp.New(gcp.Config{ClientID: gcptest.ClientID, ClientSecret: gcptest.ClientSecret,
-		RedirectURL: "https://console.example/api/connections/gcp/callback", BaseURL: v.Srv.URL})
+		RedirectURL: "https://console.example/api/connections/gcp/callback", BaseURL: v.Srv.URL, BillingTable: gcptest.BillingTable})
 }
 
 func lent(v *gcptest.Vendor) family.Access { return family.Access{Token: v.Lend()} }

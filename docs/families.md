@@ -155,8 +155,19 @@ Fields by kind:
   component its label says, or to the environment as a whole. A managed box
   without those labels is shown as mislabelled; everything without the mark
   is shown apart, as not managed.
+- **Costs**: asked for a period, by the time of the usage. Each amount comes
+  in its own currency, never added to another, as what was charged, the
+  credits and the two together. A cost may belong to no box (the vendor does
+  not tie everything to one). The answer says up to when the vendor had
+  counted; the console states the delay beside every amount.
+- **Costs, grouped**: per project and environment, as the boxes are; the
+  shared platform apart, never split (decision 48); then the mislabelled
+  boxes, the boxes made outside that spent something, and what belongs to no
+  box the access sees. The total is the sum of those lines.
 - **Costs (`gcp`)**: read from the billing export, if the operator turned it
-  on; otherwise the representative declares it cannot read costs.
+  on and told the console where it is; otherwise the representative declares
+  it cannot read costs. One question is asked per reading, with a ceiling on
+  what the vendor may charge for it; nothing is written.
 
 **How AWS would fit.** A box is an account, and the hierarchy is the
 organization's units instead of folders: that is why the contract says "where

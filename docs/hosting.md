@@ -267,6 +267,37 @@ covered by tests; they were not seen again on the hosted console.
 When the console's address changes (roadmap step 1.25), the new return
 address is added to the client.
 
+## The billing export
+
+Done by the operator once (roadmap step 1.15), on 15 December 2026. No amount
+was shown on any of the vendor's screens. Loading the export is free; keeping
+and reading it is BigQuery usage, far inside what is free each month
+([facts.md](facts.md)).
+
+1. Turn the BigQuery API on in the console's own project and make the dataset
+   that receives the export, in the `US` multi-region:
+
+   ```bash
+   gcloud services enable bigquery.googleapis.com --project="$P"
+   bq --location=US mk --dataset "$P:billing_export"
+   ```
+
+2. In the Google Cloud console, "Billing", "Billing export", "Standard usage
+   cost", "Edit settings": choose the console's project and the dataset
+   `billing_export`, and save. The other exports stay off.
+
+3. When the vendor has made the table (some hours later), tell the service
+   where it is. The table's name carries the billing account, so it is typed,
+   never written here:
+
+   ```bash
+   bq ls "$P:billing_export"
+   read -r -p "Table (project.dataset.table): " T &&      gcloud run services update console --region=us-central1 --project="$P"        --update-env-vars="GCP_BILLING_EXPORT_TABLE=$T"
+   ```
+
+The account that connects to Google Cloud has to be able to read that dataset
+and to ask questions in that project; the operator, who owns both, is.
+
 ## The connection with Cloudflare
 
 Done by the operator once (roadmap step 1.14), on 15 December 2026. No amount

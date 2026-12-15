@@ -84,7 +84,14 @@ func main() {
 	// what each service accepts for reading. It may be the client of the
 	// sign-in.
 	if id, secret := os.Getenv("GCP_OAUTH_CLIENT_ID"), os.Getenv("GCP_OAUTH_CLIENT_SECRET"); public != "" && id != "" && secret != "" {
-		vendors.GCP = gcp.New(gcp.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GCPCallbackPath})
+		// Where the billing export is, when the operator turned it on. The
+		// table's name carries the billing account: it is a setting, never
+		// a value in the repository.
+		vendors.GCP = gcp.New(gcp.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GCPCallbackPath,
+			BillingTable: os.Getenv("GCP_BILLING_EXPORT_TABLE")})
+		if !vendors.GCP.CanReadCosts() {
+			log.Printf("costs cannot be read (GCP_BILLING_EXPORT_TABLE is not set, or is not project.dataset.table)")
+		}
 	} else {
 		log.Printf("the connection with Google Cloud is not configured (GCP_OAUTH_CLIENT_ID, GCP_OAUTH_CLIENT_SECRET, PUBLIC_URL)")
 	}

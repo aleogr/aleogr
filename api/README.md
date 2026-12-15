@@ -105,12 +105,14 @@ session lasts. The connection has no account name.
 |---|---|
 | `GCP_OAUTH_CLIENT_ID` | The client identifier |
 | `GCP_OAUTH_CLIENT_SECRET` | The secret that goes with it |
+| `GCP_BILLING_EXPORT_TABLE` | Optional: where the billing export is, as `project.dataset.table`. Without it costs are not read |
 
 | Path | What it does |
 |---|---|
 | `GET /api/connections/gcp/connect` | Sends the browser to Google; it comes back to `/console/connections?gcp=connected`, `cancelled` or `failed` |
 | `POST /api/connections/gcp/disconnect` | Erases the access and takes it back at Google |
 | `GET /api/cloud` | Everything read live, grouped: projects, their environments (each with its box), components and their resources; then what is mislabelled and what is not managed |
+| `GET /api/cloud/costs` | What was spent in the current month, or in `?month=2026-01`: per project and environment, the shared platform apart, then mislabelled boxes, boxes made outside and what belongs to no box; the total, up to when the vendor had counted, and the delay stated. Amounts are in millionths, each currency apart. `able: false` and the reason when the export is not set |
 | `GET /api/cloud/boxes` | Every box (project at the vendor) the access sees |
 | `GET /api/cloud/boxes/{box}/resources` | The resources of one box, the regions read and what could not be read, with the reason |
 
@@ -120,7 +122,10 @@ of variables and of secrets never come, nor what a scheduled job sends: only
 names. A region that cannot be read is named and does not hide the others.
 
 The service only reads at Google, except taking back its own access; the
-tests fail if it does anything else.
+tests fail if it does anything else. Reading costs asks one question of the
+billing export, with a ceiling of 100 MiB on what the vendor may charge for
+it; an error about costs never repeats the vendor's words, because they name
+the table.
 
 ### Cloudflare
 

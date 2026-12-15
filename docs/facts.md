@@ -90,6 +90,28 @@ step 1.25, with these amounts on the table.
 | BigQuery free per month | 10 GiB stored and 1 TiB queried | [BigQuery pricing](https://cloud.google.com/bigquery/pricing) |
 | With borrowed access | Yes: a query runs with the signed-in user's access | [jobs.query](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) |
 
+#### Read in the documentation for step 1.15
+
+| Fact | Value | Source |
+|---|---|---|
+| Scope for asking a question | `jobs.query` and `jobs.getQueryResults` accept `cloud-platform.read-only`; `jobs.insert` does not | [jobs.query](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) |
+| What the export needs first | A dataset that already exists, and the BigQuery API turned on | [Export to BigQuery](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery) |
+| Where to put the dataset | A multi-region (US or EU) is recommended; only there the export brings the current and the previous month from before it was turned on | Same page |
+| First data | "A few hours" after turning on; the months from before may take up to five days | Same page |
+| Name of the table | `gcp_billing_export_v1_` followed by the billing account's identifier: it is a setting, never written in this repository | [Export tables](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables) |
+| Columns used | `project.id`, `cost`, `currency`, `credits` (a list, each with `amount`), `usage_start_time`, `usage_end_time` | [Standard usage cost table](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables) |
+| Price of a question | Per byte read: the first 1 TiB of the month is free; each question counts at least 10 MB | [BigQuery pricing](https://cloud.google.com/bigquery/pricing) |
+| Whether the table is split by date | **Not stated**; looked at on the real table once it exists | — |
+| Where the vendor suggests keeping the export | In a project only for it. The console's own project was used, to keep one project less | [Export to BigQuery](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery) |
+
+#### Tested against the vendor (step 1.15)
+
+On 15 December 2026, in Google's OAuth Playground, with an access that had
+only `cloud-platform.read-only`: a question (`SELECT 1`) sent to `jobs.query`
+in the console's project answered `200`, finished, with zero bytes read and
+zero charged. So the connection needs no new scope and no new consent. The
+Playground's access was taken back afterwards.
+
 Answer to item 6: costs can be read with borrowed access, with a delay of about
 a day, if the operator turns the billing export on. Without the export there
 is no cost to read.
