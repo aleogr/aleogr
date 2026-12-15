@@ -104,6 +104,20 @@ vendor.
 Consequence for the layout: the button in the "Sign in" menu carries the "G"
 and follows one of the three looks. The sketch drew it as plain text.
 
+### The sign-in itself (step 1.9)
+
+Read from Google's own description of its doorkeeper, the public discovery
+document, on 2026-12-15.
+
+| Fact | Value | Source |
+|---|---|---|
+| Issuer | `https://accounts.google.com` | [Discovery document](https://accounts.google.com/.well-known/openid-configuration) |
+| Signature kind of the identity token | Only `RS256` | Same |
+| Code flow with PKCE | `code` is supported; challenge method `S256` is supported | Same |
+| Scopes | `openid`, `email`, `profile`; the console asks only `openid` | Same |
+| How the secret is sent | In the request body or in the header, both accepted | Same |
+| Whether a real sign-in with Google works end to end | **Not confirmed**: it needs a credential and an address the operator's browser reaches | — |
+
 ## Cloudflare
 
 ### Marking and recognizing DNS records

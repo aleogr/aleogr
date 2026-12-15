@@ -8,8 +8,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/aleogr/aleogr/api/internal/auth"
 	"github.com/aleogr/aleogr/api/internal/server"
 )
 
@@ -32,9 +34,22 @@ func main() {
 		log.Fatalf("reading %s: %v", dir, err)
 	}
 
+	// The sign-in comes from the service configuration. The secret and the
+	// identifiers never live in the repository.
+	signIn := auth.New(auth.Config{
+		Issuer:       os.Getenv("OIDC_ISSUER"),
+		ClientID:     os.Getenv("OIDC_CLIENT_ID"),
+		ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+		RedirectURL:  strings.TrimRight(os.Getenv("PUBLIC_URL"), "/") + auth.CallbackPath,
+	})
+	if os.Getenv("PUBLIC_URL") == "" || !signIn.Configured() {
+		log.Printf("sign-in is not configured (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, PUBLIC_URL): nobody can sign in")
+		signIn = auth.New(auth.Config{})
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           server.New(web),
+		Handler:           server.New(web, signIn),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	log.Printf("listening on %s", srv.Addr)

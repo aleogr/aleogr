@@ -81,7 +81,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1.8 | Public presentation at `/`, discreet, with the "Sign in" menu and the messages of a refused sign-in | The page opens without login; the menu opens and closes | Done |
-| 1.9 | Login with OpenID Connect (Google as provisional provider) | Login works; tests cover the refusals | To do |
+| 1.9 | Login with OpenID Connect (Google as provisional provider) | Login works; tests cover the refusals | Doing |
 | 1.10 | Only the allowed identity enters, compared by the account's internal number | Another account is refused; the number is in the service configuration, never in the repository | To do |
 | 1.11 | Session and `/console` only after login | Without a session, `/console` and the API refuse | To do |
 | 1.27 | Preferences screen: theme, language, sign out | A choice takes effect at once and is remembered in the browser; sign out ends the session | To do |

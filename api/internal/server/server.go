@@ -8,13 +8,18 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/aleogr/aleogr/api/internal/auth"
 )
 
 // New returns the handler of the service. web holds the built screen
 // (index.html and its assets); it may be nil, and then only the API answers.
-func New(web fs.FS) http.Handler {
+// signIn holds the sign-in handlers.
+func New(web fs.FS, signIn *auth.Auth) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", health)
+	mux.HandleFunc("GET "+auth.LoginPath, signIn.Login)
+	mux.HandleFunc("GET "+auth.CallbackPath, signIn.Callback)
 	mux.HandleFunc("/api/", apiNotFound)
 	if web != nil {
 		mux.Handle("/", screen(web))

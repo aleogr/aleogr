@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/aleogr/aleogr/api/internal/auth"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,7 +23,7 @@ func get(t *testing.T, h http.Handler, method, target string) *httptest.Response
 }
 
 func TestHealthAnswers(t *testing.T) {
-	rec := get(t, New(web), http.MethodGet, "/api/health")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, "/api/health")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -36,7 +37,7 @@ func TestHealthAnswers(t *testing.T) {
 }
 
 func TestUnknownAPIPathIsNotFoundInJSON(t *testing.T) {
-	rec := get(t, New(web), http.MethodGet, "/api/nothing")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, "/api/nothing")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
@@ -46,7 +47,7 @@ func TestUnknownAPIPathIsNotFoundInJSON(t *testing.T) {
 }
 
 func TestHealthRefusesOtherMethods(t *testing.T) {
-	rec := get(t, New(web), http.MethodPost, "/api/health")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodPost, "/api/health")
 	if rec.Code == http.StatusOK {
 		t.Fatal("POST /api/health answered 200")
 	}
@@ -54,7 +55,7 @@ func TestHealthRefusesOtherMethods(t *testing.T) {
 
 func TestScreenIsServed(t *testing.T) {
 	for _, target := range []string{"/", "/console", "/console/projects/loja"} {
-		rec := get(t, New(web), http.MethodGet, target)
+		rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, target)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, want 200", target, rec.Code)
 		}
@@ -65,25 +66,36 @@ func TestScreenIsServed(t *testing.T) {
 }
 
 func TestAssetIsServedAsItself(t *testing.T) {
-	rec := get(t, New(web), http.MethodGet, "/assets/app.js")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodGet, "/assets/app.js")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "console.log") {
 		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 }
 
 func TestScreenRefusesWrites(t *testing.T) {
-	rec := get(t, New(web), http.MethodPost, "/console")
+	rec := get(t, New(web, auth.New(auth.Config{})), http.MethodPost, "/console")
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
 
 func TestWithoutScreenOnlyTheAPIAnswers(t *testing.T) {
-	h := New(nil)
+	h := New(nil, auth.New(auth.Config{}))
 	if rec := get(t, h, http.MethodGet, "/api/health"); rec.Code != http.StatusOK {
 		t.Fatalf("health status = %d, want 200", rec.Code)
 	}
 	if rec := get(t, h, http.MethodGet, "/"); rec.Code != http.StatusNotFound {
 		t.Fatalf("root status = %d, want 404", rec.Code)
+	}
+}
+
+func TestSignInAnswersUnderTheAPI(t *testing.T) {
+	// Not configured here, so the service sends the browser back with the
+	// reason instead of answering "not found".
+	for _, target := range []string{auth.LoginPath, auth.CallbackPath} {
+		rec := get(t, New(nil, auth.New(auth.Config{})), http.MethodGet, target)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/?signin=failed" {
+			t.Errorf("%s: status %d, sent to %q", target, rec.Code, rec.Header().Get("Location"))
+		}
 	}
 }
