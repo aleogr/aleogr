@@ -523,8 +523,12 @@ Rules:
 - Who is already signed in and opens the root goes straight to the Overview.
 - The theme button switches among system, light and dark; the full choice is
   on Preferences.
-- The doorkeeper's rules for the look of its button are checked in roadmap
-  step 1.2. There is no logo decided.
+- The button in the menu follows the doorkeeper's branding rules (see
+  [facts.md](facts.md)): it carries the Google "G" in its own colors, on the
+  light or the dark look those rules define. Approved by the operator on the
+  real screen; the sketch drew it as plain text. It stays inside the menu, so
+  the page stays discreet.
+- There is no logo decided.
 
 ### 2. Sign-in refused (a state of the Presentation)
 
@@ -574,6 +578,5 @@ To verify during construction, because the layout depends on it:
 - What each resource reports while the shared instance is stopped.
 - The format of a version; `1.9.2` in the sketches is only an example.
 - The real list of permissions of each connection (steps 1.2 and 1.3).
-- The doorkeeper's rules for the look of its sign-in button (step 1.2).
 - No sketch was checked in a browser by the model; the operator saw them. The
   first real screens in `dev` are the check of spacing, contrast and widths.
