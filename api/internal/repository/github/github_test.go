@@ -109,7 +109,7 @@ func TestTheAccountIsTheVendorsName(t *testing.T) {
 func TestReachTellsWhatTheVendorSays(t *testing.T) {
 	v := githubtest.New(t)
 	v.Installs = []githubtest.Install{{ID: 1, Account: "operator", Selection: "selected"}, {ID: 2, Account: "example-org", Selection: "all"}}
-	got, err := client(v).Reach(ctx, v.Lend())
+	got, err := client(v).Reach(ctx, family.Access{Token: v.Lend()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestReachTellsWhatTheVendorSays(t *testing.T) {
 
 func TestReachWithoutAnyInstallationSaysNothingIsSeen(t *testing.T) {
 	v := githubtest.New(t)
-	got, err := client(v).Reach(ctx, v.Lend())
+	got, err := client(v).Reach(ctx, family.Access{Token: v.Lend()})
 	if err != nil || len(got.Accounts) != 0 || !strings.Contains(got.Sees, "not installed") {
 		t.Fatalf("got %+v, %v", got, err)
 	}

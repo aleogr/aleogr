@@ -47,6 +47,17 @@ func KindOf(err error) Kind {
 type Access struct {
 	Token       string    `json:"t"`
 	TokenEnds   time.Time `json:"te"`
-	Renewal     string    `json:"r,omitempty"` // exchanges for a new access; used once
+	Renewal     string    `json:"r,omitempty"` // exchanges for a new access
 	RenewalEnds time.Time `json:"re,omitempty"`
+	// Granted is what the vendor said the access may do, when it says so
+	// at the moment of lending.
+	Granted []string `json:"g,omitempty"`
+}
+
+// Reach says what an access lets the console see and do.
+type Reach struct {
+	Accounts []string `json:"accounts"` // whose items are seen
+	Can      []string `json:"can"`      // the permissions, as the vendor names them
+	Sees     string   `json:"sees"`     // a sentence on what is and is not seen
+	Manage   string   `json:"manage"`   // where the operator changes it, at the vendor
 }

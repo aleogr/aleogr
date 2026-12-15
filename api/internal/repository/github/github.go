@@ -198,12 +198,13 @@ func (g *GitHub) installations(ctx context.Context, token string) ([]installatio
 }
 
 // Reach tells what the access sees and may do, as the vendor says it now.
-func (g *GitHub) Reach(ctx context.Context, token string) (repository.Reach, error) {
+func (g *GitHub) Reach(ctx context.Context, access family.Access) (family.Reach, error) {
+	token := access.Token
 	list, err := g.installations(ctx, token)
 	if err != nil {
-		return repository.Reach{}, err
+		return family.Reach{}, err
 	}
-	reach := repository.Reach{Accounts: []string{}, Can: []string{},
+	reach := family.Reach{Accounts: []string{}, Can: []string{},
 		Sees: "Nothing yet: the app is not installed on any account the operator can reach."}
 	can := map[string]bool{}
 	for _, in := range list {

@@ -1,0 +1,96 @@
+// Package cloud is the contract of the cloud family (docs/families.md),
+// reading part. Each vendor is a package below it.
+package cloud
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// The labels the console knows its own things by (docs/naming.md).
+const (
+	LabelProject     = "aleogr-project"
+	LabelEnvironment = "aleogr-environment"
+	LabelComponent   = "aleogr-component"
+	LabelTenant      = "aleogr-tenant"
+	LabelManaged     = "aleogr-managed"
+)
+
+// Managed tells whether labels carry the mark of the console.
+func Managed(labels map[string]string) bool { return labels[LabelManaged] == "true" }
+
+// The kinds of resource the contract names. Anything else is Other, shown
+// with the vendor's own kind.
+const (
+	Service          = "service"
+	Job              = "job"
+	ScheduledJob     = "scheduled job"
+	StaticSite       = "static site"
+	DatabaseInstance = "database instance"
+	StorageBucket    = "storage bucket"
+	Secret           = "secret"
+	ImageRegistry    = "image registry"
+	Other            = "other"
+)
+
+// The status in common words (docs/families.md). The vendor's own word is
+// always kept beside it.
+const (
+	Fine           = "fine"
+	NeedsAttention = "needs attention"
+	Stopped        = "stopped"
+	Absent         = "absent"
+	Unknown        = "unknown"
+)
+
+// Box is where resources and billing live: a project in gcp, an account
+// in aws.
+type Box struct {
+	ID     string            `json:"id"`   // the vendor's own identifier
+	Link   string            `json:"link"` // its page at the vendor
+	Name   string            `json:"name"`
+	Where  string            `json:"where"`  // where it sits in the vendor's hierarchy
+	Status string            `json:"status"` // in common words
+	Said   string            `json:"said"`   // the vendor's own word
+	Labels map[string]string `json:"labels"`
+	// Managed means the box carries the mark of the console.
+	Managed bool      `json:"managed"`
+	ReadAt  time.Time `json:"readAt"`
+	// Properties is everything the vendor returned, as it came.
+	Properties json.RawMessage `json:"properties"`
+}
+
+// Resource is one thing inside a box.
+type Resource struct {
+	ID         string            `json:"id"`
+	Link       string            `json:"link"`
+	Kind       string            `json:"kind"`       // one of the kinds of the contract
+	VendorKind string            `json:"vendorKind"` // what the vendor calls it
+	Name       string            `json:"name"`
+	Region     string            `json:"region"`
+	Status     string            `json:"status"` // in common words
+	Said       string            `json:"said"`   // the vendor's own word
+	Labels     map[string]string `json:"labels"`
+	Managed    bool              `json:"managed"`
+	// Fields are the fields the contract names for the kind. Names of
+	// variables and of secrets may be here; values of secrets never.
+	Fields     map[string]any  `json:"fields"`
+	ReadAt     time.Time       `json:"readAt"`
+	Properties json.RawMessage `json:"properties"`
+}
+
+// NotRead is a part of a box that could not be read, and why. A box is
+// shown with what could be read; what could not is said, never hidden.
+type NotRead struct {
+	What string `json:"what"` // which kind of resource, in the vendor's words
+	Kind string `json:"kind"` // the error in common words
+	Why  string `json:"why"`
+}
+
+// Reading is what was found in one box.
+type Reading struct {
+	Resources []Resource `json:"resources"`
+	Regions   []string   `json:"regions"` // the regions that were read
+	NotRead   []NotRead  `json:"notRead"`
+	ReadAt    time.Time  `json:"readAt"`
+}

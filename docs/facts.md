@@ -101,15 +101,55 @@ is no cost to read.
 | Listing Cloud Run services | The reference lists only the full `cloud-platform` scope | [services.list](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/list) |
 | Listing Cloud SQL instances | `cloud-platform` or the SQL administration scopes; no read-only scope listed | [instances.list](https://docs.cloud.google.com/sql/docs/mysql/admin-api/rest/v1/instances/list) |
 | Searching projects | Accepts `cloud-platform.read-only` | [projects.search](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/search) |
-| Whether Cloud Run and Cloud SQL accept the read-only scope in practice | **Not confirmed**; a free test settles it | — |
 | An application in "Testing" status | Not subject to verification; the authorization expires seven days after consent when any scope beyond name, e-mail and profile is asked | [Unverified apps](https://support.google.com/cloud/answer/13464323), [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2) |
 | An application used only by its owner | Does not require verification | [Unverified apps](https://support.google.com/cloud/answer/13464323) |
 
-Consequence for the cloud family contract (step 1.3): the documentation gives
-no read-only scope for services and databases. Unless the free test shows
-otherwise, the borrowed access of delivery 1 is technically able to write, and
-"read-only" is guaranteed by the console's own code and its tests, not by the
-vendor.
+#### Tested against the vendor (step 1.13)
+
+On 15 December 2026 the operator borrowed an access with chosen scopes at
+Google's OAuth 2.0 Playground and listed each kind in the console's own
+project. Nothing was charged. A refusal names the scopes the service accepts.
+
+| Listing | With `cloud-platform.read-only` | Scopes the service accepts |
+|---|---|---|
+| Cloud Run services | Refused (`ACCESS_TOKEN_SCOPE_INSUFFICIENT`) | `cloud-platform`, `run`, `run.readonly`. With `run.readonly` the list came, complete |
+| Cloud SQL instances | Refused | `cloud-platform`, `sqlservice.admin`, `cloudsql`. No read-only one |
+| Cloud Scheduler jobs | Refused | `cloud-platform`, `cloud-scheduler`. No read-only one |
+| Secret Manager secrets | Refused | `cloud-platform` only |
+| Cloud Storage buckets | Accepted | — |
+| Artifact Registry repositories | Accepted | — |
+
+Also seen: a Cloud Run service comes with the values of its plain variables
+and, for each secret, only the name of the secret and of its version. The
+`gcloud` tool refuses to borrow an access without the full `cloud-platform`
+scope, so it cannot be used for this test.
+
+Not tested: searching projects with the read-only scope (the documentation
+says it is accepted).
+
+Consequence, agreed with the operator (decision 6): the console asks for the
+smallest scope each service accepts, and never for the full `cloud-platform`.
+For Cloud SQL and Cloud Scheduler that scope is able to write; there, "read
+only" is guaranteed by the console's own code and its tests. The secrets vault
+is not listed in delivery 1: the names of the secrets a service uses come with
+the service.
+
+#### Read in the documentation for step 1.13
+
+| Fact | Value | Source |
+|---|---|---|
+| Taking an access back | `POST https://oauth2.googleapis.com/revoke` with the token; taking back an access also takes back its renewal | [OAuth 2.0 for web server apps](https://developers.google.com/identity/protocols/oauth2/web-server) |
+| How long an access lasts | One hour; the renewal is given once (`access_type=offline`) and is not replaced at each use | same |
+| What was granted | The answer says which scopes the user granted; the user may grant fewer than asked | same |
+| Scopes not declared in the application's "Data access" | The consent shows an "unverified app" warning | [Unverified apps](https://support.google.com/cloud/answer/13464323) |
+| Cloud Run: listing services | One region at a time; "-" for every region is not accepted. Regions are listed in version 1 of the API | [services.list](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/list) |
+| Cloud SQL: a stopped instance | Its state stays `RUNNABLE`; what tells is `settings.activationPolicy` (`ALWAYS` or `NEVER`). Labels are in `settings.userLabels` | [instances](https://docs.cloud.google.com/sql/docs/mysql/admin-api/rest/v1/instances) |
+| Cloud Scheduler: a job | Has no labels. States: `ENABLED`, `PAUSED`, `DISABLED`, `UPDATE_FAILED` | [jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs) |
+| A service that is turned off in a project | Refusal with the reason `SERVICE_DISABLED` | [Errors](https://docs.cloud.google.com/apis/design/errors) |
+| Every region at once ("-") for Cloud Run jobs, Cloud Scheduler and Artifact Registry | **Not confirmed**. The representative tries it and, when refused, reads region by region |  — |
+| Whether a call with a borrowed access needs the API turned on in the console's own project | **Not confirmed**; the live check tells | — |
+| Whether the scopes asked count as sensitive or restricted for verification | **Not confirmed** | — |
+| Whether "open or closed" of a service can be read with `run.readonly` | **Not confirmed**; today the representative says "open" only when the service itself says so, and "not read" otherwise | — |
 
 ### The sign-in button
 
