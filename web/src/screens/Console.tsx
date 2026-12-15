@@ -3,10 +3,11 @@ import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./Connections";
 import { COSTS_PATH, Costs } from "./Costs";
 import { Environment, environmentAsked } from "./Environment";
-import { Overview, projectPath } from "./Overview";
+import { Overview, environmentPath, projectPath } from "./Overview";
 import { Project, projectAsked } from "./Project";
 import { Frame, PLACES, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
+import { Resource, resourceAsked, shortName } from "./Resource";
 import "./presentation.css";
 
 export { PREFERENCES_PATH };
@@ -83,6 +84,7 @@ function Inside({
   const place = PLACES.find((p) => p.path === path);
   const asked = environmentAsked(path);
   const project = projectAsked(path);
+  const resource = resourceAsked(path, search);
   const overview: Step = { text: t("place.overview"), path: OVERVIEW_PATH };
   let steps: Step[];
   let screen;
@@ -101,6 +103,17 @@ function Inside({
   } else if (asked) {
     steps = [overview, { text: asked.project, path: projectPath(asked.project) }, { text: asked.environment }];
     screen = <Environment project={asked.project} environment={asked.environment} turn={turn} />;
+  } else if (resource) {
+    // The path follows where the resource sits.
+    steps = resource.place
+      ? [
+          overview,
+          { text: resource.place.project, path: projectPath(resource.place.project) },
+          { text: resource.place.environment, path: environmentPath(resource.place.project, resource.place.environment) },
+          { text: shortName(resource.id) },
+        ]
+      : [{ text: t("place.notManaged"), path: "/console/not-managed" }, { text: shortName(resource.id) }];
+    screen = <Resource box={resource.box} id={resource.id} turn={turn} />;
   } else if (project !== null) {
     steps = [overview, { text: project }];
     screen = <Project project={project} turn={turn} />;

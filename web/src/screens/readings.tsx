@@ -59,8 +59,32 @@ export type Resource = {
   region?: string;
   status: string;
   said?: string;
+  labels?: Record<string, string>;
+  managed?: boolean;
   fields?: Record<string, unknown>;
+  readAt?: string;
+  // Everything the vendor returned, with secret values already taken out.
+  properties?: unknown;
 };
+
+// What the service leaves where it took a value out of what the vendor
+// answered (decision 43). The screens write "Value never shown" there.
+export const HIDDEN = "aleogr:value-never-shown";
+
+// Everything inside a value as pairs of path and value, in the order it
+// came: template.containers[0].image and its value.
+export function flattened(value: unknown, path = ""): [string, string][] {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return path ? [[path, "[]"]] : [];
+    return value.flatMap((inner, i) => flattened(inner, `${path}[${i}]`));
+  }
+  if (value && typeof value === "object") {
+    const pairs = Object.entries(value);
+    if (pairs.length === 0) return path ? [[path, "{}"]] : [];
+    return pairs.flatMap(([key, inner]) => flattened(inner, path ? `${path}.${key}` : key));
+  }
+  return [[path, typeof value === "string" ? value : JSON.stringify(value) ?? ""]];
+}
 
 // The sign of one status in common words. Not known has none.
 export function signOf(status: string): SignKind | null {

@@ -451,9 +451,10 @@ func (g *GCP) regional(host, version, locationsVersion, key string, to mapper) f
 	}
 }
 
-// withoutValues takes the values of variables, and what a scheduled job
-// sends, out of what the vendor
-// answered: the contract shows their names, never what they hold.
+// withoutValues takes the values of variables, what a scheduled job sends
+// and anything whose name says it is a password, a key or a token out of
+// what the vendor answered: the contract shows their names, never what
+// they hold. Where a value was, cloud.Hidden stays.
 func withoutValues(raw json.RawMessage) json.RawMessage {
 	var whole any
 	if json.Unmarshal(raw, &whole) != nil {
@@ -467,8 +468,11 @@ func withoutValues(raw json.RawMessage) json.RawMessage {
 			// names of its headers and attributes stay.
 			for _, target := range []string{"httpTarget", "appEngineHttpTarget", "pubsubTarget"} {
 				if t, ok := v[target].(map[string]any); ok {
-					delete(t, "body")
-					delete(t, "data")
+					for _, sent := range []string{"body", "data"} {
+						if _, ok := t[sent]; ok {
+							t[sent] = cloud.Hidden
+						}
+					}
 					for _, named := range []string{"headers", "attributes"} {
 						if pairs, ok := t[named].(map[string]any); ok {
 							names := make([]any, 0, len(pairs))
@@ -485,9 +489,15 @@ func withoutValues(raw json.RawMessage) json.RawMessage {
 				if list, ok := inner.([]any); ok && k == "env" {
 					for _, e := range list {
 						if variable, ok := e.(map[string]any); ok {
-							delete(variable, "value")
+							if _, ok := variable["value"]; ok {
+								variable["value"] = cloud.Hidden
+							}
 						}
 					}
+				}
+				if _, ok := inner.(string); ok && namesSecret(k) {
+					v[k] = cloud.Hidden
+					continue
 				}
 				walk(inner)
 			}
@@ -503,6 +513,19 @@ func withoutValues(raw json.RawMessage) json.RawMessage {
 		return nil
 	}
 	return clean
+}
+
+// namesSecret tells whether the name of a property says its value is a
+// password, a key or a token. Only a value written there is taken out; a
+// reference to where a secret lives is not a value.
+func namesSecret(name string) bool {
+	name = strings.ToLower(name)
+	for _, word := range []string{"password", "passwd", "privatekey", "clientsecret", "apikey"} {
+		if strings.Contains(name, word) {
+			return true
+		}
+	}
+	return strings.HasSuffix(name, "token")
 }
 
 func (g *GCP) mapAll(box string, raws []json.RawMessage, to mapper) ([]cloud.Resource, error) {

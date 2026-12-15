@@ -15,6 +15,7 @@ import {
   type ProjectsAnswer,
 } from "./Overview";
 import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
+import { resourcePath } from "./Resource";
 import { saidOf } from "./said";
 import "./signs.css";
 import "./environment.css";
@@ -215,13 +216,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           {resources.map((r) => (
             <tr key={r.id}>
               <th scope="row">
-                {r.link ? (
-                  <a href={r.link} target="_blank" rel="noreferrer">
-                    {r.name}
-                  </a>
-                ) : (
-                  r.name
-                )}
+                {inCloud ? <a href={resourcePath({ project, environment }, inCloud.box.id, r.id)}>{r.name}</a> : r.name}
               </th>
               <td>
                 {KINDS.includes(r.kind) ? t(`resource.kind.${r.kind}` as TextKey) : t("resource.kind.other")}
@@ -235,6 +230,45 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
       </table>
     </div>
   );
+
+  // The variables and secrets of a component: names only (decision 49).
+  const named = (component: string, resources: Resource[]) => {
+    const rows = resources.flatMap((r) => [
+      ...list(r.fields?.variables)
+        .map(word)
+        .filter(Boolean)
+        .map((name) => ({ key: `${r.id} variable ${name}`, name, of: r.name, secret: false })),
+      ...list(r.fields?.secrets)
+        .map(record)
+        .filter((x) => word(x.name))
+        .map((x) => ({ key: `${r.id} secret ${word(x.name)}`, name: word(x.name), of: r.name, secret: true })),
+    ]);
+    if (rows.length === 0) return null;
+    return (
+      <div className="environment-scroll environment-named" role="group" aria-label={t("environment.variables.of", { name: component })} tabIndex={0}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t("resource.variables")}</th>
+              <th scope="col">{t("environment.column.kind")}</th>
+              <th scope="col">{t("resource.column.value")}</th>
+              <th scope="col">{t("environment.column.resource")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <th scope="row">{row.name}</th>
+                <td>{t(row.secret ? "resource.kind.secret" : "resource.variable")}</td>
+                <td>{t("resource.neverShown")}</td>
+                <td>{row.of}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   // Part 5: the tenants of the file, then the ones only the cloud has.
   const tenants: Tenant[] = list(said?.tenants)
@@ -313,6 +347,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
                   </span>
                 </summary>
                 {table(t("environment.resources.of", { name: c.name }), c.resources ?? [])}
+                {named(c.name, c.resources ?? [])}
               </details>
             ))}
           </section>
