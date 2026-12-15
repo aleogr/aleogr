@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./Connections";
 import { COSTS_PATH, Costs } from "./Costs";
+import { Overview } from "./Overview";
 import { Frame, PLACES, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
 import "./presentation.css";
@@ -90,6 +91,9 @@ function Inside({
   } else if (path === COSTS_PATH) {
     steps = [{ text: t("place.costs") }];
     screen = <Costs search={search} turn={turn} />;
+  } else if (path === OVERVIEW_PATH) {
+    steps = [{ text: t("place.overview") }];
+    screen = <Overview connections={reading.list} turn={turn} />;
   } else if (place) {
     steps = [{ text: t(place.text) }];
     screen = <Arriving heading={place.text} detail="place.arriving" />;

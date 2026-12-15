@@ -56,6 +56,11 @@ export function added(lists: Money[][]): Money[] {
   return [...sums.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
+// An amount as it is written: rounded to cents, and never "-0.00".
+export function amountWritten(language: string, millionths: number, currency: string): string {
+  return new Intl.NumberFormat(language, { style: "currency", currency }).format(Math.round(millionths / 10000) / 100 + 0);
+}
+
 // One line of a table: a name and what it spent in each of the two months.
 type Line = { key: string; name: string; to?: string; note?: string; now: Money[]; before: Money[] };
 
@@ -161,8 +166,7 @@ export function Costs({ search = "", turn = 0, today = new Date() }: { search?: 
   // Zero is written in the currency of the account: the one the vendor
   // answered in either month.
   const currencies = [...new Set([...(now.total ?? []), ...(before.total ?? [])].map((m) => m.currency))].sort();
-  const amount = (millionths: number, currency: string) =>
-    new Intl.NumberFormat(language, { style: "currency", currency }).format(Math.round(millionths / 10000) / 100 + 0);
+  const amount = (millionths: number, currency: string) => amountWritten(language, millionths, currency);
   const written = (list: Money[], pick: (m: Money) => number) => {
     if (list.length > 0) return list.map((m) => amount(pick(m), m.currency)).join(" + ");
     return currencies.length > 0 ? currencies.map((c) => amount(0, c)).join(" + ") : t("costs.nothing");
