@@ -360,6 +360,26 @@ is now an address at any level, and a deeper one says so. And the vendor
 answers a token that is not valid differently on each route; one of the three
 was read as a refusal instead of an ended connection.
 
+## The Connections screen
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.29):
+
+- The three blocks showed, in order, with the count matching them.
+- GitHub and Google Cloud were each connected from the screen, through the
+  vendor's own pages, and each ended from it; ending asked first.
+- Cloudflare showed its state, how the token is kept and where it is
+  changed, with no button. No token showed.
+- "Signed in as" showed the doorkeeper and since when, and no name, number
+  or address.
+
+Two slips were seen there and fixed: the sentence said after coming back
+from a vendor stayed on screen after a disconnect, and the hint to start
+with GitHub never showed, because the token in the secret store always
+counts as connected. Both fixes are covered by tests; neither was seen again
+on the hosted console before this was written.
+
+Not seen there: a connection that expired, and a last error.
+
 ## Not done yet
 
 - Cleaning old images automatically (a cleanup policy on the image store).
