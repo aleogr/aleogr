@@ -14,6 +14,7 @@ import (
 
 	"github.com/aleogr/aleogr/api/internal/auth"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
+	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
 	"github.com/aleogr/aleogr/api/internal/family"
 	"github.com/aleogr/aleogr/api/internal/project"
 	"github.com/aleogr/aleogr/api/internal/repository"
@@ -58,11 +59,13 @@ const (
 // Vendors holds the connections of the console. The zero value works: no
 // connection is configured.
 type Vendors struct {
-	Sealer *seal.Sealer     // closes what the browser keeps; nil: a key made at start
-	GitHub *github.GitHub   // nil: not configured
-	GCP    *gcp.GCP         // nil: not configured
-	Secure bool             // the console answers on https
-	Now    func() time.Time // nil: time.Now
+	Sealer *seal.Sealer   // closes what the browser keeps; nil: a key made at start
+	GitHub *github.GitHub // nil: not configured
+	GCP    *gcp.GCP       // nil: not configured
+	// Cloudflare is not borrowed: its token lives in the secret store.
+	Cloudflare *cloudflare.Cloudflare // nil: not configured
+	Secure     bool                   // the console answers on https
+	Now        func() time.Time       // nil: time.Now
 }
 
 // lender is what every vendor that lends an access in the operator's name
@@ -125,6 +128,8 @@ type connections struct {
 	links  []*link
 	github *link
 	gcp    *link
+	// cloudflare is no link: nothing is borrowed, kept or given back.
+	cloudflare *vault
 }
 
 func newConnections(v Vendors, signIn *auth.Auth) *connections {
@@ -148,6 +153,7 @@ func newConnections(v Vendors, signIn *auth.Auth) *connections {
 		c.gcp.lender = v.GCP
 	}
 	c.links = []*link{c.github, c.gcp}
+	c.cloudflare = &vault{c: c, reader: v.Cloudflare}
 	return c
 }
 
@@ -161,6 +167,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET "+RepositoriesPath, c.repositories)
 	mux.HandleFunc("GET "+RepositoriesPath+"/{owner}/{name}/project", c.projectFile)
+	mux.HandleFunc("GET "+DNSPath, c.dns)
 	mux.HandleFunc("GET "+CloudPath, c.cloud)
 	mux.HandleFunc("GET "+CloudPath+"/boxes", c.boxes)
 	mux.HandleFunc("GET "+CloudPath+"/boxes/{box}/resources", c.resources)
@@ -385,7 +392,7 @@ func (l *link) refuse(w http.ResponseWriter, r *http.Request, err error) {
 type connection struct {
 	Family    string        `json:"family"`
 	Vendor    string        `json:"vendor"`
-	Status    string        `json:"status"` // connected, expired, not connected, not configured
+	Status    string        `json:"status"` // connected, expired, unknown, not connected, not configured
 	Account   string        `json:"account,omitempty"`
 	Kept      string        `json:"kept"`
 	Since     *time.Time    `json:"since,omitempty"`
@@ -430,6 +437,7 @@ func (c *connections) list(w http.ResponseWriter, r *http.Request) {
 	for _, l := range c.links {
 		all = append(all, l.state(w, r))
 	}
+	all = append(all, c.cloudflare.state(r))
 	writeJSON(w, http.StatusOK, map[string]any{"connections": all})
 }
 

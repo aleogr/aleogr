@@ -1,0 +1,128 @@
+package server
+
+import (
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/aleogr/aleogr/api/internal/dns"
+	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
+	"github.com/aleogr/aleogr/api/internal/family"
+)
+
+// DNSPath reads the records of the console's domain, grouped by what they
+// are for.
+const DNSPath = "/api/dns"
+
+// keptInVault is how the access of a vendor without borrowing is kept.
+const keptInVault = "A token the operator made at the vendor, kept in the secret store. The console only reads it: it is changed or ended there and at the vendor, never from this screen."
+
+// vault is the connection with a vendor whose access is a token in the
+// secret store (docs/decisions.md, decision 6). The console cannot connect
+// or disconnect it: the operator does that at the store.
+type vault struct {
+	c      *connections
+	reader *cloudflare.Cloudflare // nil: not configured
+
+	mu        sync.Mutex
+	lastError *failure
+}
+
+func (v *vault) failed(err error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.lastError = &failure{What: err.Error(), When: v.c.Now().UTC()}
+}
+
+func (v *vault) state(r *http.Request) connection {
+	conn := connection{Family: "dns", Vendor: "cloudflare", Status: "not configured", Kept: keptInVault}
+	if v.reader.Configured() {
+		conn.Status = "connected"
+		standing, err := v.reader.Check(r.Context())
+		domain, derr := "", error(nil)
+		if err == nil {
+			domain, derr = v.reader.Domain(r.Context())
+		}
+		switch {
+		case family.KindOf(err) == family.Expired && err != nil:
+			conn.Status = "expired"
+			v.failed(err)
+		case err != nil:
+			// The vendor did not say: the token may still be good.
+			conn.Status = "unknown"
+			v.failed(err)
+		case derr != nil:
+			conn.Since, conn.Until = standing.Since, until(standing.Until)
+			v.failed(derr)
+		default:
+			conn.Since, conn.Until = standing.Since, until(standing.Until)
+			reach := v.reader.Reach(domain)
+			conn.Account, conn.Reach = domain, &reach
+		}
+	}
+	v.mu.Lock()
+	conn.LastError = v.lastError
+	v.mu.Unlock()
+	return conn
+}
+
+func until(end *time.Time) string {
+	if end == nil {
+		return "no end"
+	}
+	return end.UTC().Format(time.RFC3339)
+}
+
+type recordGroup struct {
+	Purpose string       `json:"purpose"`
+	Records []dns.Record `json:"records"`
+}
+
+func (c *connections) dns(w http.ResponseWriter, r *http.Request) {
+	v := c.cloudflare
+	if !v.reader.Configured() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": string(family.NotConnected), "detail": string(family.NotConnected)})
+		return
+	}
+	domain, err := v.reader.Domain(r.Context())
+	var records []dns.Record
+	if err == nil {
+		records, err = v.reader.Records(r.Context())
+	}
+	if err != nil {
+		v.failed(err)
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		return
+	}
+	groups := make([]recordGroup, len(dns.Purposes))
+	place := map[string]int{}
+	for i, purpose := range dns.Purposes {
+		groups[i], place[purpose] = recordGroup{Purpose: purpose, Records: []dns.Record{}}, i
+	}
+	managed := 0
+	for _, record := range records {
+		i := place[record.Purpose]
+		groups[i].Records = append(groups[i].Records, record)
+		if record.Managed {
+			managed++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"domain": domain, "vendor": "cloudflare", "groups": groups,
+		"count":  map[string]int{"records": len(records), "managed": managed, "notManaged": len(records) - managed},
+		"readAt": c.Now().UTC()})
+}
+
+// statusOf is how an error in common words is answered to the screen.
+func statusOf(kind family.Kind) int {
+	switch kind {
+	case family.NotConnected, family.Expired:
+		return http.StatusConflict
+	case family.Refused:
+		return http.StatusForbidden
+	case family.NotFound:
+		return http.StatusNotFound
+	case family.TooManyCalls:
+		return http.StatusTooManyRequests
+	}
+	return http.StatusBadGateway
+}

@@ -210,7 +210,11 @@ comment is the only place to mark a record as managed by the console.
 | Fact | Value | Source |
 |---|---|---|
 | Read-only for one zone | Yes: permission "DNS Read" limited to a chosen zone | [Create a token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/), [Permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) |
-| Whether "Zone Read" is also needed | **Not confirmed**: listing records accepts "DNS Read"; finding the zone by its name was not checked | — |
+| Whether "Zone Read" is also needed | No: listing records accepts "DNS Read" or "DNS Write", and reading the domain's own details (its name) accepts "DNS Read" too. Only finding a domain by its name needs "Zone Read"; the console is given the identifier instead | [List DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/), [Zone details](https://developers.cloudflare.com/api/resources/zones/methods/get/), [List zones](https://developers.cloudflare.com/api/resources/zones/methods/list/) |
+| Asking whether a token counts | `GET /user/tokens/verify` answers `active`, `disabled` or `expired`, and the end date when there is one. It is for tokens of a user; tokens owned by an account have another address | [Verify token](https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/verify/), [Account owned tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) |
+| Listing in pages | 100 records per page by default; the answer says how many pages there are | [List DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/) |
+| A record's caching time | `1` means "automatic" | same |
+| Which status answers a token that is wrong, ended or without the permission | **Not confirmed**: no page maps them. The representative reads `401` as ended and `403` as refused; the live check of step 1.14 tells | — |
 | End date | Optional: none, 7, 30, 90 days, 1 year or custom | [Create a token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) |
 | Cost of a token | **Not confirmed**: no page states a price or says it is free | — |
 | Limit of calls | 1,200 in 5 minutes per token; beyond it every call is blocked for 5 minutes | [API limits](https://developers.cloudflare.com/fundamentals/api/reference/limits/) |
@@ -320,7 +324,6 @@ decided.
 | Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Before step 1.25, with the operator |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
-| Whether "Zone Read" is needed on the Cloudflare token | A free test in step 1.14 |
 | Cost of a Cloudflare token | When it is created, on the vendor's own screen, before confirming |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |

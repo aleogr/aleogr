@@ -194,7 +194,18 @@ Representative built first: `cloudflare`.
   Any other comment, or none, means not managed. The console writes this
   comment only from delivery 2 on; in delivery 1 it only reads it.
 - **Access (`cloudflare`)**: a token with "DNS Read" for the one domain, kept
-  in the secret store, never shown.
+  in the secret store, never shown. The operator puts it there; the console
+  only reads it. This connection has no "connect" or "disconnect": it is
+  changed at the store and ended at the vendor. Its status may also be
+  "unknown", when the vendor did not answer whether the token still counts.
+- **The domain** is told by the vendor, from the identifier in the settings;
+  the reading permission is enough for it.
+- **How the purpose is understood**, by name, type and content only. E-mail:
+  MX records, SPF, DMARC, DKIM and the like. Domain proof: certificate
+  challenges, verification texts, and text or alias records whose name starts
+  with an underscore. Project address: A, AAAA and CNAME records of the
+  domain itself or one level under it. Anything else is "other". Each record
+  says in one sentence why it was understood so.
 
 **How AWS would fit (Route 53).** Listing records fits. A record there has no
 comment and no tag of its own: that is why "managed" is an answer of the

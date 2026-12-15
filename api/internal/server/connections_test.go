@@ -15,6 +15,8 @@ import (
 	"github.com/aleogr/aleogr/api/internal/auth"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp/gcptest"
+	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
+	"github.com/aleogr/aleogr/api/internal/dns/cloudflare/cloudflaretest"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/repository/github/githubtest"
 	"github.com/aleogr/aleogr/api/internal/seal"
@@ -27,6 +29,7 @@ type hosted struct {
 	now     time.Time
 	vendor  *githubtest.Vendor
 	cloud   *gcptest.Vendor
+	dns     *cloudflaretest.Vendor
 	signIn  *auth.Auth
 	srv     *httptest.Server
 	browser *http.Client
@@ -35,7 +38,7 @@ type hosted struct {
 const validFile = "../../../docs/project.example.json"
 
 func newHosted(t *testing.T) *hosted {
-	h := &hosted{t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), cloud: gcptest.New(t)}
+	h := &hosted{t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t)}
 	clock := func() time.Time { return h.now }
 	key := []byte("a key only for this test, 32 bytes long")
 	h.signIn = auth.New(auth.Config{AllowedSubject: "42", SessionKey: key, Now: clock})
@@ -49,6 +52,8 @@ func newHosted(t *testing.T) *hosted {
 			RedirectURL: h.srv.URL + GitHubCallbackPath, WebURL: h.vendor.Srv.URL, APIURL: h.vendor.Srv.URL, Now: clock}),
 		GCP: gcp.New(gcp.Config{ClientID: gcptest.ClientID, ClientSecret: gcptest.ClientSecret,
 			RedirectURL: h.srv.URL + GCPCallbackPath, BaseURL: h.cloud.Srv.URL, Now: clock}),
+		Cloudflare: cloudflare.New(cloudflare.Config{Token: cloudflaretest.Token, ZoneID: cloudflaretest.ZoneID,
+			BaseURL: h.dns.Srv.URL, Now: clock}),
 	}))
 	jar, _ := cookiejar.New(nil)
 	h.browser = &http.Client{Jar: jar}
@@ -120,7 +125,7 @@ func (h *hosted) status() (string, connectionAnswer) {
 	h.t.Helper()
 	code, body, _ := h.call("GET", ConnectionsPath)
 	var a connectionAnswer
-	if code != 200 || json.Unmarshal([]byte(body), &a) != nil || len(a.Connections) != 2 || a.Connections[0].Vendor != "github" || a.Connections[1].Vendor != "gcp" {
+	if code != 200 || json.Unmarshal([]byte(body), &a) != nil || len(a.Connections) != 3 || a.Connections[0].Vendor != "github" || a.Connections[1].Vendor != "gcp" || a.Connections[2].Vendor != "cloudflare" {
 		h.t.Fatalf("connections: %d %s", code, body)
 	}
 	return a.Connections[0].Status, a

@@ -58,7 +58,7 @@ the sessions of the previous identity.
 ## Connections
 
 A connection is an access a vendor lends to the console in the operator's
-name (decision 6). The service keeps it in the browser, in a cookie sealed
+name (decision 6); Cloudflare is the exception, described below. The service keeps it in the browser, in a cookie sealed
 with a key derived from `SESSION_KEY`: the browser cannot read or change it,
 and nothing is stored at the service. It counts only inside the session it was
 borrowed in; signing out erases it and takes it back at the vendor.
@@ -121,6 +121,25 @@ names. A region that cannot be read is named and does not hide the others.
 
 The service only reads at Google, except taking back its own access; the
 tests fail if it does anything else.
+
+### Cloudflare
+
+Not borrowed: a token the operator made at Cloudflare with "DNS Read" for the
+one domain, kept in the secret store and read when the service starts. The
+console cannot connect or disconnect it.
+
+| Variable | What it is |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | The token, from the secret store |
+| `CLOUDFLARE_ZONE_ID` | The vendor's identifier of the domain |
+
+| Path | What it does |
+|---|---|
+| `GET /api/dns` | Every record of the domain, in four groups (domain proofs, e-mail, project addresses, other); each record says why it was put there and whether the console manages it |
+
+The connection's status is `connected`, `expired` (the vendor says the token
+ended or does not accept it), `unknown` (the vendor did not answer) or
+`not configured`.
 
 ## The project file
 
