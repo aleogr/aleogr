@@ -112,7 +112,7 @@ screen of the dashboard sits inside the frame.
 |---|---|---|---|
 | 1.30 | The frame of the console: side navigation, top bar with the path and the reading time, connection warning | Every place of the navigation opens; the path leads back; on a phone the navigation becomes a panel | Done |
 | 1.16 | Projects and environments, with test projects apart | Every project found is listed with its environments | Done |
-| 1.17 | Status specific to each resource and environment: the system always, tenants apart | The status shown matches the vendor's console | Doing |
+| 1.17 | Status specific to each resource and environment: the system always, tenants apart | The status shown matches the vendor's console | Done |
 | 1.18 | Version of each component in each environment | The version shown matches what is running | Waiting |
 | 1.19 | Every property of a resource available; secret values never shown | Any property the vendor returns can be seen; a test proves secrets are hidden | Waiting |
 | 1.20 | Not managed: boxes, loose resources, repositories without a project file and DNS records that the console does not manage are shown and marked as never touched | A resource without the labels shows, marked; a repository without a project file shows | Waiting |

@@ -436,6 +436,30 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Environment screen and the status
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.17):
+
+- On the Overview the name of the one environment led to its screen.
+- The screen showed what the project file says (how it receives versions,
+  region, access, no database, its address, no clean alias), one line in
+  "Needs attention" saying the environment was not found in the cloud, the
+  explanation that there is no resource and so no status to show, and that
+  it has no tenants. The path led back to the Overview.
+- The status was compared on a real resource, the console's own service.
+  The service answered "fine" for it, with the vendor's word beside
+  (`CONDITION_SUCCEEDED`), and the vendor's console showed the same service
+  with its sign of success. The image store beside it came as "fine" with
+  no word of the vendor: the vendor gives no status for that kind.
+
+Not seen there, because the console has created nothing in the cloud yet: an
+environment that is in the cloud, the counts on the Overview, a resource that
+needs attention or is stopped, the tenants with something dedicated, what
+was made outside in the box of an environment, and a narrow window.
+
+Seen in the same answer and left for later: the vendor refused the reading
+of jobs in one region, and the answer said so beside what was read.
+
 ## The Overview
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.16):
