@@ -189,6 +189,23 @@ Answer to item 3: confirmed. Addresses stay one level under the domain, as
 Consequence for the repository family contract (step 1.3): only a GitHub App
 gives access that the vendor itself limits to reading.
 
+### What the connection calls (step 1.12)
+
+Read in the vendor's documentation on 15 December 2026.
+
+| Fact | Value | Source |
+|---|---|---|
+| Authorizing | The browser goes to `/login/oauth/authorize` with the app's identifier, the return address, a `state` and a PKCE challenge (`S256` only); the return address must equal a "Callback URL" of the app | [Generating a user access token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) |
+| Renewing | A renewal gives a new access and a new renewal; the used one and the old access stop working; an invalid one answers `bad_refresh_token` | [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) |
+| Which repositories are seen | `GET /user/installations`, then `GET /user/installations/{id}/repositories`; up to 100 per page; the first needs no permission, the second "Metadata: read" | [Installations](https://docs.github.com/en/rest/apps/installations) |
+| Reading a file | `GET /repos/{owner}/{repo}/contents/{path}` with "Contents: read"; whole up to 1 MB; `404` when the file is not there | [Repository contents](https://docs.github.com/en/rest/repos/contents) |
+| The point in history | `GET /repos/{owner}/{repo}/commits/heads/{branch}` with the media type `application/vnd.github.sha` answers only the identifier | [Commits](https://docs.github.com/en/rest/commits/commits) |
+| Whose access it is | `GET /user` needs no permission | [Users](https://docs.github.com/en/rest/users/users) |
+| Taking an access back | `DELETE /applications/{client_id}/token`, with the app's identifier and secret; it revokes that one token and leaves the app installed | [OAuth applications](https://docs.github.com/en/rest/apps/oauth-applications) |
+| Version of the API | `2026-03-10`, sent on every call; a version is supported for at least 24 months after the next one | [API versions](https://docs.github.com/en/rest/about-the-rest-api/api-versions) |
+| Asked to slow down | `403` or `429`, with `x-ratelimit-remaining: 0` or `retry-after`; 5,000 calls an hour for the operator's account | [Rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) |
+| Registering the app | Webhooks can be turned off; "Only on this account" limits where it is installed; up to 10 callback addresses | [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) |
+
 ### Automatic tests
 
 | Fact | Value | Source |
@@ -242,5 +259,7 @@ decided.
 | Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
 | Whether "Zone Read" is needed on the Cloudflare token | A free test in step 1.14 |
 | Cost of a Cloudflare token and of registering a GitHub App | When each is created, on the vendor's own screen, before confirming |
+| What GitHub answers for the newest point of a repository with nothing in it (the documentation lists `409` without saying when) | The live check of step 1.12; the service treats `409` and `404` there as "no file" |
+| Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |

@@ -63,28 +63,40 @@ func (a *Auth) setSession(w http.ResponseWriter, value string, maxAge int) {
 
 // Session tells whether the request is signed in.
 func (a *Auth) Session(r *http.Request) SessionState {
+	state, _ := a.read(r)
+	return state
+}
+
+// SessionEnds tells when the session of a signed-in request ends. What is
+// borrowed from a vendor is tied to it, so that it ends with the session.
+func (a *Auth) SessionEnds(r *http.Request) (time.Time, bool) {
+	state, s := a.read(r)
+	return time.Unix(s.Expires, 0), state == SignedIn
+}
+
+func (a *Auth) read(r *http.Request) (SessionState, session) {
+	var s session
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
-		return SignedOut
+		return SignedOut, s
 	}
 	body, mark, ok := strings.Cut(c.Value, ".")
 	if !ok || !hmac.Equal([]byte(mark), []byte(a.sign(body))) {
-		return SignedOut
+		return SignedOut, s
 	}
-	var s session
 	raw, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil || json.Unmarshal(raw, &s) != nil {
-		return SignedOut
+		return SignedOut, s
 	}
 	// The identity must still be the allowed one: changing the
 	// configuration ends the sessions of the previous identity.
 	if !a.allowed(Identity{Subject: s.Subject}) {
-		return SignedOut
+		return SignedOut, s
 	}
 	if !a.cfg.Now().Before(time.Unix(s.Expires, 0)) {
-		return SessionEnded
+		return SessionEnded, s
 	}
-	return SignedIn
+	return SignedIn, s
 }
 
 func (a *Auth) sign(body string) string {

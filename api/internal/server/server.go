@@ -15,13 +15,16 @@ import (
 
 // New returns the handler of the service. web holds the built screen
 // (index.html and its assets); it may be nil, and then only the API answers.
-// signIn holds the sign-in handlers.
-func New(web fs.FS, signIn *auth.Auth) http.Handler {
+// signIn holds the sign-in handlers; vendors, the connections.
+func New(web fs.FS, signIn *auth.Auth, vendors Vendors) http.Handler {
 	mux := http.NewServeMux()
+	conns := newConnections(vendors, signIn)
+	conns.routes(mux)
 	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET "+auth.LoginPath, signIn.Login)
 	mux.HandleFunc("GET "+auth.CallbackPath, signIn.Callback)
-	mux.HandleFunc("POST "+LogoutPath, func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST "+LogoutPath, func(w http.ResponseWriter, r *http.Request) {
+		conns.end(w, r) // what was borrowed ends with the session
 		signIn.EndSession(w)
 		w.WriteHeader(http.StatusNoContent)
 	})

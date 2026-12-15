@@ -94,6 +94,9 @@ Representative built first: `github`.
   read", installed by the operator on the repositories chosen. The access
   token lasts eight hours and is renewed while the session lasts. Only what
   the app is installed on is seen; the Connections screen says so.
+- **Reading the file (`github`)**: from the newest point of the repository's
+  main line. Knowing which repositories have a file costs one call per
+  repository.
 
 **How AWS would fit (CodeCommit).** Listing repositories, reading a file and
 listing tags fit. There are no releases: that is why releases are a declared

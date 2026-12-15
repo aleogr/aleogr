@@ -18,7 +18,7 @@ so the dashboard shows it as Not managed and never touches it.
 | Service (Cloud Run) | `console` | At most one instance, none when unused, 512 MiB; open to the public |
 | Identity the service runs as | `console-run` | May only read the console's secrets |
 | Identity that publishes | `console-deploy` | May only send images to `console`, update services and run them as `console-run` |
-| Secret (Secret Manager) | `console-session-key` | Signs the sessions; drawn at random, never seen by anyone |
+| Secret (Secret Manager) | `console-session-key` | Signs the sessions and seals what the browser keeps of the connections; drawn at random, never seen by anyone |
 | Trust in GitHub (Workload Identity Federation) | pool `github`, provider `aleogr` | Accepts only this repository, only on `main` |
 
 Services turned on in the project: Cloud Run, Artifact Registry, Secret
@@ -130,6 +130,38 @@ Done by the operator once (roadmap step 1.31). It costs nothing.
 
 When the console's address changes (roadmap step 1.25), the new redirect
 address is added to the client and `PUBLIC_URL` is changed.
+
+## The connection with GitHub
+
+Done by the operator once (roadmap step 1.12).
+
+1. At GitHub, in the operator's own account: Settings, Developer settings,
+   GitHub Apps, New GitHub App.
+
+   | Field | Value |
+   |---|---|
+   | Callback URL | The service's address followed by `/api/connections/github/callback` |
+   | Expire user authorization tokens | On |
+   | Request user authorization (OAuth) during installation | Off |
+   | Webhook, Active | Off |
+   | Repository permissions | "Contents: Read-only" and "Metadata: Read-only"; nothing else |
+   | Where can this GitHub App be installed? | Only on this account |
+
+2. Generate a client secret there and keep it in the vault without showing
+   it, as with the sign-in secret, under the name `console-github-secret`.
+3. Put the settings on the service:
+
+   ```bash
+   gcloud run services update console --region=us-central1 --project="$P" \
+     --update-env-vars="GITHUB_APP_CLIENT_ID=CLIENT_ID" \
+     --update-secrets="GITHUB_APP_CLIENT_SECRET=console-github-secret:latest"
+   ```
+
+4. Install the app on the repositories the console should see ("Install App"
+   on the app's page). Only those show.
+
+When the console's address changes (roadmap step 1.25), the new callback
+address is added to the app.
 
 ## Not done yet
 
