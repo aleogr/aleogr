@@ -1,0 +1,227 @@
+// Package cloudflare is the representative of the DNS family at Cloudflare
+// (docs/families.md). It reads the records of one domain with a token the
+// operator made and keeps in the secret store. It only reads.
+package cloudflare
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/aleogr/aleogr/api/internal/dns"
+	"github.com/aleogr/aleogr/api/internal/family"
+)
+
+const (
+	perPage  = 100
+	maxPages = 50
+	// ManageURL is where the operator changes or ends the token.
+	ManageURL = "https://dash.cloudflare.com/profile/api-tokens"
+)
+
+// Config is what the console needs to read one domain. It comes from the
+// service's settings, never from the repository.
+type Config struct {
+	Token   string // read from the secret store when the service starts
+	ZoneID  string // the vendor's identifier of the domain
+	BaseURL string // empty: the vendor's own; the tests point it elsewhere
+	HTTP    *http.Client
+	Now     func() time.Time
+}
+
+type Cloudflare struct {
+	cfg Config
+
+	mu     sync.Mutex
+	domain string // read once from the vendor
+}
+
+var zoneID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func New(cfg Config) *Cloudflare {
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = "https://api.cloudflare.com/client/v4"
+	}
+	if cfg.HTTP == nil {
+		cfg.HTTP = &http.Client{Timeout: 20 * time.Second}
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
+	return &Cloudflare{cfg: cfg}
+}
+
+// Configured tells whether the settings are all there and well formed.
+func (c *Cloudflare) Configured() bool {
+	return c != nil && c.cfg.Token != "" && zoneID.MatchString(c.cfg.ZoneID)
+}
+
+// Domain asks the vendor which domain the settings point at. The reading
+// permission is enough for it.
+func (c *Cloudflare) Domain(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.domain != "" {
+		return c.domain, nil
+	}
+	var zone struct {
+		Name string `json:"name"`
+	}
+	if _, err := c.get(ctx, "/zones/"+c.cfg.ZoneID, &zone); err != nil {
+		return "", err
+	}
+	if zone.Name == "" {
+		return "", &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say the name of the domain"}
+	}
+	c.domain = strings.ToLower(zone.Name)
+	return c.domain, nil
+}
+
+// Standing is what the vendor says about the token itself.
+type Standing struct {
+	Since *time.Time // from when it counts, when the vendor says
+	Until *time.Time // nil: no end
+}
+
+// Check asks the vendor whether the token still counts.
+func (c *Cloudflare) Check(ctx context.Context) (Standing, error) {
+	var got struct {
+		Status    string     `json:"status"`
+		NotBefore *time.Time `json:"not_before"`
+		ExpiresOn *time.Time `json:"expires_on"`
+	}
+	if _, err := c.get(ctx, "/user/tokens/verify", &got); err != nil {
+		return Standing{}, err
+	}
+	if got.Status != "active" {
+		return Standing{}, &family.Error{Kind: family.Expired, Detail: "the vendor says the token is " + plain(got.Status)}
+	}
+	return Standing{Since: got.NotBefore, Until: got.ExpiresOn}, nil
+}
+
+// Reach says what the connection lets the console see.
+func (c *Cloudflare) Reach(domain string) family.Reach {
+	return family.Reach{Accounts: []string{domain}, Can: []string{"DNS: read the records of one domain"},
+		Sees:   "The records of " + domain + ". The token cannot tell its own permissions: they are what the operator chose when making it. The console only reads.",
+		Manage: ManageURL}
+}
+
+// Records reads every record of the domain.
+func (c *Cloudflare) Records(ctx context.Context) ([]dns.Record, error) {
+	domain, err := c.Domain(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := c.cfg.Now().UTC()
+	all := []dns.Record{}
+	for page := 1; page <= maxPages; page++ {
+		var raws []json.RawMessage
+		pages, err := c.get(ctx, "/zones/"+c.cfg.ZoneID+"/dns_records?per_page="+strconv.Itoa(perPage)+"&page="+strconv.Itoa(page), &raws)
+		if err != nil {
+			return nil, err
+		}
+		for _, raw := range raws {
+			var p struct {
+				ID      string `json:"id"`
+				Name    string `json:"name"`
+				Type    string `json:"type"`
+				Content string `json:"content"`
+				TTL     int    `json:"ttl"`
+				Proxied *bool  `json:"proxied"`
+				Comment string `json:"comment"`
+			}
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, &family.Error{Kind: family.Unavailable, Detail: "a record could not be read"}
+			}
+			r := dns.Record{ID: p.ID, Name: p.Name, Type: p.Type, Content: p.Content, TTL: p.TTL, Proxied: p.Proxied,
+				Link:   "https://dash.cloudflare.com/?to=/:account/" + url.PathEscape(domain) + "/dns/records",
+				ReadAt: now, Properties: raw}
+			if r.TTL == 1 { // the vendor's word for "automatic"
+				r.TTL = 0
+			}
+			r.Managed, r.Labels = dns.Marked(p.Comment)
+			r.Purpose, r.Why = dns.Purpose(domain, r)
+			all = append(all, r)
+		}
+		if page >= pages || len(raws) == 0 {
+			return all, nil
+		}
+	}
+	return nil, &family.Error{Kind: family.Unavailable, Detail: "the domain has more records than the console reads"}
+}
+
+// get reads one answer of the vendor into result and tells how many pages
+// there are. It is the only way out of this package, and it only reads.
+func (c *Cloudflare) get(ctx context.Context, path string, result any) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.BaseURL+path, nil)
+	if err != nil {
+		return 0, &family.Error{Kind: family.Unavailable}
+	}
+	req.Header.Set("Authorization", "Bearer "+c.cfg.Token)
+	req.Header.Set("Accept", "application/json")
+	res, err := c.cfg.HTTP.Do(req)
+	if err != nil {
+		// The error of the client may carry the address, never the token.
+		return 0, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not answer"}
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	var envelope struct {
+		Success bool            `json:"success"`
+		Result  json.RawMessage `json:"result"`
+		Errors  []struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"errors"`
+		Info struct {
+			TotalPages int `json:"total_pages"`
+		} `json:"result_info"`
+	}
+	parsed := json.Unmarshal(body, &envelope) == nil
+	if res.StatusCode != http.StatusOK || !parsed || !envelope.Success {
+		said := "the vendor answered " + strconv.Itoa(res.StatusCode)
+		if parsed && len(envelope.Errors) > 0 {
+			said += ": " + plain(envelope.Errors[0].Message)
+		}
+		kind := family.Unavailable
+		switch res.StatusCode {
+		case http.StatusUnauthorized:
+			kind = family.Expired
+		case http.StatusBadRequest:
+			// A token the vendor cannot even read is answered so.
+			if parsed && len(envelope.Errors) > 0 && (envelope.Errors[0].Code == 6003 || envelope.Errors[0].Code == 6111) {
+				kind = family.Expired
+			}
+		case http.StatusForbidden:
+			kind = family.Refused
+		case http.StatusNotFound:
+			kind = family.NotFound
+		case http.StatusTooManyRequests:
+			kind = family.TooManyCalls
+		}
+		return 0, &family.Error{Kind: kind, Detail: said}
+	}
+	if result != nil {
+		if err := json.Unmarshal(envelope.Result, result); err != nil {
+			return 0, &family.Error{Kind: family.Unavailable, Detail: "the vendor's answer could not be read"}
+		}
+	}
+	return envelope.Info.TotalPages, nil
+}
+
+// plain keeps what the vendor said short and on one line.
+func plain(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return s
+}

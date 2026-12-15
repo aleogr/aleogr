@@ -14,6 +14,7 @@ import (
 
 	"github.com/aleogr/aleogr/api/internal/auth"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
+	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/seal"
 	"github.com/aleogr/aleogr/api/internal/server"
@@ -86,6 +87,16 @@ func main() {
 		vendors.GCP = gcp.New(gcp.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GCPCallbackPath})
 	} else {
 		log.Printf("the connection with Google Cloud is not configured (GCP_OAUTH_CLIENT_ID, GCP_OAUTH_CLIENT_SECRET, PUBLIC_URL)")
+	}
+	// The connection with Cloudflare: a token the operator made, read from
+	// the secret store when the service starts, and the domain it reads.
+	if token, zone := os.Getenv("CLOUDFLARE_API_TOKEN"), os.Getenv("CLOUDFLARE_ZONE_ID"); token != "" && zone != "" {
+		vendors.Cloudflare = cloudflare.New(cloudflare.Config{Token: token, ZoneID: zone})
+		if !vendors.Cloudflare.Configured() {
+			log.Printf("the connection with Cloudflare is not configured: CLOUDFLARE_ZONE_ID is not a zone identifier")
+		}
+	} else {
+		log.Printf("the connection with Cloudflare is not configured (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID)")
 	}
 
 	srv := &http.Server{
