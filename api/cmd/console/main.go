@@ -41,10 +41,16 @@ func main() {
 		ClientID:     os.Getenv("OIDC_CLIENT_ID"),
 		ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
 		RedirectURL:  strings.TrimRight(os.Getenv("PUBLIC_URL"), "/") + auth.CallbackPath,
+
+		AllowedSubject: os.Getenv("OIDC_ALLOWED_SUBJECT"),
 	})
 	if os.Getenv("PUBLIC_URL") == "" || !signIn.Configured() {
 		log.Printf("sign-in is not configured (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, PUBLIC_URL): nobody can sign in")
 		signIn = auth.New(auth.Config{})
+	}
+
+	if os.Getenv("OIDC_ALLOWED_SUBJECT") == "" {
+		log.Printf("no allowed identity (OIDC_ALLOWED_SUBJECT): every sign-in is refused")
 	}
 
 	srv := &http.Server{
