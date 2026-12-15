@@ -116,7 +116,7 @@ document, on 2026-12-15.
 | Code flow with PKCE | `code` is supported; challenge method `S256` is supported | Same |
 | Scopes | `openid`, `email`, `profile`; the console asks only `openid` | Same |
 | How the secret is sent | In the request body or in the header, both accepted | Same |
-| Whether a real sign-in with Google works end to end | **Not confirmed**: it needs a credential and an address the operator's browser reaches | — |
+| Whether a real sign-in with Google works end to end | **Not confirmed**; settled in roadmap step 1.31, on the hosted console | — |
 
 ## Cloudflare
 

@@ -23,6 +23,7 @@ name and no e-mail address.
 | `OIDC_CLIENT_ID` | The identifier the doorkeeper gave to the console |
 | `OIDC_CLIENT_SECRET` | The secret that goes with it |
 | `PUBLIC_URL` | The console's own public address, for example `https://console.example` |
+| `OIDC_ALLOWED_SUBJECT` | The one account that may enter: its subject number at the doorkeeper |
 
 The doorkeeper must allow the return address `PUBLIC_URL` + `/api/auth/callback`.
 These values live in the service configuration, never in the repository.
@@ -30,3 +31,9 @@ Without them the service runs and nobody can sign in.
 
 A sign-in that does not work sends the browser to `/?signin=failed`; the
 reason goes to the service log only.
+
+Only the account whose subject number equals `OIDC_ALLOWED_SUBJECT` enters. It
+is compared by that number, never by e-mail address. Any other account lands on
+`/?signin=refused`, and the service log names the refused subject number: that
+is how the operator finds the number of their own account the first time.
+Without the variable every sign-in is refused.

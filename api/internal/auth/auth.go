@@ -36,6 +36,7 @@ const (
 	pathAfterSignIn = "/console"
 	pathCancelled   = "/"
 	pathFailed      = "/?signin=failed"
+	pathRefused     = "/?signin=refused"
 )
 
 // Config says who the doorkeeper is and how the console presents itself to
@@ -45,6 +46,10 @@ type Config struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURL  string // the public address of CallbackPath
+
+	// AllowedSubject is the one account that may enter: its internal subject
+	// number at the issuer, never an e-mail address. Empty: nobody enters.
+	AllowedSubject string
 
 	HTTP *http.Client     // nil: a client with a short timeout
 	Now  func() time.Time // nil: time.Now
@@ -61,8 +66,8 @@ type Identity struct {
 type Auth struct {
 	cfg Config
 
-	// OnSignIn runs after a sign-in was proven. It decides what the proven
-	// identity may do and answers the request.
+	// OnSignIn runs after a sign-in was proven and the identity is the
+	// allowed one. It answers the request.
 	OnSignIn func(w http.ResponseWriter, r *http.Request, who Identity)
 
 	mu        sync.Mutex
@@ -178,7 +183,21 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if !a.allowed(who) {
+		// The log names the subject so the operator can find the number of
+		// their own account. The browser learns nothing about who may enter.
+		log.Printf("sign-in refused: subject %q is not the allowed identity", who.Subject)
+		http.Redirect(w, r, pathRefused, http.StatusSeeOther)
+		return
+	}
 	a.OnSignIn(w, r, who)
+}
+
+// allowed tells whether who is the one identity that may enter. The issuer
+// was already proven to be the configured one.
+func (a *Auth) allowed(who Identity) bool {
+	want := a.cfg.AllowedSubject
+	return want != "" && subtle.ConstantTimeCompare([]byte(who.Subject), []byte(want)) == 1
 }
 
 // fail logs the reason for the operator and tells the browser only that it

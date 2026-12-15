@@ -118,6 +118,7 @@ type console struct {
 	srv     *httptest.Server
 	browser *http.Client
 	who     *Identity
+	auth    *Auth
 }
 
 func newConsole(t *testing.T, d *doorkeeper) *console {
@@ -130,7 +131,10 @@ func newConsole(t *testing.T, d *doorkeeper) *console {
 		ClientID:     "the-console",
 		ClientSecret: "the-secret",
 		RedirectURL:  c.srv.URL + CallbackPath,
+
+		AllowedSubject: "1234567890",
 	})
+	c.auth = a
 	a.OnSignIn = func(w http.ResponseWriter, r *http.Request, who Identity) {
 		c.who = &who
 		http.Redirect(w, r, "/console", http.StatusSeeOther)
@@ -315,5 +319,52 @@ func TestADoorkeeperWithAnotherNameIsRefused(t *testing.T) {
 	a.Login(w, httptest.NewRequest("GET", LoginPath, nil))
 	if got := w.Result().Header.Get("Location"); !strings.HasPrefix(got, "/?signin=failed") {
 		t.Fatalf("sent to %q", got)
+	}
+}
+
+func TestAnotherAccountIsRefused(t *testing.T) {
+	d := newDoorkeeper(t)
+	d.subject = "999" // a real account, proven by the doorkeeper, but not the operator's
+	c := newConsole(t, d)
+	if got := c.signIn(t); got != "/?signin=refused" {
+		t.Errorf("landed on %q, want /?signin=refused", got)
+	}
+	if c.who != nil {
+		t.Errorf("another account entered: %+v", c.who)
+	}
+}
+
+func TestAnAccountThatOnlyLooksLikeTheAllowedOneIsRefused(t *testing.T) {
+	for _, subject := range []string{"12345678901", "123456789", " 1234567890", "1234567890 "} {
+		d := newDoorkeeper(t)
+		d.subject = subject
+		c := newConsole(t, d)
+		if got := c.signIn(t); got != "/?signin=refused" || c.who != nil {
+			t.Errorf("subject %q: landed on %q, identity %+v", subject, got, c.who)
+		}
+	}
+}
+
+func TestWithNoAllowedIdentityNobodyEnters(t *testing.T) {
+	d := newDoorkeeper(t)
+	c := newConsole(t, d)
+	c.auth.cfg.AllowedSubject = ""
+	d.subject = ""
+	if got := c.signIn(t); got == "/console" || c.who != nil {
+		t.Errorf("an empty subject entered: landed on %q", got)
+	}
+	d.subject = "1234567890"
+	if got := c.signIn(t); got != "/?signin=refused" || c.who != nil {
+		t.Errorf("landed on %q, identity %+v", got, c.who)
+	}
+}
+
+func TestTheEmailAddressNeverDecides(t *testing.T) {
+	d := newDoorkeeper(t)
+	d.subject = "999"
+	d.change = func(c map[string]any) { c["email"] = "1234567890" }
+	c := newConsole(t, d)
+	if got := c.signIn(t); got != "/?signin=refused" || c.who != nil {
+		t.Errorf("landed on %q, identity %+v", got, c.who)
 	}
 }
