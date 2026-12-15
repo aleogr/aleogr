@@ -206,3 +206,14 @@ test("Costs opens inside the frame, and reading again reads the costs again", as
   await waitFor(() => expect(calls.filter((c) => c.url === "/api/cloud/costs").length).toBe(2));
   expect(calls.filter((c) => c.url === CONNECTIONS_API).length).toBe(2);
 });
+
+test("the Overview opens at /console, and reading again reads its three readings again", async () => {
+  const calls = service(signedIn);
+  open("/console");
+  expect(await screen.findByRole("heading", { name: en["place.overview"], level: 1 })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: en["overview.projects"], level: 2 })).toBeTruthy();
+  const read = (url: string) => calls.filter((c) => c.url === url).length;
+  await waitFor(() => expect(["/api/projects", "/api/cloud", "/api/cloud/costs"].map(read)).toEqual([1, 1, 1]));
+  fireEvent.click(screen.getByRole("button", { name: en["frame.again"] }));
+  await waitFor(() => expect(["/api/projects", "/api/cloud", "/api/cloud/costs"].map(read)).toEqual([2, 2, 2]));
+});

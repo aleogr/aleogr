@@ -85,6 +85,7 @@ Without them the service runs and the connection shows as not configured.
 | `POST /api/connections/github/disconnect` | Erases the access and takes it back at GitHub; the app stays installed |
 | `GET /api/repositories` | Every repository seen; `managed` says whether it has a project file |
 | `GET /api/repositories/{owner}/{name}/project` | The project file, the point in history it was read from, whether it is valid and, if not, each problem: where and what |
+| `GET /api/projects` | Every project: each repository with a project file, and the file with what is wrong in it; then the repositories whose file could not be read, and how many repositories have no file |
 
 Errors come in the common words of [families.md](../docs/families.md):
 `not connected` and `expired` (`409`), `refused` (`403`), `not found` (`404`),

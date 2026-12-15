@@ -1,0 +1,190 @@
+.overview {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  box-sizing: border-box;
+}
+
+.overview h1 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 16px 0;
+}
+
+.overview h2 {
+  font-size: 20px;
+  font-weight: 500;
+  margin: 32px 0 8px;
+}
+
+.overview-about {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+  margin: 4px 0 12px;
+}
+
+.overview-small {
+  display: block;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+/* Part 1: four short items, each a link to its place. */
+.overview-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.overview-summary a {
+  display: block;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+  text-decoration: none;
+}
+
+.overview-summary a:hover {
+  background: var(--md-surface-container-high);
+}
+
+.overview-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-primary);
+}
+
+.overview-value {
+  display: block;
+  font-size: 16px;
+  margin: 2px 0;
+}
+
+/* Part 2: one line each. */
+.overview-attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.overview-attention li {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  overflow-wrap: anywhere;
+}
+
+.overview-attention li:last-child {
+  border-bottom: 0;
+}
+
+/* The signs differ in shape: a triangle asks for attention, a hollow
+   circle is stopped or absent. */
+.overview-sign {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.overview-sign-attention {
+  fill: var(--md-error);
+}
+
+.overview-sign-absent {
+  fill: none;
+  stroke: var(--md-outline);
+  stroke-width: 1.5;
+}
+
+/* Parts 3 and 4: one block per project. */
+.overview-project {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  margin-bottom: 16px;
+  padding: 0 16px;
+}
+
+.overview-project summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+
+.overview-project h3 {
+  display: inline;
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0 12px 0 4px;
+}
+
+.overview-chips {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+.overview-chips span + span::before {
+  content: "·";
+  margin: 0 6px;
+}
+
+/* On a narrow screen the table scrolls sideways inside its block. */
+.overview-scroll {
+  overflow-x: auto;
+  margin: 0 -16px;
+  border-top: 1px solid var(--md-outline-variant);
+  border-radius: 0 0 12px 12px;
+}
+
+.overview table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.overview th,
+.overview td {
+  padding: 10px 16px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.overview tbody tr:last-child th,
+.overview tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.overview thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.overview tbody th {
+  font-weight: 500;
+}
+
+.overview .overview-amount,
+.overview thead th:last-child:nth-child(6) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .overview {
+    padding: 16px 12px 48px;
+  }
+}

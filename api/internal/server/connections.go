@@ -167,6 +167,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET "+RepositoriesPath, c.repositories)
 	mux.HandleFunc("GET "+RepositoriesPath+"/{owner}/{name}/project", c.projectFile)
+	mux.HandleFunc("GET "+ProjectsPath, c.projects)
 	mux.HandleFunc("GET "+DNSPath, c.dns)
 	mux.HandleFunc("GET "+CloudPath, c.cloud)
 	mux.HandleFunc("GET "+CostsPath, c.costs)
@@ -483,18 +484,7 @@ func (c *connections) projectFile(w http.ResponseWriter, r *http.Request) {
 		c.github.refuse(w, r, err)
 		return
 	}
-	answer := projectFile{Problems: []project.Problem{}, ReadAt: c.Now().UTC()}
-	if file != nil {
-		answer.Found, answer.Commit, answer.Link, answer.ReadAt = true, file.Commit, file.Link, file.ReadAt
-		if found := project.Check(file.Content); len(found) > 0 {
-			answer.Problems = found
-		} else {
-			answer.Valid = true
-		}
-		if json.Valid(file.Content) {
-			answer.Content = file.Content
-		}
-	}
+	answer := checked(file, c.Now().UTC())
 	writeJSON(w, http.StatusOK, answer)
 }
 
