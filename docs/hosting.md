@@ -382,6 +382,24 @@ The sentence going away with the next action was seen only in tests.
 
 Not seen there: a connection that expired, and a last error.
 
+## The frame of the console
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.30):
+
+- Each of the six places of the navigation opened at its own address, with
+  the place marked in the navigation and named in the top bar.
+- An address that does not exist showed "Not found" inside the frame, with a
+  path of two steps; the first step led back to the overview.
+- The top bar showed when the reading was made, and its last control opened
+  Preferences.
+- In a narrow window the navigation went away, a menu button opened it as a
+  panel over the screen, and the top bar kept only the time.
+- With the page scrolled the navigation stayed in place; the top bar went up
+  with the page.
+
+Not seen there: the panel closing (button, Escape, click outside), reading
+again, and the warning, which shows only when a connection is down.
+
 ## Not done yet
 
 - Cleaning old images automatically (a cleanup policy on the image store).
