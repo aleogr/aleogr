@@ -145,14 +145,18 @@ Stated from memory or not yet proven. Check each one before building on it.
    Also whether access can be blocked per tenant address when one service
    answers all tenants; if it cannot, the guest list per tenant stays reserved,
    like the dedicated tenant.
-3. Cloudflare's free certificate covers `*.domain` (one level).
+3. Cloudflare's free certificate covers `*.domain` (one level). **Checked:
+   confirmed; see [facts.md](facts.md).**
 4. Cloud Run publishes a test revision of a service at no cost while idle.
-5. Merging by rebase on GitHub loses the commit signature.
+5. Merging by rebase on GitHub loses the commit signature. **Checked:
+   confirmed; see [facts.md](facts.md).**
 6. Whether the cloud lets costs be read with borrowed access, and with what
-   delay.
+   delay. **Checked: possible through the billing export, with about a day of
+   delay; see [facts.md](facts.md).**
 7. A scheduled job costs nothing while it is not running.
 8. Which web libraries implement Material Design 3 today, how complete and
    maintained each one is, and whether any brings Material 3 Expressive.
+   **Checked: see [facts.md](facts.md); the choice is made in step 1.7.**
 
 ## Open points
 
