@@ -253,3 +253,10 @@ test("a resource that is not managed sits under Not managed", async () => {
   const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
   expect(path.getByRole("link", { name: en["place.notManaged"] }).getAttribute("href")).toBe("/console/not-managed");
 });
+
+test("Not managed opens its own screen inside the frame", async () => {
+  service(signedIn);
+  open("/console/not-managed");
+  expect(await screen.findByRole("heading", { name: en["place.notManaged"], level: 1 })).toBeTruthy();
+  expect(await screen.findByText(en["notManaged.about"])).toBeTruthy();
+});
