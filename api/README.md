@@ -116,7 +116,8 @@ session lasts. The connection has no account name.
 
 Read today: Cloud Run services and jobs, Cloud Scheduler jobs, Cloud SQL
 instances, Cloud Storage buckets and Artifact Registry repositories. Values
-of variables and of secrets never come: only names.
+of variables and of secrets never come, nor what a scheduled job sends: only
+names. A region that cannot be read is named and does not hide the others.
 
 The service only reads at Google, except taking back its own access; the
 tests fail if it does anything else.
