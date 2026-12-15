@@ -4,7 +4,6 @@ import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
 import {
   CLOUD_API,
-  DOMAIN,
   PROJECTS_API,
   list,
   projectName,
@@ -15,7 +14,8 @@ import {
   type CloudEnvironment,
   type ProjectsAnswer,
 } from "./Overview";
-import { Sign, counted, signOf, summarized, useRead, type Counted, type Resource, type Stopped } from "./readings";
+import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
+import { saidOf } from "./said";
 import "./signs.css";
 import "./environment.css";
 
@@ -103,36 +103,25 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
     );
   }
 
-  const address = record(said?.address);
-  const base = word(address.kind) === "own" ? word(address.domain) : word(address.kind) === "aleogr" ? `${project}-${environment}.${DOMAIN}` : "";
-  const versions = record(said?.versions);
+  const says = said ? saidOf(t, project, environment, said) : null;
   const cost = costs.state === "read" && costs.answer.able ? costs.answer : null;
   const spent = cost?.projects?.find((p) => p.name === project)?.environments.find((e) => e.name === environment)?.costs;
   const zero = (cost?.total ?? []).map((m) => ({ ...m, net: 0 }));
   const amounts = spent && spent.length > 0 ? spent : zero;
 
+  // One version when every program runs the same; otherwise "Mixed".
+  const versionSaid = (versions: string[]) =>
+    versions.length === 0 ? t("version.none") : versions.length === 1 ? versions[0] : t("version.mixed", { count: versions.length });
+
   // Part 1: the properties, as name and value pairs.
   const properties: [string, ReactNode][] = [];
-  if (said) {
-    const source = word(versions.source);
-    properties.push([
-      t("environment.versions"),
-      source === "promoted"
-        ? t(versions.confirm === true ? "environment.versions.promoted.confirm" : "environment.versions.promoted", { from: word(versions.from) })
-        : source === "latest"
-          ? t("environment.versions.latest")
-          : t("overview.unknown"),
-    ]);
-    properties.push([t("environment.region"), word(said.region) || t("overview.unknown")]);
-    const access = word(said.access);
-    properties.push([t("environment.access"), access === "open" || access === "closed" ? t(`environment.access.${access}`) : t("overview.unknown")]);
-    const instance = word(record(said.database).instance);
-    properties.push([
-      t("overview.column.database"),
-      said.database === null ? t("overview.database.none") : instance === "shared" || instance === "own" ? t(`overview.database.${instance}`) : t("overview.unknown"),
-    ]);
-    properties.push([t("overview.column.address"), base || t("overview.unknown")]);
-    properties.push([t("environment.alias"), said.alias === true ? t("environment.alias.yes", { address: `${project}.${DOMAIN}` }) : t("environment.alias.no")]);
+  if (says) {
+    properties.push([t("environment.versions"), says.versions]);
+    properties.push([t("environment.region"), says.region]);
+    properties.push([t("environment.access"), says.access]);
+    properties.push([t("overview.column.database"), says.database]);
+    properties.push([t("overview.column.address"), says.address]);
+    properties.push([t("environment.alias"), says.alias]);
   }
   if (cost) {
     properties.push([
@@ -141,6 +130,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
     ]);
   }
   if (inCloud) {
+    properties.push([t("overview.column.version"), versionSaid(versionsOf(systemOf(inCloud)))]);
     properties.push([
       t("environment.box"),
       inCloud.box.link ? (
@@ -195,6 +185,8 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
   const details = (r: Resource) => {
     const f = r.fields ?? {};
     const lines: string[] = [];
+    const images = word(f.version);
+    if (images) lines.push(t("environment.detail.version", { version: versionsOf([r]).join(", ") || t("version.none"), image: images }));
     if (r.region) lines.push(t("environment.detail.region", { value: r.region }));
     const addresses = list(f.addresses).map(word).filter(Boolean);
     if (addresses.length > 0) lines.push(t("environment.detail.address", { value: addresses[0] }));
@@ -251,7 +243,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
     .map((x) => ({
       name: word(x.name),
       inFile: true,
-      address: !base ? null : word(address.kind) === "own" ? `${word(x.name)}.${base}` : `${word(x.name)}-${base}`,
+      address: says?.tenant(word(x.name)) ?? null,
       services: word(x.services),
       database: word(x.database),
       resources: dedicated.find((d) => d.name === word(x.name))?.resources ?? [],
@@ -315,7 +307,10 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
               <details key={c.name} className="environment-component" open>
                 <summary>
                   <h3>{c.name}</h3>
-                  <span className="environment-chips">{summary(counted(c.resources ?? []))}</span>
+                  <span className="environment-chips">
+                    {summary(counted(c.resources ?? []))}
+                    <span className="environment-version">{t("version.of", { version: versionSaid(versionsOf(c.resources ?? [])) })}</span>
+                  </span>
                 </summary>
                 {table(t("environment.resources.of", { name: c.name }), c.resources ?? [])}
               </details>

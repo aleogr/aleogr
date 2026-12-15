@@ -131,7 +131,7 @@
 
 .overview table {
   width: 100%;
-  min-width: 640px;
+  min-width: 720px;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -161,7 +161,7 @@
 }
 
 .overview .overview-amount,
-.overview thead th:last-child:nth-child(6) {
+.overview thead th:last-child:nth-child(7) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

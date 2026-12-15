@@ -96,3 +96,30 @@ export function summarized(c: Counted): Summary {
   if (c.stopped > 0) return { sign: "absent", key: "stopped", unknown: c.unknown };
   return { sign: null, key: "unknown", unknown: 0 };
 }
+
+// How the version of a program is written: the tag of its image or, when
+// the image is named by its content, the start of that name. The whole
+// reference stays on the screen of the environment.
+export function versionWritten(image: string): string {
+  const last = image.slice(image.lastIndexOf("/") + 1);
+  const digest = last.indexOf("@");
+  if (digest >= 0) return last.slice(digest + 1).replace(/^sha256:/, "").slice(0, 12);
+  const tag = last.indexOf(":");
+  const version = tag >= 0 ? last.slice(tag + 1) : "";
+  // A tag that is a whole commit is cut like the vendors cut it.
+  return /^[0-9a-f]{40}$/.test(version) ? version.slice(0, 7) : version;
+}
+
+// The versions running among some resources: one when every program runs
+// the same, several when they are mixed, none when nothing runs a program.
+export function versionsOf(resources: Resource[]): string[] {
+  const all = new Set<string>();
+  for (const r of resources) {
+    const images = typeof r.fields?.version === "string" ? r.fields.version : "";
+    for (const image of images.split(", ")) {
+      const version = versionWritten(image);
+      if (version) all.add(version);
+    }
+  }
+  return [...all].sort();
+}
