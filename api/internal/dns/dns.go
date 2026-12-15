@@ -94,11 +94,27 @@ func Purpose(domain string, r Record) (string, string) {
 		return DomainProof, "It proves to a service that the domain belongs to its owner."
 	case strings.HasPrefix(first, "_") && (kind == "TXT" || kind == "CNAME"):
 		return DomainProof, "Its name starts with an underscore: a service asked for it to check the domain."
-	case (kind == "A" || kind == "AAAA" || kind == "CNAME") && len(labels) == 1:
-		if under == "" {
+	case (kind == "A" || kind == "AAAA" || kind == "CNAME") && !hidden(labels):
+		switch {
+		case under == "":
 			return ProjectAddress, "It is the address of the domain itself."
+		case len(labels) == 1:
+			return ProjectAddress, "It is an address one level under the domain."
 		}
-		return ProjectAddress, "It is an address one level under the domain."
+		// Deeper than the single level the console's own names use; it is
+		// an address all the same.
+		return ProjectAddress, "It is an address under " + strings.Join(labels[1:], ".") + "." + domain + ", deeper than the one level the console uses."
 	}
 	return Other, "The console does not know what this record is for."
+}
+
+// hidden tells whether any part of a name starts with an underscore: such
+// names serve a service, not a visitor.
+func hidden(labels []string) bool {
+	for _, l := range labels {
+		if strings.HasPrefix(l, "_") {
+			return true
+		}
+	}
+	return false
 }

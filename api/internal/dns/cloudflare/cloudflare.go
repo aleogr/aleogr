@@ -202,6 +202,11 @@ func (c *Cloudflare) get(ctx context.Context, path string, result any) (int, err
 			}
 		case http.StatusForbidden:
 			kind = family.Refused
+			// Reading the zone with a token that is not valid is answered
+			// 403 with this code, not 401 (seen on 15 Dec 2026).
+			if parsed && len(envelope.Errors) > 0 && envelope.Errors[0].Code == 9109 {
+				kind = family.Expired
+			}
 		case http.StatusNotFound:
 			kind = family.NotFound
 		case http.StatusTooManyRequests:

@@ -214,10 +214,21 @@ comment is the only place to mark a record as managed by the console.
 | Asking whether a token counts | `GET /user/tokens/verify` answers `active`, `disabled` or `expired`, and the end date when there is one. It is for tokens of a user; tokens owned by an account have another address | [Verify token](https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/verify/), [Account owned tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) |
 | Listing in pages | 100 records per page by default; the answer says how many pages there are | [List DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/) |
 | A record's caching time | `1` means "automatic" | same |
-| Which status answers a token that is wrong, ended or without the permission | **Not confirmed**: no page maps them. The representative reads `401` as ended and `403` as refused; the live check of step 1.14 tells | — |
+| Which status answers a token that is not valid | One per route: `401` with code `1000` on the token check, `401` with code `10000` on the records, `403` with code `9109` on the domain's details. The representative reads all three as ended | Asked with a made-up token on 15 Dec 2026 |
+| Which status answers a real token that ended or lacks the permission | **Not confirmed**: no page maps them and the live check had no such token. The representative reads `401` as ended and any other `403` as refused | — |
 | End date | Optional: none, 7, 30, 90 days, 1 year or custom | [Create a token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) |
-| Cost of a token | **Not confirmed**: no page states a price or says it is free | — |
+| Cost of a token | No amount is shown on any screen while one is made; no page states a price | Seen when the token of step 1.14 was made |
 | Limit of calls | 1,200 in 5 minutes per token; beyond it every call is blocked for 5 minutes | [API limits](https://developers.cloudflare.com/fundamentals/api/reference/limits/) |
+
+### Seen in the live check of step 1.14
+
+| Fact | Seen |
+|---|---|
+| Where a token is made | "Create token", "Start from scratch", "Start with a Zone policy"; then "Specific zone", the domain, and under "DNS & Zones" the line "DNS", box "Read". The older names on the documentation page ("Create Custom Token") are not on the screen |
+| "DNS Read" alone | Enough for the token check, the domain's name and every record |
+| A token with no end | The check answers `active` with no end date |
+| A record's text content | Comes inside double quotes, as stored |
+| Comments on records made before the console | The previous platform wrote its own comment; it is not the console's mark, so those records are "not managed" |
 
 ### The free certificate (item 3 of "To verify during construction")
 
@@ -324,7 +335,6 @@ decided.
 | Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Before step 1.25, with the operator |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
-| Cost of a Cloudflare token | When it is created, on the vendor's own screen, before confirming |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |

@@ -64,7 +64,16 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 	case v.Fail != 0:
 		answer(w, v.Fail, nil, nil, 0, "the vendor is not well")
 	case v.Revoked || r.Header.Get("Authorization") != "Bearer "+Token:
-		answer(w, http.StatusUnauthorized, nil, nil, 1000, "Invalid API Token")
+		// What the vendor answered to a made-up token on 15 Dec 2026: each
+		// route has its own status and code.
+		switch {
+		case r.URL.Path == "/user/tokens/verify":
+			answer(w, http.StatusUnauthorized, nil, nil, 1000, "Invalid API Token")
+		case strings.HasSuffix(r.URL.Path, "/dns_records"):
+			answer(w, http.StatusUnauthorized, nil, nil, 10000, "Authentication error")
+		default:
+			answer(w, http.StatusForbidden, nil, nil, 9109, "Invalid access token")
+		}
 	case r.URL.Path == "/user/tokens/verify":
 		status := v.Status
 		if status == "" {

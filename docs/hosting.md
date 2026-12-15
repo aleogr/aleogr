@@ -267,6 +267,67 @@ covered by tests; they were not seen again on the hosted console.
 When the console's address changes (roadmap step 1.25), the new return
 address is added to the client.
 
+## The connection with Cloudflare
+
+Done by the operator once (roadmap step 1.14), on 15 December 2026. No amount
+was shown on any of the vendor's screens. Unlike the two borrowed
+connections, this one is a token kept in the secret store
+([decision 6](decisions.md)): the console only reads it.
+
+1. At Cloudflare, in the operator's profile: "API tokens", "Create token".
+   Give it a name, choose "Start from scratch", "Start with a Zone policy".
+   In the policy: "Include", "Specific zone", the one domain; under
+   "DNS & Zones", on the line "DNS", tick "Read" and nothing else. No end
+   date, no address filter. The summary must read one domain and
+   "DNS: Read". The value shows once: it is never put in a screenshot, a
+   conversation or a file.
+
+2. Store it, typed into a prompt that does not show it, and let the
+   service's own account read that one secret:
+
+   ```bash
+   read -r -s -p "Token: " CF && echo && printf '%s' "$CF" | \
+     gcloud secrets create console-cloudflare-token --project="$P" \
+       --replication-policy=automatic --data-file=- ; unset CF
+   gcloud secrets add-iam-policy-binding console-cloudflare-token \
+     --project="$P" --role="roles/secretmanager.secretAccessor" \
+     --member="serviceAccount:console-run@$P.iam.gserviceaccount.com"
+   ```
+
+3. Put the settings on the service. The zone identifier is on the domain's
+   "Overview" page at the vendor, under "API"; it is not a secret, and it
+   does not go into the repository:
+
+   ```bash
+   read -r -p "Zone ID: " ZID && \
+     gcloud run services update console --region=us-central1 --project="$P" \
+       --update-env-vars="CLOUDFLARE_ZONE_ID=$ZID" \
+       --update-secrets="CLOUDFLARE_API_TOKEN=console-cloudflare-token:latest" ; unset ZID
+   ```
+
+To change the token: make a new one at the vendor, add it as a new version of
+the secret, publish a revision, then delete the old token at the vendor and
+disable the old version. To end the connection: delete the token at the
+vendor.
+
+### What the live check saw
+
+| Asked | Seen |
+|---|---|
+| The connections | Cloudflare connected, the domain, until "no end", "DNS: read the records of one domain", where it is changed; no token shown |
+| The records | Every record of the domain, in four groups: domain proof, e-mail, project address, other; each with the sentence that says why. The groups add up to the total |
+
+No record carries the console's mark yet, so every one came as "not managed",
+which is right. A managed record, a domain with more than a hundred records
+and a real token that ended were checked only by the automatic tests.
+
+Two defects showed and were fixed after the check; both fixes are covered by
+tests and were not seen again on the hosted console. Addresses two levels
+under the domain, made by the previous platform, came as "other": an address
+is now an address at any level, and a deeper one says so. And the vendor
+answers a token that is not valid differently on each route; one of the three
+was read as a refusal instead of an ended connection.
+
 ## Not done yet
 
 - Cleaning old images automatically (a cleanup policy on the image store).

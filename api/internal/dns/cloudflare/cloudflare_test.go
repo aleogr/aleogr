@@ -49,7 +49,7 @@ func TestEveryRecordIsReadWithWhatItIsFor(t *testing.T) {
 	if err != nil || len(got) != 10 {
 		t.Fatalf("got %d records, %v", len(got), err)
 	}
-	want := []string{dns.ProjectAddress, dns.ProjectAddress, dns.Other, dns.Email, dns.Email, dns.Email, dns.Email,
+	want := []string{dns.ProjectAddress, dns.ProjectAddress, dns.ProjectAddress, dns.Email, dns.Email, dns.Email, dns.Email,
 		dns.DomainProof, dns.DomainProof, dns.Other}
 	for i, r := range got {
 		if r.Purpose != want[i] || r.Why == "" {
@@ -101,6 +101,13 @@ func TestTheTokenIsCheckedAtTheVendor(t *testing.T) {
 	v.Status, v.Revoked = "", true
 	if _, err := c.Check(ctx); family.KindOf(err) != family.Expired {
 		t.Fatalf("a token taken back: %v", err)
+	}
+	// Each route says it its own way; all of them mean the same.
+	if _, err := c.Records(ctx); family.KindOf(err) != family.Expired {
+		t.Fatalf("records with a token taken back: %v", err)
+	}
+	if _, err := client(v).Domain(ctx); family.KindOf(err) != family.Expired {
+		t.Fatalf("the domain with a token taken back: %v", err)
 	}
 }
 

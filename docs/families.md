@@ -204,8 +204,11 @@ Representative built first: `cloudflare`.
   MX records, SPF, DMARC, DKIM and the like. Domain proof: certificate
   challenges, verification texts, and text or alias records whose name starts
   with an underscore. Project address: A, AAAA and CNAME records of the
-  domain itself or one level under it. Anything else is "other". Each record
-  says in one sentence why it was understood so.
+  domain itself or under it, at any level, unless a part of the name starts
+  with an underscore. The console's own addresses have one level
+  ([naming.md](naming.md)); a deeper one, made outside it, is an address all
+  the same and says so. Anything else is "other". Each record says in one
+  sentence why it was understood so.
 
 **How AWS would fit (Route 53).** Listing records fits. A record there has no
 comment and no tag of its own: that is why "managed" is an answer of the
