@@ -100,7 +100,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | 1.13 | Connection with the cloud vendor (Google Cloud): find what belongs to the console by labels; read services, jobs, databases and their state | Resources are read live, grouped by project, environment and component | Done |
 | 1.14 | Connection with the DNS vendor (Cloudflare): read every record; the token lives in a secret vault | Records are read and grouped by what they do | Done |
 | 1.15 | Reading costs per environment and of the shared platform, if step 1.2 showed it is possible | Costs show, with their delay stated; or the step is moved to a later delivery, with the reason | Done |
-| 1.28 | Costs screen, only if step 1.2 showed costs can be read | The totals on screen match the sum of the parts | Doing |
+| 1.28 | Costs screen, only if step 1.2 showed costs can be read | The totals on screen match the sum of the parts | Done |
 | 1.29 | Connections screen: each connection, its access, its last error, connect and disconnect | Each borrowed connection can be authorized and ended from the screen; the one kept in the secret store shows its state and where it is changed; a stored token never shows | Done |
 
 ### 1.E Dashboard

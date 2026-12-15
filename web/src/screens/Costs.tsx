@@ -76,12 +76,24 @@ type Read =
   | { state: "reading" }
   | { state: "failed" }
   | { state: "not connected" }
+  | { state: "expired" }
+  | { state: "refused" }
   | { state: "unable" }
   | { state: "read"; now: CostsAnswer; before: CostsAnswer };
 
-function ask(month: string | null): Promise<CostsAnswer | "not connected"> {
+// Why the service would not read: the connection is missing or expired
+// (409, told apart by what it says), or the account may not read (403).
+type Stopped = "not connected" | "expired" | "refused";
+
+function ask(month: string | null): Promise<CostsAnswer | Stopped> {
   return fetch(COSTS_API + (month ? `?month=${month}` : ""), { credentials: "same-origin" }).then((answer) => {
-    if (answer.status === 409) return "not connected";
+    if (answer.status === 403) return "refused";
+    if (answer.status === 409) {
+      return Promise.resolve()
+        .then(() => answer.json())
+        .then((said: { error?: string }): Stopped => (said.error === "expired" ? "expired" : "not connected"))
+        .catch((): Stopped => "not connected");
+    }
     return answer.ok ? (answer.json() as Promise<CostsAnswer>) : Promise.reject();
   });
 }
@@ -97,12 +109,12 @@ export function Costs({ search = "", turn = 0, today = new Date() }: { search?: 
     setRead({ state: "reading" });
     ask(asked)
       .then((now) => {
-        if (now === "not connected") return current && setRead({ state: "not connected" });
+        if (typeof now === "string") return current && setRead({ state: now });
         if (!now.able || !now.from) return current && setRead({ state: "unable" });
         // The month before the one read, for the second column.
         return ask(monthMoved(now.from.slice(0, 7), -1)).then((before) => {
           if (!current) return;
-          if (before === "not connected") return setRead({ state: "not connected" });
+          if (typeof before === "string") return setRead({ state: before });
           setRead({ state: "read", now, before });
         });
       })
@@ -118,11 +130,13 @@ export function Costs({ search = "", turn = 0, today = new Date() }: { search?: 
         <h1>{t("costs.title")}</h1>
         {read.state === "reading" && <p>{t("costs.reading")}</p>}
         {read.state === "unable" && <p>{t("costs.unable")}</p>}
-        {read.state === "not connected" && (
+        {(read.state === "not connected" || read.state === "expired") && (
           <p role="alert">
-            {t("costs.notConnected")} <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
+            {t(read.state === "expired" ? "costs.expired" : "costs.notConnected")}{" "}
+            <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
           </p>
         )}
+        {read.state === "refused" && <p role="alert">{t("costs.refused")}</p>}
         {read.state === "failed" && (
           <>
             <p role="alert">{t("costs.unread")}</p>

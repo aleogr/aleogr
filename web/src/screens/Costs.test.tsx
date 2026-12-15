@@ -225,6 +225,19 @@ test("without the connection it says so and leads to Connections", async () => {
   expect(calls).toEqual([COSTS_API]);
 });
 
+test("a connection that expired is told apart from one that was never made", async () => {
+  service({ [COSTS_API]: answers({ error: "expired", detail: "expired" }, 409) });
+  open();
+  expect((await screen.findByRole("alert")).textContent).toContain(en["costs.expired"]);
+  expect(screen.getByRole("link", { name: en["frame.warning.link"] }).getAttribute("href")).toBe("/console/connections");
+});
+
+test("an account that may not read the export is told so", async () => {
+  service({ [COSTS_API]: answers({ error: "refused" }, 403) });
+  open();
+  expect((await screen.findByRole("alert")).textContent).toBe(en["costs.refused"]);
+});
+
 test("when the console cannot read costs it says why, with no table", async () => {
   service({ [COSTS_API]: answers({ able: false, why: "from the service" }) });
   open();
