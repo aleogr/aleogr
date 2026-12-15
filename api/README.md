@@ -93,6 +93,34 @@ remembered only while the service is awake.
 The service never asks GitHub to change anything, except taking back its own
 access; the tests fail if it does.
 
+### Google Cloud
+
+The access comes from an OAuth client (it may be the sign-in's), whose return
+address is `PUBLIC_URL` + `/api/connections/gcp/callback`. It asks for the
+smallest scope each service accepts ([facts.md](../docs/facts.md)), never the
+full access to the cloud. The access lasts one hour and is renewed while the
+session lasts. The connection has no account name.
+
+| Variable | What it is |
+|---|---|
+| `GCP_OAUTH_CLIENT_ID` | The client identifier |
+| `GCP_OAUTH_CLIENT_SECRET` | The secret that goes with it |
+
+| Path | What it does |
+|---|---|
+| `GET /api/connections/gcp/connect` | Sends the browser to Google; it comes back to `/console/connections?gcp=connected`, `cancelled` or `failed` |
+| `POST /api/connections/gcp/disconnect` | Erases the access and takes it back at Google |
+| `GET /api/cloud` | Everything read live, grouped: projects, their environments (each with its box), components and their resources; then what is mislabelled and what is not managed |
+| `GET /api/cloud/boxes` | Every box (project at the vendor) the access sees |
+| `GET /api/cloud/boxes/{box}/resources` | The resources of one box, the regions read and what could not be read, with the reason |
+
+Read today: Cloud Run services and jobs, Cloud Scheduler jobs, Cloud SQL
+instances, Cloud Storage buckets and Artifact Registry repositories. Values
+of variables and of secrets never come: only names.
+
+The service only reads at Google, except taking back its own access; the
+tests fail if it does anything else.
+
 ## The project file
 
 `internal/project` validates `.aleogr/project.json`: first with the schema,

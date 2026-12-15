@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/aleogr/aleogr/api/internal/auth"
+	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/seal"
 	"github.com/aleogr/aleogr/api/internal/server"
@@ -77,6 +78,14 @@ func main() {
 		vendors.GitHub = github.New(github.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GitHubCallbackPath})
 	} else {
 		log.Printf("the connection with GitHub is not configured (GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, PUBLIC_URL)")
+	}
+	// The connection with Google Cloud: an OAuth client that asks only for
+	// what each service accepts for reading. It may be the client of the
+	// sign-in.
+	if id, secret := os.Getenv("GCP_OAUTH_CLIENT_ID"), os.Getenv("GCP_OAUTH_CLIENT_SECRET"); public != "" && id != "" && secret != "" {
+		vendors.GCP = gcp.New(gcp.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GCPCallbackPath})
+	} else {
+		log.Printf("the connection with Google Cloud is not configured (GCP_OAUTH_CLIENT_ID, GCP_OAUTH_CLIENT_SECRET, PUBLIC_URL)")
 	}
 
 	srv := &http.Server{

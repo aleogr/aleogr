@@ -135,9 +135,26 @@ Fields by kind:
   `aleogr-managed=true` (see [naming.md](naming.md)).
 - **Regions**: the representative reads every region the box uses and says
   which regions it read.
-- **Access (`gcp`)**: borrowed from the operator's sign-in. The documentation
-  lists no read-only scope for services and databases; a free test in step
-  1.13 settles which scope is asked.
+- **Access (`gcp`)**: borrowed from the operator, with the smallest scope
+  each service accepts, as tested ([facts.md](facts.md)): read-only for
+  projects, storage, image registries and Cloud Run; for Cloud SQL and Cloud
+  Scheduler the vendor has no read-only scope, and the one asked can write.
+  The full access to the cloud is never asked. The connection has no account
+  name: no identity is asked with this access.
+- **What could not be read** comes beside what could, never as an empty list:
+  what it is and why (`not granted`, `turned off` in that box, or one of the
+  common error words). A box that fails does not hide the others.
+- **Secrets (`gcp`)** are not listed in delivery 1: the vendor only lists
+  them with the full access. The names of the secrets a service uses come
+  with the service.
+- **Scheduled jobs (`gcp`)** carry no labels at the vendor, so they are never
+  marked as managed. How the console recognizes the ones it makes is settled
+  when it first makes one (delivery 2).
+- **Grouping**: a box belongs to the project and environment its labels say;
+  the box with project `shared` is the platform. A resource belongs to the
+  component its label says, or to the environment as a whole. A managed box
+  without those labels is shown as mislabelled; everything without the mark
+  is shown apart, as not managed.
 - **Costs (`gcp`)**: read from the billing export, if the operator turned it
   on; otherwise the representative declares it cannot read costs.
 

@@ -33,11 +33,3 @@ type ProjectFile struct {
 	Link    string // the file at that point, at the vendor
 	ReadAt  time.Time
 }
-
-// Reach says what the access lets the console see and do.
-type Reach struct {
-	Accounts []string `json:"accounts"` // whose repositories are seen
-	Can      []string `json:"can"`      // the permissions, as the vendor names them
-	Sees     string   `json:"sees"`     // a sentence on what is and is not seen
-	Manage   string   `json:"manage"`   // where the operator changes it, at the vendor
-}

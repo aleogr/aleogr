@@ -198,7 +198,42 @@ address is added to the app.
 The files were read from a private test repository of the operator, which
 holds one test project.
 
-Not checked: disconnecting and signing out on the hosted console.
+Signing out on the hosted console was checked the same day: the browser
+went back to the public page and `/api/connections` answered "not signed in".
+Not checked on the hosted console: the "Disconnect" action, which has no
+button until the Connections screen exists (step 1.21).
+
+## The connection with Google Cloud
+
+To be done by the operator once (roadmap step 1.13). It reuses the sign-in's
+OAuth client and its secret, already in the vault, so nothing new is stored.
+
+1. In the Google Cloud console, in the console's own project: "Google Auth
+   Platform", "Clients", the sign-in's client. Add to "Authorized redirect
+   URIs" the service's address followed by
+   `/api/connections/gcp/callback`.
+
+2. In "Google Auth Platform", "Data access", add the four scopes the
+   connection asks for:
+
+   | Scope | Why |
+   |---|---|
+   | `https://www.googleapis.com/auth/cloud-platform.read-only` | Projects, storage, image registries |
+   | `https://www.googleapis.com/auth/run.readonly` | Cloud Run services and jobs |
+   | `https://www.googleapis.com/auth/sqlservice.admin` | Cloud SQL; the vendor has no read-only one |
+   | `https://www.googleapis.com/auth/cloud-scheduler` | Cloud Scheduler; the vendor has no read-only one |
+
+3. Put the settings on the service, pointing at the same client and secret:
+
+   ```bash
+   read -r -p "Client ID: " C && \
+     gcloud run services update console --region=us-central1 --project="$P" \
+       --update-env-vars="GCP_OAUTH_CLIENT_ID=$C" \
+       --update-secrets="GCP_OAUTH_CLIENT_SECRET=console-oidc-secret:latest"
+   ```
+
+When the console's address changes (roadmap step 1.25), the new return
+address is added to the client.
 
 ## Not done yet
 

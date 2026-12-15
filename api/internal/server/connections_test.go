@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/aleogr/aleogr/api/internal/auth"
+	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
+	"github.com/aleogr/aleogr/api/internal/cloud/gcp/gcptest"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/repository/github/githubtest"
 	"github.com/aleogr/aleogr/api/internal/seal"
@@ -24,6 +26,7 @@ type hosted struct {
 	t       *testing.T
 	now     time.Time
 	vendor  *githubtest.Vendor
+	cloud   *gcptest.Vendor
 	signIn  *auth.Auth
 	srv     *httptest.Server
 	browser *http.Client
@@ -32,7 +35,7 @@ type hosted struct {
 const validFile = "../../../docs/project.example.json"
 
 func newHosted(t *testing.T) *hosted {
-	h := &hosted{t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t)}
+	h := &hosted{t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), cloud: gcptest.New(t)}
 	clock := func() time.Time { return h.now }
 	key := []byte("a key only for this test, 32 bytes long")
 	h.signIn = auth.New(auth.Config{AllowedSubject: "42", SessionKey: key, Now: clock})
@@ -44,6 +47,8 @@ func newHosted(t *testing.T) *hosted {
 		Now:    clock,
 		GitHub: github.New(github.Config{ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret,
 			RedirectURL: h.srv.URL + GitHubCallbackPath, WebURL: h.vendor.Srv.URL, APIURL: h.vendor.Srv.URL, Now: clock}),
+		GCP: gcp.New(gcp.Config{ClientID: gcptest.ClientID, ClientSecret: gcptest.ClientSecret,
+			RedirectURL: h.srv.URL + GCPCallbackPath, BaseURL: h.cloud.Srv.URL, Now: clock}),
 	}))
 	jar, _ := cookiejar.New(nil)
 	h.browser = &http.Client{Jar: jar}
@@ -115,7 +120,7 @@ func (h *hosted) status() (string, connectionAnswer) {
 	h.t.Helper()
 	code, body, _ := h.call("GET", ConnectionsPath)
 	var a connectionAnswer
-	if code != 200 || json.Unmarshal([]byte(body), &a) != nil || len(a.Connections) != 1 {
+	if code != 200 || json.Unmarshal([]byte(body), &a) != nil || len(a.Connections) != 2 || a.Connections[0].Vendor != "github" || a.Connections[1].Vendor != "gcp" {
 		h.t.Fatalf("connections: %d %s", code, body)
 	}
 	return a.Connections[0].Status, a
@@ -188,26 +193,31 @@ func TestTheBorrowedAccessNeverShows(t *testing.T) {
 }
 
 func TestTheCookieOfTheAccessIsClosedToTheScreen(t *testing.T) {
-	h := newHosted(t)
-	h.browser.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		if strings.HasPrefix(req.URL.Path, "/console") {
-			return http.ErrUseLastResponse
-		}
-		return nil
-	}
-	res, err := h.browser.Get(h.srv.URL + GitHubConnectPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range res.Cookies() {
-		if c.Name == githubCookie {
-			if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge <= 0 || c.MaxAge > int(auth.SessionLength/time.Second) {
-				t.Fatalf("got %+v", c)
+	for name, path := range map[string]string{githubCookie: GitHubConnectPath, gcpCookie: GCPConnectPath} {
+		h := newHosted(t)
+		h.browser.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+			if strings.HasPrefix(req.URL.Path, "/console") {
+				return http.ErrUseLastResponse
 			}
-			return
+			return nil
+		}
+		res, err := h.browser.Get(h.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, c := range res.Cookies() {
+			if c.Name == name {
+				found = true
+				if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge <= 0 || c.MaxAge > int(auth.SessionLength/time.Second) {
+					t.Fatalf("got %+v", c)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s was not kept", name)
 		}
 	}
-	t.Fatal("the callback set no cookie")
 }
 
 func TestRepositoriesAreListedWithWhichAreManaged(t *testing.T) {
@@ -425,6 +435,14 @@ func TestWithoutItsSettingsTheConnectionSaysSo(t *testing.T) {
 	}
 	if rec := w.do("GET", RepositoriesPath, session); rec.Code != http.StatusConflict {
 		t.Fatalf("got %d", rec.Code)
+	}
+	if rec := w.do("GET", GCPConnectPath, session); rec.Header().Get("Location") != "/console/connections?gcp=failed" {
+		t.Fatalf("got %d to %q", rec.Code, rec.Header().Get("Location"))
+	}
+	for _, path := range []string{CloudPath, CloudPath + "/boxes", CloudPath + "/boxes/some-box/resources"} {
+		if rec := w.do("GET", path, session); rec.Code != http.StatusConflict {
+			t.Fatalf("%s: got %d", path, rec.Code)
+		}
 	}
 }
 

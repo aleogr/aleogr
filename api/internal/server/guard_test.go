@@ -147,7 +147,7 @@ func TestSignOutEndsTheSession(t *testing.T) {
 	for _, got := range cs {
 		erased[got.Name] = got.MaxAge < 0 && got.Value == ""
 	}
-	if len(cs) != 2 || !erased[c.Name] || !erased[githubCookie] {
+	if len(cs) != 3 || !erased[c.Name] || !erased[githubCookie] || !erased[gcpCookie] {
 		t.Errorf("the session and the borrowed access were not erased: %v", cs)
 	}
 	if rec := w.do("GET", LogoutPath, c); rec.Code == http.StatusNoContent {
