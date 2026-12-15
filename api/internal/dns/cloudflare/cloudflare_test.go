@@ -49,7 +49,7 @@ func TestEveryRecordIsReadWithWhatItIsFor(t *testing.T) {
 	if err != nil || len(got) != 10 {
 		t.Fatalf("got %d records, %v", len(got), err)
 	}
-	want := []string{dns.ProjectAddress, dns.ProjectAddress, dns.Other, dns.Email, dns.Email, dns.Email, dns.Email,
+	want := []string{dns.ProjectAddress, dns.ProjectAddress, dns.ProjectAddress, dns.Email, dns.Email, dns.Email, dns.Email,
 		dns.DomainProof, dns.DomainProof, dns.Other}
 	for i, r := range got {
 		if r.Purpose != want[i] || r.Why == "" {
