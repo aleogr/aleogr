@@ -322,7 +322,8 @@ which is right. A managed record, a domain with more than a hundred records
 and a real token that ended were checked only by the automatic tests.
 
 Two defects showed and were fixed after the check; both fixes are covered by
-tests and were not seen again on the hosted console. Addresses two levels
+tests. The first was seen again on the hosted console, fixed; the second was
+not, because it needs a token that is not valid. Addresses two levels
 under the domain, made by the previous platform, came as "other": an address
 is now an address at any level, and a deeper one says so. And the vendor
 answers a token that is not valid differently on each route; one of the three
