@@ -74,7 +74,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | 1.4 | Repository skeleton: `web/` (TypeScript, React) and `api/` (Go), one service serving both | It builds and runs locally; a test proves the service answers | Done |
 | 1.5 | Development container (`.devcontainer/`) | The project opens and builds inside it | Done |
 | 1.6 | Automatic tests on every pull request (`.github/workflows/`) | A pull request shows the tests running and passing | Done |
-| 1.7 | Screen base: Material Design 3 library chosen, themes light, dark and system, every text from translation files (English) | Theme switch works and is remembered; no text is written directly in a screen | Doing |
+| 1.7 | Screen base: Material Design 3 library chosen, themes light, dark and system, every text from translation files (English) | Theme switch works and is remembered; no text is written directly in a screen | Done |
 
 ### 1.C Login
 
