@@ -65,7 +65,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 |---|---|---|---|
 | 1.1 | Plan of delivery 1, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done |
 | 1.2 | Check the facts delivery 1 depends on: free tier and price of the hosting, name limits of the cloud, reading costs with borrowed access (item 6), Material Design 3 libraries (item 8) | Each fact has its source written in `docs/`, or a free test result | Done |
-| 1.3 | Family contracts on paper for repository, cloud and DNS, read-only part, with the check of how AWS would fit | Contracts recorded in `docs/` and approved | To do |
+| 1.3 | Family contracts on paper for repository, cloud and DNS, read-only part, with the check of how AWS would fit | Contracts recorded in `docs/` and approved | Doing |
 
 ### 1.B Foundation
 
