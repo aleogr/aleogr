@@ -51,7 +51,14 @@ const projects: ProjectsAnswer = {
   notRead: [],
   withoutFile: 4,
 };
-const resource = (name: string, status = "fine") => ({ id: name, kind: "service", name, status });
+// Every program runs the image of version 1.4.0, unless the test says another.
+const resource = (name: string, status = "fine", version = "1.4.0") => ({
+  id: name,
+  kind: "service",
+  name,
+  status,
+  fields: { version: `registry.example/loja/${name}:${version}` },
+});
 const some = (count: number, status = "fine") => Array.from({ length: count }, (_, i) => resource(`r${i}`, status));
 const environment = (name: string, resources: number, notManaged = 0) => ({
   name,
@@ -115,17 +122,18 @@ test("every project found is listed with its environments, in the order of the f
   const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent);
   expect(cells(rows[0])).toEqual([
     text("status.summary.fine", { fine: 5, total: 5 }),
+    "1.4.0",
     "0",
     "loja-dev.aleogr.dev",
     en["overview.database.shared"],
     "R$1.50",
   ]);
-  expect(cells(rows[1])).toEqual([text("status.summary.fine", { fine: 3, total: 3 }), "1", "loja-uat.aleogr.dev", en["overview.database.shared"], "R$0.00"]);
+  expect(cells(rows[1])).toEqual([text("status.summary.fine", { fine: 3, total: 3 }), "1.4.0", "1", "loja-uat.aleogr.dev", en["overview.database.shared"], "R$0.00"]);
   // prd is in the file and not in the cloud; its address is its own domain.
-  expect(cells(rows[2])).toEqual([en["overview.status.absent"], "1", "loja.com.br", en["overview.database.own"], "R$0.00"]);
+  expect(cells(rows[2])).toEqual([en["overview.status.absent"], "", "1", "loja.com.br", en["overview.database.own"], "R$0.00"]);
   // old is in the cloud and not in the file: nothing is known but that.
   expect(cells(rows[3])[0]).toBe(text("status.summary.fine", { fine: 1, total: 1 }) + en["overview.status.notInFile"]);
-  expect(cells(rows[3]).slice(1, 4)).toEqual(Array(3).fill(en["overview.unknown"]));
+  expect(cells(rows[3]).slice(2, 5)).toEqual(Array(3).fill(en["overview.unknown"]));
 });
 
 test("the header of a project says its short name, its phase, its repository and whether the file is valid", async () => {
@@ -329,8 +337,35 @@ test("the status of tenants is apart from the status of the system", async () =>
   const cells = within(loja.getAllByRole("row")[2]).getAllByRole("cell");
   // The system runs whole; the failure is of a tenant and shows in its column.
   expect(cells[0].textContent).toBe(text("status.summary.fine", { fine: 3, total: 3 }));
-  expect(cells[1].textContent).toBe("1" + text("status.summary.attention", { attention: 1, total: 2 }));
+  expect(cells[2].textContent).toBe("1" + text("status.summary.attention", { attention: 1, total: 2 }));
   expect(
     part(en["overview.attention"]).getByText(text("overview.attention.failingTenants", { count: 1, environment: "uat", project: "Loja do Bairro" })),
   ).toBeTruthy();
+});
+
+test("the version of an environment is one when every component runs the same, otherwise mixed", async () => {
+  const dev = environment("dev", 3);
+  dev.components = [
+    { name: "web", resources: [resource("web", "fine", "1.5.0")] },
+    { name: "api", resources: [resource("api", "fine", "1.4.0"), resource("api-migrate", "fine", "1.4.0")] },
+  ];
+  // What is dedicated to a tenant does not change the version of the system.
+  const uat = environment("uat", 3);
+  uat.tenants = [{ name: "acme", resources: [resource("acme-api", "fine", "0.9.0")] }];
+  // Nothing in old runs a program.
+  const old = { ...environment("old", 1), components: [], shared: [] };
+  service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [dev, uat, old] }] } } });
+  open();
+  const loja = await projectBlock("Loja do Bairro");
+  const version = (row: number) => within(loja.getAllByRole("row")[row]).getAllByRole("cell")[1].textContent;
+  expect(version(1)).toBe(text("version.mixed", { count: 2 }));
+  expect(version(2)).toBe("1.4.0");
+  expect(version(4)).toBe(en["version.none"]);
+});
+
+test("the name of a project leads to its screen", async () => {
+  service(everything);
+  open();
+  const loja = await projectBlock("Loja do Bairro");
+  expect(loja.getByRole("link", { name: "Loja do Bairro" }).getAttribute("href")).toBe("/console/projects/loja");
 });

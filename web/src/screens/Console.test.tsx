@@ -102,7 +102,7 @@ test("the navigation has the places across projects, in order, and each one open
 
 test("below the Overview the path leads back", async () => {
   service(signedIn);
-  open("/console/projects/loja");
+  open("/console/projects/loja/uat/acme");
   expect(await screen.findByRole("heading", { name: en["place.unknown"] })).toBeTruthy();
   const back = path().getByRole("link", { name: en["place.overview"] });
   expect(back.getAttribute("href")).toBe("/console");
@@ -224,5 +224,14 @@ test("the screen of an environment opens inside the frame, with a path that lead
   expect(await screen.findByRole("heading", { name: "uat", level: 1 })).toBeTruthy();
   const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
   expect(path.getByRole("link", { name: en["place.overview"] }).getAttribute("href")).toBe("/console");
-  expect(path.getByText("loja")).toBeTruthy();
+  expect(path.getByRole("link", { name: "loja" }).getAttribute("href")).toBe("/console/projects/loja");
+});
+
+test("the screen of a project opens inside the frame, with a path that leads back", async () => {
+  service(signedIn);
+  open("/console/projects/loja");
+  expect(await screen.findByRole("heading", { name: "loja", level: 1 })).toBeTruthy();
+  const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
+  expect(path.getByRole("link", { name: en["place.overview"] }).getAttribute("href")).toBe("/console");
+  expect(path.getByRole("list").querySelector('[aria-current="page"]')?.textContent).toBe("loja");
 });

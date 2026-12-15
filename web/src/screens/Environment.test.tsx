@@ -67,8 +67,12 @@ const uat = {
     {
       name: "api",
       resources: [
-        resource("loja-api", "service", "needs attention", { said: "CONDITION_FAILED", region: "us-central1", fields: { addresses: ["https://loja-api.example"] } }),
-        resource("loja-api-migrate", "job", "fine", { said: "CONDITION_SUCCEEDED" }),
+        resource("loja-api", "service", "needs attention", {
+          said: "CONDITION_FAILED",
+          region: "us-central1",
+          fields: { addresses: ["https://loja-api.example"], version: "registry.example/loja/api:1.4.0" },
+        }),
+        resource("loja-api-migrate", "job", "fine", { said: "CONDITION_SUCCEEDED", fields: { version: "registry.example/loja/api:1.3.2" } }),
       ],
     },
     {
@@ -76,6 +80,7 @@ const uat = {
       resources: [
         resource("loja-cleanup", "scheduled job", "weird", {
           fields: { when: "0 3 * * *", timeZone: "UTC", lastRun: "2026-01-14T03:00:00Z", lastResult: "succeeded" },
+
         }),
       ],
     },
@@ -144,7 +149,8 @@ test("each resource shows its own status, with the vendor's word beside it", asy
   expect(api[1].textContent).toBe(en["status.needs attention"] + text("environment.said", { said: "CONDITION_FAILED" }));
   expect(api[1].querySelector(".sign-attention")).toBeTruthy();
   expect(api[2].textContent).toBe(
-    text("environment.detail.region", { value: "us-central1" }) + text("environment.detail.address", { value: "https://loja-api.example" }),
+    text("environment.detail.version", { version: "1.4.0", image: "registry.example/loja/api:1.4.0" }) +
+      text("environment.detail.region", { value: "us-central1" }) + text("environment.detail.address", { value: "https://loja-api.example" }),
   );
   expect(rowOf("loja-api-migrate").getAllByRole("cell")[1].querySelector(".sign-fine")).toBeTruthy();
   // The database is of the whole environment, and it is stopped: a hollow circle.
@@ -286,4 +292,19 @@ test("the shared platform is not an environment of a project", async () => {
   service({ ...everything, [CLOUD_API]: { body: { projects: [{ name: "shared", environments: [{ ...uat, name: "uat" }] }] } } });
   open("uat", "shared");
   expect(await screen.findByText(en["environment.none"])).toBeTruthy();
+});
+
+test("the version shows for the environment, for each component and for each program", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  // The service of api runs 1.4.0 and its job 1.3.2: it is mixed.
+  expect(value(en["overview.column.version"])).toBe(text("version.mixed", { count: 2 }));
+  const block = (name: string) => within(screen.getByRole("heading", { name, level: 3 }).closest("details")!);
+  expect(block("api").getByText(text("version.of", { version: text("version.mixed", { count: 2 }) }))).toBeTruthy();
+  expect(block("cleanup").getByText(text("version.of", { version: en["version.none"] }))).toBeTruthy();
+  // The resource tells the version and the whole name of the image.
+  expect(rowOf("loja-api").getByText(text("environment.detail.version", { version: "1.4.0", image: "registry.example/loja/api:1.4.0" }))).toBeTruthy();
+  // The database runs no program: it tells no version.
+  expect(rowOf("loja-uat").queryByText(/Version/)).toBeNull();
 });

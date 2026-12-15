@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, COSTS_PATH, amountWritten, type CostsAnswer, type Money } from "./Costs";
-import { Sign, counted, summarized, useRead, type Counted, type Read, type Resource, type Stopped } from "./readings";
+import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Read, type Resource, type Stopped } from "./readings";
 import "./signs.css";
 import "./overview.css";
 
@@ -49,6 +49,11 @@ export type Row = {
   // tenants are counted apart (decision 46).
   system: Counted;
   ofTenants: Counted;
+  // The versions the programs of the system run: one, several or none.
+  versions: string[];
+  // What the file says and what the cloud has, whole, for the screens below.
+  said: Record<string, unknown> | null;
+  box: CloudEnvironment | null;
   tenants: number | null;
   address: string | null;
   database: "shared" | "own" | "none" | null;
@@ -73,7 +78,7 @@ export const word = (v: unknown): string => (typeof v === "string" ? v : "");
 
 // What one environment says in the project file. The file may be invalid:
 // nothing is taken for granted.
-function fromFile(project: string, raw: unknown): Omit<Row, "inCloud" | "system" | "ofTenants"> | null {
+function fromFile(project: string, raw: unknown): Omit<Row, "inCloud" | "system" | "ofTenants" | "versions" | "box"> | null {
   const e = record(raw);
   const name = word(e.name);
   if (!name) return null;
@@ -83,6 +88,7 @@ function fromFile(project: string, raw: unknown): Omit<Row, "inCloud" | "system"
   return {
     name,
     inFile: true,
+    said: e,
     tenants: Array.isArray(e.tenants) ? e.tenants.length : null,
     address: kind === "own" ? word(address.domain) || null : kind === "aleogr" && project ? `${project}-${name}.${DOMAIN}` : null,
     database: e.database === null ? "none" : instance === "shared" || instance === "own" ? instance : null,
@@ -93,7 +99,12 @@ function fromFile(project: string, raw: unknown): Omit<Row, "inCloud" | "system"
 // component and the ones of the environment as a whole.
 export const systemOf = (e: CloudEnvironment): Resource[] => [...(e.shared ?? []), ...(e.components ?? []).flatMap((c) => c.resources ?? [])];
 const tenantsOf = (e: CloudEnvironment): Resource[] => (e.tenants ?? []).flatMap((t) => t.resources ?? []);
-const inBox = (e: CloudEnvironment | undefined) => ({ system: counted(e ? systemOf(e) : []), ofTenants: counted(e ? tenantsOf(e) : []) });
+const inBox = (e: CloudEnvironment | undefined) => ({
+  system: counted(e ? systemOf(e) : []),
+  ofTenants: counted(e ? tenantsOf(e) : []),
+  versions: e ? versionsOf(systemOf(e)) : [],
+  box: e ?? null,
+});
 
 // The name of a project: what its file says or, when it says nothing, the
 // name of its repository.
@@ -124,7 +135,7 @@ export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null): Blo
     }
     for (const e of there) {
       if (!rows.some((r) => r.name === e.name)) {
-        rows.push({ name: e.name, inFile: false, inCloud: true, ...inBox(e), tenants: null, address: null, database: null });
+        rows.push({ name: e.name, inFile: false, inCloud: true, ...inBox(e), said: null, tenants: null, address: null, database: null });
       }
     }
     const launched = environments.some((raw) => word(record(raw).access) === "open" && word(record(record(raw).address).kind) === "own");
@@ -149,13 +160,47 @@ export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null): Blo
       phase: null,
       repository: null,
       file: null,
-      rows: environments.map((e) => ({ name: e.name, inFile: false, inCloud: true, ...inBox(e), tenants: null, address: null, database: null })),
+      rows: environments.map((e) => ({ name: e.name, inFile: false, inCloud: true, ...inBox(e), said: null, tenants: null, address: null, database: null })),
     });
   }
   return blocks.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.key.localeCompare(b.key));
 }
 
-type Attention = { key: string; text: string; to?: string; outside?: boolean };
+export type Attention = { key: string; text: string; to?: string; outside?: boolean };
+
+// Where the screen of a project is.
+export const projectPath = (project: string) => `/console/projects/${encodeURIComponent(project)}`;
+
+// What needs attention in one project, one line each.
+export function attentionOf(t: (key: TextKey, values?: Record<string, string | number>) => string, b: Block): Attention[] {
+  const attention: Attention[] = [];
+  if (b.file && !b.file.valid) {
+    attention.push({ key: `invalid ${b.key}`, text: t("overview.attention.invalid", { project: b.displayName }), to: b.file.link, outside: true });
+  }
+  if (!b.repository) attention.push({ key: `lost ${b.key}`, text: t("overview.attention.noRepository", { project: b.name }) });
+  for (const r of b.rows) {
+    if (r.system.attention > 0) {
+      attention.push({
+        key: `failing ${b.key} ${r.name}`,
+        text: t("overview.attention.failing", { count: r.system.attention, environment: r.name, project: b.displayName }),
+        to: environmentPath(b.name, r.name),
+      });
+    }
+    if (r.ofTenants.attention > 0) {
+      attention.push({
+        key: `failing tenants ${b.key} ${r.name}`,
+        text: t("overview.attention.failingTenants", { count: r.ofTenants.attention, environment: r.name, project: b.displayName }),
+        to: environmentPath(b.name, r.name),
+      });
+    }
+    if (r.inCloud === false) {
+      attention.push({ key: `absent ${b.key} ${r.name}`, text: t("overview.attention.notInCloud", { environment: r.name, project: b.displayName }) });
+    } else if (!r.inFile && b.repository) {
+      attention.push({ key: `extra ${b.key} ${r.name}`, text: t("overview.attention.notInFile", { environment: r.name, project: b.displayName }) });
+    }
+  }
+  return attention;
+}
 
 export function Overview({ connections, turn = 0 }: { connections: Connection[] | null; turn?: number }) {
   const { t, language } = useI18n();
@@ -211,33 +256,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
       });
     }
   }
-  for (const b of blocks) {
-    if (b.file && !b.file.valid) {
-      attention.push({ key: `invalid ${b.key}`, text: t("overview.attention.invalid", { project: b.displayName }), to: b.file.link, outside: true });
-    }
-    if (!b.repository) attention.push({ key: `lost ${b.key}`, text: t("overview.attention.noRepository", { project: b.name }) });
-    for (const r of b.rows) {
-      if (r.system.attention > 0) {
-        attention.push({
-          key: `failing ${b.key} ${r.name}`,
-          text: t("overview.attention.failing", { count: r.system.attention, environment: r.name, project: b.displayName }),
-          to: environmentPath(b.name, r.name),
-        });
-      }
-      if (r.ofTenants.attention > 0) {
-        attention.push({
-          key: `failing tenants ${b.key} ${r.name}`,
-          text: t("overview.attention.failingTenants", { count: r.ofTenants.attention, environment: r.name, project: b.displayName }),
-          to: environmentPath(b.name, r.name),
-        });
-      }
-      if (r.inCloud === false) {
-        attention.push({ key: `absent ${b.key} ${r.name}`, text: t("overview.attention.notInCloud", { environment: r.name, project: b.displayName }) });
-      } else if (!r.inFile && b.repository) {
-        attention.push({ key: `extra ${b.key} ${r.name}`, text: t("overview.attention.notInFile", { environment: r.name, project: b.displayName }) });
-      }
-    }
-  }
+  for (const b of blocks) attention.push(...attentionOf(t, b));
   const allRead = !!connections && sources.every(([, read]) => read.state !== "reading");
 
   // Part 1: four short items, each a link to its place.
@@ -315,6 +334,9 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
       </>
     );
   };
+  // One version when every program runs the same; otherwise "Mixed".
+  const version = (versions: string[]) =>
+    versions.length === 0 ? t("version.none") : versions.length === 1 ? versions[0] : t("version.mixed", { count: versions.length });
   // Tenants: how many the file lists and, apart from the system, the status
   // of what is dedicated to them.
   const tenants = (r: Row): ReactNode => (
@@ -329,7 +351,9 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
     return (
       <details key={b.key} className="overview-project" open>
         <summary>
-          <h3>{b.displayName}</h3>
+          <h3>
+            <a href={projectPath(b.name)}>{b.displayName}</a>
+          </h3>
           <span className="overview-chips">
             {b.displayName !== b.name && <span>{b.name}</span>}
             {b.phase && <span>{t(`overview.phase.${b.phase}`)}</span>}
@@ -379,6 +403,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
                 <tr>
                   <th scope="col">{t("costs.environment")}</th>
                   <th scope="col">{t("overview.column.status")}</th>
+                  <th scope="col">{t("overview.column.version")}</th>
                   <th scope="col">{t("overview.column.tenants")}</th>
                   <th scope="col">{t("overview.column.address")}</th>
                   <th scope="col">{t("overview.column.database")}</th>
@@ -392,6 +417,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
                       <a href={environmentPath(b.name, r.name)}>{r.name}</a>
                     </th>
                     <td>{status(r)}</td>
+                    <td>{r.inCloud ? version(r.versions) : ""}</td>
                     <td>{tenants(r)}</td>
                     <td>{r.address ?? t("overview.unknown")}</td>
                     <td>{r.database ? t(`overview.database.${r.database}`) : t("overview.unknown")}</td>

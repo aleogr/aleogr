@@ -19,6 +19,7 @@ on port `8080`.
 | `/` | The public presentation, with the sign-in |
 | `/console` and the places of the navigation | Inside the frame (layout, "The frame"): side navigation, top bar with the path, the reading time, read again and Preferences, and the warning of a connection that is down. Shared platform, Domain and Not managed open and say they arrive with the next steps |
 | `/console` | Overview (layout, screen 3): the summary line (connections, shared platform, not managed, cost of the month), what needs attention, one block per project with one row per environment, and the test projects apart and below |
+| `/console/projects/{project}` | Project (layout, screen 4): the names, the phase, the repository and whether the file is valid; what needs attention in it; one table with a column for each environment, in the order versions travel, a row for each property and, below a band, a row for each component with its status and version in each environment; then the rest of the project file as name and value pairs and the whole file as it was read |
 | `/console/projects/{project}/{environment}` | Environment (layout, screen 5): what the project file says, what needs attention, the status of the system as a count, then each resource with its own status and the vendor's word: the ones of the whole environment, the ones of each component, the tenants apart, and what was made outside in the same box |
 | `/console/costs` | Costs (layout, screen 11): a month and the month before it, side by side. A summary (usage, credits, to pay), the shared platform, each project with its environments, and what is not managed, each with a total row. `?month=2026-10` chooses the month; links lead to the earlier and the later one |
 | `/console/connections` | Connections (layout, screen 12): each vendor's state, access and last error; connect and disconnect for the borrowed ones |
@@ -27,11 +28,12 @@ on port `8080`.
 On the Overview, some things wait for their steps, and the screen says only
 what it knows:
 
-- There is no "Version" column before step 1.18.
+- "Version" is the version when every program of the system runs the same
+  one; otherwise "Mixed" and how many. What is dedicated to a tenant does
+  not count.
 - "Tenants" is how many the project file lists and, apart, the status of
   what is dedicated to them. In the shared model nothing is: a tenant is one
   more address for the same services, and addresses are read with step 1.21.
-- The name of a project is not a link: the Project screen does not exist yet.
 - "Shared platform" says created or not; on or stopped arrives with step 1.22.
 - "Not managed" counts boxes and resources in the cloud; repositories without
   a project file and DNS records join with step 1.20.
@@ -40,7 +42,15 @@ what it knows:
 
 On Environment, some things wait for their steps too:
 
-- The version of a component and of the environment arrive with step 1.18.
+- The names of tenants are not links on the Project screen either.
+
+How a version is written: it is the tag of the image the program runs, as the
+cloud tells it. A tag that is a whole commit is cut to its first seven
+characters; an image named by its content shows the first twelve of that
+name. The whole name of the image is on the Environment screen, beside the
+resource. A resource that runs no program (a database, a schedule) tells no
+version. On the Project screen the whole file is shown as the service read
+it, indented again: comments and spacing of the original are at the link.
 - A resource leads to its page at the vendor; the Resource screen, and the
   table of variables and secrets, arrive with step 1.19.
 - The main address with its certificate and the clean alias are DNS: they

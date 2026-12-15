@@ -160,3 +160,8 @@
     padding: 16px 12px 48px;
   }
 }
+
+.environment-version::before {
+  content: "·";
+  margin: 0 8px;
+}
