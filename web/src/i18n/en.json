@@ -101,6 +101,8 @@
   "costs.again": "Read again",
   "costs.unable": "The console cannot read costs yet: the billing export is not turned on at the vendor, or the console was not told where it is.",
   "costs.notConnected": "Costs are read through the connection with Google Cloud, which is not connected.",
+  "costs.expired": "Costs are read through the connection with Google Cloud, which expired.",
+  "costs.refused": "The account connected to Google Cloud may not read the billing export.",
   "costs.counted": "counted up to {when}",
   "costs.notCounted": "nothing counted for this month yet",
   "costs.delay": "The vendor counts costs about a day late, sometimes more. The amounts are by the time of the usage (UTC); the invoice may differ.",

@@ -412,6 +412,30 @@ The sentence going away with the next action was seen only in tests.
 
 Not seen there: a connection that expired, and a last error.
 
+## The Costs screen
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.28):
+
+- November beside October showed the amounts the service answers: the
+  summary with usage, credits and what is paid, and under "Not managed" the
+  boxes made outside, a box the account no longer sees and what is tied to
+  no box. The total row of the part matched the summary.
+- With no shared platform and no project, each of those parts said so.
+- Without the connection with Google Cloud the screen said so and led to
+  Connections.
+
+Amounts are rounded to cents on screen and added before rounding, so the
+lines of a part, added by hand, can differ from its total by a cent; one
+did.
+
+One slip was seen there and fixed: the screen said "not connected" also for
+a connection that expired. It now tells the two apart, and says when the
+account may not read the export.
+
+Not seen there: the current month with amounts, a cost under a project and
+the shared platform's, the links to the earlier and the later month, a
+narrow window, and the fix above after it was published.
+
 ## The frame of the console
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.30):
