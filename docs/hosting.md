@@ -436,6 +436,26 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Overview
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.16):
+
+- Without the connection with GitHub the projects part said so and led to
+  Connections, and "Needs attention" had one line for it. The summary line
+  stayed: connections, no shared platform yet, the boxes and resources made
+  outside, and no cost counted for the month yet.
+- After connecting, the one repository with a project file showed as a
+  project, with its one environment. Its file says it is a test, so it
+  showed under "Test projects", and the projects part said no project was
+  found and how one comes to show.
+- The environment is in the file and not in the cloud: its row said so, with
+  the hollow circle, and "Needs attention" had one line for it. The row also
+  showed its address under `aleogr.dev`, no tenants and no database.
+
+Not seen there: a project that is not a test, an environment that is in the
+cloud, a project file that is not valid, a cost on a row, a narrow window,
+and the block of a project folded.
+
 ## The frame of the console
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.30):
