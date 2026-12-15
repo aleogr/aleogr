@@ -1,0 +1,207 @@
+# Checked facts
+
+What delivery 1 depends on, checked against the vendor's own documentation
+(roadmap step 1.2). Each fact has its source. Checked on 2026-12-15; prices and
+limits change, so a fact is checked again before money depends on it.
+
+A fact marked **Not confirmed** was not found on a vendor page. Nothing is
+built on it before a free test or a new check settles it.
+
+Prices are in US dollars.
+
+## Google Cloud
+
+### Hosting the service (Cloud Run)
+
+| Fact | Value | Source |
+|---|---|---|
+| Free per month, billed by request | 180,000 vCPU-seconds, 360,000 GiB-seconds, 2 million requests | [Cloud Run pricing](https://cloud.google.com/run/pricing) |
+| The free amount is shared | Added up across projects of the same billing account; resets every month | same |
+| Idle with zero minimum instances | Not charged | same |
+| Beyond the free amount, Tier 1 region | $0.000024 per vCPU-second, $0.0000025 per GiB-second, $0.40 per million requests | same |
+| Tier 1 regions in the US | us-central1, us-east1, us-east4, us-east5, us-south1, us-west1, us-west8 | same |
+| Outbound data | 1 GiB free per month within North America, then Premium Tier rates | same |
+
+### Storing the images (Artifact Registry)
+
+| Fact | Value | Source |
+|---|---|---|
+| Free storage | 0.5 GiB per month | [Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing) |
+| Beyond it | $0.000136986 per GiB per hour (about $0.10 per GiB per month, our arithmetic) | same |
+| Pulling an image from the same region | Free | same |
+
+### Secrets (Secret Manager)
+
+| Fact | Value | Source |
+|---|---|---|
+| Free per month | 6 active secret versions, 10,000 access operations | [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) |
+| Beyond it | About $0.06 per version per month; $0.03 per 10,000 accesses | same |
+| A disabled version | Still counts as active | same |
+| The free amount is shared | Added up across projects of the same billing account | same |
+
+### Pointing a domain at the service
+
+| Way | What the vendor says | Cost | Source |
+|---|---|---|---|
+| Global external Application Load Balancer | Recommended | $0.025 per hour for the first forwarding rules (about $18 per month with no traffic, our arithmetic) plus $0.008 per GiB | [Mapping custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains), [Load balancing pricing](https://cloud.google.com/load-balancing/pricing) |
+| Cloud Run domain mapping | Preview, limited availability, "not recommended for production services"; some regions only (us-central1, us-east1, us-east4, us-west1 among them); the certificate takes about 15 minutes and up to 24 hours; no wildcards | **Not confirmed**: no page states a price or says it is free | [Mapping custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains) |
+| Firebase Hosting in front | "Low price"; 60-second request timeout; the service must accept all ingress | 10 GB stored and 360 MB per day transferred free, then $0.026 and $0.15 per GB. Whether the custom domain itself is free: **not confirmed** | [Firebase Hosting and Cloud Run](https://firebase.google.com/docs/hosting/cloud-run), [Firebase pricing](https://firebase.google.com/pricing) |
+
+The way to point `aleogr.dev` at the service is chosen with the operator before
+step 1.25, with these amounts on the table.
+
+### Names and labels
+
+| Fact | Value | Source |
+|---|---|---|
+| Project identifier | 6 to 30 characters; lowercase letters, digits and hyphens; starts with a letter; does not end with a hyphen; never reusable, even after deletion | [Creating and managing projects](https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects) |
+| Cloud Run service name | 49 characters or less; begins with a letter; does not end with a hyphen; unique per region and project; cannot change | [Deploying](https://docs.cloud.google.com/run/docs/deploying), [services.create](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/create) |
+| Allowed characters of a service name | **Not confirmed** on a page that was opened (lowercase letters, digits and hyphens, from memory) | — |
+| Labels | Up to 64 per resource; key 1 to 63 characters, starting with a lowercase letter; value up to 63 characters, may be empty; lowercase letters, digits, underscores and dashes | [Labels overview](https://docs.cloud.google.com/resource-manager/docs/labels-overview) |
+
+### Reading costs (item 6 of "To verify during construction")
+
+| Fact | Value | Source |
+|---|---|---|
+| Cloud Billing API | Does not return what was spent: only billing accounts, links to projects and the public price catalog | [Cloud Billing API](https://docs.cloud.google.com/billing/docs/reference/rest) |
+| Budgets API | Returns the budget, not what was spent | [Budgets](https://docs.cloud.google.com/billing/docs/reference/budget/rest/v1/billingAccounts.budgets) |
+| Where the actual cost per project is | In the billing export to BigQuery, which has to be turned on once in the billing account | [Export to BigQuery](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery) |
+| Is the export the only way | **Not confirmed** as a vendor statement; no method that returns spend was found | — |
+| Delay | "Typically within a day, but can sometimes take more than 24 hours"; no guarantee | [Export tables](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables) |
+| Cost of the export | Loading is free; storing and querying are BigQuery usage | [Export to BigQuery](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery) |
+| BigQuery free per month | 10 GiB stored and 1 TiB queried | [BigQuery pricing](https://cloud.google.com/bigquery/pricing) |
+| With borrowed access | Yes: a query runs with the signed-in user's access | [jobs.query](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) |
+
+Answer to item 6: costs can be read with borrowed access, with a delay of about
+a day, if the operator turns the billing export on. Without the export there
+is no cost to read.
+
+### Borrowed access to read the cloud
+
+| Fact | Value | Source |
+|---|---|---|
+| Listing Cloud Run services | The reference lists only the full `cloud-platform` scope | [services.list](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/list) |
+| Listing Cloud SQL instances | `cloud-platform` or the SQL administration scopes; no read-only scope listed | [instances.list](https://docs.cloud.google.com/sql/docs/mysql/admin-api/rest/v1/instances/list) |
+| Searching projects | Accepts `cloud-platform.read-only` | [projects.search](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/search) |
+| Whether Cloud Run and Cloud SQL accept the read-only scope in practice | **Not confirmed**; a free test settles it | — |
+| An application in "Testing" status | Not subject to verification; the authorization expires seven days after consent when any scope beyond name, e-mail and profile is asked | [Unverified apps](https://support.google.com/cloud/answer/13464323), [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2) |
+| An application used only by its owner | Does not require verification | [Unverified apps](https://support.google.com/cloud/answer/13464323) |
+
+Consequence for the cloud family contract (step 1.3): the documentation gives
+no read-only scope for services and databases. Unless the free test shows
+otherwise, the borrowed access of delivery 1 is technically able to write, and
+"read-only" is guaranteed by the console's own code and its tests, not by the
+vendor.
+
+### The sign-in button
+
+| Fact | Value | Source |
+|---|---|---|
+| The Google "G" | "The button must always include the standard color for the Google G"; its size and color cannot change | [Sign in with Google branding guidelines](https://developers.google.com/identity/branding-guidelines) |
+| Text | "Sign in with Google", "Sign up with Google" or "Continue with Google"; translation allowed | same |
+| Look | Light: white fill, 1px gray stroke. Dark: near-black fill, gray stroke. Neutral: light gray fill, no stroke | same |
+
+Consequence for the layout: the button in the "Sign in" menu carries the "G"
+and follows one of the three looks. The sketch drew it as plain text.
+
+## Cloudflare
+
+### Marking and recognizing DNS records
+
+| Fact | Value | Source |
+|---|---|---|
+| Fields a record carries besides its content | `comment` and `tags`; neither changes the DNS answer | [List DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/) |
+| On the Free plan | Comments yes: one per record, 100 characters, no line breaks. Tags no | [Record attributes](https://developers.cloudflare.com/dns/manage-dns-records/reference/record-attributes/) |
+| On paid plans | Comment of 500 characters; up to 20 tags per record | same |
+| Listing by comment | Yes: exact, contains, starts with, ends with, present, absent; not case-sensitive | [List DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/) |
+| Other field a tool could write | None: `meta` is set by Cloudflare | same |
+
+Consequence for the DNS family contract (step 1.3): on the Free plan the
+comment is the only place to mark a record as managed by the console.
+
+### The access token
+
+| Fact | Value | Source |
+|---|---|---|
+| Read-only for one zone | Yes: permission "DNS Read" limited to a chosen zone | [Create a token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/), [Permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) |
+| Whether "Zone Read" is also needed | **Not confirmed**: listing records accepts "DNS Read"; finding the zone by its name was not checked | — |
+| End date | Optional: none, 7, 30, 90 days, 1 year or custom | [Create a token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) |
+| Cost of a token | **Not confirmed**: no page states a price or says it is free | — |
+| Limit of calls | 1,200 in 5 minutes per token; beyond it every call is blocked for 5 minutes | [API limits](https://developers.cloudflare.com/fundamentals/api/reference/limits/) |
+
+### The free certificate (item 3 of "To verify during construction")
+
+| Fact | Value | Source |
+|---|---|---|
+| What Universal SSL covers | The domain itself and first-level subdomains; deeper subdomains "are not covered" | [Universal SSL limitations](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/) |
+| When it is presented | Only for records that are proxied | [Enable Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/enable-universal-ssl/) |
+| Deeper levels | Need a paid certificate | [Advanced certificates](https://developers.cloudflare.com/ssl/edge-certificates/advanced-certificate-manager/) |
+
+Answer to item 3: confirmed. Addresses stay one level under the domain, as
+[naming.md](naming.md) already has them.
+
+## GitHub
+
+### Borrowed access to read repositories
+
+| Fact | Value | Source |
+|---|---|---|
+| OAuth App | No scope reads private repositories without also writing: `repo` is "full access ... including read and write" | [Scopes for OAuth apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) |
+| GitHub App | Fine-grained permissions; "Contents: read" and "Metadata: read" are enough to list repositories, read a file, releases and tags | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) |
+| Which repositories a GitHub App sees | Only those it is installed on, chosen by the owner; and only what both the user and the app can reach | [Generating a user access token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) |
+| How long the access lasts | The access token expires after eight hours; the refresh token after six months | [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) |
+| Turning the expiry off | Not for apps registered from 5 January 2027 on: they "will only support expiring user access tokens" | [Differences between GitHub Apps and OAuth apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps) |
+| Cost of registering a GitHub App | **Not confirmed** as a statement; the documentation mentions no price | — |
+
+Consequence for the repository family contract (step 1.3): only a GitHub App
+gives access that the vendor itself limits to reading.
+
+### Automatic tests
+
+| Fact | Value | Source |
+|---|---|---|
+| Standard runners in a public repository | Free | [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
+| Larger runners | Billed even in a public repository | same |
+| Cache | 10 GB per repository included; entries unused for 7 days are removed | [Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) |
+| Storage of artifacts in a public repository | **Not confirmed** as free; the workflows of delivery 1 keep no artifacts | — |
+
+### Merging (item 5 of "To verify during construction")
+
+| Fact | Value | Source |
+|---|---|---|
+| "Rebase and merge" | Commits are added "without commit signature verification": GitHub re-creates them and cannot sign for the author | [About commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) |
+
+Answer to item 5: confirmed.
+
+## Material Design 3 on the web (item 8 of "To verify during construction")
+
+| Library | What it is | State | Source |
+|---|---|---|---|
+| `@material/web` | Google's own components, as Web Components | Maintenance mode since June 2024: "no current work planned for new features or components". Still released (2.5.0 in July 2026) | [Repository](https://github.com/material-components/material-web), [Roadmap](https://github.com/material-components/material-web/blob/main/docs/roadmap.md) |
+| Material UI (MUI) | The best-known React library | Implements Material Design 2. Its Material Design 3 work stopped in March 2024 | [Getting started](https://mui.com/material-ui/getting-started/), [Pull request 41544](https://github.com/mui/material-ui/pull/41544) |
+| `@m3e/web`, `@m3e/react` | Community Web Components with React bindings, named after Material 3 Expressive | Active (released December 2026); not affiliated with Google; quality not evaluated | [Repository](https://github.com/matraic/m3e) |
+| `actify` | Community React components on Tailwind CSS | Version 0.x; last release October 2025 | npm registry |
+| `@material/material-color-utilities` | Google's color algorithms: light and dark schemes from one color | Maintained (0.4.0 in January 2026; commits in December 2026) | [Repository](https://github.com/material-foundation/material-color-utilities) |
+
+Material 3 Expressive on the web: Google's library does not plan it ("new
+Expressive features are not planned"), apart from a few experimental pieces in
+its `labs` folder. What the Material Design site itself says could not be read
+directly: **not confirmed**.
+
+Answer to item 8: no library is at once official, maintained and complete for
+Material Design 3 in React, and none brings Expressive officially. The choice
+for step 1.7 is made with the operator, among: Google's components in
+maintenance mode, a community library, or our own components on Google's color
+algorithms.
+
+## Not confirmed, and where each is settled
+
+| Fact | Settled in |
+|---|---|
+| Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Before step 1.25, with the operator |
+| Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
+| Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
+| Whether "Zone Read" is needed on the Cloudflare token | A free test in step 1.14 |
+| Cost of a Cloudflare token and of registering a GitHub App | When each is created, on the vendor's own screen, before confirming |
+| Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
+| What the Material Design site says about Expressive on the web | Step 1.7 |
