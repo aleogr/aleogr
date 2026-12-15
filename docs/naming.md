@@ -105,3 +105,7 @@ touched.
 Every record of `aleogr.dev` is shown as it is at the provider, grouped by what
 it does (project addresses, e-mail, domain proofs). The console only changes
 the records it created.
+
+A record created by the console carries a mark that says so. Where the mark
+lives depends on the DNS vendor; for Cloudflare it is the comment of the
+record, starting with `aleogr-managed`. See [families.md](families.md).

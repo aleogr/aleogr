@@ -384,10 +384,8 @@ Rules:
   header gains a switch between domains (for example `aleogr.dev` and
   `loja.com.br`), with the same screen for each. Delivery 1 has only
   `aleogr.dev`.
-- Not a layout matter, to settle in the DNS family contract (roadmap step 1.3)
-  after checking what the provider allows (step 1.2): how the console
-  recognizes a record it created, since DNS records have no labels. The layout
-  is the same whatever the answer.
+- How the console recognizes a record it created is settled in the DNS family
+  contract: see [families.md](families.md).
 
 ### 10. Not managed
 
@@ -577,6 +575,5 @@ To verify during construction, because the layout depends on it:
 - The format of a version; `1.9.2` in the sketches is only an example.
 - The real list of permissions of each connection (steps 1.2 and 1.3).
 - The doorkeeper's rules for the look of its sign-in button (step 1.2).
-- How the console recognizes a DNS record it created (step 1.3).
 - No sketch was checked in a browser by the model; the operator saw them. The
   first real screens in `dev` are the check of spacing, contrast and widths.

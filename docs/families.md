@@ -8,7 +8,7 @@ A contract is on paper here: what is asked and what comes back, in plain
 words. The code follows it. Before each contract was closed, it was checked
 against how AWS would fit, so that it is not born shaped like the first vendor.
 
-Status: proposed, waiting for the operator's approval.
+Status: approved by the operator.
 
 ## What every family has in common
 
