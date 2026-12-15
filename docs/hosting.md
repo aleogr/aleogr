@@ -436,6 +436,28 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Resource screen and the secret values
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.19), on the
+console's own service, which was made outside the console:
+
+- The screen opened under "Not managed" with the name, the kind, the mark
+  "Not managed, never touched", the status with the vendor's word beside
+  it, and the link to the vendor's page.
+- The explained fields showed the region, the addresses, the entry, the
+  last deployment and the version: the commit of the publication made
+  minutes before, with the whole name of the image. It was the first
+  version seen written on a screen there.
+- The eight variables and the five secrets showed by name, each with "Value
+  never shown"; each secret said where it is kept. No value showed.
+- "All other properties" started folded and said 82. Open, every property
+  the vendor returned was there, and every value of a variable read "Value
+  never shown", in the table and in the text as the vendor returned it.
+
+Not seen there: the filter in use, a resource the console manages with its
+labels, the table of variables and secrets on the Environment screen, a
+scheduled job and a narrow window. These are covered by the automated tests.
+
 ## The Project screen and the version
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.18):
