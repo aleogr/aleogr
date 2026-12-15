@@ -10,6 +10,7 @@ changing and removing them.
 | [roadmap.md](roadmap.md) | What is done, what is being done now and what is left |
 | [layout.md](layout.md) | The layout of the screens: the map and each approved screen |
 | [facts.md](facts.md) | Facts checked against the vendors' documentation, each with its source |
+| [families.md](families.md) | The contract of each family: what the console asks of a vendor |
 | [naming.md](naming.md) | Name patterns, addresses and labels |
 | [project-config.md](project-config.md) | The project file `.aleogr/project.json`, field by field |
 | [project.schema.json](project.schema.json) | JSON Schema of the project file |
