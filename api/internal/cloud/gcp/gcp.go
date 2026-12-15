@@ -62,6 +62,10 @@ type Config struct {
 	ClientSecret string
 	RedirectURL  string // the public address of the connection's callback
 
+	// BillingTable is where the operator's billing export is, as
+	// "project.dataset.table". Empty: costs cannot be read.
+	BillingTable string
+
 	// BaseURL, when set, stands in for the vendor: each host becomes a
 	// folder below it. Only for tests.
 	BaseURL string

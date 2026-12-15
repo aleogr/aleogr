@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
@@ -59,6 +60,34 @@ type Vendor struct {
 	Exchanges int
 	// Calls counts the readings, by path.
 	Calls map[string]int
+
+	// Usage is what is in the billing export. NoTable: the export has not
+	// made the table yet.
+	Usage   []Usage
+	NoTable bool
+	// CostsRefuse, when set, is the reason every question about costs is
+	// refused with, as BigQuery does (status 400, or 403 for accessDenied).
+	CostsRefuse string
+	// CostsSlow: the vendor answers that the question is not finished.
+	CostsSlow bool
+	// Questions holds every question asked of the export, as it came.
+	Questions []map[string]any
+}
+
+// BillingProject and BillingTable are where the fake's export is.
+const (
+	BillingProject = "example-console-ab12"
+	BillingTable   = BillingProject + ".billing_export.gcp_billing_export_v1_000000_AAAAAA_111111"
+)
+
+// Usage is one line of the billing export: what a box spent in one hour.
+// Amounts are in millionths.
+type Usage struct {
+	Box      string // empty: not tied to a box
+	Currency string
+	Cost     int64
+	Credit   int64 // zero or negative
+	Start    time.Time
 }
 
 func New(t *testing.T) *Vendor {
@@ -69,6 +98,7 @@ func New(t *testing.T) *Vendor {
 	mux.HandleFunc("GET /accounts.google.com/o/oauth2/v2/auth", v.authorize)
 	mux.HandleFunc("POST /oauth2.googleapis.com/token", v.token)
 	mux.HandleFunc("POST /oauth2.googleapis.com/revoke", v.revoke)
+	mux.HandleFunc("POST /bigquery.googleapis.com/bigquery/v2/projects/{project}/queries", v.query)
 	mux.HandleFunc("/", v.api)
 	v.Srv = httptest.NewServer(mux)
 	t.Cleanup(v.Srv.Close)
@@ -236,4 +266,117 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write([]byte("{}"))
+}
+
+// query answers the one question the console may ask of the billing
+// export. Anything that is not that reading fails the test.
+func (v *Vendor) query(w http.ResponseWriter, r *http.Request) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.Calls[r.URL.Path]++
+	if !v.Tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")] {
+		refuse(w, http.StatusUnauthorized, "Request had invalid authentication credentials.", "ACCESS_TOKEN_EXPIRED")
+		return
+	}
+	var asked map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil {
+		v.T.Errorf("the question about costs is not JSON: %v", err)
+	}
+	v.Questions = append(v.Questions, asked)
+	sql, _ := asked["query"].(string)
+	low := strings.ToLower(sql)
+	if !strings.HasPrefix(low, "select ") || strings.Contains(sql, ";") {
+		v.T.Errorf("the console may only read the export: %s", sql)
+	}
+	bare := strings.ReplaceAll(low, "`"+strings.ToLower(BillingTable)+"`", "")
+	for _, word := range []string{"insert", "update", "delete", "merge", "create", "drop", "alter", "truncate", "export", "call "} {
+		if strings.Contains(bare, word) {
+			v.T.Errorf("the question about costs has %q in it: %s", word, sql)
+		}
+	}
+	if legacy, ok := asked["useLegacySql"].(bool); !ok || legacy {
+		v.T.Errorf("the question must say it is standard SQL")
+	}
+	ceiling, _ := asked["maximumBytesBilled"].(string)
+	if n, err := strconv.ParseInt(ceiling, 10, 64); err != nil || n <= 0 || n > 100<<20 {
+		v.T.Errorf("the question has no ceiling of bytes, or too high a one: %q", ceiling)
+	}
+	bounds := map[string]time.Time{}
+	params, _ := asked["queryParameters"].([]any)
+	for _, p := range params {
+		m, _ := p.(map[string]any)
+		name, _ := m["name"].(string)
+		value, _ := m["parameterValue"].(map[string]any)
+		text, _ := value["value"].(string)
+		at, err := time.Parse("2006-01-02 15:04:05-07:00", text)
+		if err != nil {
+			v.T.Errorf("the bound %q is not a time: %q", name, text)
+		}
+		bounds[name] = at
+	}
+	if len(bounds) != 2 || bounds["from"].IsZero() || bounds["to"].IsZero() {
+		v.T.Errorf("the question does not say its period: %v", params)
+	}
+	fail := func(status int, reason string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": status,
+			"message": "about " + BillingTable + ": " + reason, "errors": []any{map[string]any{"reason": reason}}}})
+	}
+	switch {
+	case v.Fail != 0:
+		refuse(w, v.Fail, "the vendor is not well", "")
+		return
+	case r.PathValue("project") != BillingProject || !strings.Contains(sql, "`"+BillingTable+"`"):
+		fail(http.StatusNotFound, "notFound")
+		return
+	case v.NoTable:
+		fail(http.StatusNotFound, "notFound")
+		return
+	case v.CostsRefuse == "accessDenied":
+		fail(http.StatusForbidden, v.CostsRefuse)
+		return
+	case v.CostsRefuse != "":
+		fail(http.StatusBadRequest, v.CostsRefuse)
+		return
+	case v.CostsSlow:
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"jobComplete": false})
+		return
+	}
+	type key struct{ box, currency string }
+	type sum struct {
+		cost, credit int64
+		until        time.Time
+	}
+	sums := map[key]*sum{}
+	var order []key
+	for _, u := range v.Usage {
+		if u.Start.Before(bounds["from"]) || !u.Start.Before(bounds["to"]) {
+			continue
+		}
+		k := key{u.Box, u.Currency}
+		if sums[k] == nil {
+			sums[k] = &sum{}
+			order = append(order, k)
+		}
+		sums[k].cost += u.Cost
+		sums[k].credit += u.Credit
+		if end := u.Start.Add(time.Hour); end.After(sums[k].until) {
+			sums[k].until = end
+		}
+	}
+	rows := []any{}
+	for _, k := range order {
+		var box any = k.box
+		if k.box == "" {
+			box = nil
+		}
+		rows = append(rows, map[string]any{"f": []any{map[string]any{"v": box}, map[string]any{"v": k.currency},
+			map[string]any{"v": strconv.FormatInt(sums[k].cost, 10)}, map[string]any{"v": strconv.FormatInt(sums[k].credit, 10)},
+			map[string]any{"v": sums[k].until.UTC().Format(time.RFC3339)}}})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"kind": "bigquery#queryResponse", "jobComplete": true, "rows": rows,
+		"totalRows": strconv.Itoa(len(rows)), "totalBytesProcessed": "1024"})
 }

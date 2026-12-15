@@ -26,6 +26,7 @@ import (
 // that keeps cookies, signed in as the operator.
 type hosted struct {
 	t       *testing.T
+	table   string
 	now     time.Time
 	vendor  *githubtest.Vendor
 	cloud   *gcptest.Vendor
@@ -37,8 +38,12 @@ type hosted struct {
 
 const validFile = "../../../docs/project.example.json"
 
-func newHosted(t *testing.T) *hosted {
-	h := &hosted{t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t)}
+func newHosted(t *testing.T) *hosted { return newHostedWith(t, gcptest.BillingTable) }
+
+// newHostedWith starts the console told where the billing export is (or
+// not told, with an empty table).
+func newHostedWith(t *testing.T, table string) *hosted {
+	h := &hosted{table: table, t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t)}
 	clock := func() time.Time { return h.now }
 	key := []byte("a key only for this test, 32 bytes long")
 	h.signIn = auth.New(auth.Config{AllowedSubject: "42", SessionKey: key, Now: clock})
@@ -51,7 +56,7 @@ func newHosted(t *testing.T) *hosted {
 		GitHub: github.New(github.Config{ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret,
 			RedirectURL: h.srv.URL + GitHubCallbackPath, WebURL: h.vendor.Srv.URL, APIURL: h.vendor.Srv.URL, Now: clock}),
 		GCP: gcp.New(gcp.Config{ClientID: gcptest.ClientID, ClientSecret: gcptest.ClientSecret,
-			RedirectURL: h.srv.URL + GCPCallbackPath, BaseURL: h.cloud.Srv.URL, Now: clock}),
+			RedirectURL: h.srv.URL + GCPCallbackPath, BaseURL: h.cloud.Srv.URL, BillingTable: h.table, Now: clock}),
 		Cloudflare: cloudflare.New(cloudflare.Config{Token: cloudflaretest.Token, ZoneID: cloudflaretest.ZoneID,
 			BaseURL: h.dns.Srv.URL, Now: clock}),
 	}))

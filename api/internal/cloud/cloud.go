@@ -94,3 +94,25 @@ type Reading struct {
 	NotRead   []NotRead  `json:"notRead"`
 	ReadAt    time.Time  `json:"readAt"`
 }
+
+// Cost is what one box spent in a period, in one currency. Amounts are in
+// millionths of the currency, so that sums are exact.
+type Cost struct {
+	Box      string `json:"box"` // the vendor's identifier; empty: not tied to a box
+	Currency string `json:"currency"`
+	Gross    int64  `json:"gross"`   // before credits
+	Credits  int64  `json:"credits"` // what the vendor gave back; zero or negative
+	Net      int64  `json:"net"`     // gross plus credits
+}
+
+// Costs is what the vendor has counted for a period. The vendor counts
+// late: CountedUntil says up to when.
+type Costs struct {
+	From  time.Time `json:"from"`
+	To    time.Time `json:"to"` // not included
+	Items []Cost    `json:"items"`
+	// CountedUntil is the end of the last usage the vendor has counted in
+	// the period; zero when it has counted nothing.
+	CountedUntil time.Time `json:"countedUntil"`
+	ReadAt       time.Time `json:"readAt"`
+}
