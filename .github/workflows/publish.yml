@@ -1,0 +1,85 @@
+name: Publish
+
+# A merge into main publishes the console: tests first, then the image, then
+# the service. No key is stored: Google trusts the identity GitHub issues for
+# this repository on main, for a few minutes (Workload Identity Federation).
+#
+# The repository is public, so the identifiers of the cloud project are not
+# written here. They are two repository secrets, set once by the operator:
+#   GCP_PROJECT_ID      the identifier of the console's project
+#   GCP_PROJECT_NUMBER  its number
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  REGION: us-central1
+  SERVICE: console
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  publish:
+    name: publish
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Google Cloud without a key
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/aleogr
+          service_account: console-deploy@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and send the image
+        env:
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/console/console:${{ github.sha }}
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      # Only what the publication owns is set here: the image, the size and
+      # the session key. The sign-in settings are put on the service by the
+      # operator and are kept from one publication to the next.
+      - name: Update the service
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/console/console:${{ github.sha }}
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project "$PROJECT" \
+            --region "$REGION" \
+            --image "$IMAGE" \
+            --service-account "console-run@$PROJECT.iam.gserviceaccount.com" \
+            --update-secrets SESSION_KEY=console-session-key:latest \
+            --min-instances 0 \
+            --max-instances 1 \
+            --cpu 1 \
+            --memory 512Mi \
+            --quiet
+
+      - name: The published service answers
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          curl -fsS --retry 5 --retry-delay 3 "$URL/api/health" | grep -q '"status":"ok"' \
+            || echo "::warning::The service was updated, but its address did not answer. It may not be open to the public yet."

@@ -1,10 +1,10 @@
 name: Tests
 
-# Runs on every pull request and on main. Only reads the repository.
+# Runs on every pull request, and before every publication (called by
+# publish.yml). Only reads the repository.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
