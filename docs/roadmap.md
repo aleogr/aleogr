@@ -41,11 +41,29 @@ before work on them starts.
 Login and a read-only dashboard. Nothing is written anywhere outside the
 console's own environment.
 
+Steps 1.27 to 1.30 were added with the plan (step 1.1); a number says when a
+step entered the roadmap, the tables say the order.
+
+### The plan and its cost
+
+Approved by the operator. The amounts are expectations stated from memory;
+step 1.2 checks each one against the vendor's documentation, and nothing is
+created in the cloud before the operator sees the checked amount and says yes.
+
+| Block | Steps | Expected cost |
+|---|---|---|
+| A. Preparation | 1.2, 1.3 | None |
+| B. Foundation | 1.4 to 1.7 | None: development container and tests on pull requests |
+| C. Login | 1.8 to 1.11, 1.27 | None |
+| D. Connections | 1.12 to 1.15, 1.28, 1.29 | None |
+| E. Dashboard | 1.30, 1.16 to 1.22 | None |
+| F. Hosting and acceptance | 1.23 to 1.26 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
+
 ### 1.A Preparation
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1.1 | Plan of delivery 1, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Doing |
+| 1.1 | Plan of delivery 1, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done |
 | 1.2 | Check the facts delivery 1 depends on: free tier and price of the hosting, name limits of the cloud, reading costs with borrowed access (item 6), Material Design 3 libraries (item 8) | Each fact has its source written in `docs/`, or a free test result | To do |
 | 1.3 | Family contracts on paper for repository, cloud and DNS, read-only part, with the check of how AWS would fit | Contracts recorded in `docs/` and approved | To do |
 
@@ -62,10 +80,11 @@ console's own environment.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1.8 | Public presentation at `/` | The page opens without login | To do |
+| 1.8 | Public presentation at `/`, discreet, with the "Sign in" menu and the messages of a refused sign-in | The page opens without login; the menu opens and closes | To do |
 | 1.9 | Login with OpenID Connect (Google as provisional provider) | Login works; tests cover the refusals | To do |
 | 1.10 | Only the allowed identity enters, compared by the account's internal number | Another account is refused; the number is in the service configuration, never in the repository | To do |
 | 1.11 | Session and `/console` only after login | Without a session, `/console` and the API refuse | To do |
+| 1.27 | Preferences screen: theme, language, sign out | A choice takes effect at once and is remembered in the browser; sign out ends the session | To do |
 
 ### 1.D Connections, read-only
 
@@ -75,18 +94,22 @@ console's own environment.
 | 1.13 | Connection with the cloud vendor (Google Cloud): find what belongs to the console by labels; read services, jobs, databases and their state | Resources are read live, grouped by project, environment and component | To do |
 | 1.14 | Connection with the DNS vendor (Cloudflare): read every record; the token lives in a secret vault | Records are read and grouped by what they do | To do |
 | 1.15 | Reading costs per environment and of the shared platform, if step 1.2 showed it is possible | Costs show, with their delay stated; or the step is moved to a later delivery, with the reason | To do |
+| 1.28 | Costs screen, only if step 1.2 showed costs can be read | The totals on screen match the sum of the parts | To do |
+| 1.29 | Connections screen: each connection, its access, its last error, connect and disconnect | Each connection can be authorized and ended from the screen; a stored token never shows | To do |
 
 ### 1.E Dashboard
 
-Depends on the layout (step 0.5).
+The screens follow [layout.md](layout.md). Step 1.30 comes first: every
+screen of the dashboard sits inside the frame.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
+| 1.30 | The frame of the console: side navigation, top bar with the path and the reading time, connection warning | Every place of the navigation opens; the path leads back; on a phone the navigation becomes a panel | Waiting |
 | 1.16 | Projects and environments, with test projects apart | Every project found is listed with its environments | Waiting |
 | 1.17 | Status specific to each resource and environment: the system always, tenants apart | The status shown matches the vendor's console | Waiting |
 | 1.18 | Version of each component in each environment | The version shown matches what is running | Waiting |
 | 1.19 | Every property of a resource available; secret values never shown | Any property the vendor returns can be seen; a test proves secrets are hidden | Waiting |
-| 1.20 | Resources made outside the console are shown and marked as never touched | A resource without the labels shows, marked | Waiting |
+| 1.20 | Not managed: boxes, loose resources, repositories without a project file and DNS records that the console does not manage are shown and marked as never touched | A resource without the labels shows, marked; a repository without a project file shows | Waiting |
 | 1.21 | DNS records grouped and explained | Project addresses, e-mail and domain proofs show in separate groups | Waiting |
 | 1.22 | The shared platform: instance on or stopped, and its cost | The state matches the vendor's console | Waiting |
 
