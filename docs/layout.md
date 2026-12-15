@@ -1,0 +1,582 @@
+# Layout of the screens
+
+What each screen shows, in what order, and its rules. The scope is delivery 1
+(public presentation, login and the read-only dashboard); the navigation keeps
+room for deliveries 2 and 3.
+
+Only what the operator approved is recorded here, screen by screen. A sketch is
+a proposal, never a record. The operator may revisit anything below after
+seeing how the screens turn out; a change is agreed first and then recorded.
+
+## The map
+
+Approved by the operator. A "screen" here is a place with a question to answer;
+whether it becomes a full page, a tab or a side panel is decided screen by
+screen.
+
+### Outside the console (no login)
+
+| # | Screen | What it answers |
+|---|---|---|
+| 1 | Presentation (`/`) | What is this? Where do I sign in? |
+| 2 | Sign-in refused | Why did I not get in (wrong account, sign-in error) and what to do? It became a state of the Presentation, not a screen of its own. |
+
+### Inside the console, from general to specific
+
+| # | Screen | What it answers |
+|---|---|---|
+| 3 | Overview | Is everything fine? What needs attention? Every project and environment, test projects apart. |
+| 4 | Project | How is this project? Environments, components, the version of each component in each environment, the phase, the repository and whether the project file is valid. |
+| 5 | Environment | How is this environment? Status of the system per resource, versions, addresses, database, cost, and variables and secrets (names only) per component. Tenants apart. |
+| 6 | Tenant | How is this tenant in this environment? Its addresses and the status of each resource for it. |
+| 7 | Resource | Everything about this resource: the explained fields and every other property the vendor returns. Secret values never show. |
+
+### Inside the console, across projects
+
+| # | Screen | What it answers |
+|---|---|---|
+| 8 | Shared platform | Is the instance on or stopped? Who uses it? What does it cost? |
+| 9 | Domain | Which records does `aleogr.dev` have, what does each one do, and which belong to the console? |
+| 10 | Not managed | What exists in the cloud that the console does not manage? Shown, marked, never touched. |
+| 11 | Costs | How much is being spent, per environment, the platform apart? Exists only if reading costs proves possible (roadmap step 1.2). |
+| 12 | Connections | Are the repository, cloud and DNS vendors connected? With what access, and until when? |
+| 13 | Preferences | Language, theme and sign out. |
+
+### Places kept for deliveries 2 and 3 (not drawn now)
+
+| Place | Where it fits |
+|---|---|
+| Create project (wizard) | Main action of the Overview |
+| Tasks and history | A new screen, beside the ones across projects |
+| Initialize, promote, guests | Actions and sections inside Environment and Tenant |
+| Change, launch, remove | Actions inside Project, Environment and Tenant |
+| Turn the instance on, schedule | Actions inside Shared platform |
+
+### Choices made in the map
+
+- **No Component screen.** Comparing one component across environments belongs
+  to the Project screen; the detail belongs to the Resource screen.
+- **Tenant has its own screen.** With many tenants the environment would grow
+  too long, and status per tenant stays apart from the status of the system
+  (decision 46).
+- **Not managed has its own screen.** What the console does not manage belongs to no
+  project of the console and needs a place. DNS records that are not managed stay on
+  the Domain screen, marked.
+- **Sign-in refused is a state of the Presentation**, chosen when its turn
+  came: the public page stays discreet and there is one screen less to build.
+  The numbers of the other screens did not change.
+
+## The frame
+
+Approved by the operator. The frame is what stays fixed around every screen of
+the console.
+
+In order:
+
+| Part | What it holds |
+|---|---|
+| 1. Side navigation (left) | The product name, then the places across projects, icon and name side by side: Overview, a divider, Shared platform, Domain, Not managed, Costs, Connections. The current place is highlighted. |
+| 2. Top bar | The path of where the operator is (for example Overview › Loja do Bairro › uat › acme); each step is a link back. On the right: the time of the last reading ("Read at 14:32"), a button to read again, and the preferences (language, theme, sign out). |
+| 3. Connection warning | Only when a connection is down or expired: a strip under the top bar, on any screen, saying which connection, since when, and linking to Connections. |
+| 4. Screen area | The content of the current screen. |
+
+Rules:
+
+- Project, Environment, Tenant and Resource are not in the side navigation.
+  They are reached by going down from the Overview; the path in the top bar
+  shows where the operator is and leads back.
+- Costs is in the navigation only if reading costs proves possible (roadmap
+  step 1.2).
+- Deliveries 2 and 3 add to the frame without moving anything: the main action
+  ("New project"), a prominent button at the top of the side navigation and
+  the only Material 3 Expressive element of the frame; and the place Tasks,
+  right after Overview. Delivery 1 has neither.
+- Narrow screens (phones): the side navigation becomes a panel opened by a
+  menu button; the path shrinks to "back to the level above" plus the current
+  name; the reading time shows without its label.
+- Light and dark themes come from one Material 3 color scheme. The sketches
+  used a blue-green base color; the base color is not decided.
+
+### Words and tips (all screens)
+
+- **"Not managed"** is the word on the screen for what the documents call
+  "made outside the console": anything without the `aleogr-*` labels. It is
+  shown, marked and never touched. "Managed" is the opposite: created by the
+  console and carrying its labels. The concept and its rules do not change;
+  only the word the operator reads does.
+- **Tips.** A discreet sign sits beside the title of each part, the title of a
+  column that needs it, and each term of the console (box, tenant, clean alias,
+  not managed, and so on). The tip opens on hover, on keyboard focus and on
+  tap. It has one or two sentences and no action. Names of the operator's own
+  things and values never carry a tip.
+
+## Screens
+
+### 3. Overview
+
+Approved by the operator. It answers "is everything fine?" and "what needs
+attention?".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Summary line | Four short items, each a link to its place: connections (how many of how many are connected), the shared instance (on or stopped, and when it stops or starts), not managed (how many resources) and the cost of the month (with its delay stated). |
+| 2 | Needs attention | Only what asks for action, one line each: what, where ("cleanup of prd, Loja do Bairro") and why; each line leads to the place. With nothing to show it becomes a single line, "Nothing needs attention". |
+| 3 | Projects | One block per project, one row per environment. |
+| 4 | Test projects | The same form as part 3, apart and below. Absent when there are none. |
+
+A project block:
+
+- Header: display name (link to the Project screen), short name, phase
+  (Incubation or Launched), repository, and whether the project file is valid.
+- The block can be collapsed; collapsed, the header shows a summary
+  ("3 environments, all running").
+- Open, a compact table with one row per environment and these columns:
+
+| Column | What it shows |
+|---|---|
+| Environment | The name; a link to the Environment screen. |
+| Status of the system | A summary of the status of its resources, as a count ("Running, 5 of 5", "1 of 5 needs attention", "Not in the cloud"). The status of each resource is on the Environment screen. |
+| Version | The version when every component runs the same one; otherwise "Mixed" and how many versions. |
+| Tenants | How many, and their status, apart from the status of the system. |
+| Address | The address of the environment. |
+| Database | Shared, own or none. |
+| Cost | The cost of the month so far. |
+
+Rules:
+
+- What counts as needing attention: a resource that failed, an invalid project
+  file, an environment that is in the project file and not in the cloud (or
+  the reverse), a connection that is down, an address without a valid
+  certificate.
+- An environment that is offline because the shared instance is stopped does
+  not need attention: it is the expected state at night and on weekends, and
+  shows as a normal status on the environment's row.
+- Status has three signs that differ in shape, not only in color: fine (filled
+  circle), needs attention (triangle), stopped or absent (hollow circle).
+- The cost column and the cost item of the summary exist only if reading costs
+  proves possible (roadmap step 1.2).
+- No projects: part 3 says no repository with a project file was found and how
+  a project comes to show; the summary line stays, because what was made
+  outside exists without any project. The shared platform item says "Not
+  created yet" until the console creates one.
+- Many projects: blocks collapse, and "Needs attention" spares reading the
+  whole list.
+- Phones: the table scrolls sideways inside the project block.
+- How a version is written (the sketches used `1.9.2`) is not decided.
+
+### 4. Project
+
+Approved by the operator. It answers "how is this project?". Everything is on
+one page, one part below the other.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | Display name, short name, phase, the "Test project" mark, the repository (owner, name, visibility, with a link) and whether the project file is valid. |
+| 2 | Needs attention | As on the Overview, only for this project. Absent when there is nothing. |
+| 3 | Environments and components | One single table; see below. |
+| 4 | Configuration | The rest of the project file as name and value pairs: the vendor of each family, the format version and the repository settings; a link to the file in the repository and a way to see the whole file as written. |
+
+The single table:
+
+- One column per environment, in the order versions travel (`dev`, `uat`,
+  `prd` with the templates); an environment outside the chain goes last. The
+  column title is the environment name, a link to the Environment screen.
+- Upper rows, about the environment: how it receives versions, status of the
+  system (the same summary as on the Overview), tenants (how many and their
+  status, apart), address, database, region, access, whether the clean alias
+  points to it, and the cost of the month.
+- A band separates the upper rows from the lower ones.
+- Lower rows, one per component. The first cell has the component name and,
+  under it in small type, its properties: kind, language, folder, address,
+  whether it uses the database, whether it is public and, for a job, its
+  schedule. Each environment cell has the status sign and the version of that
+  component in that environment; a job adds the result of its last run.
+
+So a column tells everything about one environment and a row tells everything
+about one component. There are no separate Versions, Environments or
+Components tables.
+
+Rules:
+
+- Invalid project file: a box under the header lists each problem. The table
+  shows what was found in the cloud by its labels; component properties and
+  Configuration say they could not be read.
+- An environment that is in the project file and not in the cloud keeps its
+  column, with "Not in the cloud" in its cells.
+- With many environments the columns narrow and long addresses wrap; beyond
+  that the table scrolls sideways with the first column fixed. Phones scroll
+  the same way.
+- Places kept for deliveries 2 and 3: "Promote" and "Add environment" by the
+  table; "Change", "Launch" and "Remove" in the header.
+
+### 5. Environment
+
+Approved by the operator. It answers "how is this environment?". Here status
+stops being a summary and becomes the status of each resource (decision 46).
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | The environment name and its project. Then its properties as name and value pairs: how it receives versions, region, access, database (shared or own), whether the clean alias points to it, the cost of the month, the version (one for all components, or "Mixed") and the name of its box in the cloud, with a link to the vendor's console. |
+| 2 | Needs attention | Only for this environment. Absent when there is nothing. |
+| 3 | Whole environment | The resources that belong to no single component: the main address (with its certificate), the database and the clean alias when it points here. Each with its own status. |
+| 4 | Components | One block per component; see below. |
+| 5 | Tenants | Apart. One row per tenant: name (a link to the Tenant screen), address, model and the summary of the status of the resources for that tenant. Without tenants, one line saying so. |
+| 6 | Not managed, in this box | What exists in the box of this environment without the labels of the console, marked as never touched. Absent when there is nothing. |
+
+A component block:
+
+- Header: component name, kind, version, status and its address (or "No
+  address", or the schedule of a job).
+- The block can be collapsed; collapsed, only the header shows.
+- Open, two small tables: **Resources** (resource, kind, status, details) and
+  **Variables and secrets** (name, kind, value).
+
+Rules:
+
+- Each resource shows its own status and leads to the Resource screen, where
+  every property is.
+- A variable shows its name and value. A secret shows its name and the mark
+  "Secret"; its value never shows (decision 43).
+- A job shows the result and time of its last run and the time of the next.
+- A static site, or a service without an address, shows only what it has.
+- Shared instance stopped: a notice at the top says the environment is offline
+  because of it and when the instance starts, with a link to Shared platform.
+  Components show as offline with the "stopped" sign, and nothing enters
+  "Needs attention".
+- An environment that is in the project file and not in the cloud: the header
+  shows what the file says, "Needs attention" says it was not found, and parts
+  3 to 6 give way to a short explanation.
+- Many components or tenants: blocks collapse; the tenants table stays compact.
+- Places kept for deliveries 2 and 3: "Promote", "Initialize", "Change" and
+  "Remove" in the header; the guest list as a new part right after Tenants.
+- To verify during construction: what each resource really reports while the
+  shared instance is stopped (the sketch assumed the database shows as stopped
+  and the address still answers).
+
+### 6. Tenant
+
+Approved by the operator. It answers "how is this tenant in this environment?".
+It is a full page, with its own step in the path (Overview › Loja do Bairro ›
+uat › acme). In the shared model a tenant is one more address for the same
+services, so the screen is small.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | The tenant name, and which environment and project it belongs to. Then its properties as name and value pairs: model for services, model for the database, version (follows the system) and its main address. |
+| 2 | Needs attention | Only for this tenant. Absent when there is nothing. |
+| 3 | Shared with the system | A table of the resources the tenant shares with the system: services, jobs, static sites and the database. Columns: resource, kind, component, status for this tenant, version. |
+| 4 | Only this tenant | A table of what belongs to this tenant alone: its addresses. Columns: resource, kind, component, status. |
+
+Rules:
+
+- The two tables are separate, shared first. There is no "belongs to" column:
+  the title of each table says it.
+- A shared resource shows the same status it has for the system (decision 46).
+- Each resource leads to the Resource screen.
+- Places kept: the guest list of the tenant, after the tables (delivery 2); a
+  dedicated tenant (reserved, decision 45) will have its own services,
+  database and version in the "Only this tenant" table.
+
+### 7. Resource
+
+Approved by the operator. It answers "what is there to know about this
+resource?" and fulfils decision 43: every property is available and secret
+values never show. It is a full page, with its own step in the path. It is
+reached from Environment, Tenant, Not managed, Domain and Shared platform. A
+resource may be a service, a job, a static site, a database, an address or a
+DNS record.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | Name, whom it serves (component, environment, project and, when it applies, tenant), kind, status, the mark "Managed by the console" or "Not managed, never touched", and a link to the vendor's console. |
+| 2 | Explained fields | The fields the console chose, in a table of three columns: field, value and what it is, in one short sentence. They change with the kind of resource. |
+| 3 | Variables and secrets | Only for a service or a job. The same table as on the Environment screen. |
+| 4 | Labels | The `aleogr-*` labels and any other the resource has, each with its meaning. |
+| 5 | All other properties | Everything else the vendor returns, in a table of two columns (property and value) with a filter. It starts collapsed and says how many there are. It can also be seen as the vendor returned it. |
+
+Rules:
+
+- Where the vendor returns a secret value, the screen shows "Value never
+  shown", in the table and in the text as returned.
+- A resource that is not managed: part 2 shows only the fields the console can
+  explain for that kind; parts 4 and 5 always show.
+- The path follows where the resource belongs: a resource of an environment
+  sits under that environment; a DNS record sits under Domain.
+- Places kept for delivery 3: "Change" and "Remove" in the header, never on a
+  resource that is not managed.
+- Open: how the console recognizes a DNS record it created, since DNS records
+  have no labels. It is settled with the Domain screen.
+
+### 8. Shared platform
+
+Approved by the operator. It answers "is the instance on or stopped?", "who
+uses it?" and "what does it cost?".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | "Shared platform", the cloud, the name of its box and a link to the vendor's console. |
+| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped. Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, automatic start (on or off), automatic shutdown, the cost of the month, and that the cost is not split among projects. |
+| 3 | Who uses it | A table with one row per environment that chose the instance: project, environment (a link), database name, region of the environment and status. |
+| 4 | The rest of the platform | A table with the other resources of the box: the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
+| 5 | Not managed, in this box | As on the Environment screen. Absent when there is nothing. |
+
+Rules:
+
+- The cost is of the whole platform and is not split among projects
+  (decision 48).
+- In part 3, an environment in another region carries a warning on its row:
+  the program is far from the database and the data stays in the region of the
+  instance (decision 26).
+- With the instance stopped, part 3 shows the environments as offline with the
+  "stopped" sign; it is not an error.
+- Not created yet: the screen says the platform is created with the first
+  project and what it will hold, and that a database instance that the console does
+  not manage is not the shared platform, with a link to Not managed.
+- Places kept for delivery 3: the "Turn on" button in part 2, the main action
+  of this screen, and the setting of the automatic start, with its cost shown
+  first.
+
+### 9. Domain
+
+Approved by the operator. It answers "which records does `aleogr.dev` have?",
+"what does each one do?" and "which belong to the console?". It follows
+decision 17: every record shows as it is at the provider, grouped by what it
+does, and the console only changes the ones it created.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Header | The domain, the DNS provider, how many records there are, how many are managed by the console and how many are not. A link to the provider's console. |
+| 2 | Needs attention | For example a record of the console that points to an environment that is not in the cloud, or an environment address without its record. Absent when there is nothing. |
+| 3 | Domain proofs | A table of the records that prove ownership of the domain to some service. |
+| 4 | E-mail | A table of the e-mail records. |
+| 5 | Project addresses | A table of the records that lead to environments, clean aliases and tenants, with a filter by project that is always present. |
+| 6 | Other | Any record the console could not classify. Always last. Absent when there is none. |
+
+Columns:
+
+| Group | Columns |
+|---|---|
+| Project addresses | Name, type, points to, proxy (on or off), project, environment, managed (yes or no). |
+| Domain proofs, e-mail and other | Name, type, content, what it is for (one sentence), managed (yes or no). |
+
+Rules:
+
+- Each record leads to the Resource screen.
+- A record that is not managed shows "No" in the Managed column and is never
+  touched.
+- In project addresses, the project and the environment are links to their
+  screens; a record that is not managed has neither.
+- Place kept: when a project is launched on its own domain (delivery 3), the
+  header gains a switch between domains (for example `aleogr.dev` and
+  `loja.com.br`), with the same screen for each. Delivery 1 has only
+  `aleogr.dev`.
+- Not a layout matter, to settle in the DNS family contract (roadmap step 1.3)
+  after checking what the provider allows (step 1.2): how the console
+  recognizes a record it created, since DNS records have no labels. The layout
+  is the same whatever the answer.
+
+### 10. Not managed
+
+Answers: what exists that the console does not manage? Everything here is
+shown and never touched.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Header | The name of the screen, "Shown, never touched", and the counts: boxes, resources, repositories and DNS records. |
+| 2 | Boxes not managed | One block per box (cloud project) without the labels of the console: its name, its folder and how many resources it has. A block opens into a table of its resources: resource, kind, region, status. |
+| 3 | Loose resources in boxes of the console | Resources without the labels inside boxes that the console manages: resource, kind, where it is (project and environment, a link), status. |
+| 4 | Repositories not managed | Repositories without a project file: repository, visibility, last change. |
+| 5 | DNS records not managed | Only the count and a link to the Domain screen, where the records are listed. |
+
+Rules:
+
+- Inside this screen no item repeats the mark "Not managed": the screen
+  already says it.
+- Each resource leads to the Resource screen. A box and a repository link to
+  the vendor's console.
+- A part with nothing is absent. With nothing at all, the screen says
+  "Everything is managed".
+- Many boxes: blocks collapse; the header counts stay.
+
+### 11. Costs
+
+Answers: how much is being spent this month, and where? The screen exists only
+if reading costs proves possible (roadmap step 1.2). Numbers only; a chart of
+the spending per day may come later without moving the rest.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Header | The name of the screen, the month, the currency and "as of yesterday". |
+| 2 | Summary | The month so far, the whole previous month, and how much of the spending alert is used. |
+| 3 | Shared platform | Apart, not split among projects: one row per part of the platform (database instance, backup bucket) and a total row. Columns: part, month so far, previous month. |
+| 4 | By project and environment | One row per environment and a total row per project. Columns: project, environment, month so far, previous month. |
+| 5 | Dedicated to tenants | Only what is dedicated to one tenant: project, environment, tenant, what is dedicated, month so far. Absent when there is none. |
+| 6 | Not managed | One row per box that the console does not manage, and a total row. Absent when there is none. |
+
+Rules:
+
+- The total of the summary is the sum of parts 3, 4 and 6. Part 5 is already
+  counted in its environment and says so.
+- A total row is set apart from the rows above it in a subtle way: a neutral
+  band one tone above the table and medium-weight text. No strong color.
+- The titles say that the two periods differ: "so far" for the current month,
+  "whole month" for the previous one.
+- An environment leads to the Environment screen, the platform to Shared
+  platform, a box to Not managed.
+- An environment without spending shows zero; it does not disappear.
+- No projects: the summary and the shared platform part stay; part 4 says
+  there is no project.
+- Read only in delivery 1: no button to change the alert or a budget.
+
+### 12. Connections
+
+Answers: is the console able to talk to each vendor, and if not, what to do?
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Header | The name of the screen and the count ("3 of 3 connected"). |
+| 2 | One block per connection | GitHub, Google Cloud, Cloudflare, in this order, every block open. |
+| 3 | Signed in as | Apart, at the end: who is signed in, through which doorkeeper and since when, and a sentence saying that signing in gives no access to anything. Never an e-mail address. |
+
+Inside each connection block, in order:
+
+| # | Item | What it shows |
+|---|---|---|
+| 1 | First line | The vendor, the status (Connected, Expired or Not connected), one sentence on what the connection is for, and the button (Connect, Reconnect or Disconnect). |
+| 2 | Last error | Only when there is one: what failed, when, and from when the data on screen is. |
+| 3 | Properties | The account or organization, how the access is kept (borrowed for the session, or a token in the secret store), since when and until when. |
+| 4 | What the console can do with it | The permissions in plain words. In delivery 1, all of them read. |
+
+Rules:
+
+- This is the only screen of delivery 1 with action buttons. They change the
+  access of the console and nothing in the cloud. Disconnect asks for
+  confirmation.
+- The value of a stored token is never shown.
+- A connection that is down or expired moves to the top, carries an alert
+  border and its button becomes the prominent one. The warning strip of the
+  frame points here.
+- First time, nothing connected: the three blocks show "Not connected", a
+  sentence at the top says where to start (GitHub, where the projects are),
+  and that button is the prominent one.
+- A new vendor (AWS) is one more block; nothing moves.
+- The real list of permissions comes from roadmap steps 1.2 and 1.3.
+
+### 13. Preferences
+
+Answers: how do I want to see the console, and how do I leave? A full page,
+reached from the button in the top bar; it is not in the side navigation.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Theme | Three options, one chosen: System (the default, "follows this device"), Light, Dark. |
+| 2 | Language | The list of languages, one chosen. In delivery 1, only English. |
+| 3 | A sentence | The choices are kept in this browser; another browser or device starts with System and English. |
+| 4 | Sign out | Apart, at the end, with a sentence: it ends the session and the access borrowed from the vendors; nothing in the cloud changes. |
+
+Rules:
+
+- A choice takes effect at once; there is no save button.
+- With a single language the Language part still shows, so the place exists
+  when Portuguese arrives.
+- Sign out does not ask for confirmation: leaving destroys nothing.
+- Who is signed in is not shown here; it is on Connections.
+
+### 1. Presentation
+
+Answers: what is this, and where do I sign in? It is the public page at the
+root, and it is discreet: it invites nobody in. The entrance sits in a corner
+of the top, for who knows it is there.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Top, left | The name, small. |
+| 2 | Top, right | "Sign in" as plain text, and the theme button. |
+| 3 | Center | One sentence in ordinary type: a private console, nothing here is public. |
+| 4 | Foot | A link to the source repository. |
+
+"Sign in" opens a small menu held to the corner of the top, without leaving
+the page: one line ("For the operator only") and one button ("Continue with
+Google").
+
+Rules:
+
+- No data shows: no project, count, name or status of anything.
+- No large button and no Material 3 Expressive element on this screen.
+- No credentials are typed here: the password is typed on the doorkeeper's
+  page (decision 38).
+- No side navigation and no path: the frame exists only after signing in.
+- The menu closes on a click outside or with the Esc key. On phones it opens
+  under the top, as wide as the screen.
+- Who is already signed in and opens the root goes straight to the Overview.
+- The theme button switches among system, light and dark; the full choice is
+  on Preferences.
+- The doorkeeper's rules for the look of its button are checked in roadmap
+  step 1.2. There is no logo decided.
+
+### 2. Sign-in refused (a state of the Presentation)
+
+Answers: why did I not get in, and what do I do? It is the Presentation with
+the "Sign in" menu already open and a message in the place of the line "For
+the operator only", above the button.
+
+| Situation | Message | Button |
+|---|---|---|
+| An account that is not the allowed one | The account cannot enter; the console has a single operator. | Try another account |
+| The sign-in failed or was cancelled | The sign-in did not finish, when, and that nothing was changed. | Try again |
+| The session ended | The session ended; signing in again leads back to where the operator was. | Continue with Google |
+
+Rules:
+
+- The message never says which account is allowed, nor the name or address of
+  who tried. A stranger learns nothing.
+- No technical error code on screen; the detail stays in the log of the
+  service.
+- The message has no alert color and no icon: it follows the discreet line of
+  the page.
+- Nothing of the console shows behind the message.
+- After a session that ended, signing in again returns to the screen the
+  operator was on.
+
+## Left out, and to verify during construction
+
+Left out of this layout on purpose:
+
+- The screens and actions of deliveries 2 and 3. Only their places are kept
+  (see the map and the frame).
+- The base color and the logo. The sketches used a blue-green color and a
+  letter in a square; neither is decided.
+- The exact wording of every text and tip. The texts in the sketches are
+  examples; all texts come from translation files (decision 39).
+- Phone versions of each screen. The frame, the Overview and the Presentation
+  were drawn for phones; the other screens follow the same rules (the tables
+  scroll sideways inside their own area) and were not drawn.
+- A chart of spending per day on Costs.
+- Tips on column titles and on loose terms were written as a rule and drawn
+  only on the titles of parts.
+
+To verify during construction, because the layout depends on it:
+
+- Whether costs can be read (roadmap step 1.2). If not, the Costs screen, the
+  cost columns and the cost item of the Overview do not exist.
+- What each resource reports while the shared instance is stopped.
+- The format of a version; `1.9.2` in the sketches is only an example.
+- The real list of permissions of each connection (steps 1.2 and 1.3).
+- The doorkeeper's rules for the look of its sign-in button (step 1.2).
+- How the console recognizes a DNS record it created (step 1.3).
+- No sketch was checked in a browser by the model; the operator saw them. The
+  first real screens in `dev` are the check of spacing, contrast and widths.

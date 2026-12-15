@@ -58,10 +58,10 @@ is agreed with the operator first and then recorded here.
 |---|---|---|
 | 39 | **The interface is in English by default and is built ready for other languages.** | Every text on screen comes from translation files from the first delivery on; nothing is written directly in the screens. The operator can choose the language. Portuguese is the first additional language, added later. The choice is kept in the browser. |
 | 40 | **Three themes: light, dark and system.** | The operator can choose; system is the default and follows the device. The choice is kept in the browser. |
-| 41 | *Withdrawn.* | Was a layout decision. The layout is open: see the open points. |
+| 41 | *Withdrawn.* | Was a layout decision. The layout is recorded in [layout.md](layout.md). |
 | 42 | **The console is complete: anything relevant to administering the platform and the projects that a vendor's API can provide is shown, organized, in an appropriate place.** | It is a premise, not a closed list: not everything can be foreseen now, and each delivery adds more. When choosing what a screen shows, the default is to show it. |
 | 43 | **Every property of a resource is available.** | For any resource the console shows, the operator can see the fields the console chose and explains and, besides them, every other property the vendor's API returns. This is what guarantees completeness without foreseeing everything. Secret values (passwords, tokens, secret contents) are never shown, even when an API returns them; the console only shows that they exist. |
-| 44 | *Withdrawn.* | Was a layout decision. The layout is open: see the open points. |
+| 44 | *Withdrawn.* | Was a layout decision. The layout is recorded in [layout.md](layout.md). |
 
 ## Environments, names and labels
 
@@ -156,8 +156,6 @@ Stated from memory or not yet proven. Check each one before building on it.
 
 ## Open points
 
-1. The layout of the screens. Nothing is decided beyond the visual language
-   (decision 53); it is a conversation of its own, after the information and the features are settled.
-2. Which composite actions and devcontainer features come first (delivery 2).
-3. What to do with what the previous project left in the cloud: a separate
+1. Which composite actions and devcontainer features come first (delivery 2).
+2. What to do with what the previous project left in the cloud: a separate
    task, with a stop before each removal.
