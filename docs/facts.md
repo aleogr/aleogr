@@ -39,6 +39,24 @@ Prices are in US dollars.
 | A disabled version | Still counts as active | same |
 | The free amount is shared | Added up across projects of the same billing account | same |
 
+### Around the hosting (step 1.23)
+
+Checked on 2026-12-15.
+
+| Fact | Value | Source |
+|---|---|---|
+| Publishing from GitHub without a stored key (Workload Identity Federation) | "All use of Identity and Access Management API is free of charge"; the federation pages state no price of their own | [IAM pricing](https://cloud.google.com/iam/pricing) |
+| Logs | First 50 GiB per project per month free, kept 30 days by default at no retention charge | [Observability pricing](https://cloud.google.com/products/observability/pricing) |
+| Cleaning old images | Cleanup policies can keep a number of recent versions and delete the rest; no charge is listed for them | [Cleanup policies](https://docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy) |
+| The free image storage is shared | 0.5 GiB across all projects of the billing account; moving data within the same region is free | [Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing) |
+| The service's own address | Every service has a stable HTTPS address ending in `run.app`; no charge is listed for it | [HTTPS requests](https://docs.cloud.google.com/run/docs/triggering/https-request) |
+| Billing account | Required for the free tier and to deploy to Cloud Run in a project of one's own | [Free cloud features](https://docs.cloud.google.com/free/docs/free-cloud-features) |
+| Memory of a service | Default 512 MiB; minimum 128 MiB (first generation) or 512 MiB (second generation) | [Memory limits](https://docs.cloud.google.com/run/docs/configuring/services/memory-limits) |
+| Secrets in a service | Read as environment variables when an instance starts; the free amount (6 versions, 10,000 reads) is shared across the billing account | [Secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets), [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) |
+| An image built outside Google | Cloud Build is used only when deploying from source; it charges by build-minute, so no build means no charge (our reading; no page says it in one sentence) | [Deploying from source](https://docs.cloud.google.com/run/docs/deploying-source-code), [Cloud Build pricing](https://cloud.google.com/build/pricing) |
+| Sign-in client asking only for the identity | Verification "is not mandatory" for non-sensitive scopes; apps in testing are not subject to it | [When verification is not needed](https://support.google.com/cloud/answer/13463073) |
+| Cost of creating a sign-in client | **Not confirmed**: no page states a price or says it is free | — |
+
 ### Pointing a domain at the service
 
 | Way | What the vendor says | Cost | Source |

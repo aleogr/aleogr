@@ -1,0 +1,6 @@
+.git
+.github
+.devcontainer
+docs
+**/node_modules
+web/dist
