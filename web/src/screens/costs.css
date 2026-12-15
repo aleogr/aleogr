@@ -1,0 +1,131 @@
+.costs {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  box-sizing: border-box;
+}
+
+.costs h1 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 16px 0 0;
+}
+
+.costs h2 {
+  font-size: 20px;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+
+.costs-header,
+.costs-note {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+}
+
+.costs-header {
+  margin: 0;
+}
+
+.costs-note {
+  margin: 4px 0 0;
+}
+
+.costs-months {
+  display: flex;
+  gap: 24px;
+  margin: 16px 0 24px;
+  font-size: 14px;
+}
+
+.costs-part {
+  margin-bottom: 32px;
+}
+
+/* A project inside the part of the projects: one step smaller. */
+.costs-part .costs-part {
+  margin-bottom: 16px;
+}
+
+.costs-part .costs-part h2 {
+  font-size: 16px;
+}
+
+.costs table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  border-style: hidden;
+  box-shadow: 0 0 0 1px var(--md-outline-variant);
+  overflow: hidden;
+  background: var(--md-surface-container-low);
+}
+
+.costs th,
+.costs td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid var(--md-outline-variant);
+  overflow-wrap: anywhere;
+}
+
+.costs tbody tr:last-child th,
+.costs tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.costs thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.costs td,
+.costs thead th + th {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  width: 30%;
+}
+
+/* A total row: one tone above the table, medium weight, no strong color. */
+.costs-total th,
+.costs-total td {
+  background: var(--md-surface-container-high);
+  font-weight: 500;
+}
+
+.costs-before {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--md-on-surface-variant);
+}
+
+.costs-button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 40px;
+  padding: 0 24px;
+  border-radius: 20px;
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-primary);
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .costs {
+    padding: 16px 12px 48px;
+  }
+
+  .costs th,
+  .costs td {
+    padding: 8px;
+  }
+}

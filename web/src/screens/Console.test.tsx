@@ -195,3 +195,14 @@ test("Sign out on Preferences ends the session at the service and leaves for the
   await waitFor(() => expect(left).toEqual(["/"]));
   expect(calls).toContainEqual({ url: SIGN_OUT_PATH, method: "POST" });
 });
+
+test("Costs opens inside the frame, and reading again reads the costs again", async () => {
+  const calls = service(signedIn);
+  open("/console/costs");
+  expect(await screen.findByRole("heading", { name: en["costs.title"], level: 1 })).toBeTruthy();
+  expect(places().getByRole("link", { name: en["place.costs"] }).getAttribute("aria-current")).toBe("page");
+  await waitFor(() => expect(calls.filter((c) => c.url === "/api/cloud/costs").length).toBe(1));
+  fireEvent.click(screen.getByRole("button", { name: en["frame.again"] }));
+  await waitFor(() => expect(calls.filter((c) => c.url === "/api/cloud/costs").length).toBe(2));
+  expect(calls.filter((c) => c.url === CONNECTIONS_API).length).toBe(2);
+});

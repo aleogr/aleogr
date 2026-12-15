@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./Connections";
+import { COSTS_PATH, Costs } from "./Costs";
 import { Frame, PLACES, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
 import "./presentation.css";
@@ -66,6 +67,12 @@ function Inside({
 }) {
   const { t } = useI18n();
   const reading = useConnections();
+  // Reading again reads the connections and what the screen itself read.
+  const [turn, setTurn] = useState(0);
+  const readAgain = () => {
+    reading.again();
+    setTurn((n) => n + 1);
+  };
   const signOut = () => {
     fetch(SIGN_OUT_PATH, { method: "POST", credentials: "same-origin" }).finally(() => leave("/"));
   };
@@ -80,6 +87,9 @@ function Inside({
   } else if (path === CONNECTIONS_PATH) {
     steps = [{ text: t("connections.title") }];
     screen = <Connections reading={reading} search={search} session={session} />;
+  } else if (path === COSTS_PATH) {
+    steps = [{ text: t("place.costs") }];
+    screen = <Costs search={search} turn={turn} />;
   } else if (place) {
     steps = [{ text: t(place.text) }];
     screen = <Arriving heading={place.text} detail="place.arriving" />;
@@ -90,7 +100,7 @@ function Inside({
   }
 
   return (
-    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={reading.readAt} onReadAgain={reading.again}>
+    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={reading.readAt} onReadAgain={readAgain}>
       {screen}
     </Frame>
   );
