@@ -133,35 +133,72 @@ address is added to the client and `PUBLIC_URL` is changed.
 
 ## The connection with GitHub
 
-Done by the operator once (roadmap step 1.12).
+Done by the operator once (roadmap step 1.12), on 15 December 2026. No
+amount was shown on any of the vendor's screens.
 
 1. At GitHub, in the operator's own account: Settings, Developer settings,
    GitHub Apps, New GitHub App.
 
    | Field | Value |
    |---|---|
-   | Callback URL | The service's address followed by `/api/connections/github/callback` |
+   | Redirect URI (the documentation calls it "Callback URL") | The service's address followed by `/api/connections/github/callback` |
    | Expire user authorization tokens | On |
    | Request user authorization (OAuth) during installation | Off |
    | Webhook, Active | Off |
    | Repository permissions | "Contents: Read-only" and "Metadata: Read-only"; nothing else |
    | Where can this GitHub App be installed? | Only on this account |
 
-2. Generate a client secret there and keep it in the vault without showing
-   it, as with the sign-in secret, under the name `console-github-secret`.
-3. Put the settings on the service:
+   The app's page then says a private key must be generated before
+   installing. It is not needed: the console uses no private key.
+
+2. On the app's "Credentials" page, under "Client secrets", press "New
+   secret". Keep it in the vault without showing it, as with the sign-in
+   secret, under the name `console-github-secret`, and let the service's
+   account read it:
 
    ```bash
-   gcloud run services update console --region=us-central1 --project="$P" \
-     --update-env-vars="GITHUB_APP_CLIENT_ID=CLIENT_ID" \
-     --update-secrets="GITHUB_APP_CLIENT_SECRET=console-github-secret:latest"
+   read -r -s -p "Client secret: " S && echo && \
+     printf '%s' "$S" | gcloud secrets create console-github-secret \
+       --data-file=- --replication-policy=automatic --project="$P"; unset S
+
+   gcloud secrets add-iam-policy-binding console-github-secret --project="$P" \
+     --member="serviceAccount:console-run@$P.iam.gserviceaccount.com" \
+     --role=roles/secretmanager.secretAccessor
    ```
 
-4. Install the app on the repositories the console should see ("Install App"
-   on the app's page). Only those show.
+3. Put the settings on the service. The client identifier is on the app's
+   "General" page:
 
-When the console's address changes (roadmap step 1.25), the new callback
+   ```bash
+   read -r -p "Client ID: " C && \
+     gcloud run services update console --region=us-central1 --project="$P" \
+       --update-env-vars="GITHUB_APP_CLIENT_ID=$C" \
+       --update-secrets="GITHUB_APP_CLIENT_SECRET=console-github-secret:latest"
+   ```
+
+4. Install the app ("Install App" on the app's page). The operator chose
+   "All repositories", so a new repository shows without another step; with
+   "Only select repositories", only the chosen ones show.
+
+When the console's address changes (roadmap step 1.25), the new return
 address is added to the app.
+
+### What the live check saw
+
+| Check | Result |
+|---|---|
+| Connecting | The browser came back to the connections page as connected |
+| The connection | Connected, the operator's account, "Contents: read" and "Metadata: read", until the end of the session; no access shown |
+| The repositories | The operator's repositories, none marked as managed |
+| A repository without the project file | No file |
+| A repository with nothing in it | No file |
+| A valid project file | Read, with the point in history it was read at, and valid |
+| A file with five mistakes made on purpose | Not valid, with the five reasons and where each one is |
+
+The files were read from a private test repository of the operator, which
+holds one test project.
+
+Not checked: disconnecting and signing out on the hosted console.
 
 ## Not done yet
 

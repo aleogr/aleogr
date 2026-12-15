@@ -96,7 +96,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1.12 | Connection with the repository vendor (GitHub): list repositories, read `.aleogr/project.json`, validate it with the schema | A project file is read and validated; an invalid one shows why | Doing |
+| 1.12 | Connection with the repository vendor (GitHub): list repositories, read `.aleogr/project.json`, validate it with the schema | A project file is read and validated; an invalid one shows why | Done |
 | 1.13 | Connection with the cloud vendor (Google Cloud): find what belongs to the console by labels; read services, jobs, databases and their state | Resources are read live, grouped by project, environment and component | To do |
 | 1.14 | Connection with the DNS vendor (Cloudflare): read every record; the token lives in a secret vault | Records are read and grouped by what they do | To do |
 | 1.15 | Reading costs per environment and of the shared platform, if step 1.2 showed it is possible | Costs show, with their delay stated; or the step is moved to a later delivery, with the reason | To do |

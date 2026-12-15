@@ -206,6 +206,16 @@ Read in the vendor's documentation on 15 December 2026.
 | Asked to slow down | `403` or `429`, with `x-ratelimit-remaining: 0` or `retry-after`; 5,000 calls an hour for the operator's account | [Rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) |
 | Registering the app | Webhooks can be turned off; "Only on this account" limits where it is installed; up to 10 callback addresses | [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) |
 
+Seen in the live check of step 1.12, on 15 December 2026.
+
+| Fact | Value | Source |
+|---|---|---|
+| Cost of registering the app | No amount was shown on any screen, from the form to the installation | The vendor's own screens |
+| The field for the return address | The form calls it "Redirect URI"; the documentation calls it "Callback URL" | The form |
+| Where the client secret is made | The app's "Credentials" page, "Client secrets", "New secret" | The app's page |
+| Installing without a private key | Works, although the app's page says a private key must be generated first; the console uses no private key | The installation |
+| A repository with nothing in it | The call for the newest point answers `409`; the call for the file answers `404`. The service treats both as "no file" | A free test on a new, empty repository |
+
 ### Automatic tests
 
 | Fact | Value | Source |
@@ -258,8 +268,7 @@ decided.
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
 | Whether "Zone Read" is needed on the Cloudflare token | A free test in step 1.14 |
-| Cost of a Cloudflare token and of registering a GitHub App | When each is created, on the vendor's own screen, before confirming |
-| What GitHub answers for the newest point of a repository with nothing in it (the documentation lists `409` without saying when) | The live check of step 1.12; the service treats `409` and `404` there as "no file" |
+| Cost of a Cloudflare token | When it is created, on the vendor's own screen, before confirming |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |
