@@ -1,7 +1,12 @@
-import { Presentation, refusalFrom } from "./screens/Presentation";
+import { Console } from "./screens/Console";
+import { Presentation, nextFrom, refusalFrom } from "./screens/Presentation";
 
-// The public presentation answers at every address for now. The console,
-// under /console, arrives with the session (roadmap step 1.11).
+// The public presentation answers at the root; the console answers under
+// /console, and only with a session.
 export function App() {
-  return <Presentation refusal={refusalFrom(window.location.search)} />;
+  const { pathname, search } = window.location;
+  if (pathname === "/console" || pathname.startsWith("/console/")) {
+    return <Console path={pathname} />;
+  }
+  return <Presentation refusal={refusalFrom(search)} next={nextFrom(search)} />;
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 
@@ -20,11 +21,69 @@ func New(web fs.FS, signIn *auth.Auth) http.Handler {
 	mux.HandleFunc("GET /api/health", health)
 	mux.HandleFunc("GET "+auth.LoginPath, signIn.Login)
 	mux.HandleFunc("GET "+auth.CallbackPath, signIn.Callback)
+	mux.HandleFunc("POST "+LogoutPath, func(w http.ResponseWriter, _ *http.Request) {
+		signIn.EndSession(w)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET "+SessionPath, func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"signedIn": true})
+	})
 	mux.HandleFunc("/api/", apiNotFound)
 	if web != nil {
 		mux.Handle("/", screen(web))
 	}
-	return mux
+	return guard(signIn, mux)
+}
+
+const (
+	// SessionPath answers whether the browser is signed in.
+	SessionPath = "/api/session"
+	// LogoutPath ends the session.
+	LogoutPath = "/api/auth/logout"
+)
+
+// open tells whether a path answers without a session: the presentation,
+// its files, the health check and the sign-in itself.
+func open(p string) bool {
+	if p == "/console" || strings.HasPrefix(p, "/console/") {
+		return false
+	}
+	if strings.HasPrefix(p, "/api/") {
+		return p == "/api/health" || strings.HasPrefix(p, "/api/auth/")
+	}
+	return true
+}
+
+// guard lets a request through only when its path is open or it carries a
+// valid session. The API refuses with 401; a console page sends the browser
+// to the presentation, which says why and remembers where to come back to.
+func guard(signIn *auth.Auth, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := path.Clean(r.URL.Path)
+		if open(p) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		state := signIn.Session(r)
+		if state == auth.SignedIn {
+			w.Header().Set("Cache-Control", "no-store")
+			next.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(p, "/api/") {
+			reason := "not signed in"
+			if state == auth.SessionEnded {
+				reason = "session ended"
+			}
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": reason})
+			return
+		}
+		q := url.Values{"next": {p}}
+		if state == auth.SessionEnded {
+			q.Set("signin", "ended")
+		}
+		http.Redirect(w, r, "/?"+q.Encode(), http.StatusSeeOther)
+	})
 }
 
 func health(w http.ResponseWriter, _ *http.Request) {

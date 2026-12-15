@@ -135,10 +135,7 @@ func newConsole(t *testing.T, d *doorkeeper) *console {
 		AllowedSubject: "1234567890",
 	})
 	c.auth = a
-	a.OnSignIn = func(w http.ResponseWriter, r *http.Request, who Identity) {
-		c.who = &who
-		http.Redirect(w, r, "/console", http.StatusSeeOther)
-	}
+	a.Entered = func(who Identity) { c.who = &who }
 	mux.HandleFunc(LoginPath, a.Login)
 	mux.HandleFunc(CallbackPath, a.Callback)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {})
@@ -366,5 +363,81 @@ func TestTheEmailAddressNeverDecides(t *testing.T) {
 	c := newConsole(t, d)
 	if got := c.signIn(t); got != "/?signin=refused" || c.who != nil {
 		t.Errorf("landed on %q, identity %+v", got, c.who)
+	}
+}
+
+func TestSignInStartsAClosedSession(t *testing.T) {
+	d := newDoorkeeper(t)
+	c := newConsole(t, d)
+	c.signIn(t)
+	u, _ := url.Parse(c.srv.URL)
+	var found *http.Cookie
+	for _, k := range c.browser.Jar.Cookies(u) {
+		if k.Name == sessionCookie {
+			found = k
+		}
+	}
+	if found == nil {
+		t.Fatal("no session after the sign-in")
+	}
+	req := httptest.NewRequest("GET", "/console", nil)
+	req.AddCookie(found)
+	if c.auth.Session(req) != SignedIn {
+		t.Errorf("the session is not accepted")
+	}
+	if strings.Contains(found.Value, "1234567890") {
+		t.Errorf("the subject number is readable at a glance in the cookie")
+	}
+
+	w := httptest.NewRecorder()
+	c.auth.startSession(w, Identity{Subject: "1"})
+	k := w.Result().Cookies()[0]
+	if !k.HttpOnly || k.SameSite != http.SameSiteLaxMode || k.Path != "/" {
+		t.Errorf("cookie = %+v", k)
+	}
+}
+
+func TestARefusedSignInStartsNoSession(t *testing.T) {
+	d := newDoorkeeper(t)
+	d.subject = "999"
+	c := newConsole(t, d)
+	c.signIn(t)
+	u, _ := url.Parse(c.srv.URL)
+	for _, k := range c.browser.Jar.Cookies(u) {
+		if k.Name == sessionCookie {
+			t.Errorf("a refused account got a session")
+		}
+	}
+}
+
+func TestSignInLeadsBackToWhereTheOperatorWas(t *testing.T) {
+	d := newDoorkeeper(t)
+	c := newConsole(t, d)
+	res, err := c.browser.Get(c.srv.URL + LoginPath + "?next=" + url.QueryEscape("/console/projects/loja"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := res.Request.URL.RequestURI(); got != "/console/projects/loja" {
+		t.Errorf("landed on %q", got)
+	}
+}
+
+func TestReturnPathStaysInsideTheConsole(t *testing.T) {
+	for next, want := range map[string]string{
+		"/console":               "/console",
+		"/console/projects/loja": "/console/projects/loja",
+		"":                       "/console",
+		"/":                      "/console",
+		"https://evil.example":   "/console",
+		"//evil.example/console": "/console",
+		"/console//evil.example": "/console",
+		"/consolex":              "/console",
+		"/console/../api/health": "/console",
+		"/console\\evil":         "/console",
+	} {
+		if got := ReturnPath(next); got != want {
+			t.Errorf("ReturnPath(%q) = %q, want %q", next, got, want)
+		}
 	}
 }
