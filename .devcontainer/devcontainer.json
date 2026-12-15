@@ -1,0 +1,11 @@
+{
+  "name": "aleogr console",
+  "build": { "dockerfile": "Dockerfile" },
+  "postCreateCommand": "cd web && npm ci",
+  "forwardPorts": [8080, 5173],
+  "customizations": {
+    "vscode": {
+      "extensions": ["golang.go"]
+    }
+  }
+}
