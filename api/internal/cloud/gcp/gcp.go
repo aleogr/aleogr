@@ -405,11 +405,13 @@ func (g *GCP) regional(host, version, locationsVersion, key string, to mapper) f
 			}
 		}
 		var (
-			wait  sync.WaitGroup
-			mu    sync.Mutex
-			all   []cloud.Resource
-			first error
-			slots = make(chan struct{}, together)
+			wait   sync.WaitGroup
+			mu     sync.Mutex
+			all    []cloud.Resource
+			read   []string
+			failed []string
+			first  error
+			slots  = make(chan struct{}, together)
 		)
 		for _, region := range regions {
 			wait.Add(1)
@@ -425,17 +427,28 @@ func (g *GCP) regional(host, version, locationsVersion, key string, to mapper) f
 				mu.Lock()
 				defer mu.Unlock()
 				all = append(all, got...)
-				if err != nil && first == nil {
+				if err == nil {
+					read = append(read, region)
+					return
+				}
+				failed = append(failed, region)
+				if first == nil || family.KindOf(err) == family.Expired {
 					first = err
 				}
 			}(region)
 		}
 		wait.Wait()
-		return all, regions, first
+		// One region that fails does not hide the others: it is named.
+		if first != nil && len(read) > 0 && family.KindOf(first) != family.Expired {
+			sort.Strings(failed)
+			first = &family.Error{Kind: family.KindOf(first), Detail: "not read in " + strings.Join(failed, ", ") + ": " + first.Error()}
+		}
+		return all, read, first
 	}
 }
 
-// withoutValues takes the values of variables out of what the vendor
+// withoutValues takes the values of variables, and what a scheduled job
+// sends, out of what the vendor
 // answered: the contract shows their names, never what they hold.
 func withoutValues(raw json.RawMessage) json.RawMessage {
 	var whole any
@@ -446,6 +459,24 @@ func withoutValues(raw json.RawMessage) json.RawMessage {
 	walk = func(v any) {
 		switch v := v.(type) {
 		case map[string]any:
+			// What a scheduled job sends may carry a secret: only the
+			// names of its headers and attributes stay.
+			for _, target := range []string{"httpTarget", "appEngineHttpTarget", "pubsubTarget"} {
+				if t, ok := v[target].(map[string]any); ok {
+					delete(t, "body")
+					delete(t, "data")
+					for _, named := range []string{"headers", "attributes"} {
+						if pairs, ok := t[named].(map[string]any); ok {
+							names := make([]any, 0, len(pairs))
+							for name := range pairs {
+								names = append(names, name)
+							}
+							sort.Slice(names, func(i, j int) bool { return names[i].(string) < names[j].(string) })
+							t[named] = names
+						}
+					}
+				}
+			}
 			for k, inner := range v {
 				if list, ok := inner.([]any); ok && k == "env" {
 					for _, e := range list {

@@ -59,7 +59,8 @@ func fill(v *gcptest.Vendor) {
 	v.Data[scheduler+"us-central1/jobs"] = map[string]any{"jobs": []any{map[string]any{
 		"name": "projects/" + box + "/locations/us-central1/jobs/loja-cleanup-daily", "schedule": "0 3 * * *", "timeZone": "Etc/UTC",
 		"state": "ENABLED", "lastAttemptTime": "2026-12-14T03:00:00Z", "status": map[string]any{"code": 13, "message": "it broke"},
-		"httpTarget": map[string]any{"uri": "https://run.googleapis.com/v2/projects/" + box + "/locations/us-central1/jobs/loja-cleanup:run"}}}}
+		"httpTarget": map[string]any{"uri": "https://run.googleapis.com/v2/projects/" + box + "/locations/us-central1/jobs/loja-cleanup:run",
+			"body": "c2VjcmV0LWJvZHk=", "headers": map[string]any{"Authorization": "Bearer kept-out", "Content-Type": "application/json"}}}}}
 	v.Data[registry+"us-central1/repositories"] = map[string]any{"repositories": []any{
 		map[string]any{"name": "projects/" + box + "/locations/us-central1/repositories/loja", "format": "DOCKER", "sizeBytes": "1024", "labels": managed},
 		map[string]any{"name": "projects/" + box + "/locations/us-central1/repositories/libs", "format": "MAVEN"}}}
@@ -213,6 +214,49 @@ func TestTheRegionsThatWereReadAreSaid(t *testing.T) {
 	}
 	if byName(t, r, "loja").Kind != cloud.ImageRegistry || !strings.Contains(strings.Join(r.Regions, " "), "every region") {
 		t.Errorf("got %+v", r.Regions)
+	}
+}
+
+func TestARegionThatFailsDoesNotHideTheOthers(t *testing.T) {
+	v := gcptest.New(t)
+	fill(v)
+	v.Denied[run+"southamerica-east1/jobs"] = true
+	r, err := client(v).Resources(ctx, lent(v), box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byName(t, r, "loja-cleanup").Kind != cloud.Job {
+		t.Fatal("the jobs of the other region were lost")
+	}
+	found := false
+	for _, n := range r.NotRead {
+		if n.What == "Cloud Run jobs" {
+			found = true
+			if n.Kind != string(family.Refused) || !strings.Contains(n.Why, "not read in southamerica-east1") {
+				t.Errorf("got %+v", n)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("the region that failed is not said: %+v", r.NotRead)
+	}
+}
+
+func TestWhatAScheduledJobSendsNeverShows(t *testing.T) {
+	v := gcptest.New(t)
+	fill(v)
+	r, err := client(v).Resources(ctx, lent(v), box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole, _ := json.Marshal(byName(t, r, "loja-cleanup-daily"))
+	for _, secret := range []string{"c2VjcmV0LWJvZHk=", "kept-out"} {
+		if strings.Contains(string(whole), secret) {
+			t.Errorf("%s shows: %s", secret, whole)
+		}
+	}
+	if !strings.Contains(string(whole), `"headers":["Authorization","Content-Type"]`) {
+		t.Errorf("the names of the headers were lost: %s", whole)
 	}
 }
 

@@ -124,8 +124,8 @@ and, for each secret, only the name of the secret and of its version. The
 `gcloud` tool refuses to borrow an access without the full `cloud-platform`
 scope, so it cannot be used for this test.
 
-Not tested: searching projects with the read-only scope (the documentation
-says it is accepted).
+Searching projects with the read-only scope was confirmed in the live check
+of the step, the same day.
 
 Consequence, agreed with the operator (decision 6): the console asks for the
 smallest scope each service accepts, and never for the full `cloud-platform`.
@@ -133,6 +133,21 @@ For Cloud SQL and Cloud Scheduler that scope is able to write; there, "read
 only" is guaranteed by the console's own code and its tests. The secrets vault
 is not listed in delivery 1: the names of the secrets a service uses come with
 the service.
+
+#### Seen in the live check of step 1.13
+
+On 15 December 2026, on the hosted console. Nothing was charged and no amount
+was shown on any screen.
+
+| Fact | What was seen |
+|---|---|
+| Class of the four scopes | All four are listed as "sensitive"; none as "restricted" |
+| An application in "Testing" that asks for a sensitive scope | Access is blocked ("has not completed the Google verification process") until the account is added as a test user. Asking only for the identity had not needed it |
+| After being added as a test user | A warning "Google hasn't verified this app", with "Continue"; then the consent with one box for each scope |
+| Where the readings are counted | In the project that owns the OAuth client: each API read has to be turned on there, or the vendor refuses with "has not been used in project ... or it is disabled". Turning an API on showed no amount |
+| The API in the project that is read | Also has to be on there: where it is not, that part comes as "turned off" and the rest is read |
+| A project whose deletion was asked | Is still listed, with the state `DELETE_REQUESTED`; most readings in it are refused, yet its Cloud SQL instances were still listed |
+| A region the account may not use | Cloud Run refused one region for jobs ("Permission denied on 'locations/...'") and answered the others |
 
 #### Read in the documentation for step 1.13
 
@@ -146,9 +161,7 @@ the service.
 | Cloud SQL: a stopped instance | Its state stays `RUNNABLE`; what tells is `settings.activationPolicy` (`ALWAYS` or `NEVER`). Labels are in `settings.userLabels` | [instances](https://docs.cloud.google.com/sql/docs/mysql/admin-api/rest/v1/instances) |
 | Cloud Scheduler: a job | Has no labels. States: `ENABLED`, `PAUSED`, `DISABLED`, `UPDATE_FAILED` | [jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs) |
 | A service that is turned off in a project | Refusal with the reason `SERVICE_DISABLED` | [Errors](https://docs.cloud.google.com/apis/design/errors) |
-| Every region at once ("-") for Cloud Run jobs, Cloud Scheduler and Artifact Registry | **Not confirmed**. The representative tries it and, when refused, reads region by region |  — |
-| Whether a call with a borrowed access needs the API turned on in the console's own project | **Not confirmed**; the live check tells | — |
-| Whether the scopes asked count as sensitive or restricted for verification | **Not confirmed** | — |
+| Every region at once ("-") for Cloud Run jobs, Cloud Scheduler and Artifact Registry | **Not confirmed** for each one: in the live check at least one accepted it. The representative tries it and, when refused, reads region by region |  — |
 | Whether "open or closed" of a service can be read with `run.readonly` | **Not confirmed**; today the representative says "open" only when the service itself says so, and "not read" otherwise | — |
 
 ### The sign-in button

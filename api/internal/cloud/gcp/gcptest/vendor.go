@@ -53,6 +53,8 @@ type Vendor struct {
 	Data map[string]any
 	// Off lists path prefixes whose service is turned off.
 	Off map[string]bool
+	// Denied lists path prefixes the account may not read.
+	Denied map[string]bool
 	// Exchanges counts the codes brought for exchange, good or not.
 	Exchanges int
 	// Calls counts the readings, by path.
@@ -62,7 +64,7 @@ type Vendor struct {
 func New(t *testing.T) *Vendor {
 	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{},
 		Wildcard: map[string]bool{}, Regions: []string{"us-central1", "southamerica-east1"},
-		Data: map[string]any{}, Off: map[string]bool{}, Calls: map[string]int{}}
+		Data: map[string]any{}, Off: map[string]bool{}, Denied: map[string]bool{}, Calls: map[string]int{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /accounts.google.com/o/oauth2/v2/auth", v.authorize)
 	mux.HandleFunc("POST /oauth2.googleapis.com/token", v.token)
@@ -203,6 +205,12 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 	for off := range v.Off {
 		if strings.HasPrefix(path, off) {
 			refuse(w, http.StatusForbidden, "The API has not been used in the project before or it is disabled.", "SERVICE_DISABLED")
+			return
+		}
+	}
+	for denied := range v.Denied {
+		if strings.HasPrefix(path, denied) {
+			refuse(w, http.StatusForbidden, "Permission denied on '"+denied+"' (or it may not exist).", "")
 			return
 		}
 	}

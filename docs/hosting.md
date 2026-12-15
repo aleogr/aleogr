@@ -205,16 +205,17 @@ button until the Connections screen exists (step 1.21).
 
 ## The connection with Google Cloud
 
-To be done by the operator once (roadmap step 1.13). It reuses the sign-in's
-OAuth client and its secret, already in the vault, so nothing new is stored.
+Done by the operator once (roadmap step 1.13), on 15 December 2026. No amount
+was shown on any of the vendor's screens. It reuses the sign-in's OAuth client
+and its secret, already in the vault, so nothing new is stored.
 
 1. In the Google Cloud console, in the console's own project: "Google Auth
    Platform", "Clients", the sign-in's client. Add to "Authorized redirect
    URIs" the service's address followed by
    `/api/connections/gcp/callback`.
 
-2. In "Google Auth Platform", "Data access", add the four scopes the
-   connection asks for:
+2. In "Google Auth Platform", "Data access", "Add or remove scopes", add the
+   four scopes the connection asks for:
 
    | Scope | Why |
    |---|---|
@@ -223,7 +224,19 @@ OAuth client and its secret, already in the vault, so nothing new is stored.
    | `https://www.googleapis.com/auth/sqlservice.admin` | Cloud SQL; the vendor has no read-only one |
    | `https://www.googleapis.com/auth/cloud-scheduler` | Cloud Scheduler; the vendor has no read-only one |
 
-3. Put the settings on the service, pointing at the same client and secret:
+3. In "Google Auth Platform", "Audience", "Test users", add the operator's
+   own account. The application stays in "Testing"; it is not published.
+
+4. Turn on, in the console's own project, the APIs it reads with. The
+   readings are counted there:
+
+   ```bash
+   gcloud services enable cloudresourcemanager.googleapis.com \
+     sqladmin.googleapis.com cloudscheduler.googleapis.com \
+     storage.googleapis.com --project="$P"
+   ```
+
+5. Put the settings on the service, pointing at the same client and secret:
 
    ```bash
    read -r -p "Client ID: " C && \
@@ -231,6 +244,25 @@ OAuth client and its secret, already in the vault, so nothing new is stored.
        --update-env-vars="GCP_OAUTH_CLIENT_ID=$C" \
        --update-secrets="GCP_OAUTH_CLIENT_SECRET=console-oidc-secret:latest"
    ```
+
+### What the live check saw
+
+| Asked | Seen |
+|---|---|
+| Connect | The vendor's warning for an application in testing, the consent with the four accesses and nothing else, then back at the console as connected |
+| The connections | Google Cloud connected, until "with the session", the four permissions in plain words; no access shown |
+| The boxes | Every project the operator's account sees, with labels and state |
+| Everything together | Services, image registries, database instances, scheduled jobs and a storage bucket, each under its box; variables and secrets by name only; what could not be read said beside, with the reason |
+
+Nothing in the cloud carries the console's mark yet, so everything came as
+"not managed", which is right. Grouping by project, environment and component
+was therefore checked only by the automatic tests; it shows live when the
+console first makes something (delivery 2).
+
+Two defects showed and were fixed after the check: one region that refused a
+reading hid the other regions of that kind, and what a scheduled job sends
+(body and header values) came among its other properties. Both fixes are
+covered by tests; they were not seen again on the hosted console.
 
 When the console's address changes (roadmap step 1.25), the new return
 address is added to the client.
