@@ -492,3 +492,35 @@ Rules:
   when Portuguese arrives.
 - Sign out does not ask for confirmation: leaving destroys nothing.
 - Who is signed in is not shown here; it is on Connections.
+
+### 1. Presentation
+
+Answers: what is this, and where do I sign in? It is the public page at the
+root, and it is discreet: it invites nobody in. The entrance sits in a corner
+of the top, for who knows it is there.
+
+| # | Part | What it shows |
+|---|---|---|
+| 1 | Top, left | The name, small. |
+| 2 | Top, right | "Sign in" as plain text, and the theme button. |
+| 3 | Center | One sentence in ordinary type: a private console, nothing here is public. |
+| 4 | Foot | A link to the source repository. |
+
+"Sign in" opens a small menu held to the corner of the top, without leaving
+the page: one line ("For the operator only") and one button ("Continue with
+Google").
+
+Rules:
+
+- No data shows: no project, count, name or status of anything.
+- No large button and no Material 3 Expressive element on this screen.
+- No credentials are typed here: the password is typed on the doorkeeper's
+  page (decision 38).
+- No side navigation and no path: the frame exists only after signing in.
+- The menu closes on a click outside or with the Esc key. On phones it opens
+  under the top, as wide as the screen.
+- Who is already signed in and opens the root goes straight to the Overview.
+- The theme button switches among system, light and dark; the full choice is
+  on Preferences.
+- The doorkeeper's rules for the look of its button are checked in roadmap
+  step 1.2. There is no logo decided.
