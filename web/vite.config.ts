@@ -6,5 +6,10 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: { proxy: { "/api": "http://localhost:8080" } },
-  test: { environment: "jsdom" },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test-setup.ts"],
+    // This library has imports without file extensions; the bundler resolves them.
+    server: { deps: { inline: ["@material/material-color-utilities"] } },
+  },
 });

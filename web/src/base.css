@@ -1,0 +1,22 @@
+/* The base of every screen. Colors come only from the Material 3 roles that
+   ThemeProvider writes on the root element; no color is written here. */
+:root {
+  font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+}
+
+a {
+  color: var(--md-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}

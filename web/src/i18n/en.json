@@ -1,0 +1,12 @@
+{
+  "app.name": "aleogr",
+  "health.label": "Service",
+  "health.asking": "Asking…",
+  "health.answering": "Answering",
+  "health.silent": "Not answering",
+  "theme.label": "Theme",
+  "theme.system": "System",
+  "theme.system.hint": "Follows this device",
+  "theme.light": "Light",
+  "theme.dark": "Dark"
+}

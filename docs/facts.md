@@ -194,6 +194,12 @@ for step 1.7 is made with the operator, among: Google's components in
 maintenance mode, a community library, or our own components on Google's color
 algorithms.
 
+Choice, made with the operator in step 1.7: **our own components on Google's
+color algorithms** (`@material/material-color-utilities`), as decision 53
+foresees when no library fits. Light and dark schemes come from one source
+color, which is one line of configuration; the base color itself is still not
+decided.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
