@@ -124,8 +124,8 @@ screen of the dashboard sits inside the frame.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1.23 | The console's production environment, set up by hand with guidance, after the operator saw the cost and said yes | The service runs in its own project | Done |
-| 1.31 | A real sign-in with Google, end to end, on the hosted console (the operator creates the credential, with guidance; no cost) | The operator signs in with Google and lands on `/console`; the secret is in the service configuration only | To do |
-| 1.24 | Publication by workflow on merge | A merge publishes the new version with no manual step | Doing |
+| 1.31 | A real sign-in with Google, end to end, on the hosted console (the operator creates the credential, with guidance; no cost) | The operator signs in with Google and lands on `/console`; the secret is in the service configuration only | Doing |
+| 1.24 | Publication by workflow on merge | A merge publishes the new version with no manual step | Done |
 | 1.25 | `aleogr.dev` points to the service | The address opens the public presentation with a valid certificate | To do |
 | 1.26 | Acceptance by the operator | The operator logged in at `aleogr.dev/console`, saw the real state and said it is right | To do |
 
