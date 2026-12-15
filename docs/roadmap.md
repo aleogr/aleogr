@@ -20,7 +20,7 @@ before work on them starts.
 
 | Phase | Content | Status |
 |---|---|---|
-| 0 | Design | Doing |
+| 0 | Design | Done |
 | 1 | Delivery 1, **See**: login and read-only dashboard | To do |
 | 2 | Delivery 2, **Create**: wizard and "initialize environment" | To do |
 | 3 | Delivery 3, **Change and remove** | To do |
@@ -34,7 +34,7 @@ before work on them starts.
 | 0.2 | Working agreements in `CLAUDE.md` | The file is in the repository | Done |
 | 0.3 | Review of the design under the flexibility premise | The six points were answered and recorded | Done |
 | 0.4 | The operator merges the design pull request | The pull request is merged | Done |
-| 0.5 | Layout of the screens, in a conversation of its own | The layout of the delivery 1 screens is recorded in `docs/` | Doing |
+| 0.5 | Layout of the screens, in a conversation of its own | The layout of the delivery 1 screens is recorded in `docs/` | Done |
 
 ## Phase 1: delivery 1, See
 
@@ -148,4 +148,4 @@ Each has its place in the design and is built when a real project needs it.
 
 | Task | Note |
 |---|---|
-| What the previous project left in the cloud | A separate task, with a stop before each removal (open point 3) |
+| What the previous project left in the cloud | A separate task, with a stop before each removal (open point 2) |

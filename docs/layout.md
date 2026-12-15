@@ -19,7 +19,7 @@ screen.
 | # | Screen | What it answers |
 |---|---|---|
 | 1 | Presentation (`/`) | What is this? Where do I sign in? |
-| 2 | Sign-in refused | Why did I not get in (wrong account, sign-in error) and what to do? |
+| 2 | Sign-in refused | Why did I not get in (wrong account, sign-in error) and what to do? It became a state of the Presentation, not a screen of its own. |
 
 ### Inside the console, from general to specific
 
@@ -62,6 +62,9 @@ screen.
 - **Not managed has its own screen.** What the console does not manage belongs to no
   project of the console and needs a place. DNS records that are not managed stay on
   the Domain screen, marked.
+- **Sign-in refused is a state of the Presentation**, chosen when its turn
+  came: the public page stays discreet and there is one screen less to build.
+  The numbers of the other screens did not change.
 
 ## The frame
 
@@ -524,3 +527,56 @@ Rules:
   on Preferences.
 - The doorkeeper's rules for the look of its button are checked in roadmap
   step 1.2. There is no logo decided.
+
+### 2. Sign-in refused (a state of the Presentation)
+
+Answers: why did I not get in, and what do I do? It is the Presentation with
+the "Sign in" menu already open and a message in the place of the line "For
+the operator only", above the button.
+
+| Situation | Message | Button |
+|---|---|---|
+| An account that is not the allowed one | The account cannot enter; the console has a single operator. | Try another account |
+| The sign-in failed or was cancelled | The sign-in did not finish, when, and that nothing was changed. | Try again |
+| The session ended | The session ended; signing in again leads back to where the operator was. | Continue with Google |
+
+Rules:
+
+- The message never says which account is allowed, nor the name or address of
+  who tried. A stranger learns nothing.
+- No technical error code on screen; the detail stays in the log of the
+  service.
+- The message has no alert color and no icon: it follows the discreet line of
+  the page.
+- Nothing of the console shows behind the message.
+- After a session that ended, signing in again returns to the screen the
+  operator was on.
+
+## Left out, and to verify during construction
+
+Left out of this layout on purpose:
+
+- The screens and actions of deliveries 2 and 3. Only their places are kept
+  (see the map and the frame).
+- The base color and the logo. The sketches used a blue-green color and a
+  letter in a square; neither is decided.
+- The exact wording of every text and tip. The texts in the sketches are
+  examples; all texts come from translation files (decision 39).
+- Phone versions of each screen. The frame, the Overview and the Presentation
+  were drawn for phones; the other screens follow the same rules (the tables
+  scroll sideways inside their own area) and were not drawn.
+- A chart of spending per day on Costs.
+- Tips on column titles and on loose terms were written as a rule and drawn
+  only on the titles of parts.
+
+To verify during construction, because the layout depends on it:
+
+- Whether costs can be read (roadmap step 1.2). If not, the Costs screen, the
+  cost columns and the cost item of the Overview do not exist.
+- What each resource reports while the shared instance is stopped.
+- The format of a version; `1.9.2` in the sketches is only an example.
+- The real list of permissions of each connection (steps 1.2 and 1.3).
+- The doorkeeper's rules for the look of its sign-in button (step 1.2).
+- How the console recognizes a DNS record it created (step 1.3).
+- No sketch was checked in a browser by the model; the operator saw them. The
+  first real screens in `dev` are the check of spacing, contrast and widths.
