@@ -1,0 +1,393 @@
+import { type ReactNode } from "react";
+import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { CONNECTIONS_PATH } from "./Connections";
+import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
+import {
+  CLOUD_API,
+  DOMAIN,
+  PROJECTS_API,
+  list,
+  projectName,
+  record,
+  systemOf,
+  word,
+  type CloudAnswer,
+  type CloudEnvironment,
+  type ProjectsAnswer,
+} from "./Overview";
+import { Sign, counted, signOf, summarized, useRead, type Counted, type Resource, type Stopped } from "./readings";
+import "./signs.css";
+import "./environment.css";
+
+const PLATFORM = "shared";
+const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
+
+// What the screen of an environment was asked for: /console/projects/loja/uat.
+export function environmentAsked(path: string): { project: string; environment: string } | null {
+  const found = /^\/console\/projects\/([^/]+)\/([^/]+)$/.exec(path);
+  if (!found) return null;
+  try {
+    return { project: decodeURIComponent(found[1]), environment: decodeURIComponent(found[2]) };
+  } catch {
+    return null;
+  }
+}
+
+// One tenant of an environment: what the file says and what is dedicated
+// to it in the cloud.
+type Tenant = { name: string; inFile: boolean; address: string | null; services: string; database: string; resources: Resource[] };
+
+export function Environment({ project, environment, turn = 0 }: { project: string; environment: string; turn?: number }) {
+  const { t, language } = useI18n();
+  const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
+  const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
+  const costs = useRead<CostsAnswer>(COSTS_API, turn);
+
+  const vendor = (name: string) => t(`connections.vendor.${name}` as TextKey);
+  const why = (state: "reading" | "failed" | Stopped, who: string) =>
+    state === "reading" ? t("overview.reading") : t(`overview.unread.${state}` as TextKey, { vendor: who });
+  const moment = (value: unknown) => {
+    const when = new Date(word(value));
+    return word(value) && !Number.isNaN(when.getTime())
+      ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(when)
+      : "";
+  };
+
+  // What the project file says about the environment.
+  const found = projects.state === "read" ? (projects.answer.projects ?? []).find((p) => projectName(p) === project) : undefined;
+  const content = record(found?.file.content);
+  const said = list(content.environments)
+    .map(record)
+    .find((e) => word(e.name) === environment);
+  const displayName = word(content.displayName) || project;
+  // What is in the cloud for it.
+  const inCloud: CloudEnvironment | undefined =
+    cloud.state === "read" && project !== PLATFORM
+      ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment)
+      : undefined;
+
+  const heading = (
+    <>
+      <h1>{environment}</h1>
+      <p className="environment-of">{t("environment.of", { project: displayName })}</p>
+    </>
+  );
+
+  if (projects.state === "reading" || cloud.state === "reading") {
+    return (
+      <main className="environment">
+        {heading}
+        <p className="environment-note">{t("overview.reading")}</p>
+      </main>
+    );
+  }
+  const unread = (state: typeof projects.state, who: string) =>
+    state !== "read" && (
+      <p className="environment-note" role="alert">
+        {t(who === "github" ? "environment.unread.file" : "environment.unread.cloud")} {why(state as Stopped, vendor(who))}
+        {(state === "not connected" || state === "expired") && (
+          <>
+            {" "}
+            <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
+          </>
+        )}
+      </p>
+    );
+  // Nothing is known of it: neither the file nor the cloud has it.
+  if (projects.state === "read" && cloud.state === "read" && !said && !inCloud) {
+    return (
+      <main className="environment">
+        {heading}
+        <p className="environment-note">{t("environment.none")}</p>
+      </main>
+    );
+  }
+
+  const address = record(said?.address);
+  const base = word(address.kind) === "own" ? word(address.domain) : word(address.kind) === "aleogr" ? `${project}-${environment}.${DOMAIN}` : "";
+  const versions = record(said?.versions);
+  const cost = costs.state === "read" && costs.answer.able ? costs.answer : null;
+  const spent = cost?.projects?.find((p) => p.name === project)?.environments.find((e) => e.name === environment)?.costs;
+  const zero = (cost?.total ?? []).map((m) => ({ ...m, net: 0 }));
+  const amounts = spent && spent.length > 0 ? spent : zero;
+
+  // Part 1: the properties, as name and value pairs.
+  const properties: [string, ReactNode][] = [];
+  if (said) {
+    const source = word(versions.source);
+    properties.push([
+      t("environment.versions"),
+      source === "promoted"
+        ? t(versions.confirm === true ? "environment.versions.promoted.confirm" : "environment.versions.promoted", { from: word(versions.from) })
+        : source === "latest"
+          ? t("environment.versions.latest")
+          : t("overview.unknown"),
+    ]);
+    properties.push([t("environment.region"), word(said.region) || t("overview.unknown")]);
+    const access = word(said.access);
+    properties.push([t("environment.access"), access === "open" || access === "closed" ? t(`environment.access.${access}`) : t("overview.unknown")]);
+    const instance = word(record(said.database).instance);
+    properties.push([
+      t("overview.column.database"),
+      said.database === null ? t("overview.database.none") : instance === "shared" || instance === "own" ? t(`overview.database.${instance}`) : t("overview.unknown"),
+    ]);
+    properties.push([t("overview.column.address"), base || t("overview.unknown")]);
+    properties.push([t("environment.alias"), said.alias === true ? t("environment.alias.yes", { address: `${project}.${DOMAIN}` }) : t("environment.alias.no")]);
+  }
+  if (cost) {
+    properties.push([
+      t("overview.column.cost"),
+      amounts.length > 0 ? amounts.map((m) => amountWritten(language, m.net, m.currency)).join(" + ") : t("costs.nothing"),
+    ]);
+  }
+  if (inCloud) {
+    properties.push([
+      t("environment.box"),
+      inCloud.box.link ? (
+        <a href={inCloud.box.link} target="_blank" rel="noreferrer">
+          {inCloud.box.id}
+        </a>
+      ) : (
+        inCloud.box.id
+      ),
+    ]);
+  }
+
+  const system = inCloud ? systemOf(inCloud) : [];
+  const dedicated = inCloud?.tenants ?? [];
+
+  // Part 2: only what asks for action, in this environment.
+  const attention: { key: string; text: string }[] = [];
+  if (found && !found.file.valid) attention.push({ key: "file", text: t("overview.attention.invalid", { project: displayName }) });
+  if (cloud.state === "read" && !inCloud) attention.push({ key: "absent", text: t("environment.attention.absent") });
+  if (projects.state === "read" && inCloud && !said) attention.push({ key: "extra", text: t("environment.attention.notInFile") });
+  for (const r of [...system, ...dedicated.flatMap((d) => d.resources ?? [])]) {
+    if (r.status === "needs attention") {
+      attention.push({ key: `resource ${r.id}`, text: t("environment.attention.resource", { name: r.name, said: r.said || t("status.needs attention") }) });
+    }
+  }
+  for (const n of inCloud?.notRead ?? []) {
+    attention.push({ key: `unread ${n.what}`, text: t("environment.attention.notRead", { what: n.what, why: n.why }) });
+  }
+
+  const status = (r: Resource) => {
+    const sign = signOf(r.status);
+    const known = ["fine", "needs attention", "stopped", "absent"].includes(r.status);
+    return (
+      <>
+        {sign && <Sign kind={sign} />}
+        {t(`status.${known ? r.status : "unknown"}` as TextKey)}
+        {r.said && <span className="environment-small">{t("environment.said", { said: r.said })}</span>}
+      </>
+    );
+  };
+  const summary = (c: Counted) => {
+    const s = summarized(c);
+    return (
+      <>
+        {s.sign && <Sign kind={s.sign} />}
+        {t(`status.summary.${s.key}`, { ...c })}
+        {s.unknown > 0 && <span className="environment-small">{t("status.summary.alsoUnknown", { unknown: s.unknown })}</span>}
+      </>
+    );
+  };
+  // What a resource says beyond its status, in a few words.
+  const details = (r: Resource) => {
+    const f = r.fields ?? {};
+    const lines: string[] = [];
+    if (r.region) lines.push(t("environment.detail.region", { value: r.region }));
+    const addresses = list(f.addresses).map(word).filter(Boolean);
+    if (addresses.length > 0) lines.push(t("environment.detail.address", { value: addresses[0] }));
+    if (word(f.when)) lines.push(t("environment.detail.schedule", { value: [word(f.when), word(f.timeZone)].filter(Boolean).join(" ") }));
+    if (moment(f.lastRun)) lines.push(t("environment.detail.lastRun", { value: moment(f.lastRun) }));
+    if (word(f.lastResult)) lines.push(t("environment.detail.lastResult", { value: word(f.lastResult) }));
+    if (typeof f.on === "boolean") lines.push(t(f.on ? "environment.detail.on" : "environment.detail.off"));
+    return lines.map((line) => (
+      <span key={line} className="environment-line">
+        {line}
+      </span>
+    ));
+  };
+  const table = (label: string, resources: Resource[]) => (
+    <div className="environment-scroll" role="group" aria-label={label} tabIndex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t("environment.column.resource")}</th>
+            <th scope="col">{t("environment.column.kind")}</th>
+            <th scope="col">{t("environment.column.status")}</th>
+            <th scope="col">{t("environment.column.details")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {resources.map((r) => (
+            <tr key={r.id}>
+              <th scope="row">
+                {r.link ? (
+                  <a href={r.link} target="_blank" rel="noreferrer">
+                    {r.name}
+                  </a>
+                ) : (
+                  r.name
+                )}
+              </th>
+              <td>
+                {KINDS.includes(r.kind) ? t(`resource.kind.${r.kind}` as TextKey) : t("resource.kind.other")}
+                {r.vendorKind && <span className="environment-small">{r.vendorKind}</span>}
+              </td>
+              <td>{status(r)}</td>
+              <td>{details(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  // Part 5: the tenants of the file, then the ones only the cloud has.
+  const tenants: Tenant[] = list(said?.tenants)
+    .map(record)
+    .filter((x) => word(x.name))
+    .map((x) => ({
+      name: word(x.name),
+      inFile: true,
+      address: !base ? null : word(address.kind) === "own" ? `${word(x.name)}.${base}` : `${word(x.name)}-${base}`,
+      services: word(x.services),
+      database: word(x.database),
+      resources: dedicated.find((d) => d.name === word(x.name))?.resources ?? [],
+    }));
+  for (const d of dedicated) {
+    if (!tenants.some((x) => x.name === d.name)) {
+      tenants.push({ name: d.name, inFile: false, address: null, services: "", database: "", resources: d.resources ?? [] });
+    }
+  }
+
+  return (
+    <main className="environment">
+      {heading}
+      {unread(projects.state, "github")}
+      {unread(cloud.state, "gcp")}
+
+      {properties.length > 0 && (
+        <dl className="environment-properties">
+          {properties.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {attention.length > 0 && (
+        <section aria-labelledby="environment-attention">
+          <h2 id="environment-attention">{t("overview.attention")}</h2>
+          <ul className="environment-attention">
+            {attention.map((a) => (
+              <li key={a.key}>
+                <Sign kind="attention" />
+                {a.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {cloud.state === "read" && !inCloud && <p className="environment-note">{t("environment.absent")}</p>}
+
+      {inCloud && (
+        <>
+          <section aria-labelledby="environment-system">
+            <h2 id="environment-system">{t("environment.system")}</h2>
+            <p className="environment-note">{summary(counted(system))}</p>
+          </section>
+
+          <section aria-labelledby="environment-whole">
+            <h2 id="environment-whole">{t("environment.whole")}</h2>
+            <p className="environment-note">{t("environment.whole.about")}</p>
+            {(inCloud.shared ?? []).length > 0 ? table(t("environment.whole"), inCloud.shared ?? []) : <p className="environment-note">{t("environment.whole.none")}</p>}
+          </section>
+
+          <section aria-labelledby="environment-components">
+            <h2 id="environment-components">{t("environment.components")}</h2>
+            {(inCloud.components ?? []).length === 0 && <p className="environment-note">{t("environment.components.none")}</p>}
+            {(inCloud.components ?? []).map((c) => (
+              <details key={c.name} className="environment-component" open>
+                <summary>
+                  <h3>{c.name}</h3>
+                  <span className="environment-chips">{summary(counted(c.resources ?? []))}</span>
+                </summary>
+                {table(t("environment.resources.of", { name: c.name }), c.resources ?? [])}
+              </details>
+            ))}
+          </section>
+        </>
+      )}
+
+      {(said || dedicated.length > 0) && (
+        <section aria-labelledby="environment-tenants">
+          <h2 id="environment-tenants">{t("overview.column.tenants")}</h2>
+          <p className="environment-note">{t("environment.tenants.about")}</p>
+          {tenants.length === 0 ? (
+            <p className="environment-note">{t("environment.tenants.none")}</p>
+          ) : (
+            <div className="environment-scroll" role="group" aria-label={t("overview.column.tenants")} tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("environment.column.tenant")}</th>
+                    <th scope="col">{t("overview.column.address")}</th>
+                    <th scope="col">{t("environment.column.model")}</th>
+                    <th scope="col">{t("environment.column.tenantStatus")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tenants.map((x) => (
+                    <tr key={x.name}>
+                      <th scope="row">
+                        {x.name}
+                        {!x.inFile && <span className="environment-small">{t("overview.status.notInFile")}</span>}
+                      </th>
+                      <td>{x.address ?? t("overview.unknown")}</td>
+                      <td>
+                        {x.inFile ? t("environment.model", { services: x.services || t("overview.unknown"), database: x.database || t("overview.unknown") }) : t("overview.unknown")}
+                      </td>
+                      <td>
+                        {x.resources.length > 0
+                          ? summary(counted(x.resources))
+                          : cloud.state !== "read"
+                            ? t("overview.status.unread")
+                            : inCloud
+                              ? t("environment.tenant.shares")
+                              : t("overview.status.absent")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {dedicated
+            .filter((d) => (d.resources ?? []).length > 0)
+            .map((d) => (
+              <details key={d.name} className="environment-component" open>
+                <summary>
+                  <h3>{t("environment.tenant.only", { name: d.name })}</h3>
+                  <span className="environment-chips">{summary(counted(d.resources ?? []))}</span>
+                </summary>
+                {table(t("environment.tenant.only", { name: d.name }), d.resources ?? [])}
+              </details>
+            ))}
+        </section>
+      )}
+
+      {inCloud && (inCloud.notManaged ?? []).length > 0 && (
+        <section aria-labelledby="environment-outside">
+          <h2 id="environment-outside">{t("environment.notManaged")}</h2>
+          <p className="environment-note">{t("environment.notManaged.about")}</p>
+          {table(t("environment.notManaged"), inCloud.notManaged ?? [])}
+        </section>
+      )}
+    </main>
+  );
+}

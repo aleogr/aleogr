@@ -113,7 +113,7 @@ session lasts. The connection has no account name.
 |---|---|
 | `GET /api/connections/gcp/connect` | Sends the browser to Google; it comes back to `/console/connections?gcp=connected`, `cancelled` or `failed` |
 | `POST /api/connections/gcp/disconnect` | Erases the access and takes it back at Google |
-| `GET /api/cloud` | Everything read live, grouped: projects, their environments (each with its box), components and their resources; then what is mislabelled and what is not managed |
+| `GET /api/cloud` | Everything read live, grouped: projects, their environments (each with its box), components and their resources, with what is dedicated to a tenant apart; then what is mislabelled and what is not managed |
 | `GET /api/cloud/costs` | What was spent in the current month, or in `?month=2026-01`: per project and environment, the shared platform apart, then mislabelled boxes, boxes made outside and what belongs to no box; the total, up to when the vendor had counted, and the delay stated. Amounts are in millionths, each currency apart. `able: false` and the reason when the export is not set |
 | `GET /api/cloud/boxes` | Every box (project at the vendor) the access sees |
 | `GET /api/cloud/boxes/{box}/resources` | The resources of one box, the regions read and what could not be read, with the reason |
