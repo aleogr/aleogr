@@ -44,6 +44,12 @@ console's own environment.
 Steps 1.27 to 1.30 were added with the plan (step 1.1); a number says when a
 step entered the roadmap, the tables say the order.
 
+**Order changed with the operator (2026-12-15):** steps 1.23, 1.24 and 1.31
+come right after the login, before the connections. Each connection needs the
+real vendor to send the browser back to the console, so the console must have
+an address first; that way every connection is checked for real when it is
+built. Steps 1.25 (`aleogr.dev`) and 1.26 (acceptance) stay last.
+
 ### The plan and its cost
 
 Approved by the operator. The amounts are expectations stated from memory;
@@ -117,7 +123,7 @@ screen of the dashboard sits inside the frame.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1.23 | The console's production environment, set up by hand with guidance, after the operator saw the cost and said yes | The service runs in its own project | To do |
+| 1.23 | The console's production environment, set up by hand with guidance, after the operator saw the cost and said yes | The service runs in its own project | Doing |
 | 1.31 | A real sign-in with Google, end to end, on the hosted console (the operator creates the credential, with guidance; no cost) | The operator signs in with Google and lands on `/console`; the secret is in the service configuration only | To do |
 | 1.24 | Publication by workflow on merge | A merge publishes the new version with no manual step | To do |
 | 1.25 | `aleogr.dev` points to the service | The address opens the public presentation with a valid certificate | To do |

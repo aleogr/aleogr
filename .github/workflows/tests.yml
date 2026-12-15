@@ -56,3 +56,27 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  image:
+    name: image (container)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t console .
+      - name: The service answers and serves the screen
+        run: |
+          docker run -d --name console -p 8080:8080 console
+          for i in $(seq 1 20); do
+            curl -fsS http://localhost:8080/api/health && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/api/health | grep -q '"status":"ok"'
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/session)" = "401"
+          test "$(docker inspect -f '{{.Config.User}}' console)" != ""
+          test "$(docker inspect -f '{{.Config.User}}' console)" != "root"
+      - name: Show the service log on failure
+        if: failure()
+        run: docker logs console
