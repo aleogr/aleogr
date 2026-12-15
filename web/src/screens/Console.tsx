@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider";
+import { CONNECTIONS_PATH, Connections, type Session } from "./Connections";
 import { Preferences } from "./Preferences";
 import "./presentation.css";
 import "./console.css";
@@ -14,26 +15,34 @@ export function endedPath(path: string): string {
   return `/?signin=ended&next=${encodeURIComponent(path)}`;
 }
 
-// The console, for now its door and the Preferences page: it shows nothing
-// before the service confirms the session. The frame and the other screens
-// arrive with the next steps.
+// The console, for now its door, the Connections screen and the Preferences
+// page: it shows nothing before the service confirms the session. The frame
+// and the other screens arrive with the next steps.
 export function Console({
   path,
+  search = "",
   leave = (to) => window.location.replace(to),
 }: {
   path: string;
+  search?: string;
   leave?: (to: string) => void;
 }) {
   const { t } = useI18n();
   const [signedIn, setSignedIn] = useState(false);
+  const [session, setSession] = useState<Session>({});
 
   useEffect(() => {
     let current = true;
     fetch(SESSION_PATH, { credentials: "same-origin" })
       .then((answer) => {
         if (!current) return;
-        if (answer.ok) setSignedIn(true);
-        else leave(endedPath(path));
+        if (!answer.ok) return leave(endedPath(path));
+        setSignedIn(true);
+        // Since when and through whom, for the Connections screen.
+        Promise.resolve()
+          .then(() => answer.json())
+          .then((body: Session) => current && setSession(body))
+          .catch(() => {});
       })
       .catch(() => current && leave(endedPath(path)));
     return () => {
@@ -48,6 +57,7 @@ export function Console({
     fetch(SIGN_OUT_PATH, { method: "POST", credentials: "same-origin" }).finally(() => leave("/"));
   };
   const onPreferences = path === PREFERENCES_PATH;
+  const onConnections = path === CONNECTIONS_PATH;
 
   return (
     <div className="presentation">
@@ -59,14 +69,23 @@ export function Console({
           <span className="presentation-name">{t("app.name")}</span>
           <span className="presentation-kind">{t("app.kind")}</span>
         </a>
-        {!onPreferences && (
-          <a className="presentation-signin console-link" href={PREFERENCES_PATH}>
-            {t("preferences.title")}
-          </a>
-        )}
+        <nav className="presentation-corner">
+          {!onConnections && (
+            <a className="presentation-signin console-link" href={CONNECTIONS_PATH}>
+              {t("connections.title")}
+            </a>
+          )}
+          {!onPreferences && (
+            <a className="presentation-signin console-link" href={PREFERENCES_PATH}>
+              {t("preferences.title")}
+            </a>
+          )}
+        </nav>
       </header>
       {onPreferences ? (
         <Preferences onSignOut={signOut} />
+      ) : onConnections ? (
+        <Connections search={search} session={session} />
       ) : (
         <main className="presentation-center">
           <p>{t("console.arriving")}</p>

@@ -492,3 +492,23 @@ func TestAReturnWithAnotherStateIsRefused(t *testing.T) {
 		t.Fatalf("got %s, tokens %v", status, h.vendor.Tokens)
 	}
 }
+
+func TestTheSessionSaysTheDoorkeeperAndSinceWhenAndNoName(t *testing.T) {
+	h := newHosted(t)
+	code, body, _ := h.call("GET", SessionPath)
+	var got struct {
+		SignedIn     bool
+		Doorkeeper   string
+		Since, Until time.Time
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &got) != nil {
+		t.Fatalf("session: %d %s", code, body)
+	}
+	if !got.SignedIn || got.Doorkeeper != "google" || !got.Since.Equal(h.now) || !got.Until.Equal(h.now.Add(auth.SessionLength)) {
+		t.Errorf("got %+v", got)
+	}
+	// The account's number, an e-mail or a name never come.
+	if strings.Contains(body, "42") || strings.Contains(body, "@") || strings.Contains(body, "sub") {
+		t.Errorf("the session names who is in: %s", body)
+	}
+}

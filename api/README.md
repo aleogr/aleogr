@@ -51,7 +51,8 @@ the sessions.
 | A page under `/console` | The browser is sent to `/?next=<page>`; after a session that ended, to `/?signin=ended&next=<page>`. Signing in leads back to that page. |
 | A path under `/api/`, except `/api/health` and `/api/auth/` | `401` |
 
-`GET /api/session` tells the screen whether it is signed in.
+`GET /api/session` tells the screen whether it is signed in, through which
+doorkeeper and since when. It never says who: no number, name or address.
 `POST /api/auth/logout` ends the session. Changing `OIDC_ALLOWED_SUBJECT` ends
 the sessions of the previous identity.
 

@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { ThemeProvider } from "../theme/ThemeProvider";
+import { CONNECTIONS_API, CONNECTIONS_PATH } from "./Connections";
 import { Console, PREFERENCES_PATH, SESSION_PATH, SIGN_OUT_PATH, endedPath } from "./Console";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -79,4 +80,39 @@ test("Sign out on Preferences ends the session at the service and leaves for the
   screen.getByRole("button", { name: en["signout"] }).click();
   await waitFor(() => expect(left).toEqual(["/"]));
   expect(calls).toContainEqual({ url: SIGN_OUT_PATH, method: "POST" });
+});
+
+test("the door leads to Connections, which opens with who is signed in", async () => {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => {
+    calls.push(url);
+    const body =
+      url === SESSION_PATH
+        ? { signedIn: true, doorkeeper: "google", since: "2026-01-01T09:00:00Z" }
+        : { connections: [{ family: "cloud", vendor: "gcp", status: "not connected" }] };
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+  });
+  const first = render(
+    <I18nProvider>
+      <ThemeProvider>
+        <Console path="/console" leave={() => {}} />
+      </ThemeProvider>
+    </I18nProvider>,
+  );
+  const link = await screen.findByRole("link", { name: en["connections.title"] });
+  expect(link.getAttribute("href")).toBe(CONNECTIONS_PATH);
+  first.unmount();
+
+  open(CONNECTIONS_PATH);
+  expect(await screen.findByRole("heading", { name: en["connections.title"] })).toBeTruthy();
+  expect(await screen.findByText(en["connections.signedIn.google"])).toBeTruthy();
+  expect(calls).toContain(CONNECTIONS_API);
+});
+
+test("Connections shows nothing and asks nothing before the session is confirmed", async () => {
+  const calls = service(() => Promise.resolve({ ok: false }));
+  const left = open(CONNECTIONS_PATH);
+  await waitFor(() => expect(left).toEqual([endedPath(CONNECTIONS_PATH)]));
+  expect(screen.queryByRole("heading", { name: en["connections.title"] })).toBeNull();
+  expect(calls.map((c) => c.url)).toEqual([SESSION_PATH]);
 });
