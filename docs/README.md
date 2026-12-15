@@ -11,6 +11,7 @@ changing and removing them.
 | [layout.md](layout.md) | The layout of the screens: the map and each approved screen |
 | [facts.md](facts.md) | Facts checked against the vendors' documentation, each with its source |
 | [families.md](families.md) | The contract of each family: what the console asks of a vendor |
+| [hosting.md](hosting.md) | Where the console itself runs, and how a version is published |
 | [naming.md](naming.md) | Name patterns, addresses and labels |
 | [project-config.md](project-config.md) | The project file `.aleogr/project.json`, field by field |
 | [project.schema.json](project.schema.json) | JSON Schema of the project file |

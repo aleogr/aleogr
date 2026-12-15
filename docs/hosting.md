@@ -1,0 +1,95 @@
+# Where the console itself runs
+
+The console's own environment was assembled by hand, with guidance
+(decision 13), in roadmap step 1.23. This page says what exists, so that it
+can be understood or rebuilt. It holds no identifier: the examples are
+fictitious (`example-console-ab12`, project number `123456789012`).
+
+Everything here was made outside the console and carries no `aleogr-*` label,
+so the dashboard shows it as Not managed and never touches it.
+
+## What exists
+
+| Piece | Name | Notes |
+|---|---|---|
+| Cloud project | `example-console-ab12` | Directly under the organization; linked to the billing account |
+| Region | `us-central1` | Cheapest price tier; the service and the image store share it |
+| Image store (Artifact Registry) | `console` | Docker format |
+| Service (Cloud Run) | `console` | At most one instance, none when unused, 512 MiB; open to the public |
+| Identity the service runs as | `console-run` | May only read the console's secrets |
+| Identity that publishes | `console-deploy` | May only send images to `console`, update services and run them as `console-run` |
+| Secret (Secret Manager) | `console-session-key` | Signs the sessions; drawn at random, never seen by anyone |
+| Trust in GitHub (Workload Identity Federation) | pool `github`, provider `aleogr` | Accepts only this repository, only on `main` |
+
+Services turned on in the project: Cloud Run, Artifact Registry, Secret
+Manager, IAM Credentials, Security Token Service.
+
+## How a version is published
+
+A merge into `main` runs `.github/workflows/publish.yml`: the tests, then the
+image, then the service. No key is stored anywhere. GitHub issues an identity
+for the run; Google accepts it only if it comes from this repository on
+`main`, and lends `console-deploy` for a few minutes.
+
+The repository is public, so the project's identifier and number are two
+repository secrets (`GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`), not text in a file.
+
+The publication sets only what it owns: the image, the size and the session
+key. The sign-in settings (see `api/README.md`) are put on the service by the
+operator and are kept from one publication to the next.
+
+The publication cannot open or close the service to the public:
+`console-deploy` may not change who has access. The operator opened it once.
+
+## The commands, in order
+
+Run by the operator in the vendor's browser terminal, one at a time.
+
+```bash
+P=example-console-ab12
+
+gcloud projects create "$P" --name="aleogr-console" --organization=ORGANIZATION
+gcloud billing projects link "$P" --billing-account=BILLING_ACCOUNT
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
+  secretmanager.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project="$P"
+
+gcloud artifacts repositories create console --repository-format=docker \
+  --location=us-central1 --project="$P"
+
+gcloud iam service-accounts create console-run --project="$P"
+gcloud iam service-accounts create console-deploy --project="$P"
+
+head -c 48 /dev/urandom | base64 | tr -d '\n' | gcloud secrets create console-session-key \
+  --data-file=- --replication-policy=automatic --project="$P"
+gcloud secrets add-iam-policy-binding console-session-key --project="$P" \
+  --member="serviceAccount:console-run@$P.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud iam workload-identity-pools create github --location=global --project="$P"
+gcloud iam workload-identity-pools providers create-oidc aleogr --location=global \
+  --workload-identity-pool=github --project="$P" \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository == 'example-org/example-repo' && assertion.ref == 'refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding "console-deploy@$P.iam.gserviceaccount.com" --project="$P" \
+  --role="roles/iam.workloadIdentityUser" \
+  --member="principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/example-org/example-repo"
+
+gcloud artifacts repositories add-iam-policy-binding console --location=us-central1 --project="$P" \
+  --member="serviceAccount:console-deploy@$P.iam.gserviceaccount.com" --role="roles/artifactregistry.writer"
+gcloud projects add-iam-policy-binding "$P" --condition=None \
+  --member="serviceAccount:console-deploy@$P.iam.gserviceaccount.com" --role="roles/run.developer"
+gcloud iam service-accounts add-iam-policy-binding "console-run@$P.iam.gserviceaccount.com" --project="$P" \
+  --member="serviceAccount:console-deploy@$P.iam.gserviceaccount.com" --role="roles/iam.serviceAccountUser"
+
+# After the first publication created the service:
+gcloud run services add-iam-policy-binding console --region=us-central1 --project="$P" \
+  --member="allUsers" --role="roles/run.invoker"
+```
+
+## Not done yet
+
+- Cleaning old images automatically (a cleanup policy on the image store).
+- The sign-in with the real doorkeeper (roadmap step 1.31).
+- `aleogr.dev` pointing at the service (roadmap step 1.25); until then the
+  service answers at the address the vendor gave it.
