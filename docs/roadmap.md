@@ -57,7 +57,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | C. Login | 1.8 to 1.11, 1.27 | None |
 | D. Connections | 1.12 to 1.15, 1.28, 1.29 | None |
 | E. Dashboard | 1.30, 1.16 to 1.22 | None |
-| F. Hosting and acceptance | 1.23 to 1.26 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
+| F. Hosting and acceptance | 1.23 to 1.26, 1.31 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
 
 ### 1.A Preparation
 
@@ -81,7 +81,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1.8 | Public presentation at `/`, discreet, with the "Sign in" menu and the messages of a refused sign-in | The page opens without login; the menu opens and closes | Done |
-| 1.9 | Login with OpenID Connect (Google as provisional provider) | Login works; tests cover the refusals | Doing |
+| 1.9 | Login with OpenID Connect, built against a stand-in doorkeeper (the real one is checked in step 1.31) | Login works against the stand-in; tests cover the refusals | Done |
 | 1.10 | Only the allowed identity enters, compared by the account's internal number | Another account is refused; the number is in the service configuration, never in the repository | To do |
 | 1.11 | Session and `/console` only after login | Without a session, `/console` and the API refuse | To do |
 | 1.27 | Preferences screen: theme, language, sign out | A choice takes effect at once and is remembered in the browser; sign out ends the session | To do |
@@ -118,6 +118,7 @@ screen of the dashboard sits inside the frame.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1.23 | The console's production environment, set up by hand with guidance, after the operator saw the cost and said yes | The service runs in its own project | To do |
+| 1.31 | A real sign-in with Google, end to end, on the hosted console (the operator creates the credential, with guidance; no cost) | The operator signs in with Google and lands on `/console`; the secret is in the service configuration only | To do |
 | 1.24 | Publication by workflow on merge | A merge publishes the new version with no manual step | To do |
 | 1.25 | `aleogr.dev` points to the service | The address opens the public presentation with a valid certificate | To do |
 | 1.26 | Acceptance by the operator | The operator logged in at `aleogr.dev/console`, saw the real state and said it is right | To do |
