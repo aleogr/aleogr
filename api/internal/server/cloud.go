@@ -77,6 +77,10 @@ type environment struct {
 	Components []component `json:"components"`
 	// Shared holds the managed resources of the environment as a whole.
 	Shared []cloud.Resource `json:"shared"`
+	// Tenants holds the managed resources dedicated to one tenant, apart
+	// from the system: the status of a tenant never mixes with the status
+	// of the system (decision 46).
+	Tenants []component `json:"tenants"`
 	// NotManaged holds what is in the box without the mark of the console:
 	// shown, never touched.
 	NotManaged []cloud.Resource `json:"notManaged"`
@@ -166,13 +170,22 @@ func group(boxes []cloud.Box, readings []cloud.Reading, at time.Time) cloudAnswe
 			answer.Mislabelled = append(answer.Mislabelled, loose)
 			continue
 		}
-		env := environment{Name: name, Box: box, Components: []component{}, Shared: []cloud.Resource{},
+		env := environment{Name: name, Box: box, Components: []component{}, Shared: []cloud.Resource{}, Tenants: []component{},
 			NotManaged: []cloud.Resource{}, Regions: reading.Regions, NotRead: reading.NotRead}
-		byName := map[string]int{}
+		byName, byTenant := map[string]int{}, map[string]int{}
 		for _, res := range reading.Resources {
 			switch part := res.Labels[cloud.LabelComponent]; {
 			case !res.Managed:
 				env.NotManaged = append(env.NotManaged, res)
+			case res.Labels[cloud.LabelTenant] != "":
+				tenant := res.Labels[cloud.LabelTenant]
+				at, ok := byTenant[tenant]
+				if !ok {
+					at = len(env.Tenants)
+					byTenant[tenant] = at
+					env.Tenants = append(env.Tenants, component{Name: tenant})
+				}
+				env.Tenants[at].Resources = append(env.Tenants[at].Resources, res)
 			case part == "":
 				env.Shared = append(env.Shared, res)
 			default:
@@ -186,6 +199,7 @@ func group(boxes []cloud.Box, readings []cloud.Reading, at time.Time) cloudAnswe
 			}
 		}
 		sort.Slice(env.Components, func(a, b int) bool { return env.Components[a].Name < env.Components[b].Name })
+		sort.Slice(env.Tenants, func(a, b int) bool { return env.Tenants[a].Name < env.Tenants[b].Name })
 		g, ok := projects[project]
 		if !ok {
 			g = &projectGroup{Name: project}

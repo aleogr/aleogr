@@ -1,0 +1,289 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { I18nProvider } from "../i18n/I18nProvider";
+import en from "../i18n/en.json";
+import { CONNECTIONS_PATH } from "./Connections";
+import { COSTS_API } from "./Costs";
+import { Environment, environmentAsked } from "./Environment";
+import { CLOUD_API, PROJECTS_API } from "./Overview";
+import { counted, summarized, type Resource } from "./readings";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const text = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
+  en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+
+const resource = (name: string, kind: string, status: string, more: Partial<Resource> = {}): Resource => ({
+  id: name,
+  kind,
+  name,
+  status,
+  link: `https://cloud.example/${name}`,
+  ...more,
+});
+
+const file = {
+  version: 1,
+  name: "loja",
+  displayName: "Loja do Bairro",
+  test: false,
+  environments: [
+    {
+      name: "uat",
+      region: "us-central1",
+      versions: { source: "promoted", from: "dev", confirm: false },
+      database: { instance: "shared" },
+      access: "closed",
+      address: { kind: "aleogr" },
+      alias: false,
+      tenants: [
+        { name: "acme", services: "shared", database: "shared", versions: "system" },
+        { name: "bazar", services: "shared", database: "shared", versions: "system" },
+      ],
+    },
+    {
+      name: "prd",
+      region: "southamerica-east1",
+      versions: { source: "promoted", from: "uat", confirm: true },
+      database: { instance: "own" },
+      access: "open",
+      address: { kind: "own", domain: "loja.com.br" },
+      alias: true,
+      tenants: [{ name: "acme", services: "shared", database: "shared", versions: "system" }],
+    },
+  ],
+};
+const projects = {
+  projects: [{ repository: { name: "loja", owner: "example-org", link: "https://github.example/example-org/loja" }, file: { found: true, valid: true, problems: [], content: file } }],
+  notRead: [],
+};
+// uat in the cloud: a database for all, two components, something
+// dedicated to one tenant and something made outside.
+const uat = {
+  name: "uat",
+  box: { id: "aleogr-uat-loja-c2d3", link: "https://cloud.example/box" },
+  shared: [resource("loja-uat", "database instance", "stopped", { said: "STOPPED", vendorKind: "Cloud SQL instance", fields: { on: false } })],
+  components: [
+    {
+      name: "api",
+      resources: [
+        resource("loja-api", "service", "needs attention", { said: "CONDITION_FAILED", region: "us-central1", fields: { addresses: ["https://loja-api.example"] } }),
+        resource("loja-api-migrate", "job", "fine", { said: "CONDITION_SUCCEEDED" }),
+      ],
+    },
+    {
+      name: "cleanup",
+      resources: [
+        resource("loja-cleanup", "scheduled job", "weird", {
+          fields: { when: "0 3 * * *", timeZone: "UTC", lastRun: "2026-01-14T03:00:00Z", lastResult: "succeeded" },
+        }),
+      ],
+    },
+  ],
+  tenants: [{ name: "acme", resources: [resource("loja-acme-api", "service", "fine")] }],
+  notManaged: [resource("handmade", "queue", "fine", { vendorKind: "Pub/Sub topic" })],
+  notRead: [{ what: "Secret Manager secrets", kind: "refused", why: "not allowed" }],
+};
+const cloud = { projects: [{ name: "loja", environments: [uat] }], mislabelled: [], notManaged: [] };
+const costs = {
+  able: true,
+  from: "2026-01-01T00:00:00Z",
+  projects: [{ name: "loja", environments: [{ name: "uat", box: "aleogr-uat-loja-c2d3", costs: [{ currency: "BRL", gross: 4_250_000, credits: 0, net: 4_250_000 }] }], total: [] }],
+  total: [{ currency: "BRL", gross: 9_000_000, credits: 0, net: 9_000_000 }],
+};
+
+type Said = { status?: number; body?: unknown };
+function service(said: Record<string, Said>) {
+  vi.stubGlobal("fetch", (url: string) => {
+    const { status = 200, body = {} } = said[url] ?? {};
+    return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
+  });
+}
+const everything = { [PROJECTS_API]: { body: projects }, [CLOUD_API]: { body: cloud }, [COSTS_API]: { body: costs } };
+
+function open(environment = "uat", project = "loja") {
+  render(
+    <I18nProvider>
+      <Environment project={project} environment={environment} />
+    </I18nProvider>,
+  );
+}
+const part = (name: string) => within(screen.getByRole("region", { name }));
+const rowOf = (name: string) => within(screen.getByRole("rowheader", { name }).closest("tr")!);
+const value = (name: string) => screen.getByText(name, { selector: "dt" }).nextElementSibling!.textContent;
+
+test("the address of an environment says its project and its name", () => {
+  expect(environmentAsked("/console/projects/loja/uat")).toEqual({ project: "loja", environment: "uat" });
+  expect(environmentAsked("/console/projects/loja")).toBeNull();
+  expect(environmentAsked("/console/projects/loja/uat/acme")).toBeNull();
+  expect(environmentAsked("/console/projects/%E0%A4%A/uat")).toBeNull();
+});
+
+test("the header says what the project file says, the cost and the box", async () => {
+  service(everything);
+  open();
+  expect(await screen.findByRole("heading", { name: en["environment.system"] })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "uat", level: 1 })).toBeTruthy();
+  expect(screen.getByText(text("environment.of", { project: "Loja do Bairro" }))).toBeTruthy();
+  expect(value(en["environment.versions"])).toBe(text("environment.versions.promoted", { from: "dev" }));
+  expect(value(en["environment.region"])).toBe("us-central1");
+  expect(value(en["environment.access"])).toBe(en["environment.access.closed"]);
+  expect(value(en["overview.column.database"])).toBe(en["overview.database.shared"]);
+  expect(value(en["overview.column.address"])).toBe("loja-uat.aleogr.dev");
+  expect(value(en["environment.alias"])).toBe(en["environment.alias.no"]);
+  expect(value(en["overview.column.cost"])).toBe("R$4.25");
+  expect(screen.getByRole("link", { name: "aleogr-uat-loja-c2d3" }).getAttribute("href")).toBe("https://cloud.example/box");
+});
+
+test("each resource shows its own status, with the vendor's word beside it", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const api = rowOf("loja-api").getAllByRole("cell");
+  expect(api[0].textContent).toBe(en["resource.kind.service"]);
+  expect(api[1].textContent).toBe(en["status.needs attention"] + text("environment.said", { said: "CONDITION_FAILED" }));
+  expect(api[1].querySelector(".sign-attention")).toBeTruthy();
+  expect(api[2].textContent).toBe(
+    text("environment.detail.region", { value: "us-central1" }) + text("environment.detail.address", { value: "https://loja-api.example" }),
+  );
+  expect(rowOf("loja-api-migrate").getAllByRole("cell")[1].querySelector(".sign-fine")).toBeTruthy();
+  // The database is of the whole environment, and it is stopped: a hollow circle.
+  const database = part(en["environment.whole"]).getAllByRole("row")[1];
+  expect(within(database).getByRole("link", { name: "loja-uat" }).getAttribute("href")).toBe("https://cloud.example/loja-uat");
+  const cells = within(database).getAllByRole("cell");
+  expect(cells[0].textContent).toBe(en["resource.kind.database instance"] + "Cloud SQL instance");
+  expect(cells[1].textContent).toContain(en["status.stopped"]);
+  expect(cells[1].querySelector(".sign-absent")).toBeTruthy();
+  expect(cells[2].textContent).toBe(en["environment.detail.off"]);
+  // A status the console does not know is not known, with no sign; a job says its runs.
+  const cleanup = rowOf("loja-cleanup").getAllByRole("cell");
+  expect(cleanup[1].textContent).toBe(en["status.unknown"]);
+  expect(cleanup[1].querySelector(".sign")).toBeNull();
+  expect(cleanup[2].textContent).toContain(text("environment.detail.schedule", { value: "0 3 * * * UTC" }));
+  expect(cleanup[2].textContent).toContain(text("environment.detail.lastResult", { value: "succeeded" }));
+});
+
+test("the status of the system counts its resources and leaves the tenants out", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  // Four of the system: one fails, one is fine, one stopped, one not known.
+  expect(part(en["environment.system"]).getByText(text("status.summary.attention", { attention: 1, total: 4 }))).toBeTruthy();
+  expect(part(en["environment.system"]).getByText(text("status.summary.alsoUnknown", { unknown: 1 }))).toBeTruthy();
+});
+
+test("tenants are apart: one row each, and what is dedicated to one has its own status", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const tenants = part(en["overview.column.tenants"]);
+  const rows = tenants.getAllByRole("row");
+  const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent);
+  expect(within(rows[1]).getByRole("rowheader").textContent).toBe("acme");
+  expect(cells(rows[1])).toEqual([
+    "acme-loja-uat.aleogr.dev",
+    text("environment.model", { services: "shared", database: "shared" }),
+    text("status.summary.fine", { fine: 1, total: 1 }),
+  ]);
+  expect(cells(rows[2])).toEqual([
+    "bazar-loja-uat.aleogr.dev",
+    text("environment.model", { services: "shared", database: "shared" }),
+    en["environment.tenant.shares"],
+  ]);
+  expect(tenants.getByRole("heading", { name: text("environment.tenant.only", { name: "acme" }) })).toBeTruthy();
+  expect(tenants.getByRole("link", { name: "loja-acme-api" })).toBeTruthy();
+  // It is not among the components.
+  expect(part(en["environment.components"]).queryByText("loja-acme-api")).toBeNull();
+});
+
+test("what needs attention is only of this environment", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(part(en["overview.attention"]).getAllByRole("listitem").map((l) => l.textContent)).toEqual([
+    text("environment.attention.resource", { name: "loja-api", said: "CONDITION_FAILED" }),
+    text("environment.attention.notRead", { what: "Secret Manager secrets", why: "not allowed" }),
+  ]);
+});
+
+test("what was made outside, in the box, is shown apart and marked", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const outside = part(en["environment.notManaged"]);
+  expect(outside.getByText(en["environment.notManaged.about"])).toBeTruthy();
+  expect(within(outside.getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe(en["resource.kind.other"] + "Pub/Sub topic");
+});
+
+test("an environment that is not in the cloud shows what the file says and why there is no status", async () => {
+  service(everything);
+  open("prd");
+  expect(await screen.findByText(en["environment.absent"])).toBeTruthy();
+  expect(value(en["environment.versions"])).toBe(text("environment.versions.promoted.confirm", { from: "uat" }));
+  expect(value(en["overview.column.address"])).toBe("loja.com.br");
+  expect(value(en["environment.access"])).toBe(en["environment.access.open"]);
+  expect(value(en["environment.alias"])).toBe(text("environment.alias.yes", { address: "loja.aleogr.dev" }));
+  expect(value(en["overview.column.cost"])).toBe("R$0.00");
+  expect(part(en["overview.attention"]).getByText(en["environment.attention.absent"])).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: en["environment.system"] })).toBeNull();
+  expect(screen.queryByRole("heading", { name: en["environment.components"] })).toBeNull();
+  // On its own domain a tenant is a subdomain.
+  const acme = within(part(en["overview.column.tenants"]).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(acme.map((c) => c.textContent)).toEqual(["acme.loja.com.br", text("environment.model", { services: "shared", database: "shared" }), en["overview.status.absent"]]);
+});
+
+test("an environment only the cloud has says so", async () => {
+  service({ ...everything, [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [{ ...uat, name: "old", tenants: [] }] }] } } });
+  open("old");
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(part(en["overview.attention"]).getByText(en["environment.attention.notInFile"])).toBeTruthy();
+  expect(screen.queryByText(en["environment.versions"])).toBeNull();
+  expect(screen.queryByRole("heading", { name: en["overview.column.tenants"] })).toBeNull();
+});
+
+test("a name that is nowhere says so", async () => {
+  service(everything);
+  open("nope");
+  expect(await screen.findByText(en["environment.none"])).toBeTruthy();
+  expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+});
+
+test("without the cloud the file still shows, and nothing is said to be missing", async () => {
+  service({ ...everything, [CLOUD_API]: { status: 409, body: { error: "not connected" } } });
+  open();
+  const said = await screen.findByRole("alert");
+  expect(said.textContent).toContain(en["environment.unread.cloud"]);
+  expect(said.textContent).toContain(text("overview.unread.not connected", { vendor: "Google Cloud" }));
+  expect(within(said).getByRole("link", { name: en["frame.warning.link"] }).getAttribute("href")).toBe(CONNECTIONS_PATH);
+  expect(value(en["environment.region"])).toBe("us-central1");
+  expect(screen.queryByText(en["environment.attention.absent"])).toBeNull();
+  expect(screen.queryByText(en["environment.absent"])).toBeNull();
+  expect(within(part(en["overview.column.tenants"]).getAllByRole("row")[1]).getAllByRole("cell")[2].textContent).toBe(en["overview.status.unread"]);
+});
+
+test("without GitHub the cloud still shows", async () => {
+  service({ ...everything, [PROJECTS_API]: { status: 409, body: { error: "expired" } } });
+  open();
+  const said = await screen.findByRole("alert");
+  expect(said.textContent).toContain(en["environment.unread.file"]);
+  expect(said.textContent).toContain(text("overview.unread.expired", { vendor: "GitHub" }));
+  expect(screen.getByRole("link", { name: "loja-api" })).toBeTruthy();
+  expect(screen.queryByText(en["environment.attention.notInFile"])).toBeNull();
+});
+
+test("the summary of statuses: one failure wins, stopped beside running is normal", () => {
+  const of = (...statuses: string[]) => summarized(counted(statuses.map((status) => ({ status }))));
+  expect(of()).toEqual({ sign: null, key: "empty", unknown: 0 });
+  expect(of("fine", "fine")).toEqual({ sign: "fine", key: "fine", unknown: 0 });
+  expect(of("fine", "stopped")).toEqual({ sign: "fine", key: "fine", unknown: 0 });
+  expect(of("fine", "stopped", "needs attention", "odd")).toEqual({ sign: "attention", key: "attention", unknown: 1 });
+  expect(of("stopped", "absent")).toEqual({ sign: "absent", key: "stopped", unknown: 0 });
+  expect(of("unknown", "")).toEqual({ sign: null, key: "unknown", unknown: 0 });
+  expect(counted([{ status: "stopped" }, { status: "absent" }, {}])).toEqual({ total: 3, fine: 0, attention: 0, stopped: 2, unknown: 1 });
+});
+
+test("the shared platform is not an environment of a project", async () => {
+  service({ ...everything, [CLOUD_API]: { body: { projects: [{ name: "shared", environments: [{ ...uat, name: "uat" }] }] } } });
+  open("uat", "shared");
+  expect(await screen.findByText(en["environment.none"])).toBeTruthy();
+});

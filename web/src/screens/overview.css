@@ -90,23 +90,6 @@
   border-bottom: 0;
 }
 
-/* The signs differ in shape: a triangle asks for attention, a hollow
-   circle is stopped or absent. */
-.overview-sign {
-  margin-right: 6px;
-  vertical-align: -1px;
-}
-
-.overview-sign-attention {
-  fill: var(--md-error);
-}
-
-.overview-sign-absent {
-  fill: none;
-  stroke: var(--md-outline);
-  stroke-width: 1.5;
-}
-
 /* Parts 3 and 4: one block per project. */
 .overview-project {
   border: 1px solid var(--md-outline-variant);

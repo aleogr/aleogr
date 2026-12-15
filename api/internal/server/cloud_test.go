@@ -69,6 +69,10 @@ type cloudGot struct {
 				Name      string
 				Resources []cloud.Resource
 			}
+			Tenants []struct {
+				Name      string
+				Resources []cloud.Resource
+			}
 			Shared, NotManaged []cloud.Resource
 			Regions            []string
 			NotRead            []cloud.NotRead
@@ -313,5 +317,36 @@ func TestAnAttemptForOneVendorDoesNotFinishAtAnother(t *testing.T) {
 	}
 	if code, _, _ := h.call("GET", ConnectionsPath+"/nobody/connect"); code != http.StatusNotFound {
 		t.Errorf("a vendor that does not exist: %d", code)
+	}
+}
+
+func TestWhatIsDedicatedToATenantIsApartFromTheSystem(t *testing.T) {
+	h := newHosted(t)
+	h.landscape()
+	forTenant := labelled("loja", "uat", "api")
+	forTenant[cloud.LabelTenant] = "acme"
+	run := "/run.googleapis.com/v2/projects/" + uatBox + "/locations/us-central1/"
+	h.cloud.Data[run+"services"] = map[string]any{"services": []any{
+		map[string]any{"name": "projects/" + uatBox + "/locations/us-central1/services/loja-web", "labels": labelled("loja", "uat", "web"),
+			"terminalCondition": map[string]any{"state": "CONDITION_SUCCEEDED"}},
+		map[string]any{"name": "projects/" + uatBox + "/locations/us-central1/services/loja-acme-api", "labels": forTenant,
+			"terminalCondition": map[string]any{"state": "CONDITION_FAILED"}}}}
+	h.connectCloud()
+	uat := h.readCloud().Projects[0].Environments[1]
+	if len(uat.Tenants) != 1 || uat.Tenants[0].Name != "acme" || len(uat.Tenants[0].Resources) != 1 ||
+		uat.Tenants[0].Resources[0].Name != "loja-acme-api" || uat.Tenants[0].Resources[0].Status != cloud.NeedsAttention {
+		t.Fatalf("tenants: %+v", uat.Tenants)
+	}
+	// The failure of the tenant is not among the resources of the system.
+	for _, c := range uat.Components {
+		for _, r := range c.Resources {
+			if r.Name == "loja-acme-api" {
+				t.Errorf("the resource of the tenant is under component %s", c.Name)
+			}
+		}
+	}
+	// An environment without them answers an empty list, not a missing one.
+	if _, body, _ := h.call("GET", CloudPath); !strings.Contains(body, `"tenants":[]`) {
+		t.Errorf("no empty list of tenants in %s", body)
 	}
 }

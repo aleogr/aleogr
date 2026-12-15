@@ -217,3 +217,12 @@ test("the Overview opens at /console, and reading again reads its three readings
   fireEvent.click(screen.getByRole("button", { name: en["frame.again"] }));
   await waitFor(() => expect(["/api/projects", "/api/cloud", "/api/cloud/costs"].map(read)).toEqual([2, 2, 2]));
 });
+
+test("the screen of an environment opens inside the frame, with a path that leads back", async () => {
+  service(signedIn);
+  open("/console/projects/loja/uat");
+  expect(await screen.findByRole("heading", { name: "uat", level: 1 })).toBeTruthy();
+  const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
+  expect(path.getByRole("link", { name: en["place.overview"] }).getAttribute("href")).toBe("/console");
+  expect(path.getByText("loja")).toBeTruthy();
+});

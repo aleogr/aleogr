@@ -1,0 +1,162 @@
+.environment {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  box-sizing: border-box;
+}
+
+.environment h1 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 16px 0 0;
+}
+
+.environment h2 {
+  font-size: 20px;
+  font-weight: 500;
+  margin: 32px 0 8px;
+}
+
+.environment-of,
+.environment-note {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+  margin: 4px 0 12px;
+}
+
+.environment-small,
+.environment-line {
+  display: block;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+/* Part 1: the properties, as name and value pairs. */
+.environment-properties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 24px;
+  margin: 16px 0 0;
+  padding: 16px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.environment-properties dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.environment-properties dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.environment-attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.environment-attention li {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  overflow-wrap: anywhere;
+}
+
+.environment-attention li:last-child {
+  border-bottom: 0;
+}
+
+.environment-component {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  margin: 12px 0 16px;
+  padding: 0 16px;
+}
+
+.environment-component summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+
+.environment-component h3 {
+  display: inline;
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0 12px 0 4px;
+}
+
+.environment-chips {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+.environment-chips .environment-small {
+  display: inline;
+  margin-left: 8px;
+}
+
+/* A table scrolls sideways inside its own frame on a narrow screen. */
+.environment-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.environment-component .environment-scroll {
+  margin: 0 -16px;
+  border-width: 1px 0 0;
+  border-radius: 0 0 12px 12px;
+}
+
+.environment table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.environment th,
+.environment td {
+  padding: 10px 16px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid var(--md-outline-variant);
+  overflow-wrap: anywhere;
+}
+
+.environment tbody tr:last-child th,
+.environment tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.environment thead th {
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.environment tbody th {
+  min-width: 96px;
+  overflow-wrap: break-word;
+  font-weight: 500;
+}
+
+@media (max-width: 480px) {
+  .environment {
+    padding: 16px 12px 48px;
+  }
+}

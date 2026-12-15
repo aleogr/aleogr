@@ -4,7 +4,7 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, COSTS_PATH, type CostsAnswer } from "./Costs";
-import { CLOUD_API, Overview, PROJECTS_API, joined, type CloudAnswer, type ProjectsAnswer } from "./Overview";
+import { CLOUD_API, Overview, PROJECTS_API, environmentPath, joined, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -51,12 +51,15 @@ const projects: ProjectsAnswer = {
   notRead: [],
   withoutFile: 4,
 };
+const resource = (name: string, status = "fine") => ({ id: name, kind: "service", name, status });
+const some = (count: number, status = "fine") => Array.from({ length: count }, (_, i) => resource(`r${i}`, status));
 const environment = (name: string, resources: number, notManaged = 0) => ({
   name,
   box: { id: `aleogr-${name}-loja-b7c1` },
-  components: [{ name: "web", resources: Array(resources - 1).fill({}) }],
-  shared: [{}],
-  notManaged: Array(notManaged).fill({}),
+  components: [{ name: "web", resources: some(resources - 1) }],
+  shared: [resource("database")],
+  tenants: [] as { name: string; resources: ReturnType<typeof some> }[],
+  notManaged: some(notManaged),
 });
 // In the cloud: dev and uat of loja (prd is missing), and old, which the file does not have.
 const cloud: CloudAnswer = {
@@ -65,7 +68,7 @@ const cloud: CloudAnswer = {
     { name: "ensaio", environments: [{ ...environment("dev", 2), box: { id: "aleogr-dev-ensaio-a1b2" } }] },
   ],
   mislabelled: [],
-  notManaged: [{ box: { id: "by-hand" }, resources: [{}, {}, {}] }, { box: { id: "other-hand" }, resources: [] }],
+  notManaged: [{ box: { id: "by-hand" }, resources: some(3) }, { box: { id: "other-hand" }, resources: [] }],
 };
 const brl = (net: number) => [{ currency: "BRL", gross: net, credits: 0, net }];
 const costs: CostsAnswer = {
@@ -111,17 +114,17 @@ test("every project found is listed with its environments, in the order of the f
   expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["dev", "uat", "prd", "old"]);
   const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent);
   expect(cells(rows[0])).toEqual([
-    text("overview.status.present", { count: 5 }),
+    text("status.summary.fine", { fine: 5, total: 5 }),
     "0",
     "loja-dev.aleogr.dev",
     en["overview.database.shared"],
     "R$1.50",
   ]);
-  expect(cells(rows[1])).toEqual([text("overview.status.present", { count: 3 }), "1", "loja-uat.aleogr.dev", en["overview.database.shared"], "R$0.00"]);
+  expect(cells(rows[1])).toEqual([text("status.summary.fine", { fine: 3, total: 3 }), "1", "loja-uat.aleogr.dev", en["overview.database.shared"], "R$0.00"]);
   // prd is in the file and not in the cloud; its address is its own domain.
   expect(cells(rows[2])).toEqual([en["overview.status.absent"], "1", "loja.com.br", en["overview.database.own"], "R$0.00"]);
   // old is in the cloud and not in the file: nothing is known but that.
-  expect(cells(rows[3])[0]).toBe(text("overview.status.present", { count: 1 }) + en["overview.status.notInFile"]);
+  expect(cells(rows[3])[0]).toBe(text("status.summary.fine", { fine: 1, total: 1 }) + en["overview.status.notInFile"]);
   expect(cells(rows[3]).slice(1, 4)).toEqual(Array(3).fill(en["overview.unknown"]));
 });
 
@@ -280,4 +283,54 @@ test("a file that says nothing usable still gives a block, by the name of the re
   // The first is in the cloud with no repository; the second took the cloud's environments.
   expect(blocks[0].repository).toBeNull();
   expect(blocks[1].rows.every((r) => !r.inFile && r.inCloud)).toBe(true);
+});
+
+test("the status of the system is a count, and one failure asks for attention", async () => {
+  const uat = environment("uat", 5);
+  uat.components[0].resources[1] = resource("api", "needs attention");
+  uat.components[0].resources[2] = resource("worker", "stopped");
+  const dev = environment("dev", 3);
+  dev.shared = [resource("database", "stopped")];
+  dev.components[0].resources = [resource("web", "stopped"), resource("job", "unknown")];
+  service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [dev, uat] }] } } });
+  open();
+  const loja = await projectBlock("Loja do Bairro");
+  const rows = loja.getAllByRole("row").slice(1);
+  const status = (row: HTMLElement) => within(row).getAllByRole("cell")[0];
+  // dev: nothing fails and nothing runs; one status is not known.
+  expect(status(rows[0]).textContent).toBe(text("status.summary.stopped", { stopped: 2, total: 3 }) + text("status.summary.alsoUnknown", { unknown: 1 }));
+  expect(status(rows[0]).querySelector(".sign-absent")).toBeTruthy();
+  // uat: one failure among five, whatever the others say.
+  expect(status(rows[1]).textContent).toBe(text("status.summary.attention", { attention: 1, total: 5 }));
+  expect(status(rows[1]).querySelector(".sign-attention")).toBeTruthy();
+  const line = part(en["overview.attention"]).getByRole("link", {
+    name: text("overview.attention.failing", { count: 1, environment: "uat", project: "Loja do Bairro" }),
+  });
+  expect(line.getAttribute("href")).toBe(environmentPath("loja", "uat"));
+  // A stopped resource alone asks for nothing.
+  expect(part(en["overview.attention"]).queryByText(/dev of Loja do Bairro: resources/)).toBeNull();
+});
+
+test("a running environment has the sign of fine, and its name leads to its screen", async () => {
+  service(everything);
+  open();
+  const loja = await projectBlock("Loja do Bairro");
+  const dev = loja.getAllByRole("row")[1];
+  expect(within(dev).getAllByRole("cell")[0].querySelector(".sign-fine")).toBeTruthy();
+  expect(within(dev).getByRole("link", { name: "dev" }).getAttribute("href")).toBe("/console/projects/loja/dev");
+});
+
+test("the status of tenants is apart from the status of the system", async () => {
+  const uat = environment("uat", 3);
+  uat.tenants = [{ name: "acme", resources: [resource("acme-api", "needs attention"), resource("acme-web")] }];
+  service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [uat] }] } } });
+  open();
+  const loja = await projectBlock("Loja do Bairro");
+  const cells = within(loja.getAllByRole("row")[2]).getAllByRole("cell");
+  // The system runs whole; the failure is of a tenant and shows in its column.
+  expect(cells[0].textContent).toBe(text("status.summary.fine", { fine: 3, total: 3 }));
+  expect(cells[1].textContent).toBe("1" + text("status.summary.attention", { attention: 1, total: 2 }));
+  expect(
+    part(en["overview.attention"]).getByText(text("overview.attention.failingTenants", { count: 1, environment: "uat", project: "Loja do Bairro" })),
+  ).toBeTruthy();
 });

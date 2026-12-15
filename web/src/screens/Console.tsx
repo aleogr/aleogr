@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./Connections";
 import { COSTS_PATH, Costs } from "./Costs";
+import { Environment, environmentAsked } from "./Environment";
 import { Overview } from "./Overview";
 import { Frame, PLACES, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
@@ -79,6 +80,7 @@ function Inside({
   };
 
   const place = PLACES.find((p) => p.path === path);
+  const asked = environmentAsked(path);
   const overview: Step = { text: t("place.overview"), path: OVERVIEW_PATH };
   let steps: Step[];
   let screen;
@@ -94,6 +96,10 @@ function Inside({
   } else if (path === OVERVIEW_PATH) {
     steps = [{ text: t("place.overview") }];
     screen = <Overview connections={reading.list} turn={turn} />;
+  } else if (asked) {
+    // The screen of the project is not built yet: its step leads nowhere.
+    steps = [overview, { text: asked.project }, { text: asked.environment }];
+    screen = <Environment project={asked.project} environment={asked.environment} turn={turn} />;
   } else if (place) {
     steps = [{ text: t(place.text) }];
     screen = <Arriving heading={place.text} detail="place.arriving" />;
