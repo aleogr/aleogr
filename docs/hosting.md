@@ -318,7 +318,10 @@ total were left out of the answer instead of coming empty.
 
 Not seen there: a cost under a project and environment of the console, and
 the shared platform's, since nothing has the console's mark yet; the current
-month with amounts; an answer after the fix was published.
+month with amounts.
+
+After the fix was published the current month, still with nothing counted,
+answered every list and the total, empty.
 
 Left for later: the question reads the whole table. It is small and the
 console sets a ceiling on each reading, so nothing is charged; reading only
