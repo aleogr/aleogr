@@ -25,12 +25,12 @@ function service(session: () => Promise<{ ok: boolean }>, connections: Connectio
 const signedIn = () =>
   Promise.resolve({ ok: true, json: () => Promise.resolve({ signedIn: true, doorkeeper: "google", since: "2026-01-01T09:00:00Z" }) });
 
-function open(path = "/console/projects/loja") {
+function open(path = "/console/projects/loja", search = "") {
   const left: string[] = [];
   render(
     <I18nProvider>
       <ThemeProvider>
-        <Console path={path} leave={(to) => left.push(to)} />
+        <Console path={path} search={search} leave={(to) => left.push(to)} />
       </ThemeProvider>
     </I18nProvider>,
   );
@@ -234,4 +234,22 @@ test("the screen of a project opens inside the frame, with a path that leads bac
   const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
   expect(path.getByRole("link", { name: en["place.overview"] }).getAttribute("href")).toBe("/console");
   expect(path.getByRole("list").querySelector('[aria-current="page"]')?.textContent).toBe("loja");
+});
+
+test("the screen of a resource opens inside the frame, under where it sits", async () => {
+  service(signedIn);
+  open("/console/projects/loja/uat/resource", "?box=aleogr-uat-loja-c2d3&id=projects%2Fx%2Fservices%2Floja-api");
+  expect(await screen.findByRole("heading", { name: "loja-api", level: 1 })).toBeTruthy();
+  const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
+  expect(path.getByRole("link", { name: "loja" }).getAttribute("href")).toBe("/console/projects/loja");
+  expect(path.getByRole("link", { name: "uat" }).getAttribute("href")).toBe("/console/projects/loja/uat");
+  expect(path.getByRole("list").querySelector('[aria-current="page"]')?.textContent).toBe("loja-api");
+});
+
+test("a resource that is not managed sits under Not managed", async () => {
+  service(signedIn);
+  open("/console/not-managed/resource", "?box=by-hand&id=projects%2Fx%2Fservices%2Fhandmade");
+  expect(await screen.findByRole("heading", { name: "handmade", level: 1 })).toBeTruthy();
+  const path = within(screen.getByRole("navigation", { name: en["frame.path"] }));
+  expect(path.getByRole("link", { name: en["place.notManaged"] }).getAttribute("href")).toBe("/console/not-managed");
 });

@@ -50,7 +50,10 @@ func fill(v *gcptest.Vendor) {
 			}}}}}}}
 	v.Data[run+"southamerica-east1/services"] = map[string]any{"services": []any{map[string]any{
 		"name":              "projects/" + box + "/locations/southamerica-east1/services/handmade",
-		"terminalCondition": map[string]any{"type": "Ready", "state": "CONDITION_FAILED", "message": "the image is gone"}}}}
+		"terminalCondition": map[string]any{"type": "Ready", "state": "CONDITION_FAILED", "message": "the image is gone"},
+		// Nothing like this comes from the vendor today; if it ever does, it never shows.
+		"settings": map[string]any{"rootPassword": "p4ss-kept-out", "accessToken": "tok-kept-out", "clientSecret": "cs-kept-out",
+			"tokenLifetime": "3600s", "passwordPolicy": map[string]any{"minLength": 12}}}}}
 	v.Data[run+"us-central1/jobs"] = map[string]any{"jobs": []any{map[string]any{
 		"name": "projects/" + box + "/locations/us-central1/jobs/loja-cleanup", "labels": managed,
 		"terminalCondition":      map[string]any{"state": "CONDITION_SUCCEEDED"},
@@ -257,6 +260,40 @@ func TestWhatAScheduledJobSendsNeverShows(t *testing.T) {
 	}
 	if !strings.Contains(string(whole), `"headers":["Authorization","Content-Type"]`) {
 		t.Errorf("the names of the headers were lost: %s", whole)
+	}
+	if !strings.Contains(string(whole), `"body":"`+cloud.Hidden+`"`) {
+		t.Errorf("where the body was, nothing says a value was taken out: %s", whole)
+	}
+}
+
+func TestWhereAValueWasTakenOutTheAnswerSaysSo(t *testing.T) {
+	v := gcptest.New(t)
+	fill(v)
+	r, err := client(v).Resources(ctx, lent(v), box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := string(byName(t, r, "loja-api").Properties)
+	if !strings.Contains(api, `"name":"PUBLIC_URL","value":"`+cloud.Hidden+`"`) {
+		t.Errorf("the variable does not say its value was taken out: %s", api)
+	}
+	// A secret is a reference, not a value: its name stays as it came.
+	if !strings.Contains(api, `"secret":"projects/1/secrets/loja-db"`) {
+		t.Errorf("the name of the secret was lost: %s", api)
+	}
+	// Whatever is named as a password, a key or a token never shows.
+	hand := string(byName(t, r, "handmade").Properties)
+	if strings.Contains(hand, "kept-out") {
+		t.Errorf("a secret value shows: %s", hand)
+	}
+	for _, name := range []string{"rootPassword", "accessToken", "clientSecret"} {
+		if !strings.Contains(hand, `"`+name+`":"`+cloud.Hidden+`"`) {
+			t.Errorf("%s does not say its value was taken out: %s", name, hand)
+		}
+	}
+	// What only has such a word in its name, and holds no secret, stays.
+	if !strings.Contains(hand, `"tokenLifetime":"3600s"`) || !strings.Contains(hand, `"minLength":12`) {
+		t.Errorf("a property that is no secret was lost: %s", hand)
 	}
 }
 

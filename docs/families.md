@@ -39,7 +39,12 @@ what the Connections screen shows.
 | Read at | When it was read |
 
 Secret values never leave the representative: it removes them before
-answering, and a test proves it (decision 43).
+answering, and a test proves it (decision 43). Where it took a value out it
+leaves one fixed word, the same for every vendor, and the screen writes
+"Value never shown" there. Besides the values of variables and what a
+scheduled job sends, it takes out any value whose name says it is a password,
+a key or a token. A reference to where a secret is kept is not a value, and
+stays.
 
 ### Status in common words
 

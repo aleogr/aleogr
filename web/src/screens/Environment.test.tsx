@@ -70,7 +70,12 @@ const uat = {
         resource("loja-api", "service", "needs attention", {
           said: "CONDITION_FAILED",
           region: "us-central1",
-          fields: { addresses: ["https://loja-api.example"], version: "registry.example/loja/api:1.4.0" },
+          fields: {
+            addresses: ["https://loja-api.example"],
+            version: "registry.example/loja/api:1.4.0",
+            variables: ["PUBLIC_URL"],
+            secrets: [{ name: "DB_PASSWORD", secret: "loja-db" }],
+          },
         }),
         resource("loja-api-migrate", "job", "fine", { said: "CONDITION_SUCCEEDED", fields: { version: "registry.example/loja/api:1.3.2" } }),
       ],
@@ -155,7 +160,10 @@ test("each resource shows its own status, with the vendor's word beside it", asy
   expect(rowOf("loja-api-migrate").getAllByRole("cell")[1].querySelector(".sign-fine")).toBeTruthy();
   // The database is of the whole environment, and it is stopped: a hollow circle.
   const database = part(en["environment.whole"]).getAllByRole("row")[1];
-  expect(within(database).getByRole("link", { name: "loja-uat" }).getAttribute("href")).toBe("https://cloud.example/loja-uat");
+  // The name of a resource leads to its own screen, under this environment.
+  expect(within(database).getByRole("link", { name: "loja-uat" }).getAttribute("href")).toBe(
+    "/console/projects/loja/uat/resource?box=aleogr-uat-loja-c2d3&id=loja-uat",
+  );
   const cells = within(database).getAllByRole("cell");
   expect(cells[0].textContent).toBe(en["resource.kind.database instance"] + "Cloud SQL instance");
   expect(cells[1].textContent).toContain(en["status.stopped"]);
@@ -307,4 +315,19 @@ test("the version shows for the environment, for each component and for each pro
   expect(rowOf("loja-api").getByText(text("environment.detail.version", { version: "1.4.0", image: "registry.example/loja/api:1.4.0" }))).toBeTruthy();
   // The database runs no program: it tells no version.
   expect(rowOf("loja-uat").queryByText(/Version/)).toBeNull();
+});
+
+test("a component lists its variables and secrets by name, never a value", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const named = within(screen.getByRole("group", { name: text("environment.variables.of", { name: "api" }) }));
+  const cells = (name: string) =>
+    within(named.getByRole("rowheader", { name }).closest("tr")!)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
+  expect(cells("PUBLIC_URL")).toEqual([en["resource.variable"], en["resource.neverShown"], "loja-api"]);
+  expect(cells("DB_PASSWORD")).toEqual([en["resource.kind.secret"], en["resource.neverShown"], "loja-api"]);
+  // A component with neither has no such table.
+  expect(screen.queryByRole("group", { name: text("environment.variables.of", { name: "cleanup" }) })).toBeNull();
 });

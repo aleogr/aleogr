@@ -165,3 +165,7 @@
   content: "·";
   margin: 0 8px;
 }
+
+.environment-named {
+  border-top: 1px solid var(--md-outline-variant);
+}

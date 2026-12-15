@@ -22,6 +22,7 @@ on port `8080`.
 | `/console/projects/{project}` | Project (layout, screen 4): the names, the phase, the repository and whether the file is valid; what needs attention in it; one table with a column for each environment, in the order versions travel, a row for each property and, below a band, a row for each component with its status and version in each environment; then the rest of the project file as name and value pairs and the whole file as it was read |
 | `/console/projects/{project}/{environment}` | Environment (layout, screen 5): what the project file says, what needs attention, the status of the system as a count, then each resource with its own status and the vendor's word: the ones of the whole environment, the ones of each component, the tenants apart, and what was made outside in the same box |
 | `/console/costs` | Costs (layout, screen 11): a month and the month before it, side by side. A summary (usage, credits, to pay), the shared platform, each project with its environments, and what is not managed, each with a total row. `?month=2026-10` chooses the month; links lead to the earlier and the later one |
+| `/console/projects/{project}/{environment}/resource?box=…&id=…` and `/console/not-managed/resource?box=…&id=…` | Resource (layout, screen 7): the name, kind, status, whom it serves and the mark of the console; the fields the console explains, each in one sentence; the variables and secrets by name; every label with its meaning; and every other property the vendor returned, folded, with a filter, also as the vendor returned it. The path says where the resource sits; the box and the vendor's own name say which it is |
 | `/console/connections` | Connections (layout, screen 12): each vendor's state, access and last error; connect and disconnect for the borrowed ones |
 | `/console/preferences` | Preferences: theme, language, sign out |
 
@@ -51,8 +52,13 @@ name. The whole name of the image is on the Environment screen, beside the
 resource. A resource that runs no program (a database, a schedule) tells no
 version. On the Project screen the whole file is shown as the service read
 it, indented again: comments and spacing of the original are at the link.
-- A resource leads to its page at the vendor; the Resource screen, and the
-  table of variables and secrets, arrive with step 1.19.
+- A resource leads to its own screen, which has the link to its page at the
+  vendor. Each component lists its variables and secrets by name.
+- The value of a variable is not shown: the cloud family gives names only
+  (docs/families.md). The layout says a variable shows its value; this
+  difference waits for the operator.
+- Nothing leads to the screen of a resource in a box that is no environment
+  yet: the Not managed screen arrives with step 1.20.
 - The main address with its certificate and the clean alias are DNS: they
   arrive with step 1.21. The notice of the shared instance stopped arrives
   with step 1.22.

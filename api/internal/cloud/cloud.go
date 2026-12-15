@@ -60,6 +60,11 @@ type Box struct {
 	Properties json.RawMessage `json:"properties"`
 }
 
+// Hidden is what a representative leaves where it took a value out of
+// what the vendor answered. The screen writes "Value never shown" there
+// (decision 43).
+const Hidden = "aleogr:value-never-shown"
+
 // Resource is one thing inside a box.
 type Resource struct {
 	ID         string            `json:"id"`
