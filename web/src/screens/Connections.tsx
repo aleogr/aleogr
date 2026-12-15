@@ -48,6 +48,13 @@ export function Connections({ search = "", session = {} }: { search?: string; se
   const [asking, setAsking] = useState<string | null>(null);
   const [notEnded, setNotEnded] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
+  // How a connection came back from the vendor is said once: the address is
+  // cleaned, so that reading the page again does not repeat it, and the
+  // sentence goes away with the next action on this screen.
+  const [back, setBack] = useState(() => backFrom(search));
+  useEffect(() => {
+    if (back) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -72,6 +79,7 @@ export function Connections({ search = "", session = {} }: { search?: string; se
   const disconnect = (vendor: string) => {
     setAsking(null);
     setNotEnded(null);
+    setBack(null);
     fetch(`${CONNECTIONS_API}/${vendor}/disconnect`, { method: "POST", credentials: "same-origin" })
       .then((answer) => (answer.ok ? undefined : Promise.reject()))
       .catch(() => setNotEnded(vendor))
@@ -103,8 +111,9 @@ export function Connections({ search = "", session = {} }: { search?: string; se
   const ordered = [...list].sort(
     (a, b) => Number(down(b)) - Number(down(a)) || VENDORS.indexOf(a.vendor as Vendor) - VENDORS.indexOf(b.vendor as Vendor),
   );
-  const nothingYet = list.every((c) => c.status !== "connected" && !down(c));
-  const back = backFrom(search);
+  // Nothing borrowed yet: the token in the secret store does not count,
+  // it is there before the operator's first visit.
+  const nothingYet = list.filter(borrowed).every((c) => c.status === "not connected");
   const until = (value: string) =>
     value === "with the session"
       ? t("connections.until.session")
