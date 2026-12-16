@@ -436,6 +436,24 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Shared platform screen
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.22):
+
+- The console has created no shared platform, and the screen said so: "Not
+  created yet", that it is created with the first project that uses it,
+  what it will hold, and that a database instance the console does not
+  manage is not the shared platform.
+- The link led to Not managed. A box named "shared", made before the
+  console and without its labels, was there with its four resources: the
+  screen did not take it for the platform, as it should not.
+
+Not seen there, because nothing of it exists yet: the instance on or
+stopped, the cost of the month, who uses it, the rest of the platform, a
+resource of the platform on its own screen, and a narrow window. These are
+covered by the automated tests, and are to be checked on the hosted console
+when the console creates the platform (delivery 2, step 2.5).
+
 ## The Domain screen
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.21):
