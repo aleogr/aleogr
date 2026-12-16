@@ -8,6 +8,7 @@ import "./resource.css";
 
 const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
 const NOT_MANAGED = "/console/not-managed";
+const PLATFORM = "/console/platform";
 // The fields the console explains, in the order they show. The names of
 // variables and of secrets have a table of their own.
 const FIELDS = [
@@ -32,15 +33,16 @@ const FIELDS = [
 const MOMENTS = ["lastDeployment", "lastRun", "created"];
 const LABELS = ["aleogr-project", "aleogr-environment", "aleogr-component", "aleogr-tenant", "aleogr-managed"];
 
-// Where a resource sits: under an environment of a project, or among what
-// the console does not manage.
-export type Place = { project: string; environment: string } | null;
+// Where a resource sits: under an environment of a project, in the shared
+// platform, or among what the console does not manage.
+export type Place = { project: string; environment: string } | "platform" | null;
 export type Asked = { place: Place; box: string; id: string };
 
 // The address of the screen of a resource. The place is in the path and
 // says where it sits; the box and the vendor's own name say which it is.
 export function resourcePath(place: Place, box: string, id: string): string {
-  const under = place ? `/console/projects/${encodeURIComponent(place.project)}/${encodeURIComponent(place.environment)}` : NOT_MANAGED;
+  const under =
+    place === "platform" ? PLATFORM : place ? `/console/projects/${encodeURIComponent(place.project)}/${encodeURIComponent(place.environment)}` : NOT_MANAGED;
   return `${under}/resource?box=${encodeURIComponent(box)}&id=${encodeURIComponent(id)}`;
 }
 
@@ -50,6 +52,7 @@ export function resourceAsked(path: string, search: string): Asked | null {
   const id = query.get("id") ?? "";
   if (!box || !id) return null;
   if (path === `${NOT_MANAGED}/resource`) return { place: null, box, id };
+  if (path === `${PLATFORM}/resource`) return { place: "platform", box, id };
   const found = /^\/console\/projects\/([^/]+)\/([^/]+)\/resource$/.exec(path);
   if (!found) return null;
   try {

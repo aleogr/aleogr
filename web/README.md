@@ -17,7 +17,7 @@ on port `8080`.
 | Path | Screen |
 |---|---|
 | `/` | The public presentation, with the sign-in |
-| `/console` and the places of the navigation | Inside the frame (layout, "The frame"): side navigation, top bar with the path, the reading time, read again and Preferences, and the warning of a connection that is down. Shared platform opens and says it arrives with the next step |
+| `/console` and the places of the navigation | Inside the frame (layout, "The frame"): side navigation, top bar with the path, the reading time, read again and Preferences, and the warning of a connection that is down. |
 | `/console` | Overview (layout, screen 3): the summary line (connections, shared platform, not managed, cost of the month), what needs attention, one block per project with one row per environment, and the test projects apart and below |
 | `/console/projects/{project}` | Project (layout, screen 4): the names, the phase, the repository and whether the file is valid; what needs attention in it; one table with a column for each environment, in the order versions travel, a row for each property and, below a band, a row for each component with its status and version in each environment; then the rest of the project file as name and value pairs and the whole file as it was read |
 | `/console/projects/{project}/{environment}` | Environment (layout, screen 5): what the project file says, what needs attention, the status of the system as a count, then each resource with its own status and the vendor's word: the ones of the whole environment, the ones of each component, the tenants apart, and what was made outside in the same box |
@@ -26,6 +26,8 @@ on port `8080`.
 | `/console/not-managed` | Not managed (layout, screen 10): how many boxes, resources, repositories and DNS records the console does not manage; each box without the labels as a folded block with its resources; the resources without the labels inside boxes of the console, with where they are; the repositories without a project file, with visibility and last change; and the count of DNS records, with the way to Domain. A resource leads to its screen; a box and a repository lead to the vendor. A part with nothing is absent |
 | `/console/domain` | Domain (layout, screen 9): the domain, the DNS provider and how many records are and are not managed; what needs attention; then the records grouped by what they do: domain proofs, e-mail, project addresses (with a filter by project) and, last, what the console could not classify. Each record leads to its screen |
 | `/console/domain/record?id=…&name=…` | The Resource screen of a DNS record (layout, screen 7), under Domain: what it is for, whom it serves, the mark of the console, the explained fields (type, content, proxy, cache time), the labels read from its mark, and everything the provider returned |
+| `/console/platform` | Shared platform (layout, screen 8): the cloud and the box; the instance, on or stopped in evidence, with the vendor's word, its region, size, engine and the cost of the month of the whole platform; who uses it (the environments whose project file chose the shared instance, with a warning for the ones in another region); the rest of the platform; and what was made outside in the same box. While the platform is not created it says so, when it comes and what it will hold |
+| `/console/platform/resource?box=…&id=…` | The Resource screen of a resource of the platform (layout, screen 7), under Shared platform |
 | `/console/connections` | Connections (layout, screen 12): each vendor's state, access and last error; connect and disconnect for the borrowed ones |
 | `/console/preferences` | Preferences: theme, language, sign out |
 
@@ -39,7 +41,8 @@ what it knows:
   what is dedicated to them. In the shared model nothing is: a tenant is one
   more address for the same services, and addresses are records on the
   Domain screen.
-- "Shared platform" says created or not; on or stopped arrives with step 1.22.
+- "Shared platform" in the summary says created or not; on or stopped is on
+  the Shared platform screen.
 - "Not managed" counts boxes and resources in the cloud, as the layout asks;
   repositories without a project file and DNS records are counted on the Not
   managed screen.
@@ -76,14 +79,32 @@ it, indented again: comments and spacing of the original are at the link.
   here: it is on no screen yet.
 - The main address with its certificate and the clean alias are DNS: the
   Domain screen lists their records, and the Environment screen does not
-  show them yet. The notice of the shared instance stopped arrives
-  with step 1.22.
+  show them yet. It does not say either that the shared instance is
+  stopped: the Shared platform screen does.
 - The names of tenants are not links: the Tenant screen does not exist yet.
 
 How statuses are counted: one resource that needs attention is enough for
 the summary to ask for attention; otherwise the summary says how many run,
 and a stopped resource beside running ones is a normal state; a status the
 vendor did not tell is counted apart as not known, with no sign.
+
+On Shared platform, these differ from the layout, each for a reason:
+
+- The platform is the box whose labels say project `shared`. An instance
+  made outside the console is not it, whatever its name: it is on Not
+  managed, and the screen says "Not created yet".
+- "When it stops, or since when it is stopped", "automatic start" and
+  "automatic shutdown" are not shown as pairs: the service does not read
+  them. The scheduled shutdown shows in "The rest of the platform" with its
+  schedule and last result. The pairs arrive when the console creates the
+  platform (delivery 2).
+- "Who uses it" has no database name column, for the same reason. Its status
+  says whether the environment is in the cloud and whether the instance is
+  on; an environment offline because the instance is stopped is no error.
+- The cost is of every box of the platform, added, net of credits, for the
+  current month. It is not split among projects.
+- The instance is on unless the vendor says it is turned off or its status
+  is stopped.
 
 On Costs, three things differ from the layout, each for a reason:
 

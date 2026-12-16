@@ -275,3 +275,17 @@ test("the path of a DNS record leads back to Domain", async () => {
   expect(path().getByRole("link", { name: en["place.domain"] }).getAttribute("href")).toBe("/console/domain");
   expect(path().getByText("www.loja.com.br", { selector: '[aria-current="page"]' })).toBeTruthy();
 });
+
+test("Shared platform opens its own screen, and its resources sit under it in the path", async () => {
+  service(signedIn);
+  open("/console/platform");
+  expect(await screen.findByRole("heading", { name: en["place.platform"], level: 1 })).toBeTruthy();
+  expect(await screen.findByText(en["platform.none.when"])).toBeTruthy();
+});
+
+test("the path of a resource of the platform leads back to Shared platform", async () => {
+  service(signedIn);
+  open("/console/platform/resource", "?box=b&id=x%2Fthe-instance");
+  expect(await screen.findByRole("heading", { name: "the-instance", level: 1 })).toBeTruthy();
+  expect(path().getByRole("link", { name: en["place.platform"] }).getAttribute("href")).toBe("/console/platform");
+});
