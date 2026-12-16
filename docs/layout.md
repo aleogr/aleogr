@@ -1,8 +1,9 @@
 # Layout of the screens
 
 What each screen shows, in what order, and its rules. The scope is delivery 1
-(public presentation, login and the read-only dashboard); the navigation keeps
-room for deliveries 2 and 3.
+(public presentation, login and the read-only dashboard) and, as each part is
+approved, delivery 2 (what the console creates); the navigation keeps room
+for delivery 3.
 
 Only what the operator approved is recorded here, screen by screen. A sketch is
 a proposal, never a record. The operator may revisit anything below after
@@ -42,13 +43,43 @@ screen.
 | 12 | Connections | Are the repository, cloud and DNS vendors connected? With what access, and until when? |
 | 13 | Preferences | Language, theme and sign out. |
 
-### Places kept for deliveries 2 and 3 (not drawn now)
+### Delivery 2: what the console creates
+
+Approved by the operator on 16 December 2026. Each screen and part below is
+drawn and approved one by one; until then only its place is recorded.
+
+| # | Screen | What it answers | Where it is reached |
+|---|---|---|---|
+| 14 | New project (wizard) | What do I want to create? | The dashed block of the Overview (see "Creating") |
+| 15 | Tasks | What is the console doing, and what has it done? | The side navigation, right after Overview |
+| 16 | Task | How is this task? Each step, what it made, where it stopped | From Tasks |
+
+One piece repeats: **"Before it starts"**. Every action that writes goes
+through it. It shows everything that will be created or changed, where, what
+it costs and which access it needs, and nothing starts without the operator's
+yes.
+
+New actions and parts inside the screens that exist:
+
+| Screen | What it gains |
+|---|---|
+| Overview | The dashed "New project" block and the dashed "Add environment" card |
+| Project | "Add environment"; "Promote" |
+| Environment | "Initialize" while it is not in the cloud; "Promote"; the part Guests, after Tenants; the dashed "Add tenant" |
+| Tenant | The guest list of the tenant |
+| Shared platform | While it does not exist: what will be created and its cost, shown in the task of the first project that uses a database |
+| Connections | Which access each connection holds (read or write), raising and lowering it; a block for the door |
+| Not managed | A part for doors the console does not manage |
+| The frame | Tasks in the navigation; a sign in the top bar while a task runs |
+
+Choices made in this map: the seats of the guests (how many of how many) show
+inside the part Guests, with no screen of their own; a door has no screen of
+its own and shows on the Environment screen, as the address does.
+
+### Places kept for delivery 3 (not drawn now)
 
 | Place | Where it fits |
 |---|---|
-| Create project (wizard) | The dashed block of the Overview (see "Creating") |
-| Tasks and history | A new screen, beside the ones across projects |
-| Initialize, promote, guests | Actions and sections inside Environment and Tenant |
 | Change, launch, remove | Actions inside Project, Environment and Tenant |
 | Turn the instance on, schedule | Actions inside Shared platform |
 
