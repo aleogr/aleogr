@@ -397,35 +397,45 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
         {b.rows.length === 0 ? (
           <p className="overview-about">{t("overview.environments.none")}</p>
         ) : (
-          <div className="overview-scroll" role="group" aria-label={t("overview.environments.of", { project: b.displayName })} tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t("costs.environment")}</th>
-                  <th scope="col">{t("overview.column.status")}</th>
-                  <th scope="col">{t("overview.column.version")}</th>
-                  <th scope="col">{t("overview.column.tenants")}</th>
-                  <th scope="col">{t("overview.column.address")}</th>
-                  <th scope="col">{t("overview.column.database")}</th>
-                  {spent && <th scope="col">{t("overview.column.cost")}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {b.rows.map((r) => (
-                  <tr key={r.name}>
-                    <th scope="row">
+          <div className="overview-cards">
+            <ul className="overview-environments" aria-label={t("overview.environments.of", { project: b.displayName })}>
+              {b.rows.map((r) => (
+                <li key={r.name}>
+                  <div className="overview-head">
+                    <h4>
                       <a href={environmentPath(b.name, r.name)}>{r.name}</a>
-                    </th>
-                    <td>{status(r)}</td>
-                    <td>{r.inCloud ? version(r.versions) : ""}</td>
-                    <td>{tenants(r)}</td>
-                    <td>{r.address ?? t("overview.unknown")}</td>
-                    <td>{r.database ? t(`overview.database.${r.database}`) : t("overview.unknown")}</td>
-                    {spent && <td className="overview-amount">{written(environmentCost(b.name, r.name), spent.total ?? [])}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </h4>
+                    <p className="overview-status" aria-label={t("overview.column.status")}>
+                      {status(r)}
+                    </p>
+                  </div>
+                  <dl>
+                    <div className="overview-address">
+                      <dt>{t("overview.column.address")}</dt>
+                      <dd>{r.address ?? t("overview.unknown")}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("overview.column.version")}</dt>
+                      <dd>{r.inCloud ? version(r.versions) : ""}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("overview.column.tenants")}</dt>
+                      <dd>{tenants(r)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("overview.column.database")}</dt>
+                      <dd>{r.database ? t(`overview.database.${r.database}`) : t("overview.unknown")}</dd>
+                    </div>
+                    {spent && (
+                      <div className="overview-cost">
+                        <dt>{t("overview.column.cost")}</dt>
+                        <dd>{written(environmentCost(b.name, r.name), spent.total ?? [])}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </details>

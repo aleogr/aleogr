@@ -36,7 +36,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
 
@@ -121,49 +121,126 @@
   margin: 0 6px;
 }
 
-/* On a narrow screen the table scrolls sideways inside its block. */
-.overview-scroll {
-  overflow-x: auto;
-  margin: 0 -16px;
-  border-top: 1px solid var(--md-outline-variant);
-  border-radius: 0 0 12px 12px;
+/* One card per environment. The cards wrap and stretch to fill the block,
+   each up to half of it, so nothing ever scrolls sideways. */
+.overview-cards {
+  container-type: inline-size;
+  padding-bottom: 16px;
 }
 
-.overview table {
-  width: 100%;
-  min-width: 720px;
-  border-collapse: collapse;
+.overview-environments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.overview-environments > li {
+  flex: 1 1 230px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface);
   font-size: 14px;
 }
 
-.overview th,
-.overview td {
-  padding: 10px 16px;
-  text-align: left;
-  vertical-align: top;
-  font-weight: 400;
-  border-bottom: 1px solid var(--md-outline-variant);
+@container (min-width: 472px) {
+  .overview-environments > li {
+    max-width: calc(50% - 6px);
+  }
 }
 
-.overview tbody tr:last-child th,
-.overview tbody tr:last-child td {
-  border-bottom: 0;
+.overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
 }
 
-.overview thead th {
+.overview-head h4 {
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.overview-status {
+  margin: 0;
+}
+
+.overview-environments dl {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 6px 0 0;
+}
+
+.overview-environments dt {
   font-size: 12px;
   font-weight: 500;
   color: var(--md-on-surface-variant);
 }
 
-.overview tbody th {
-  font-weight: 500;
+.overview-environments dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
-.overview .overview-amount,
-.overview thead th:last-child:nth-child(7) {
-  text-align: right;
+.overview-environments .overview-address,
+.overview-environments .overview-cost {
+  grid-column: 1 / -1;
+}
+
+/* The address says itself: its name is kept for who does not see. */
+.overview-address dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.overview-address dd {
+  color: var(--md-on-surface-variant);
+}
+
+.overview-cost {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.overview-cost dt {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.overview-cost dd {
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+/* The four items of the summary: four in a row, then two and two, then one. */
+@media (max-width: 900px) {
+  .overview-summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 440px) {
+  .overview-summary {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 480px) {

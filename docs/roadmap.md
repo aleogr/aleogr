@@ -63,7 +63,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | C. Login | 1.8 to 1.11, 1.27 | None |
 | D. Connections | 1.12 to 1.15, 1.28, 1.29 | None |
 | E. Dashboard | 1.30, 1.16 to 1.22 | None |
-| F. Hosting and acceptance | 1.23 to 1.26, 1.31, 1.32 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
+| F. Hosting and acceptance | 1.23 to 1.26, 1.31 to 1.33 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
 
 ### 1.A Preparation
 
@@ -129,6 +129,7 @@ screen of the dashboard sits inside the frame.
 | 1.25 | `aleogr.dev` points to the service | The address opens the public presentation with a valid certificate | Done |
 | 1.26 | Acceptance by the operator | The operator logged in at `aleogr.dev/console`, saw the real state and said it is right | Doing |
 | 1.32 | Adjustments to the frame asked for at the acceptance: the navigation collapses, the top bar switches light and dark, the page has the mark as its icon, the product name leads to the Overview | Each of the four is seen on the hosted console | Done |
+| 1.33 | The Overview shows the environments of a project as cards, not as a table (asked for at the acceptance): the cards wrap and stretch to fill the block, each up to half of it; the four items of the summary go four in a row, two and two, then one | No window width shows a sideways scroll bar on the Overview; seen on the hosted console | Doing |
 
 ## Phase 2: delivery 2, Create
 
