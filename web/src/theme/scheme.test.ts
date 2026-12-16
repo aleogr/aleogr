@@ -38,6 +38,7 @@ test("text can be read on its background in both schemes", () => {
     ["onSecondaryContainer", "secondaryContainer"],
     ["onError", "error"],
     ["onErrorContainer", "errorContainer"],
+    ["onWarningContainer", "warningContainer"],
     ["primary", "surface"],
     ["error", "surface"],
   ] as const;
@@ -59,4 +60,20 @@ test("another source color gives another scheme", () => {
 test("a role becomes a CSS variable", () => {
   expect(cssVariable("primary")).toBe("--md-primary");
   expect(cssVariable("surfaceContainerLow")).toBe("--md-surface-container-low");
+});
+
+test("a warning is a yellow, and not the red of an error", () => {
+  const hue = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return { r, g, b };
+  };
+  for (const dark of [false, true]) {
+    const colors = scheme(dark);
+    expect(colors.warningContainer).not.toBe(colors.errorContainer);
+    // Yellow: more red than blue, and green well above blue, which red lacks.
+    const { r, g, b } = hue(colors.warningContainer);
+    expect(r).toBeGreaterThan(b);
+    expect(g).toBeGreaterThan(b);
+  }
+  expect(cssVariable("warningContainer")).toBe("--md-warning-container");
 });

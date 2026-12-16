@@ -292,3 +292,30 @@ test("while the projects and the cloud are being read, the screen does not say t
   await ready();
   expect(screen.queryByText(en["domain.attention.unchecked"])).toBeNull();
 });
+
+test("each column says what a narrow window does with it: only name, type, content and managed stay", async () => {
+  service();
+  open();
+  await ready();
+  // The kind of each column, in order, read from its title and from a row.
+  const kinds = (name: string) => {
+    const p = part(name);
+    const of = (cells: HTMLElement[]) => cells.map((c) => c.className.replace("domain-", ""));
+    const title = of(p.getAllByRole("columnheader"));
+    const first = p.getAllByRole("row")[1];
+    expect(of([within(first).getByRole("rowheader"), ...within(first).getAllByRole("cell")])).toEqual(title);
+    return title;
+  };
+  // "What it is for" is left for the screen of the record.
+  expect(kinds(en["domain.group.domain proof"])).toEqual(["name", "type", "content", "wide", "managed"]);
+  expect(kinds(en["domain.group.e-mail"])).toEqual(["name", "type", "content", "wide", "managed"]);
+  // Proxy, project and environment too.
+  expect(kinds(en["domain.group.project address"])).toEqual(["name", "type", "content", "wide", "wide", "wide", "managed"]);
+  // The table is one that folds, and never one that scrolls sideways.
+  expect(document.querySelectorAll(".domain-records").length).toBe(4);
+  // A row that folds is not laid out as a table any more: every part says
+  // what it is in words of its own.
+  for (const tag of ["table", "thead", "tbody", "tr", "th", "td"]) {
+    for (const e of document.querySelectorAll(`.domain-records ${tag}`)) expect(e.getAttribute("role"), tag).toBeTruthy();
+  }
+});

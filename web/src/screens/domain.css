@@ -1,5 +1,67 @@
-.domain table {
-  min-width: 800px;
+/* The tables of records never scroll sideways. In a narrow window a row
+   folds: the name, the type and "managed" share the width, the content takes
+   a line of its own below them, and the other columns are left for the
+   screen of the record. */
+.domain-records {
+  container-type: inline-size;
+}
+
+.domain .domain-name {
+  width: 26%;
+}
+
+.domain .domain-content {
+  width: 32%;
+}
+
+@container (max-width: 720px) {
+  .domain-records table,
+  .domain-records thead,
+  .domain-records tbody {
+    display: block;
+  }
+
+  .domain-records tr {
+    display: grid;
+    grid-template-columns: 1fr 64px 84px;
+    border-bottom: 1px solid var(--md-outline-variant);
+  }
+
+  .domain-records tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .domain-records th,
+  .domain-records td {
+    border-bottom: 0;
+    padding: 10px 12px;
+  }
+
+  .domain .domain-name,
+  .domain .domain-content {
+    width: auto;
+  }
+
+  .domain-records .domain-wide {
+    display: none;
+  }
+
+  .domain-records td.domain-content {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-top: 0;
+    color: var(--md-on-surface-variant);
+  }
+
+  /* The content says itself; its title is kept for who does not see. */
+  .domain-records th.domain-content {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* The type of a record is one short word: it never breaks. */

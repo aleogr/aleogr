@@ -2,6 +2,7 @@ import {
   Hct,
   MaterialDynamicColors,
   SchemeTonalSpot,
+  TonalPalette,
   argbFromHex,
   hexFromArgb,
 } from "@material/material-color-utilities";
@@ -32,7 +33,14 @@ export const ROLES = [
   "onError",
   "errorContainer",
   "onErrorContainer",
+  "warningContainer",
+  "onWarningContainer",
 ] as const;
+
+// Material 3 has no color for a warning: something the operator should know
+// that is not an error. It is a yellow of the same making as the others, a
+// light tone with dark text in the light scheme and the reverse in the dark.
+export const WARNING_COLOR = "#FFD600";
 
 export type Role = (typeof ROLES)[number];
 export type Scheme = Record<Role, string>;
@@ -47,6 +55,12 @@ export function scheme(dark: boolean, source: string = SOURCE_COLOR): Scheme {
   const tonal = new SchemeTonalSpot(Hct.fromInt(argbFromHex(source)), dark, 0);
   const colors = MaterialDynamicColors as unknown as Record<Role, DynamicColor>;
   const result = {} as Scheme;
-  for (const role of ROLES) result[role] = hexFromArgb(colors[role].getArgb(tonal));
+  const amber = Hct.fromInt(argbFromHex(WARNING_COLOR));
+  const warning = TonalPalette.fromHueAndChroma(amber.hue, 48);
+  for (const role of ROLES) {
+    if (role === "warningContainer") result[role] = hexFromArgb(warning.tone(dark ? 30 : 90));
+    else if (role === "onWarningContainer") result[role] = hexFromArgb(warning.tone(dark ? 90 : 10));
+    else result[role] = hexFromArgb(colors[role].getArgb(tonal));
+  }
   return result;
 }

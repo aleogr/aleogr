@@ -388,6 +388,12 @@ Rules:
 - Each record leads to the Resource screen.
 - A record that is not managed shows "No" in the Managed column and is never
   touched.
+- Narrow windows and phones (agreed with the operator on 16 December 2026):
+  the tables stay tables and never scroll sideways. A row keeps the name, the
+  type and "managed" side by side; the content (or where it points) goes to a
+  line of its own below them, across the whole width, inside the same row.
+  The other columns (what it is for, proxy, project, environment) show only
+  in a wide window; in a narrow one they are on the screen of the record.
 - In project addresses, the project and the environment are links to their
   screens; a record that is not managed has neither.
 - Place kept: when a project is launched on its own domain (delivery 3), the

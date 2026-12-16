@@ -17,6 +17,8 @@ const PURPOSES = ["domain proof", "e-mail", "project address", "other"] as const
 type Purpose = (typeof PURPOSES)[number];
 // The types of record that are an address.
 const ADDRESSES = ["A", "AAAA", "CNAME"];
+// What a column of a table of records is, for a narrow window: see table().
+type Column = "name" | "type" | "content" | "managed" | "wide";
 
 export type DnsRecord = {
   id: string;
@@ -128,24 +130,33 @@ export function Domain({ turn = 0 }: { turn?: number }) {
 
   const yesNo = (r: DnsRecord) => t(r.managed ? "domain.yes" : "domain.no");
   const name = (r: DnsRecord) => <a href={recordPath(r.id, r.name)}>{r.name}</a>;
-  const table = (label: string, head: string[], rows: { key: string; cells: ReactNode[] }[]) => (
-    <div className="resource-scroll" role="group" aria-label={label} tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col">
+  // A table of records. Each column has a kind, which says what a narrow
+  // window does with it: the name, the type and "managed" share the width,
+  // the content goes to a line of its own below them, and the rest is left
+  // for the screen of the record. The roles are written out because a row
+  // that folds is no longer laid out as a table.
+  const table = (label: string, head: [Column, string][], rows: { key: string; cells: ReactNode[] }[]) => (
+    <div className="resource-scroll domain-records" role="group" aria-label={label} tabIndex={0}>
+      <table role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            {head.map(([kind, h]) => (
+              <th key={h} scope="col" role="columnheader" className={`domain-${kind}`}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row">{row.cells[0]}</th>
+            <tr key={row.key} role="row">
+              <th scope="row" role="rowheader" className={`domain-${head[0][0]}`}>
+                {row.cells[0]}
+              </th>
               {row.cells.slice(1).map((c, i) => (
-                <td key={i}>{c}</td>
+                <td key={i} role="cell" className={`domain-${head[i + 1][0]}`}>
+                  {c}
+                </td>
               ))}
             </tr>
           ))}
@@ -168,7 +179,13 @@ export function Domain({ turn = 0 }: { turn?: number }) {
         ) : (
           table(
             title,
-            [t("resource.column.name"), t("domain.column.type"), t("domain.column.content"), t("domain.column.what"), t("domain.column.managed")],
+            [
+              ["name", t("resource.column.name")],
+              ["type", t("domain.column.type")],
+              ["content", t("domain.column.content")],
+              ["wide", t("domain.column.what")],
+              ["managed", t("domain.column.managed")],
+            ],
             group.map((r) => ({ key: r.id, cells: [name(r), r.type, r.content, r.why ?? "", yesNo(r)] })),
           )
         )}
@@ -254,13 +271,13 @@ export function Domain({ turn = 0 }: { turn?: number }) {
           table(
             addressesTitle,
             [
-              t("resource.column.name"),
-              t("domain.column.type"),
-              t("domain.column.pointsTo"),
-              t("domain.column.proxy"),
-              t("domain.column.project"),
-              t("domain.column.environment"),
-              t("domain.column.managed"),
+              ["name", t("resource.column.name")],
+              ["type", t("domain.column.type")],
+              ["content", t("domain.column.pointsTo")],
+              ["wide", t("domain.column.proxy")],
+              ["wide", t("domain.column.project")],
+              ["wide", t("domain.column.environment")],
+              ["managed", t("domain.column.managed")],
             ],
             shown.map((r) => {
               // A record that is not managed has neither project nor environment.
