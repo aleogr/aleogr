@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { useTheme } from "../theme/ThemeProvider";
 import type { Connection } from "./Connections";
 import "./frame.css";
 
@@ -17,11 +18,23 @@ export const PLACES = [
 
 export const PREFERENCES_PATH = "/console/preferences";
 
+// Whether the side navigation is collapsed to its icons, remembered in the
+// browser like the theme.
+export const COLLAPSED_KEY = "aleogr.navigation";
+
+function rememberedCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSED_KEY) === "collapsed";
+  } catch {
+    return false;
+  }
+}
+
 // One step of the path in the top bar. The last one is where the operator
 // is; the others are links back.
 export type Step = { text: string; path?: string };
 
-type IconName = "overview" | "platform" | "domain" | "notManaged" | "costs" | "connections" | "menu" | "close" | "again" | "preferences" | "back";
+type IconName = "overview" | "platform" | "domain" | "notManaged" | "costs" | "connections" | "menu" | "close" | "again" | "preferences" | "back" | "dark" | "light";
 
 // Drawn here, in the current color: the screen loads nothing from outside.
 const ICONS: Record<IconName, string> = {
@@ -36,6 +49,8 @@ const ICONS: Record<IconName, string> = {
   again: "M20 12a8 8 0 11-2.300-5.600M20 4v5h-5",
   preferences: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   back: "M15 5l-7 7 7 7",
+  dark: "M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z",
+  light: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800",
 };
 
 function Icon({ name }: { name: IconName }) {
@@ -65,7 +80,17 @@ export function Frame({
   children: ReactNode;
 }) {
   const { t, language } = useI18n();
+  const { dark, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(rememberedCollapsed);
+  const collapse = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(COLLAPSED_KEY, next ? "collapsed" : "open");
+    } catch {
+      // The choice still holds for this visit.
+    }
+  };
   // The panel of a narrow screen also closes with Escape.
   useEffect(() => {
     if (!open) return;
@@ -82,14 +107,16 @@ export function Frame({
   const warnings = connections.filter(down);
 
   return (
-    <div className={"frame" + (open ? " frame-open" : "")}>
+    <div className={"frame" + (open ? " frame-open" : "") + (collapsed ? " frame-collapsed" : "")}>
       <nav className="frame-side" aria-label={t("frame.places")}>
         <div className="frame-brand">
-          <span className="presentation-mark" aria-hidden="true">
-            {t("app.name").charAt(0)}
-          </span>
-          <span className="presentation-name">{t("app.name")}</span>
-          <span className="presentation-kind">{t("app.kind")}</span>
+          <a className="frame-home" href="/console" aria-label={t("frame.home", { name: t("app.name"), kind: t("app.kind") })}>
+            <span className="presentation-mark" aria-hidden="true">
+              {t("app.name").charAt(0)}
+            </span>
+            <span className="presentation-name frame-label">{t("app.name")}</span>
+            <span className="presentation-kind frame-label">{t("app.kind")}</span>
+          </a>
           <button type="button" className="frame-button frame-close" aria-label={t("frame.close")} onClick={() => setOpen(false)}>
             <Icon name="close" />
           </button>
@@ -97,9 +124,9 @@ export function Frame({
         <ul>
           {PLACES.map((place) => (
             <li key={place.path} className={"divider" in place && place.divider ? "frame-divided" : undefined}>
-              <a href={place.path} aria-current={place.path === path ? "page" : undefined}>
+              <a href={place.path} aria-current={place.path === path ? "page" : undefined} title={collapsed ? t(place.text) : undefined}>
                 <Icon name={place.icon} />
-                {t(place.text)}
+                <span className="frame-label">{t(place.text)}</span>
               </a>
             </li>
           ))}
@@ -115,6 +142,17 @@ export function Frame({
             aria-label={t("frame.menu")}
             aria-expanded={open}
             onClick={() => setOpen(true)}
+          >
+            <Icon name="menu" />
+          </button>
+          {/* On a wide screen the same sign collapses the navigation to its icons. */}
+          <button
+            type="button"
+            className="frame-button frame-collapse"
+            aria-label={t(collapsed ? "frame.expand" : "frame.collapse")}
+            title={t(collapsed ? "frame.expand" : "frame.collapse")}
+            aria-expanded={!collapsed}
+            onClick={() => collapse(!collapsed)}
           >
             <Icon name="menu" />
           </button>
@@ -149,6 +187,15 @@ export function Frame({
               <Icon name="again" />
             </button>
           )}
+          <button
+            type="button"
+            className="frame-button"
+            aria-label={t(dark ? "frame.theme.light" : "frame.theme.dark")}
+            title={t(dark ? "frame.theme.light" : "frame.theme.dark")}
+            onClick={() => setTheme(dark ? "light" : "dark")}
+          >
+            <Icon name={dark ? "light" : "dark"} />
+          </button>
           <a
             className="frame-button"
             href={PREFERENCES_PATH}

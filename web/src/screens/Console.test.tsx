@@ -2,10 +2,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
-import { ThemeProvider } from "../theme/ThemeProvider";
+import { readFileSync } from "node:fs";
+import { THEME_KEY, ThemeProvider } from "../theme/ThemeProvider";
+import { scheme } from "../theme/scheme";
 import { CONNECTIONS_API, CONNECTIONS_PATH, type Connection } from "./Connections";
 import { Console, PREFERENCES_PATH, SESSION_PATH, SIGN_OUT_PATH, endedPath } from "./Console";
-import { PLACES } from "./Frame";
+import { COLLAPSED_KEY, PLACES } from "./Frame";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -75,7 +77,10 @@ test("the navigation has the places across projects, in order, and each one open
   service(signedIn);
   open("/console");
   await screen.findByRole("heading", { name: en["place.overview"] });
-  const links = places().getAllByRole("link");
+  // The first link is the name of the product, which leads to the Overview.
+  const [home, ...links] = places().getAllByRole("link");
+  expect(home.getAttribute("href")).toBe("/console");
+  expect(home.getAttribute("aria-label")).toBe(text("frame.home", { name: en["app.name"], kind: en["app.kind"] }));
   expect(links.map((l) => l.textContent)).toEqual([
     en["place.overview"],
     en["place.platform"],
@@ -142,6 +147,66 @@ test("the menu button opens the navigation as a panel, and it closes again", asy
   fireEvent.click(menu);
   fireEvent.click(document.querySelector(".frame-scrim")!);
   expect(document.querySelector(".frame-open")).toBeNull();
+});
+
+test("the navigation collapses to its icons and opens again, and the choice is remembered", async () => {
+  window.localStorage.clear();
+  service(signedIn);
+  const first = render(
+    <I18nProvider>
+      <ThemeProvider>
+        <Console path="/console" search="" leave={() => {}} />
+      </ThemeProvider>
+    </I18nProvider>,
+  );
+  await screen.findByRole("heading", { name: en["place.overview"] });
+  const button = screen.getByRole("button", { name: en["frame.collapse"] });
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector(".frame-collapsed")).toBeNull();
+  fireEvent.click(button);
+  expect(document.querySelector(".frame-collapsed")).toBeTruthy();
+  expect(window.localStorage.getItem(COLLAPSED_KEY)).toBe("collapsed");
+  const expand = screen.getByRole("button", { name: en["frame.expand"] });
+  expect(expand.getAttribute("aria-expanded")).toBe("false");
+  // The names of the places stay for who cannot see, and show when pointed at.
+  const overview = places().getByRole("link", { name: en["place.overview"] });
+  expect(overview.getAttribute("title")).toBe(en["place.overview"]);
+  first.unmount();
+
+  // Opened again, it is still collapsed; expanding is remembered too.
+  open("/console");
+  await screen.findByRole("heading", { name: en["place.overview"] });
+  expect(document.querySelector(".frame-collapsed")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: en["frame.expand"] }));
+  expect(document.querySelector(".frame-collapsed")).toBeNull();
+  expect(window.localStorage.getItem(COLLAPSED_KEY)).toBe("open");
+  expect(places().getByRole("link", { name: en["place.overview"] }).getAttribute("title")).toBeNull();
+  window.localStorage.clear();
+});
+
+test("the top bar switches between the light and the dark theme, and the choice is remembered", async () => {
+  window.localStorage.clear();
+  service(signedIn);
+  open("/console");
+  await screen.findByRole("heading", { name: en["place.overview"] });
+  expect(document.documentElement.dataset.theme).toBe("light");
+  fireEvent.click(screen.getByRole("button", { name: en["frame.theme.dark"] }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(window.localStorage.getItem(THEME_KEY)).toBe("dark");
+  fireEvent.click(screen.getByRole("button", { name: en["frame.theme.light"] }));
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(window.localStorage.getItem(THEME_KEY)).toBe("light");
+  expect(screen.getByRole("button", { name: en["frame.theme.dark"] })).toBeTruthy();
+  window.localStorage.clear();
+});
+
+test("the icon of the page is the mark of the product, in its color", () => {
+  const icon = readFileSync("public/favicon.svg", "utf8");
+  const page = readFileSync("index.html", "utf8");
+  expect(page).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
+  expect(icon).toContain(`fill="${scheme(false).primary}"`);
+  expect(icon).toContain(`fill="${scheme(false).onPrimary}"`);
+  expect(icon).toContain(`>${en["app.name"].charAt(0)}</text>`);
 });
 
 test("the top bar says when it was read and reads again on request", async () => {
