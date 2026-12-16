@@ -22,7 +22,7 @@ before work on them starts.
 |---|---|---|
 | 0 | Design | Done |
 | 1 | Delivery 1, **See**: login and read-only dashboard | Doing |
-| 2 | Delivery 2, **Create**: wizard and "initialize environment" | To do |
+| 2 | Delivery 2, **Create**: wizard and "initialize environment" | Doing |
 | 3 | Delivery 3, **Change and remove** | To do |
 | — | Reserved: built when a real project needs it | Reserved |
 
@@ -135,21 +135,75 @@ screen of the dashboard sits inside the frame.
 
 ## Phase 2: delivery 2, Create
 
-Detailed when delivery 1 is accepted.
+The console starts to write: it creates a project from scratch and brings an
+environment to life. Every task is followed on screen and kept in a history.
 
-| # | Step | Status |
+**Started before the acceptance of delivery 1, by decision of the operator
+(2026-12-16):** step 1.26 waits for the vendor to finish counting a month of
+costs, which does not depend on the work, so the two go on side by side.
+
+Steps 2.12 to 2.16 were added with the plan (step 2.2); a number says when a
+step entered the roadmap, the tables say the order.
+
+### The plan and its cost
+
+Proposed in step 2.2; it counts once the operator approves it. The amounts
+are expectations stated from memory; step 2.12 checks each one against the
+vendor's documentation, and nothing that costs money is created before the
+operator sees the checked amount and says yes.
+
+| Block | Steps | Expected cost |
 |---|---|---|
-| 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | To do |
-| 2.2 | Plan of delivery 2 | To do |
-| 2.3 | The notebook: task progress and history | To do |
-| 2.4 | Write part of the family contracts | To do |
-| 2.5 | The shared platform, created with the first project | To do |
-| 2.6 | The wizard: create a project from scratch (repository, project file, components) | To do |
-| 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | To do |
-| 2.8 | Composite actions, reusable workflows and devcontainer features for the projects | To do |
-| 2.9 | Guest lists per environment; per tenant if the test allows | To do |
-| 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | To do |
-| 2.11 | Tenants in the shared model | To do |
+| A. Preparation | 2.2, 2.12, 2.1, 2.4, 2.13 | None. The test of step 2.1 uses one small service that sleeps when unused and one free rule |
+| B. Ground for writing | 2.14, 2.3 | None: the notebook uses free storage (decision 8) |
+| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; a few US dollars a month, less with the automatic shutdown. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
+| D. Use | 2.10, 2.9, 2.11 | None beyond block C |
+| E. Acceptance | 2.15, 2.16 | None |
+
+What is created in the cloud for the checks belongs to a test project
+(`test: true`), in the test area, and is removed at the end with a stop before
+each removal, or kept if the operator wants it.
+
+### 2.A Preparation
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 2.2 | Plan of delivery 2, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Doing |
+| 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | To do |
+| 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | The test result is written in `docs/facts.md`; the operator chose how addresses and guest lists are built | To do |
+| 2.4 | Write part of the family contracts, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
+| 2.13 | Layout of the delivery 2 screens, in a conversation of its own: the wizard, tasks and history, and the actions inside Environment, Tenant and Shared platform | The layout is recorded in `docs/layout.md` | To do |
+
+### 2.B Ground for writing
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 2.14 | Connections that can write: each vendor is asked for write access only when a task needs it, the smallest it accepts; the Connections screen says which access each one has | A connection is raised to write and lowered again from the screen; without it, an action explains what is missing | To do |
+| 2.3 | The notebook and the tasks: a task goes on with the tab closed, shows each step as it happens and stays in the history; the Tasks screen | A long test task is followed to the end with the tab closed and reopened; erasing the notebook loses nothing about the projects | To do |
+
+### 2.C Create
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 2.6 | The wizard: create a project from scratch (repository, project file, components) | A test project is created by the wizard; its file passes the schema and shows on the Overview | To do |
+| 2.8 | Composite actions, reusable workflows and devcontainer features for the projects (open point 1 says which come first) | The repository the wizard created builds and tests itself on a pull request | To do |
+| 2.5 | The shared platform, created with the first project that uses it, after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | To do |
+| 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | To do |
+
+### 2.D Use
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | To do |
+| 2.9 | Guest lists per environment; per tenant if the test of step 2.1 allows | A guest opens the closed address and someone outside the list does not | To do |
+| 2.11 | Tenants in the shared model | A tenant's address opens the same program; its status shows apart | To do |
+
+### 2.E Acceptance
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left | To do |
+| 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | To do |
 
 ## Phase 3: delivery 3, Change and remove
 
