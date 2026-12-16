@@ -157,7 +157,7 @@ operator sees the checked amount and says yes.
 |---|---|---|
 | A. Preparation | 2.2, 2.12, 2.1, 2.4, 2.13 | None. The test of step 2.1 uses one small service that sleeps when unused and one free rule |
 | B. Ground for writing | 2.14, 2.3 | None: the notebook uses free storage (decision 8) |
-| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; a few US dollars a month, less with the automatic shutdown. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
+| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; checked in step 2.12: about 9 US dollars a month always on (instance and 10 GB of disk); the automatic shutdown saves close to nothing while the instance has a public address, which is settled before step 2.5. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
 | D. Use | 2.10, 2.9, 2.11 | None beyond block C |
 | E. Acceptance | 2.15, 2.16 | None |
 
@@ -170,7 +170,7 @@ each removal, or kept if the operator wants it.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 2.2 | Plan of delivery 2, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done |
-| 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | Doing |
+| 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | Done |
 | 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | The test result is written in `docs/facts.md`; the operator chose how addresses and guest lists are built | To do |
 | 2.4 | Write part of the family contracts, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
 | 2.13 | Layout of the delivery 2 screens, in a conversation of its own: the wizard, tasks and history, and the actions inside Environment, Tenant and Shared platform | The layout is recorded in `docs/layout.md` | To do |
