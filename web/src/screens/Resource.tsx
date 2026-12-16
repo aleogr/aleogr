@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH } from "./Connections";
 import { list, record, word } from "./Overview";
-import { HIDDEN, Sign, flattened, signOf, useRead, versionsOf, type Resource as Read, type Stopped } from "./readings";
+import { HIDDEN, Sign, flattened, signOf, useRead, versionsOf, type Resource as Read, type Stopped, unreadPart } from "./readings";
 import "./signs.css";
 import "./resource.css";
 
@@ -104,7 +104,7 @@ export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?
         <p className="resource-note">{t("resource.none")}</p>
         {(reading.answer.notRead ?? []).map((n) => (
           <p key={n.what} className="resource-note">
-            {t("environment.attention.notRead", { what: n.what, why: n.why })}
+            {unreadPart(t, n)}
           </p>
         ))}
       </main>

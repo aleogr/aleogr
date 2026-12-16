@@ -14,7 +14,7 @@ import {
   type CloudEnvironment,
   type ProjectsAnswer,
 } from "./Overview";
-import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
+import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
 import { resourcePath } from "./Resource";
 import { saidOf } from "./said";
 import "./signs.css";
@@ -158,7 +158,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
     }
   }
   for (const n of inCloud?.notRead ?? []) {
-    attention.push({ key: `unread ${n.what}`, text: t("environment.attention.notRead", { what: n.what, why: n.why }) });
+    attention.push({ key: `unread ${n.what}`, text: unreadPart(t, n) });
   }
 
   const status = (r: Resource) => {

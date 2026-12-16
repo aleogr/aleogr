@@ -189,6 +189,8 @@
   "environment.attention.notInFile": "This environment is in the cloud and not in the project file",
   "environment.attention.resource": "{name}: needs attention ({said})",
   "environment.attention.notRead": "{what}: could not be read ({why})",
+  "environment.attention.someRegions": "{what}: read in every region except {regions}",
+  "environment.attention.turnedOff": "{what}: not switched on in this box, so there are none",
   "environment.absent": "Nothing of this environment is in the cloud yet: there are no resources, and so no status, to show. Above is what the project file says.",
   "environment.said": "The vendor says: {said}",
   "environment.system": "Status of the system",

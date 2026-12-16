@@ -147,8 +147,9 @@ Fields by kind:
   The full access to the cloud is never asked. The connection has no account
   name: no identity is asked with this access.
 - **What could not be read** comes beside what could, never as an empty list:
-  what it is and why (`not granted`, `turned off` in that box, or one of the
-  common error words). A box that fails does not hide the others.
+  what it is and why (`not granted`, `turned off` in that box, `some regions`
+  when only the regions named were not read, or one of the common error
+  words). A box that fails does not hide the others.
 - **Secrets (`gcp`)** are not listed in delivery 1: the vendor only lists
   them with the full access. The names of the secrets a service uses come
   with the service.

@@ -63,7 +63,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | C. Login | 1.8 to 1.11, 1.27 | None |
 | D. Connections | 1.12 to 1.15, 1.28, 1.29 | None |
 | E. Dashboard | 1.30, 1.16 to 1.22 | None |
-| F. Hosting and acceptance | 1.23 to 1.26, 1.31 to 1.36 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
+| F. Hosting and acceptance | 1.23 to 1.26, 1.31 to 1.37 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
 
 ### 1.A Preparation
 
@@ -133,6 +133,7 @@ screen of the dashboard sits inside the frame.
 | 1.34 | Four more adjustments asked for at the acceptance: the tables of the Domain screen fold on a narrow window instead of scrolling sideways (name, type and "managed" side by side, the content on a line below, the rest left for the screen of the record); the note on the Costs screen about amounts not all counted is a warning (yellow), not an error (red); the explained fields of a resource and of a DNS record are a list instead of a table, after a long value squeezed the sentence beside it; on the Domain screen, what a record is for is a tip on its name instead of a column | The four are seen on the hosted console | Done |
 | 1.35 | The tables of the Shared platform screen fold on a narrow window instead of scrolling sideways, as the ones of the Domain screen do (asked for at the acceptance) | No window width shows a sideways scroll bar on the screen, seen in screenshots with made-up data; the real platform only exists from step 2.5 on | Done |
 | 1.36 | A project whose deletion was asked at the vendor is no longer shown as a box: Google keeps listing it for 30 days, and the console counted it as existing (found when the boxes of the previous project were cleaned) | The "Not managed" screen of the hosted console shows only the boxes that exist | Done |
+| 1.37 | What was not read in a box is said plainly: a service not switched on in the box and a part read in every region but one are not shown as failures, and the vendor's long message is left out (asked for at the acceptance) | The two sentences were seen on the "Not managed" screen of the hosted console | Doing |
 
 ## Phase 2: delivery 2, Create
 

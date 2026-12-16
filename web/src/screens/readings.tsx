@@ -1,3 +1,4 @@
+import { type TextKey } from "../i18n/I18nProvider";
 import { useEffect, useState } from "react";
 
 // Why the service would not read: the connection is missing or expired
@@ -146,4 +147,14 @@ export function versionsOf(resources: Resource[]): string[] {
     }
   }
   return [...all].sort();
+}
+
+// A part of a box that was not read, in the words of the screen. A service
+// that is not switched on in the box and a part read in all regions but some
+// are not failures, and are not said as one.
+export type NotRead = { what: string; kind: string; why: string };
+export function unreadPart(t: (key: TextKey, values?: Record<string, string | number>) => string, n: NotRead): string {
+  if (n.kind === "turned off") return t("environment.attention.turnedOff", { what: n.what });
+  if (n.kind === "some regions") return t("environment.attention.someRegions", { what: n.what, regions: n.why });
+  return t("environment.attention.notRead", { what: n.what, why: n.why });
 }

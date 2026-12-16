@@ -238,7 +238,7 @@ func TestARegionThatFailsDoesNotHideTheOthers(t *testing.T) {
 	for _, n := range r.NotRead {
 		if n.What == "Cloud Run jobs" {
 			found = true
-			if n.Kind != string(family.Refused) || !strings.Contains(n.Why, "not read in southamerica-east1") {
+			if n.Kind != gcp.SomeRegions || n.Why != "southamerica-east1" {
 				t.Errorf("got %+v", n)
 			}
 		}
