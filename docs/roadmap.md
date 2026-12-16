@@ -174,7 +174,7 @@ each removal, or kept if the operator wants it.
 | 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | Done |
 | 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | The test result is written in `docs/facts.md`; the operator chose how addresses and guest lists are built | Done |
 | 2.4 | Write part of the family contracts, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | Done |
-| 2.13 | Layout of the delivery 2 screens, in a conversation of its own: the wizard, tasks and history, and the actions inside Environment, Tenant and Shared platform | The layout is recorded in `docs/layout.md` | To do |
+| 2.13 | Layout of the delivery 2 screens, in a conversation of its own: the wizard, tasks and history, and the actions inside Environment, Tenant and Shared platform | The layout is recorded in `docs/layout.md` | Doing |
 
 ### 2.B Ground for writing
 
@@ -238,4 +238,4 @@ Each has its place in the design and is built when a real project needs it.
 
 | Task | Note |
 |---|---|
-| What the previous project left in the cloud | A separate task, with a stop before each removal (open point 2) |
+| What the previous project left in the cloud | Done on 16 December 2026, with a stop before each removal: the boxes, the pilot's DNS records and, last, the old shared box. Four empty folders stay until step 2.7 decides where boxes sit |
