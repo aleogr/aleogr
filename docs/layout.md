@@ -274,6 +274,30 @@ them; how long it took shows only on the Task screen.
 Explanations (what a task is; where the history is kept) are tips beside the
 titles of the parts.
 
+### 16. Task
+
+Approved by the operator on 16 December 2026, from a sketch. It answers "how
+is this task?": each step, what it made, where it stopped. Reached from a line
+of Tasks; the path is "Tasks › Initialize uat · Loja do Bairro".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | State | The same form as a line of "Now" on Tasks: the state on the left ("Running", "Stopped" with "Continue" under it, or "Done"), the current step, the progress, when it started, how long it runs or took, how many times it was continued, and the cost the operator approved. Stopped, it also shows the reason in one sentence; done, a link to what it made ("Open the environment uat"). |
+| 2 | Steps | One line per step: its number, in the circle of "Steps (a wizard)" (done keeps the number and gains the mark; the current one is filled; the one that stopped is filled in the warning color; the ones to come are faint), its name, the vendor, what it made (each item a link to its Resource screen) and how long it took. |
+| 3 | What was shown before it started | Closed until opened: the "Before it starts" piece as the operator saw it, and the access raised for the task. |
+
+The step where the task stopped opens a box in the warning color: what the
+vendor answered, whether anything of the step was made, and what to do before
+"Continue". Steps that are done are kept and nothing is made twice.
+
+Narrow (by the width of the screen area, as on Tasks): what a step made goes
+under its name, and the time it took stays at the right of the name.
+
+The names of the steps come from the tasks themselves (roadmap step 2.3); the
+sketch used examples.
+
 ### 3. Overview
 
 Approved by the operator. It answers "is everything fine?" and "what needs
