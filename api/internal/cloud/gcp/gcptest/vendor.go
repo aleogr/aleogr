@@ -366,6 +366,12 @@ func (v *Vendor) query(w http.ResponseWriter, r *http.Request) {
 			sums[k].until = end
 		}
 	}
+	var last time.Time
+	for _, u := range v.Usage {
+		if end := u.Start.Add(time.Hour); end.After(last) {
+			last = end
+		}
+	}
 	rows := []any{}
 	for _, k := range order {
 		var box any = k.box
@@ -375,6 +381,15 @@ func (v *Vendor) query(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, map[string]any{"f": []any{map[string]any{"v": box}, map[string]any{"v": k.currency},
 			map[string]any{"v": strconv.FormatInt(sums[k].cost, 10)}, map[string]any{"v": strconv.FormatInt(sums[k].credit, 10)},
 			map[string]any{"v": sums[k].until.UTC().Format(time.RFC3339)}}})
+	}
+	if strings.Contains(sql, "UNION ALL") {
+		// The line of the whole export: up to when it goes, in any period.
+		var until any
+		if !last.IsZero() {
+			until = last.UTC().Format(time.RFC3339)
+		}
+		rows = append(rows, map[string]any{"f": []any{map[string]any{"v": nil}, map[string]any{"v": ""},
+			map[string]any{"v": "0"}, map[string]any{"v": "0"}, map[string]any{"v": until}}})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"kind": "bigquery#queryResponse", "jobComplete": true, "rows": rows,

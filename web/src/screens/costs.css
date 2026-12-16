@@ -32,6 +32,15 @@
   margin: 4px 0 0;
 }
 
+.costs-partial {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
 .costs-months {
   display: flex;
   gap: 24px;

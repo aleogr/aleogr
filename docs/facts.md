@@ -100,6 +100,7 @@ on the Free plan.
 | Fact | Value | Source |
 |---|---|---|
 | Scope for asking a question | `jobs.query` and `jobs.getQueryResults` accept `cloud-platform.read-only`; `jobs.insert` does not | [jobs.query](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) |
+| How the export fills in the past | When first turned on, with a multi-region dataset, it adds the current and the previous month, in order of time; it can take up to five days to catch up. Until then a past month is only partly there | [Set up the export](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-setup) |
 | What the export needs first | A dataset that already exists, and the BigQuery API turned on | [Export to BigQuery](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery) |
 | Where to put the dataset | A multi-region (US or EU) is recommended; only there the export brings the current and the previous month from before it was turned on | Same page |
 | First data | "A few hours" after turning on; the months from before may take up to five days | Same page |

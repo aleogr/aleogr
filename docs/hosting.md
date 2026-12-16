@@ -502,6 +502,20 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+A second slip was seen on 15 December 2026, at the acceptance (roadmap step
+1.26), and fixed: the export had been turned on the day before and the vendor
+had filled it in only up to 8 November, yet the screen called November a
+"whole month" and showed less than the vendor's own billing report. The
+check of step 1.15 had compared the screen with the same export, not with
+that report, so it could not see this. The screen now asks the export up to
+when it goes: a past month is called whole only when the export reaches its
+end, otherwise the column says up to which day it was counted and a warning
+says the amounts are lower than the real ones.
+
+Not seen on the hosted console yet: that fix, and the amounts matching the
+vendor's billing report once the export has caught up. The export also held
+amounts for 1 to 7 November that the report did not show; not explained.
+
 ## The Shared platform screen
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.22):

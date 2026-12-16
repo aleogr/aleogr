@@ -142,6 +142,10 @@ func TestAMonthWithNothingCountedAnswersEmptyLists(t *testing.T) {
 	if strings.Contains(body, "countedUntil") {
 		t.Errorf("a time counted until, with nothing counted: %s", body)
 	}
+	// The export itself goes further: the screen can say the month is whole.
+	if !strings.Contains(body, `"lastCounted":"2026-01-01T04:00:00Z"`) {
+		t.Errorf("up to when the export goes is missing from %s", body)
+	}
 }
 
 func TestCostsNeedTheConnection(t *testing.T) {

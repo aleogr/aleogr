@@ -38,13 +38,18 @@ var exportTable = regexp.MustCompile(`^([a-z][a-z0-9-]{4,28}[a-z0-9])\.([A-Za-z0
 // The one question asked of the export. Everything that varies goes as a
 // parameter; the table is checked against exportTable before it is written
 // in. Amounts come as whole millionths and the time as text, so that
-// nothing is lost in the way.
+// nothing is lost in the way. One more line, with no currency, says up to
+// when the export goes in any period: the vendor fills it in late, and a
+// past month may still be only partly there.
 const costsQuery = "SELECT project.id AS box, currency," +
 	" CAST(ROUND(SUM(cost) * 1000000) AS INT64) AS gross," +
 	" CAST(ROUND(SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)) * 1000000) AS INT64) AS credits," +
 	" FORMAT_TIMESTAMP('%%Y-%%m-%%dT%%H:%%M:%%SZ', MAX(usage_end_time)) AS counted" +
-	" FROM `%s` WHERE usage_start_time >= @from AND usage_start_time < @to" +
-	" GROUP BY box, currency"
+	" FROM `%[1]s` WHERE usage_start_time >= @from AND usage_start_time < @to" +
+	" GROUP BY box, currency" +
+	" UNION ALL SELECT NULL, '', 0, 0," +
+	" FORMAT_TIMESTAMP('%%Y-%%m-%%dT%%H:%%M:%%SZ', MAX(usage_end_time))" +
+	" FROM `%[1]s`"
 
 // CanReadCosts tells whether the operator turned the billing export on and
 // told the console where it is. Without it there is no cost to read.
@@ -108,6 +113,17 @@ func (g *GCP) Costs(ctx context.Context, access family.Access, from, to time.Tim
 				return ""
 			}
 			return *row.F[i].V
+		}
+		if text(1) == "" {
+			// The line of the whole export; empty when it holds nothing.
+			if text(4) != "" {
+				last, err := time.Parse(time.RFC3339, text(4))
+				if err != nil {
+					return costs, &family.Error{Kind: family.Unavailable, Detail: "a line of cost could not be read"}
+				}
+				costs.LastCounted = last
+			}
+			continue
 		}
 		gross, err1 := strconv.ParseInt(text(2), 10, 64)
 		credits, err2 := strconv.ParseInt(text(3), 10, 64)

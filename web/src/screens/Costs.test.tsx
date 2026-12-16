@@ -17,6 +17,7 @@ const january: CostsAnswer = {
   from: "2026-01-01T00:00:00Z",
   to: "2026-02-01T00:00:00Z",
   countedUntil: "2026-01-14T10:00:00Z",
+  lastCounted: "2026-01-14T10:00:00Z",
   projects: [
     {
       name: "loja",
@@ -41,6 +42,7 @@ const december: CostsAnswer = {
   from: "2025-12-01T00:00:00Z",
   to: "2026-01-01T00:00:00Z",
   countedUntil: "2026-01-01T00:00:00Z",
+  lastCounted: "2026-01-14T10:00:00Z",
   projects: [
     {
       name: "loja",
@@ -57,9 +59,12 @@ const december: CostsAnswer = {
   other: [],
   total: brl(100_000_000),
 };
-const empty = (from: string): CostsAnswer => ({
+// A month with nothing in it; last: up to when the vendor has counted at all.
+const empty = (from: string, last?: string): CostsAnswer => ({
   able: true,
   from,
+  to: monthMoved(from.slice(0, 7), 1) + "-01T00:00:00Z",
+  lastCounted: last,
   projects: [],
   platform: [],
   mislabelled: [],
@@ -190,7 +195,7 @@ test("the current month leads only to the earlier one; a past month leads both w
   expect(months.queryByRole("link", { name: en["costs.later"] })).toBeNull();
   first.unmount();
 
-  const calls = service({ [`${COSTS_API}?month=2025-11`]: answers(empty("2025-11-01T00:00:00Z")), [`${COSTS_API}?month=2025-10`]: answers(empty("2025-10-01T00:00:00Z")) });
+  const calls = service({ [`${COSTS_API}?month=2025-11`]: answers(empty("2025-11-01T00:00:00Z", "2026-01-14T10:00:00Z")), [`${COSTS_API}?month=2025-10`]: answers(empty("2025-10-01T00:00:00Z", "2026-01-14T10:00:00Z")) });
   open("?month=2025-11");
   const past = within(await screen.findByRole("navigation", { name: en["costs.months"] }));
   expect(calls).toEqual([`${COSTS_API}?month=2025-11`, `${COSTS_API}?month=2025-10`]);
@@ -198,6 +203,55 @@ test("the current month leads only to the earlier one; a past month leads both w
   expect(past.getByRole("link", { name: en["costs.later"] }).getAttribute("href")).toBe(`${COSTS_PATH}?month=2025-12`);
   // Both columns are whole months.
   expect(screen.getAllByText(text("costs.month.whole", { month: "November 2025" })).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(text("costs.month.whole", { month: "October 2025" })).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("with every past month counted to its end there is no warning", async () => {
+  twoMonths();
+  open();
+  await screen.findByRole("table", { name: en["costs.summary"] });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a past month the vendor has not counted to its end is not called whole, and a warning says up to when", async () => {
+  // The export stops on 8 December: December is partly there, January not at all.
+  const partly = { ...december, countedUntil: "2025-12-08T23:00:00Z", lastCounted: "2025-12-08T23:00:00Z" };
+  service({ [COSTS_API]: answers(empty("2026-01-01T00:00:00Z", "2025-12-08T23:00:00Z")), [`${COSTS_API}?month=2025-12`]: answers(partly) });
+  open();
+  const upTo = text("costs.month.upTo", { month: "December 2025", day: "Dec 8, 2025" });
+  expect((await screen.findAllByText(upTo)).length).toBeGreaterThan(0);
+  expect(screen.queryByText(text("costs.month.whole", { month: "December 2025" }))).toBeNull();
+  const warning = screen.getByRole("alert").textContent ?? "";
+  expect(warning).toContain(en["costs.partial"].split("{when}")[0]);
+  expect(warning).toContain("Dec 8, 2025");
+});
+
+test("a month that ends exactly where the vendor stopped counting is whole", async () => {
+  const last = "2026-01-01T00:00:00Z";
+  service({ [COSTS_API]: answers(empty("2026-01-01T00:00:00Z", last)), [`${COSTS_API}?month=2025-12`]: answers({ ...december, lastCounted: last }) });
+  open();
+  expect((await screen.findAllByText(text("costs.month.whole", { month: "December 2025" }))).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a past month shown first that is not whole says so too", async () => {
+  const last = "2025-12-08T23:00:00Z";
+  service({
+    [`${COSTS_API}?month=2025-12`]: answers({ ...december, countedUntil: last, lastCounted: last }),
+    [`${COSTS_API}?month=2025-11`]: answers(empty("2025-11-01T00:00:00Z", last)),
+  });
+  open("?month=2025-12");
+  expect((await screen.findAllByText(text("costs.month.upTo", { month: "December 2025", day: "Dec 8, 2025" }))).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(text("costs.month.whole", { month: "November 2025" })).length).toBeGreaterThan(0);
+  expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+test("when the vendor has counted nothing at all, the month before is not called whole and a warning says so", async () => {
+  service({ [COSTS_API]: answers(empty("2026-01-01T00:00:00Z")), [`${COSTS_API}?month=2025-12`]: answers(empty("2025-12-01T00:00:00Z")) });
+  open();
+  expect((await screen.findAllByText(text("costs.month.none", { month: "December 2025" }))).length).toBeGreaterThan(0);
+  expect(screen.getByRole("alert").textContent).toBe(en["costs.partial.none"]);
 });
 
 test("the month before the current one leads forward to the address without a month", async () => {
