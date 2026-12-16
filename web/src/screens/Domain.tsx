@@ -394,7 +394,7 @@ export function DomainRecord({ id, name, turn = 0 }: { id: string; name: string;
       <section aria-labelledby="resource-fields">
         <h2 id="resource-fields">{t("resource.fields")}</h2>
         <div className="resource-scroll" role="group" aria-label={t("resource.fields")} tabIndex={0}>
-          <table>
+          <table className="resource-explained">
             <thead>
               <tr>
                 <th scope="col">{t("resource.column.field")}</th>

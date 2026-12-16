@@ -231,6 +231,9 @@ test("the screen of a record that is not managed: what it is for, its fields and
   await screen.findByText(text("domain.record.kind", { type: "MX" }));
   expect(screen.getByText(en["resource.notManaged"])).toBeTruthy();
   expect(said(en["domain.column.what"]).textContent).toBe(en["domain.purpose.e-mail"] + "Why m1.");
+  // The explained fields share the width in fixed parts: a long value breaks
+  // inside its own column and does not squeeze the sentence beside it.
+  expect(screen.getByRole("group", { name: en["resource.fields"] }).querySelector("table")?.className).toBe("resource-explained");
   expect(said(en["resource.serves"]).textContent).toBe(en["domain.record.serves.none"]);
   expect(said(en["place.domain"]).textContent).toBe("loja.com.br");
   const fields = part(en["resource.fields"]);

@@ -167,6 +167,9 @@ test("the fields the console chose are explained, each in one sentence", async (
   expect(cells(fields, en["resource.field.lastDeployment"])[0]).toMatch(/^Jan 14, 2026/);
   // A field the console does not explain yet shows by its own name.
   expect(cells(fields, "somethingNew")).toEqual(["7", ""]);
+  // The table shares the width in fixed parts, so a long value breaks inside
+  // its own column and does not squeeze the sentence beside it.
+  expect(fields.getByRole("table").className).toBe("resource-explained");
 });
 
 test("variables and secrets show by name, and a value never", async () => {

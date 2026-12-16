@@ -206,7 +206,7 @@ export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?
           <p className="resource-note">{t("resource.fields.none")}</p>
         ) : (
           <div className="resource-scroll" role="group" aria-label={t("resource.fields")} tabIndex={0}>
-            <table>
+            <table className="resource-explained">
               <thead>
                 <tr>
                   <th scope="col">{t("resource.column.field")}</th>
@@ -287,7 +287,7 @@ export function Labels({ labels }: { labels: Record<string, string> }) {
         <p className="resource-note">{t("resource.labels.none")}</p>
       ) : (
         <div className="resource-scroll" role="group" aria-label={t("resource.labels")} tabIndex={0}>
-          <table>
+          <table className="resource-explained">
             <thead>
               <tr>
                 <th scope="col">{t("resource.column.label")}</th>

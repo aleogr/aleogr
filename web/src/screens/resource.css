@@ -103,6 +103,33 @@
   border-bottom: 0;
 }
 
+/* A table that explains: a name, its value and a sentence about it. The
+   columns have a fixed share of the width, so that a long value breaks
+   inside its own column and does not squeeze the sentence beside it. */
+.resource-explained {
+  table-layout: fixed;
+}
+
+.resource-explained thead th {
+  box-sizing: border-box;
+  width: 38%;
+}
+
+.resource-explained thead th:first-child {
+  width: 24%;
+}
+
+/* On a phone the name gets a little more, so that one word stays whole. */
+@media (max-width: 480px) {
+  .resource-explained thead th {
+    width: 36%;
+  }
+
+  .resource-explained thead th:first-child {
+    width: 28%;
+  }
+}
+
 .resource-about {
   color: var(--md-on-surface-variant);
 }
