@@ -177,11 +177,49 @@ screen that goes step by step:
   done keeps its number and gains a small "done" mark at its corner; the line
   up to the current step is in the accent color. A step leads to itself when
   chosen.
-- Middle: the content of the current step, one step per page.
-- Foot: "Cancel" on the left, as text; "Back" (outlined) and "Next" (filled)
-  on the right. On the last step "Next" becomes the name of the action.
+- Below it: the content of the current step, one step per page.
+- "Back" (outlined) and "Next" (filled) sit in the same box as the steps:
+  "Back" to the left of the first step, "Next" to the right of the last one.
+  Both are square with rounded corners, of the same width, and as tall as the
+  box, so they never move when the content of a step is longer or shorter. On
+  the last step "Next" becomes the name of the action, in one word ("Create").
+- "Cancel" is text, to the right of the title of the screen, away from the
+  action.
+- The name of a step is one word, so the box keeps the same height.
+- The last two steps are always "Review" (what was chosen, each part leading
+  back to its step) and "Confirm" (the "Before it starts" piece: everything the
+  console will do, where, at what cost and with which access).
+
+To verify during construction: on a narrow window the names of the steps run
+into each other; showing only the name of the current step is one way out.
+
+### Choices in a form
+
+Approved by the operator on 16 December 2026, from a sketch.
+
+- A choice between yes and no is a switch, with its name beside it. The safe
+  state is "on" when one of the two states is a risk: the visibility of a
+  repository is the switch "Private", on by default.
+- A choice among named options (the way to merge, the kind of a component) is a
+  row of options, one of them marked.
 
 ## Screens
+
+### 14. New project (wizard)
+
+Approved by the operator on 16 December 2026, from a sketch. It follows "Steps
+(a wizard)" and "Choices in a form". Nothing is created before "Create" on the
+last step. It creates the repository and its first files only; putting an
+environment in the cloud is "Initialize", on each environment, afterwards.
+
+| # | Step | What it holds |
+|---|---|---|
+| 1 | Project | Display name; short name, checked as free; the switches "Test project" and "Database". |
+| 2 | Repository | Vendor and owner, from the connection; name, suggested from the short name and checked as free; description; settings: the way to merge (a row of options) and the switches "Private", "Delete the branch after merging", "Issues", "Wiki" and "Projects". Turning "Private" off asks for its own confirmation. |
+| 3 | Components | One card per component and the dashed card "Add component". A card opens to edit: name, kind, folder, language and version, address, public or not, database, schedule. |
+| 4 | Environments | One card per environment and the dashed card "Add environment", which offers the templates dev and uat, or an empty one. They are only written in the project file. Production is not offered: it comes with "Launch" (delivery 3). |
+| 5 | Review | Four parts (project, repository, components, environments), each with "Change", which leads back to its step. |
+| 6 | Confirm | The "Before it starts" piece: what the console will do, where and at what cost; the access it needs and has now; what this task does not do; a link to see the project file as it will be written. |
 
 ### 3. Overview
 
