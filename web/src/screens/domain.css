@@ -4,14 +4,64 @@
    screen of the record. */
 .domain-records {
   container-type: inline-size;
+  /* Nothing scrolls here, and the tip of the last row shows below it. */
+  overflow: visible;
+}
+
+/* What a record is for: a tip under its name, shown while the pointer is
+   over the name or the name has the focus. It is a small card in the colors
+   of the screen, light in the light theme and dark in the dark one. */
+.domain-named {
+  position: relative;
+  display: inline-block;
+}
+
+.domain-tip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: min(320px, 70vw);
+  padding: 8px 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.14);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: normal;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms ease 80ms, visibility 0s linear 200ms;
+  pointer-events: none;
+}
+
+.domain-named:hover .domain-tip,
+.domain-named a:focus-visible + .domain-tip {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 120ms ease 250ms, visibility 0s linear 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .domain-tip {
+    transition: none;
+  }
 }
 
 .domain .domain-name {
   width: 26%;
 }
 
-.domain .domain-content {
-  width: 32%;
+.domain .domain-type {
+  width: 84px;
+}
+
+.domain .domain-managed {
+  width: 96px;
 }
 
 @container (max-width: 720px) {
@@ -38,7 +88,8 @@
   }
 
   .domain .domain-name,
-  .domain .domain-content {
+  .domain .domain-type,
+  .domain .domain-managed {
     width: auto;
   }
 
