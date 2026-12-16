@@ -719,12 +719,6 @@ a sideways scroll bar. Not seen: a window as narrow as a phone, a project with
 several environments, and an environment that is in the cloud; these are
 covered by the automatic tests and by screenshots with made-up data only.
 
-## Not done yet
-
-- Cleaning old images automatically (a cleanup policy on the image store).
-- Publishing the door from the repository: the Worker is pasted by hand, so
-  the copy at Cloudflare can drift from `edge/worker.js`.
-
 The four adjustments of roadmap step 1.34 were seen on the hosted console on
 16 December 2026. The tables of the Domain screen fold at three window widths
 and never scroll sideways. The note on the Costs screen is a yellow warning,
@@ -734,3 +728,9 @@ record is for shows in a tip under its name, in the light theme and in the
 dark one, and the content column took the width that was freed. Not seen: the
 list on the screen of a resource of the cloud (there is none yet), the tip by
 keyboard focus and on a touch device, and the list in the dark theme.
+
+## Not done yet
+
+- Cleaning old images automatically (a cleanup policy on the image store).
+- Publishing the door from the repository: the Worker is pasted by hand, so
+  the copy at Cloudflare can drift from `edge/worker.js`.
