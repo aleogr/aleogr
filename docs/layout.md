@@ -202,6 +202,9 @@ Approved by the operator on 16 December 2026, from a sketch.
   repository is the switch "Private", on by default.
 - A choice among named options (the way to merge, the kind of a component) is a
   row of options, one of them marked.
+- Switches sit one per line, each line from edge to edge of the field: the
+  name in bold and a short explanation under it on the left, the switch at the
+  right end, a thin line between one and the next.
 
 ## Screens
 
@@ -214,7 +217,7 @@ environment in the cloud is "Initialize", on each environment, afterwards.
 
 | # | Step | What it holds |
 |---|---|---|
-| 1 | Project | Display name; short name, checked as free; the switches "Test project" and "Database". |
+| 1 | Project | Display name; short name, checked as free; under "Options", the switches "Test project" and "Database". |
 | 2 | Repository | Vendor and owner, from the connection; name, suggested from the short name and checked as free; description; settings: the way to merge (a row of options) and the switches "Private", "Delete the branch after merging", "Issues", "Wiki" and "Projects". Turning "Private" off asks for its own confirmation. |
 | 3 | Components | One card per component and the dashed card "Add component". A card opens to edit: name, kind, folder, language and version, address, public or not, database, schedule. |
 | 4 | Environments | One card per environment and the dashed card "Add environment", which offers the templates dev and uat, or an empty one. They are only written in the project file. Production is not offered: it comes with "Launch" (delivery 3). |
