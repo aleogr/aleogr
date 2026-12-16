@@ -1,7 +1,7 @@
 # Checked facts
 
 What deliveries 1 and 2 depend on, checked against the vendor's own
-documentation (roadmap steps 1.2 and 2.12). Each fact has its source. Checked
+documentation (roadmap steps 1.2, 2.1 and 2.12). Each fact has its source. Checked
 on 2026-12-15, and on 2026-12-16 for delivery 2; prices and limits change, so
 a fact is checked again before money depends on it.
 
@@ -476,6 +476,79 @@ again with the read scopes.
 | Publish a Worker | Account, "Workers Scripts Write"; the smallest set that works is **not confirmed** | [Token templates](https://developers.cloudflare.com/fundamentals/api/reference/template/) |
 | Publish a Pages site | Account, "Cloudflare Pages", "Edit" | [Direct Upload in CI](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) |
 
+## Closing a project address with a guest list (roadmap step 2.1)
+
+Tested live on 2026-12-16 with one small closed service, one test Worker and
+one Access application, all removed afterwards (step 2.15). It cost nothing.
+
+### The way that worked
+
+```
+guest -> Cloudflare Access (the list) -> Worker -> Cloud Run service that requires authentication
+```
+
+1. Access stops the request before the Worker runs and sends the visitor to
+   the team's sign-in page. A guest on the list comes back with a signed
+   token, which the Worker receives in the `Cf-Access-Jwt-Assertion` header.
+2. The Worker hands that token to Google (Security Token Service), which
+   checks its signature, issuer and audience, and gives back a short-lived
+   federated token.
+3. With it the Worker asks for an ID token of a service account whose only
+   role is invoker of that one service, and forwards the request with the ID
+   token in `X-Serverless-Authorization`.
+
+No key and no secret is stored anywhere: the Worker holds only names and
+addresses. The Worker does not check the guest token itself; Google does.
+
+### What the test showed
+
+| Tried | Result |
+|---|---|
+| Creating a service-account key for the Worker | Refused: `constraints/iam.disableServiceAccountKeyCreation` is on by default in the organization. This is what led to the keyless way |
+| The team domain publishes `/.well-known/openid-configuration` with `issuer` and `jwks_uri` | Yes, although the Cloudflare documentation does not mention it. Google reads the signing keys by itself, so their rotation every 6 weeks needs no action |
+| Creating the workload identity pool and an OIDC provider with the team domain as issuer and the application's AUD tag as allowed audience | Accepted |
+| Granting `roles/iam.workloadIdentityUser` on the service account to the pool (`principalSet://…/workloadIdentityPools/POOL/*`) | Accepted: the default domain restriction of the organization did not block it |
+| Guest on the list, signing in with a one-time code by e-mail | Reached the closed service |
+| Signing in with an account that is not on the list | "That account does not have access"; the Worker was not reached |
+| The address with no sign-in | Redirect to the sign-in page; the Worker was not reached |
+| The service's own `run.app` address, directly | 403 |
+| The Worker's `workers.dev` address with a made-up token | Refused by Google ("Unable to parse the ID Token") |
+| Processor time of the Worker on the request that did the whole exchange | 3 ms, against the 10 ms of the Free plan. The request took 1.7 s in all, with the two calls to Google and the service waking up; the next ones reused the ID token kept in memory |
+
+### Facts behind it
+
+| Fact | Value | Source |
+|---|---|---|
+| Zero Trust Free plan | $0, up to 50 users, a payment method is asked at activation | Seen on the plan page and the order summary |
+| Who counts toward the 50 | Guests of project addresses. The console is not behind Access | By the design: only project addresses get a guest list |
+| Guest token | Signed with RS256; `iss` is the team domain, `aud` the application's AUD tag, `sub` the user's ID | [Application token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/) |
+| Signing keys | Public at `/cdn-cgi/access/certs`; rotated every 6 weeks, the previous key valid 7 more days | [Validate JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) |
+| Session length | 24 hours by default | [Session management](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) |
+| Tokens Google accepts | RS256 or ES256; `exp` at most 24 hours after `iat`. A session longer than 24 hours would break the exchange | [Workload Identity Federation with other providers](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-providers) |
+| Cloud Run and federated identities | No direct access; the federated identity impersonates a service account | [Supported services](https://docs.cloud.google.com/iam/docs/federated-identity-supported-services) |
+| ID token for a service | `generateIdToken` with the service address as audience; needs `iam.serviceAccounts.getOpenIdToken`, which Workload Identity User holds | [Service-to-service](https://docs.cloud.google.com/run/docs/authenticating/service-to-service), [generateIdToken](https://docs.cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateIdToken) |
+| Cost at Google | Identity and Access Management is free of charge. Limits: 6,000 exchanges and 60,000 credential generations per project per minute | [IAM pricing](https://cloud.google.com/iam/pricing), [IAM quotas](https://docs.cloud.google.com/iam/quotas) |
+| The key-creation rule | Blocks only user-managed keys; it does not touch federation | [Restricting service accounts](https://docs.cloud.google.com/resource-manager/docs/organization-policy/restricting-service-accounts) |
+
+### Seen on the way
+
+- A new account offers two sign-in methods: the Cloudflare account and the
+  one-time code by e-mail. Guests use the code; signing in with Google is a
+  choice for later.
+- The sign-in page kept showing the team's first, automatic name after the
+  team was renamed. The address and the tokens use the new name.
+- The Workers list has a switch that puts one Access policy in front of every
+  Worker of the account. It was left off: the console's own Worker is in that
+  account.
+
+### The other ways, kept as reserve
+
+| Way | State |
+|---|---|
+| Access in front of the Worker, service open at `run.app` | Works by the same test, without steps 2 and 3. Leaves the `run.app` address open to whoever knows it |
+| A service-account key in the Worker | Barred by the organization's default rule; lifting it was not considered |
+| Google's own sign-in (IAP) directly on the service | Not tested. Its behaviour behind a Worker is not documented |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -486,6 +559,8 @@ again with the read scopes.
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
 | Whether a GitHub App reaches a repository it has just created | A free test in step 2.14 |
+| What happens to an open page when the 24-hour guest session ends; whether removing a user frees a seat of the 50 | Step 2.9 |
+| One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |
