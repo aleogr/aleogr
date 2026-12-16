@@ -205,6 +205,12 @@ Approved by the operator on 16 December 2026, from a sketch.
 - Switches sit one per line, each line from edge to edge of the field: the
   name in bold and a short explanation under it on the left, the switch at the
   right end, a thin line between one and the next.
+- A sentence that only explains a field or a group of fields is a tip beside
+  its label (see "Words and tips"), not a line under it.
+- A warning is never a tip. It shows only while it applies, on the line of the
+  choice that causes it, in the warning color: with "Private" off, its line
+  says that anyone can see the repository and that the console asks again
+  before creating it.
 
 ## Screens
 
@@ -218,7 +224,7 @@ environment in the cloud is "Initialize", on each environment, afterwards.
 | # | Step | What it holds |
 |---|---|---|
 | 1 | Project | Display name; short name, checked as free; under "Options", the switches "Test project" and "Database". |
-| 2 | Repository | Vendor and owner, from the connection; name, suggested from the short name and checked as free; description; settings: the way to merge (a row of options) and the switches "Private", "Delete the branch after merging", "Issues", "Wiki" and "Projects". Turning "Private" off asks for its own confirmation. |
+| 2 | Repository | Vendor and owner, from the connection; name, suggested from the short name and checked as free; description; settings: the way to merge (a row of options) and the switches "Private", "Delete the branch after merging", "Issues", "Wiki" and "Projects". With "Private" off its line shows the warning, and the console asks again before creating. A tip beside "Settings" says that they start at the defaults and that every choice is written in the project file. |
 | 3 | Components | One card per component and the dashed card "Add component". A card opens to edit: name, kind, folder, language and version, address, public or not, database, schedule. |
 | 4 | Environments | One card per environment and the dashed card "Add environment", which offers the templates dev and uat, or an empty one. They are only written in the project file. Production is not offered: it comes with "Launch" (delivery 3). |
 | 5 | Review | Four parts (project, repository, components, environments), each with "Change", which leads back to its step. |
