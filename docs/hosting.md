@@ -436,6 +436,34 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Domain screen
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.21):
+
+- The header showed the domain, the DNS provider, twenty-three records,
+  none managed by the console and twenty-three not managed, and the link to
+  the provider.
+- The records showed in separate groups: three domain proofs, fourteen
+  e-mail records and six project addresses, twenty-three in all. Each one
+  was in the right group, with its sentence of what it is for and "No" in
+  the Managed column.
+- The project addresses showed where they point, the proxy off, and no
+  project or environment, since none is managed. The filter by project was
+  there.
+- "Other" and "Needs attention" did not show: nothing was left without a
+  group, and no environment of the console is in the cloud.
+- A record led to its own screen, under Domain: the type, the mark "Not
+  managed, never touched", what it is for, the four explained fields, no
+  labels, and the fourteen properties the provider returned, in the table
+  and as returned. The record carries a comment left by the previous
+  project; it is not the mark of the console, and the record came as not
+  managed, as it should.
+
+Not seen there: a record the console manages, with its project, its
+environment and its labels; the filter in use; "Needs attention"; "Other";
+the records not read; and a narrow window. These are covered by the
+automated tests.
+
 ## The Not managed screen
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.20):
