@@ -436,6 +436,33 @@ Not seen there: the current month with amounts, a cost under a project and
 the shared platform's, the links to the earlier and the later month, a
 narrow window, and the fix above after it was published.
 
+## The Not managed screen
+
+Checked on the hosted console on 15 December 2026 (roadmap step 1.20):
+
+- The header counted eleven boxes, fourteen resources, two repositories and
+  twenty-three DNS records. The boxes are the eleven the account sees, and
+  the resources are the sum of what each block says it has.
+- Each box showed as a folded block, by name, with its identifier, where it
+  sits and how many resources it has. Open, the block of the console's own
+  box showed its two resources (the image store and the service, both
+  "fine", the service with the vendor's word beside it), the link to the
+  vendor, and what could not be read in it.
+- A resource without the labels led to its screen, under "Not managed",
+  with the mark "Not managed, never touched" and the version of the
+  publication made minutes before.
+- The two repositories without a project file showed with visibility and
+  last change; the repository with a project file was not among them.
+- The DNS records showed as a count only, with the way to Domain.
+- No part for loose resources showed: the console manages no box yet.
+
+Not seen there: a loose resource in a box of the console, a source that was
+not read, "Everything is managed", and a narrow window. These are covered by
+the automated tests.
+
+Seen there and left for later: the sentence about the jobs that could not
+be read in one region repeats itself and is hard to read.
+
 ## The Resource screen and the secret values
 
 Checked on the hosted console on 15 December 2026 (roadmap step 1.19), on the
