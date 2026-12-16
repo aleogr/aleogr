@@ -1,8 +1,9 @@
 # Checked facts
 
-What delivery 1 depends on, checked against the vendor's own documentation
-(roadmap step 1.2). Each fact has its source. Checked on 2026-12-15; prices and
-limits change, so a fact is checked again before money depends on it.
+What deliveries 1 and 2 depend on, checked against the vendor's own
+documentation (roadmap steps 1.2 and 2.12). Each fact has its source. Checked
+on 2026-12-15, and on 2026-12-16 for delivery 2; prices and limits change, so
+a fact is checked again before money depends on it.
 
 A fact marked **Not confirmed** was not found on a vendor page. Nothing is
 built on it before a free test or a new check settles it.
@@ -364,6 +365,117 @@ foresees when no library fits. Light and dark schemes come from one source
 color, which is one line of configuration; the base color itself is still not
 decided.
 
+## What delivery 2 depends on (roadmap step 2.12)
+
+Read on the vendors' pages on 2026-12-16. A monthly amount marked "our
+arithmetic" is the hourly price times 730 hours; no page states it. Region
+us-central1.
+
+### The shared database instance (Cloud SQL for PostgreSQL)
+
+| Fact | Value | Source |
+|---|---|---|
+| Smallest machine | `db-f1-micro`, shared-core, "low-cost test and development instances only"; not covered by the service agreement | [Instance settings](https://docs.cloud.google.com/sql/docs/postgres/instance-settings), [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| Price while on, one zone | `db-f1-micro` $0.0105 per hour (about $7.67 per month, our arithmetic); `db-g1-small` $0.035 per hour (about $25.55) | [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| Smallest machine that is not shared-core | 1 vCPU and 3.75 GB: about $0.0676 per hour (about $49 per month, our arithmetic) | same |
+| While stopped | "Stopping an instance suspends instance charges"; "charges for storage and IP addresses continue to apply" | [Start, stop and restart](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance) |
+| Disk | SSD $0.000232877 per GiB-hour (about $0.17 per GiB per month); HDD about $0.09; the default size is 10 GB. Whether 10 GB is the smallest: **not confirmed** | [Cloud SQL pricing](https://cloud.google.com/sql/pricing), [gcloud sql instances create](https://docs.cloud.google.com/sdk/gcloud/reference/sql/instances/create) |
+| A public IPv4 address while the instance is stopped | "IPv4 addresses while idle: $0.01 / 1 hour" (about $7.30 for a whole month stopped, our arithmetic) | [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| Backups | $0.000109589 per GiB-hour (about $0.08 per GiB per month); on by default, can be turned off | same, [gcloud sql instances create](https://docs.cloud.google.com/sdk/gcloud/reference/sql/instances/create) |
+| Free amount | None that lasts; only a trial instance for 30 days, one per project | [Free trial instance](https://docs.cloud.google.com/sql/docs/postgres/free-trial-instance) |
+| Stopping and starting on a schedule | No setting of the instance was found. The vendor's tutorial uses Cloud Scheduler, a message topic and a function that calls the administration API | [Scheduling tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-compute-engine-instances-on-a-schedule) |
+
+**What this changes.** With a public address, the smallest instance costs about
+$7.67 a month always on and about $7.30 a month always stopped, plus the disk
+(about $1.70 for 10 GB) either way: the automatic shutdown of decision 14 saves
+close to nothing. It saves only if the instance has no public address. How the
+services reach an instance without one, and what that costs, is not checked
+yet; it is settled before step 2.5, with the operator, before any yes.
+
+### Scheduled jobs, test revisions and the notebook
+
+| Fact | Value | Source |
+|---|---|---|
+| Cloud Scheduler | $0.10 per job per 31 days, however often it runs; 3 jobs free per billing account, not per project; "A paused job is counted as a job" | [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing) |
+| A Cloud Run job that is not running | Billed only "for the entire lifetime of any instance started, with a minimum of 1 minute" | [Cloud Run pricing](https://cloud.google.com/run/pricing) |
+| Free per month for Cloud Run jobs | 240,000 vCPU-seconds and 450,000 GiB-seconds, added up across the billing account | same |
+| A revision that receives no visits | Not charged with zero minimum instances, which is the default | same, [Minimum instances](https://docs.cloud.google.com/run/docs/configuring/min-instances) |
+| The trap | With minimum instances set on the revision, "all tagged revisions are started and then kept active, even when there are no incoming requests"; set at the service level they are not | [Minimum instances](https://docs.cloud.google.com/run/docs/configuring/min-instances), [Rollouts and traffic](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration) |
+| Cloud Storage | Standard about $0.020 per GiB per month, Nearline about $0.010; free always: 5 GB of Standard, 5,000 writes and 50,000 reads a month, in us-central1, us-east1 and us-west1 together | [Cloud Storage pricing](https://cloud.google.com/storage/pricing) |
+| Deleting objects after 30 days by a rule | Appears as free; read from a flattened table, so **partly confirmed**. Nearline charges a deletion before 30 days | same, [Lifecycle](https://docs.cloud.google.com/storage/docs/lifecycle) |
+| Budgets and alerts | "free to use"; a budget can cover one project; an alert "doesn't automatically cap" the spending | [Cloud Billing pricing](https://cloud.google.com/billing/v1/pricing), [Budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets) |
+| Firestore, free per project | 1 GiB stored; 50,000 reads, 20,000 writes and 20,000 deletes a day; "exactly one free database per project"; the database has to be created. Automatic expiry of documents, backups and point-in-time recovery are outside the free amount | [Firestore pricing](https://cloud.google.com/firestore/pricing), [Firestore quotas](https://docs.cloud.google.com/firestore/quotas) |
+| Cloud Run job name | 49 characters or less, unique per region and project | [Deploying](https://docs.cloud.google.com/run/docs/deploying) |
+| Allowed characters of a service or job name | **Not confirmed** again: the sentence "only lowercase characters, digits, and hyphens" is on the page of services.create, but about another field. Settled by the first free creation of step 2.7; the console already keeps to those characters | [services.create](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/create) |
+
+Items 4 and 7 of "To verify during construction": item 4 holds with zero
+minimum instances. Item 7 holds for the job itself and fails for its
+schedule: each Cloud Scheduler job past the third of the billing account costs
+$0.10 a month, running or not.
+
+The notebook (decision 8) fits the free amount either as the default Firestore
+database of the console's own project or as files in a Standard bucket there;
+no page says so, it is our reading of the amounts above. The choice is made in
+step 2.3.
+
+### Hosting a static site at its own address
+
+| Way | What the vendor says | Fixed cost | Source |
+|---|---|---|---|
+| Cloud Storage bucket with a load balancer | "Cloud Storage doesn't support custom domains with HTTPS on its own" | About $18 a month | [Hosting a static website](https://docs.cloud.google.com/storage/docs/hosting-static-website), [Network pricing](https://cloud.google.com/vpc/network-pricing) |
+| Bucket named after the address, behind Cloudflare | Documented as HTTP only; the bucket needs the proof of ownership of the domain; Cloudflare in front is **not confirmed** by Google | None | [Static website over HTTP](https://docs.cloud.google.com/storage/docs/hosting-static-website-http), [Domain verification](https://docs.cloud.google.com/storage/docs/domain-name-verification) |
+| Firebase Hosting | 10 GB stored free; transfer free up to 10 GB a month on one page and 360 MB a day on another; at most 36 sites per project; the project has to be added to Firebase | None within the free amounts | [Usage and pricing](https://firebase.google.com/docs/hosting/usage-quotas-pricing), [Multiple sites](https://firebase.google.com/docs/hosting/multisites) |
+| A small Cloud Run service that serves the files | Fits the free amount of Cloud Run; a bucket can be mounted as a folder (second generation). The address still needs a Worker in front, as the console's own | None within the free amounts | [Cloud Run pricing](https://cloud.google.com/run/pricing), [Cloud Storage volume mounts](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts) |
+| Cloudflare Workers static assets | "Requests to static assets are free and unlimited"; 20,000 files of up to 25 MiB per version; 100 Workers per account on the Free plan; the address and its certificate are made by Cloudflare | None | [Static assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
+| Cloudflare Pages | 500 builds a month, 20,000 files, 100 projects per account, 100 addresses per project; files can be sent without a repository connection | None | [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) |
+
+The choice is the operator's and is made in step 2.4, with the write contracts:
+on Cloudflare the files of a site live outside the project's cloud.
+
+### The smallest access that writes
+
+**GitHub** (a GitHub App acting for the operator, on a personal account):
+
+| To do | Permission | Source |
+|---|---|---|
+| Create a repository, empty or from a template | "Repository creation" (write), narrower than "Administration"; a template also needs "Contents" (read) | [Repositories](https://docs.github.com/en/rest/repos/repos) |
+| Write files | "Contents" (write); files under `.github/workflows` also need "Workflows" | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), [Choosing permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app) |
+| Open a pull request | "Pull requests" (write) | same |
+| Variables and secrets of a repository | "Variables" (write), "Secrets" (write) | same |
+| Branch protection, rulesets, creating an environment | "Administration" (write); "Environments" covers only an environment's variables and secrets | same |
+| A permission added to the app later | The owner approves it; until then the old ones stay | [Modifying a registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration) |
+| Whether the app reaches a repository it has just created when it is not installed on all repositories | **Not confirmed**; a free test in step 2.14 | — |
+
+**Google Cloud** (scopes each method accepts, from its reference page):
+
+| To do | Narrowest scope |
+|---|---|
+| Create a project, set its labels and its access policy | `cloudplatformprojects` |
+| Tie a project to the billing account | `cloud-billing` |
+| Switch a service on in a project | `service.management` |
+| Cloud SQL: instance, database, user | `sqlservice.admin` |
+| Cloud Scheduler job | `cloud-scheduler` |
+| Cloud Run service and job, Artifact Registry repository, Secret Manager secret | `cloud-platform` only |
+| Cloud Storage bucket | **Not confirmed** on the reference page; `devstorage.read_write` by the discovery document |
+
+Creating anything on Cloud Run needs `cloud-platform`, the full access: there
+is no smaller one. What the console can do is ask for it only when a task
+needs it. A later, wider request keeps the scopes already granted
+([Web server applications](https://developers.google.com/identity/protocols/oauth2/web-server)).
+One scope cannot be given back alone: "Revocation removes all OAuth 2.0 scopes
+previously granted", so lowering an access means ending it and connecting
+again with the read scopes.
+
+**Cloudflare** (one more token, or a wider one, made by the operator):
+
+| To do | Permission | Source |
+|---|---|---|
+| Create, change and delete DNS records of one zone | Zone, "DNS Write" ("Edit" on the dashboard), limited to that zone | [Create a DNS record](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/create), [Create tokens via API](https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/) |
+| Limits on a token | Addresses it may come from; an expiry date | [Restrict tokens](https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/) |
+| A Worker route in a zone | Zone, "Workers Routes Write" | [Create a route](https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/create) |
+| Publish a Worker | Account, "Workers Scripts Write"; the smallest set that works is **not confirmed** | [Token templates](https://developers.cloudflare.com/fundamentals/api/reference/template/) |
+| Publish a Pages site | Account, "Cloudflare Pages", "Edit" | [Direct Upload in CI](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -371,7 +483,9 @@ decided.
 | Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Not needed: neither way was chosen (decision 55) |
 | Whether the service answers behind a Worker; whether a Worker Custom Domain is offered on the Free plan | Settled in step 1.25: yes to both |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
-| Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
+| Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
+| Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
+| Whether a GitHub App reaches a repository it has just created | A free test in step 2.14 |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |
