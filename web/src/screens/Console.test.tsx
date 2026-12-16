@@ -260,3 +260,18 @@ test("Not managed opens its own screen inside the frame", async () => {
   expect(await screen.findByRole("heading", { name: en["place.notManaged"], level: 1 })).toBeTruthy();
   expect(await screen.findByText(en["notManaged.about"])).toBeTruthy();
 });
+
+test("Domain opens its own screen, and a record sits under it in the path", async () => {
+  service(signedIn);
+  open("/console/domain");
+  expect(await screen.findByRole("heading", { name: en["place.domain"], level: 1 })).toBeTruthy();
+  expect(await screen.findByText(en["domain.about"])).toBeTruthy();
+});
+
+test("the path of a DNS record leads back to Domain", async () => {
+  service(signedIn);
+  open("/console/domain/record", "?id=m1&name=www.loja.com.br");
+  expect(await screen.findByRole("heading", { name: "www.loja.com.br", level: 1 })).toBeTruthy();
+  expect(path().getByRole("link", { name: en["place.domain"] }).getAttribute("href")).toBe("/console/domain");
+  expect(path().getByText("www.loja.com.br", { selector: '[aria-current="page"]' })).toBeTruthy();
+});

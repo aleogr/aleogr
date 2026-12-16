@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./Connections";
 import { COSTS_PATH, Costs } from "./Costs";
+import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
@@ -86,6 +87,7 @@ function Inside({
   const asked = environmentAsked(path);
   const project = projectAsked(path);
   const resource = resourceAsked(path, search);
+  const dnsRecord = recordAsked(path, search);
   const overview: Step = { text: t("place.overview"), path: OVERVIEW_PATH };
   let steps: Step[];
   let screen;
@@ -107,6 +109,13 @@ function Inside({
   } else if (path === NOT_MANAGED_PATH) {
     steps = [{ text: t("place.notManaged") }];
     screen = <NotManaged turn={turn} />;
+  } else if (path === DOMAIN_PATH) {
+    steps = [{ text: t("place.domain") }];
+    screen = <Domain turn={turn} />;
+  } else if (dnsRecord) {
+    // A DNS record sits under Domain.
+    steps = [{ text: t("place.domain"), path: DOMAIN_PATH }, { text: dnsRecord.name || t("domain.record") }];
+    screen = <DomainRecord id={dnsRecord.id} name={dnsRecord.name} turn={turn} />;
   } else if (resource) {
     // The path follows where the resource sits.
     steps = resource.place
