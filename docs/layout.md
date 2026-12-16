@@ -153,8 +153,8 @@ item of its kind and shaped like its neighbours.
 |---|---|---|
 | A project | On the Overview, after the last project | A block as wide as a project block |
 | An environment | Inside a project, after its last environment | A card among the environment cards |
-| A tenant | On the Environment screen, after the last tenant | To draw with that screen |
-| A guest | In a guest list, after the last guest | To draw with that part; it may take another form if the list asks for it |
+| A tenant | On the Environment screen, after the last tenant | A line as wide as the list |
+| A guest | In a guest list, after the last guest | A line as wide as the list; chosen, it becomes the field for the e-mail |
 
 Rules:
 
@@ -451,8 +451,34 @@ Rules:
   shows what the file says, "Needs attention" says it was not found, and parts
   3 to 6 give way to a short explanation.
 - Many components or tenants: blocks collapse; the tenants table stays compact.
-- Places kept for deliveries 2 and 3: "Promote", "Initialize", "Change" and
-  "Remove" in the header; the guest list as a new part right after Tenants.
+- Places kept for delivery 3: "Change" and "Remove" in the header.
+
+What delivery 2 adds (approved by the operator on 16 December 2026, from a
+sketch):
+
+- **Promote.** A button beside the title, on the environment that receives the
+  version, saying where it comes from ("Promote from dev"). Absent on an
+  environment that always takes the newest version. It opens a box under the
+  header: one line per component with the version here and the version there,
+  and a mark on each one that goes (all marked at first). "Cancel" closes it;
+  "Next" shows the "Before it starts" piece.
+- **Initialize.** On an environment that is in the project file and not in the
+  cloud, the short explanation that takes the place of parts 3 to 6 says what
+  "Initialize" creates and carries the button, once; the header has no second
+  button.
+- **Tenants** gains the dashed line "Add tenant" after the last tenant (see
+  "Creating"). What it opens is drawn with the Tenant screen.
+- **Guests**, a new part right after Tenants, on a closed environment. One
+  line per guest: e-mail, when it was added, and "Remove", which asks for
+  confirmation. To the right of the title, the seats of the account ("5 of 50
+  in use"). After the last guest, the dashed line "Add guest"; chosen, it
+  becomes a field for the e-mail with "Add" and "Cancel", in place, and a
+  sentence saying that it uses one seat and what the guest will have to do. A
+  tip beside the title says who the list lets in.
+- Narrow: a tenant or a guest becomes two short lines; the model of a tenant
+  shows only on its screen.
+- To verify during construction: what a guest receives or has to do when
+  opening the address (the sketch followed the free test of step 2.1).
 - To verify during construction: what each resource really reports while the
   shared instance is stopped (the sketch assumed the database shows as stopped
   and the address still answers).
