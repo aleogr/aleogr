@@ -710,6 +710,15 @@ console on 16 December 2026 (roadmap step 1.32):
 
 Not seen there: the choices still holding after the browser is closed.
 
+The Overview with one card per environment (roadmap step 1.33) was seen on the
+hosted console on 16 December 2026, at two window widths. Wide, with the
+navigation open: the four items of the summary in one row and the card of the
+one environment taking half of its project block. Narrow, with the navigation
+gone: the items two and two, the card still half of the block. Neither showed
+a sideways scroll bar. Not seen: a window as narrow as a phone, a project with
+several environments, and an environment that is in the cloud; these are
+covered by the automatic tests and by screenshots with made-up data only.
+
 ## Not done yet
 
 - Cleaning old images automatically (a cleanup policy on the image store).
