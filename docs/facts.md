@@ -513,6 +513,7 @@ addresses. The Worker does not check the guest token itself; Google does.
 | The address with no sign-in | Redirect to the sign-in page; the Worker was not reached |
 | The service's own `run.app` address, directly | 403 |
 | The Worker's `workers.dev` address with a made-up token | Refused by Google ("Unable to parse the ID Token") |
+| Processor time of the Worker on the request that did the whole exchange | 3 ms, against the 10 ms of the Free plan. The request took 1.7 s in all, with the two calls to Google and the service waking up; the next ones reused the ID token kept in memory |
 
 ### Facts behind it
 
