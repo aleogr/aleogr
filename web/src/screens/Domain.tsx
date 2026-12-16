@@ -129,7 +129,22 @@ export function Domain({ turn = 0 }: { turn?: number }) {
   const comparing = projects.state === "reading" || cloud.state === "reading";
 
   const yesNo = (r: DnsRecord) => t(r.managed ? "domain.yes" : "domain.no");
-  const name = (r: DnsRecord) => <a href={recordPath(r.id, r.name)}>{r.name}</a>;
+  // The name leads to the screen of the record. What the record is for is one
+  // sentence, shown in a tip when the pointer is over the name or the name
+  // has the focus; it has no column, which leaves the width for the content.
+  const name = (r: DnsRecord) =>
+    r.why ? (
+      <span className="domain-named">
+        <a href={recordPath(r.id, r.name)} aria-describedby={`domain-tip-${r.id}`}>
+          {r.name}
+        </a>
+        <span role="tooltip" id={`domain-tip-${r.id}`} className="domain-tip">
+          {r.why}
+        </span>
+      </span>
+    ) : (
+      <a href={recordPath(r.id, r.name)}>{r.name}</a>
+    );
   // A table of records. Each column has a kind, which says what a narrow
   // window does with it: the name, the type and "managed" share the width,
   // the content goes to a line of its own below them, and the rest is left
@@ -183,10 +198,9 @@ export function Domain({ turn = 0 }: { turn?: number }) {
               ["name", t("resource.column.name")],
               ["type", t("domain.column.type")],
               ["content", t("domain.column.content")],
-              ["wide", t("domain.column.what")],
               ["managed", t("domain.column.managed")],
             ],
-            group.map((r) => ({ key: r.id, cells: [name(r), r.type, r.content, r.why ?? "", yesNo(r)] })),
+            group.map((r) => ({ key: r.id, cells: [name(r), r.type, r.content, yesNo(r)] })),
           )
         )}
       </section>

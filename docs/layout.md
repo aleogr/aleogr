@@ -381,7 +381,7 @@ Columns:
 | Group | Columns |
 |---|---|
 | Project addresses | Name, type, points to, proxy (on or off), project, environment, managed (yes or no). |
-| Domain proofs, e-mail and other | Name, type, content, what it is for (one sentence), managed (yes or no). |
+| Domain proofs, e-mail and other | Name, type, content, managed (yes or no). |
 
 Rules:
 
@@ -392,8 +392,14 @@ Rules:
   the tables stay tables and never scroll sideways. A row keeps the name, the
   type and "managed" side by side; the content (or where it points) goes to a
   line of its own below them, across the whole width, inside the same row.
-  The other columns (what it is for, proxy, project, environment) show only
-  in a wide window; in a narrow one they are on the screen of the record.
+  The other columns (proxy, project, environment) show only in a wide
+  window; in a narrow one they are on the screen of the record.
+- What a record is for (one sentence) has no column (agreed with the operator
+  on 16 December 2026; it had one). It shows in a tip under the name of the
+  record, in every table, while the pointer is over the name or the name has
+  the focus, and it is always on the screen of the record. The tip is a small
+  card in the colors of the theme. Where there is no pointer (a phone), the
+  sentence is read on the screen of the record.
 - In project addresses, the project and the environment are links to their
   screens; a record that is not managed has neither.
 - Place kept: when a project is launched on its own domain (delivery 3), the

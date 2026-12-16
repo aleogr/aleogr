@@ -67,7 +67,8 @@ function service(said: Record<string, Said> = everything) {
 }
 const open = (what = <Domain />) => render(<I18nProvider>{what}</I18nProvider>);
 const part = (name: string) => within(screen.getByRole("region", { name }));
-const headers = (p: ReturnType<typeof within>) => p.getAllByRole("rowheader").map((h: HTMLElement) => h.textContent);
+// The name of each row: the link, without the tip that goes with it.
+const headers = (p: ReturnType<typeof within>) => p.getAllByRole("rowheader").map((h: HTMLElement) => (h.querySelector("a") ?? h).textContent);
 const row = (p: ReturnType<typeof within>, n: number) =>
   within(p.getAllByRole("row")[n])
     .getAllByRole("cell")
@@ -103,7 +104,7 @@ test("the groups come in the order of the layout, with what the console could no
   ]);
 });
 
-test("domain proofs, e-mail and other show name, type, content, what it is for and managed", async () => {
+test("domain proofs, e-mail and other show name, type, content and managed, and what it is for in a tip on the name", async () => {
   service();
   open();
   await ready();
@@ -112,13 +113,22 @@ test("domain proofs, e-mail and other show name, type, content, what it is for a
     en["resource.column.name"],
     en["domain.column.type"],
     en["domain.column.content"],
-    en["domain.column.what"],
     en["domain.column.managed"],
   ]);
   // By name, whatever the order the provider gave.
   expect(headers(proofs)).toEqual(["_acme-challenge.loja.com.br", "loja.com.br"]);
-  expect(row(proofs, 1)).toEqual(["TXT", "xyz", "Why p1.", en["domain.no"]]);
-  expect(row(part(en["domain.group.e-mail"]), 1)).toEqual(["MX", "mail.example.net", "Why m1.", en["domain.no"]]);
+  expect(row(proofs, 1)).toEqual(["TXT", "xyz", en["domain.no"]]);
+  expect(row(part(en["domain.group.e-mail"]), 1)).toEqual(["MX", "mail.example.net", en["domain.no"]]);
+  // What a record is for is a tip that describes its name, in every table.
+  const tips = screen.getAllByRole("tooltip", { hidden: true });
+  expect(tips.length).toBe(document.querySelectorAll(".domain-records tbody tr").length);
+  for (const tip of tips) {
+    const link = tip.previousElementSibling!;
+    expect(link.getAttribute("aria-describedby")).toBe(tip.id);
+    expect(tip.textContent).toBe(`Why ${tip.id.replace("domain-tip-", "")}.`);
+    expect(tip.className).toBe("domain-tip");
+    expect(tip.parentElement!.className).toBe("domain-named");
+  }
   expect(headers(part(en["domain.group.other"]))).toEqual(["_sip._tcp.loja.com.br"]);
 });
 
@@ -312,10 +322,9 @@ test("each column says what a narrow window does with it: only name, type, conte
     expect(of([within(first).getByRole("rowheader"), ...within(first).getAllByRole("cell")])).toEqual(title);
     return title;
   };
-  // "What it is for" is left for the screen of the record.
-  expect(kinds(en["domain.group.domain proof"])).toEqual(["name", "type", "content", "wide", "managed"]);
-  expect(kinds(en["domain.group.e-mail"])).toEqual(["name", "type", "content", "wide", "managed"]);
-  // Proxy, project and environment too.
+  expect(kinds(en["domain.group.domain proof"])).toEqual(["name", "type", "content", "managed"]);
+  expect(kinds(en["domain.group.e-mail"])).toEqual(["name", "type", "content", "managed"]);
+  // Proxy, project and environment are left for the screen of the record.
   expect(kinds(en["domain.group.project address"])).toEqual(["name", "type", "content", "wide", "wide", "wide", "managed"]);
   // The table is one that folds, and never one that scrolls sideways.
   expect(document.querySelectorAll(".domain-records").length).toBe(4);
