@@ -169,6 +169,11 @@ Rules:
 - Narrow windows and phones: nothing scrolls sideways. The cards go three,
   two, then one in a row; the four items of the summary go four in a row, two
   and two, then one.
+- Place kept for delivery 2 (agreed with the operator on 16 December 2026):
+  after the last environment of a project, a card with a dashed border, a plus
+  sign and "Add environment", which opens the creation of an environment. It
+  takes the free place beside the cards, or a line of its own when the last
+  line is full. Delivery 1 does not show it: nothing can be created yet.
 - How a version is written (the sketches used `1.9.2`) is not decided.
 
 ### 4. Project
