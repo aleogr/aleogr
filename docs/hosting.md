@@ -705,9 +705,10 @@ console on 16 December 2026 (roadmap step 1.32):
   theme.
 - The tab of the browser showed the mark of the product as the page's icon.
 - The mark, clicked on the Costs screen, led to the Overview.
+- With the navigation collapsed, pointing at each of the six icons showed
+  the name of its place.
 
-Not seen there: the names of the places when pointing at an icon, and the
-choices still holding after the browser is closed.
+Not seen there: the choices still holding after the browser is closed.
 
 ## Not done yet
 
