@@ -63,10 +63,14 @@ Checked on 2026-12-15.
 |---|---|---|---|
 | Global external Application Load Balancer | Recommended | $0.025 per hour for the first forwarding rules (about $18 per month with no traffic, our arithmetic) plus $0.008 per GiB | [Mapping custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains), [Load balancing pricing](https://cloud.google.com/load-balancing/pricing) |
 | Cloud Run domain mapping | Preview, limited availability, "not recommended for production services"; some regions only (us-central1, us-east1, us-east4, us-west1 among them); the certificate takes about 15 minutes and up to 24 hours; no wildcards | **Not confirmed**: no page states a price or says it is free | [Mapping custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains) |
-| Firebase Hosting in front | "Low price"; 60-second request timeout; the service must accept all ingress | 10 GB stored and 360 MB per day transferred free, then $0.026 and $0.15 per GB. Whether the custom domain itself is free: **not confirmed** | [Firebase Hosting and Cloud Run](https://firebase.google.com/docs/hosting/cloud-run), [Firebase pricing](https://firebase.google.com/pricing) |
+| Firebase Hosting in front | "Low price"; 60-second request timeout; the service must accept all ingress; cookies are stripped from requests to the service, and only one named `__session` passes | A billing account must be tied to the Firebase project to use Cloud Run behind it, which moves the project to the pay-as-you-go plan. 10 GB stored free; transfer free up to 360 MB per day on one page and 10 GB per month on another. Whether the custom domain itself is free: **not confirmed** | [Firebase Hosting and Cloud Run](https://firebase.google.com/docs/hosting/cloud-run), [Firebase pricing](https://firebase.google.com/pricing) |
+| Cloudflare Worker in front | A Worker on a custom domain of the zone, the apex included: Cloudflare creates the DNS record and the certificate. It cannot be created on a hostname that has a CNAME record. Overriding the Host header with an Origin Rule, the other way to put Cloudflare in front, is for the Enterprise plan only | Free plan: 100,000 requests per day, 10 ms of processor per request (waiting for the service does not count), 50 requests to other addresses per visit, request body up to 100 MB. Past the daily limit a route either skips the Worker or answers error 1027, as chosen. The paid plan starts at $5 per month | [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Origin Rules](https://developers.cloudflare.com/rules/origin-rules/) |
 
-The way to point `aleogr.dev` at the service is chosen with the operator before
-step 1.25, with these amounts on the table.
+Read again on 15 December 2026, before step 1.25. The operator chose the
+Cloudflare Worker (decision 55). Two things no page says, each settled by a
+free test in step 1.25: which Host header the service receives from a
+Worker, and whether a Custom Domain is offered on the Free plan (the page
+names no plan).
 
 ### Names and labels
 
@@ -362,7 +366,8 @@ decided.
 
 | Fact | Settled in |
 |---|---|
-| Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Before step 1.25, with the operator |
+| Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Not needed: neither way was chosen (decision 55) |
+| Which Host header the service receives from a Worker; whether a Worker Custom Domain is offered on the Free plan | A free test in step 1.25 |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
