@@ -128,7 +128,7 @@ screen of the dashboard sits inside the frame.
 | 1.24 | Publication by workflow on merge | A merge publishes the new version with no manual step | Done |
 | 1.25 | `aleogr.dev` points to the service | The address opens the public presentation with a valid certificate | Done |
 | 1.26 | Acceptance by the operator | The operator logged in at `aleogr.dev/console`, saw the real state and said it is right | Doing |
-| 1.32 | Adjustments to the frame asked for at the acceptance: the navigation collapses, the top bar switches light and dark, the page has the mark as its icon, the product name leads to the Overview | Each of the four is seen on the hosted console | Doing |
+| 1.32 | Adjustments to the frame asked for at the acceptance: the navigation collapses, the top bar switches light and dark, the page has the mark as its icon, the product name leads to the Overview | Each of the four is seen on the hosted console | Done |
 
 ## Phase 2: delivery 2, Create
 

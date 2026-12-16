@@ -512,8 +512,10 @@ when it goes: a past month is called whole only when the export reaches its
 end, otherwise the column says up to which day it was counted and a warning
 says the amounts are lower than the real ones.
 
-Not seen on the hosted console yet: that fix, and the amounts matching the
-vendor's billing report once the export has caught up. The export also held
+The fix was seen on the hosted console on 16 December 2026: November said
+"counted up to Nov 9, 2026" and the warning showed, in both themes, with the
+same amounts the export answered when asked directly. Not seen yet: the
+amounts matching the vendor's billing report once the export has caught up. The export also held
 amounts for 1 to 7 November that the report did not show; not explained.
 
 ## The Shared platform screen
@@ -692,6 +694,20 @@ Checked on the hosted console on 15 December 2026 (roadmap step 1.30):
 
 Not seen there: the panel closing (button, Escape, click outside), reading
 again, and the warning, which shows only when a connection is down.
+
+Four adjustments asked for at the acceptance were checked on the hosted
+console on 16 December 2026 (roadmap step 1.32):
+
+- The button at the start of the top bar collapsed the navigation to its
+  icons, with the current place still marked, and the choice held from one
+  screen to the next.
+- The button beside "Read again" switched between the light and the dark
+  theme.
+- The tab of the browser showed the mark of the product as the page's icon.
+- The mark, clicked on the Costs screen, led to the Overview.
+
+Not seen there: the names of the places when pointing at an icon, and the
+choices still holding after the browser is closed.
 
 ## Not done yet
 
