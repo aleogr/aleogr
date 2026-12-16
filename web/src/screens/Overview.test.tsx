@@ -112,14 +112,26 @@ function open(connections: Connection[] | null = connected) {
 }
 const part = (name: string) => within(screen.getByRole("region", { name }));
 const projectBlock = async (name: string) => within((await screen.findByRole("heading", { name, level: 3 })).closest("details")!);
+// The cards of the environments of a project, in order, and what one says
+// under a name.
+const cards = (block: ReturnType<typeof within>) => within(block.getByRole("list", { name: /^Environments of / })).getAllByRole("listitem");
+const said = (card: HTMLElement, name: string) => within(card).getByText(name, { selector: "dt" }).nextElementSibling as HTMLElement;
+const statusOf = (card: HTMLElement) => within(card).getByLabelText(en["overview.column.status"]);
+// The six things a card says, in the order the table had them.
+const all = (card: HTMLElement) => [
+  statusOf(card).textContent,
+  ...["version", "tenants", "address", "database", "cost"].map((k) => said(card, en[`overview.column.${k}` as keyof typeof en]).textContent),
+];
 
 test("every project found is listed with its environments, in the order of the file", async () => {
   service(everything);
   open();
   const loja = await projectBlock("Loja do Bairro");
-  const rows = loja.getAllByRole("row").slice(1);
-  expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["dev", "uat", "prd", "old"]);
-  const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent);
+  const rows = cards(loja);
+  expect(rows.map((r) => within(r).getByRole("heading", { level: 4 }).textContent)).toEqual(["dev", "uat", "prd", "old"]);
+  // One card per environment and no table: nothing scrolls sideways.
+  expect(loja.queryByRole("table")).toBeNull();
+  const cells = all;
   expect(cells(rows[0])).toEqual([
     text("status.summary.fine", { fine: 5, total: 5 }),
     "1.4.0",
@@ -133,7 +145,8 @@ test("every project found is listed with its environments, in the order of the f
   expect(cells(rows[2])).toEqual([en["overview.status.absent"], "", "1", "loja.com.br", en["overview.database.own"], "R$0.00"]);
   // old is in the cloud and not in the file: nothing is known but that.
   expect(cells(rows[3])[0]).toBe(text("status.summary.fine", { fine: 1, total: 1 }) + en["overview.status.notInFile"]);
-  expect(cells(rows[3]).slice(2, 5)).toEqual(Array(3).fill(en["overview.unknown"]));
+  expect(cells(rows[3])[2]).toBe(en["overview.unknown"]);
+  expect(cells(rows[3]).slice(3, 5)).toEqual(Array(2).fill(en["overview.unknown"]));
 });
 
 test("the header of a project says its short name, its phase, its repository and whether the file is valid", async () => {
@@ -255,7 +268,7 @@ test("without the cloud the projects still show, and nothing is said to be missi
   expect(loja.getAllByText(en["overview.status.unread"]).length).toBe(3);
   expect(loja.getByText(text("overview.environments", { count: 3 }))).toBeTruthy();
   // No cost column, and no line saying an environment is not in the cloud.
-  expect(loja.queryByRole("columnheader", { name: en["overview.column.cost"] })).toBeNull();
+  expect(loja.queryByText(en["overview.column.cost"])).toBeNull();
   expect(part(en["overview.attention"]).getAllByRole("listitem").length).toBe(1);
   expect(screen.getAllByText(text("overview.unread.not connected", { vendor: "Google Cloud" })).length).toBe(3);
 });
@@ -264,7 +277,7 @@ test("when costs cannot be read at all there is no cost item and no cost column"
   service({ ...everything, [COSTS_API]: { body: { able: false } } });
   open();
   const loja = await projectBlock("Loja do Bairro");
-  expect(loja.queryByRole("columnheader", { name: en["overview.column.cost"] })).toBeNull();
+  expect(loja.queryByText(en["overview.column.cost"])).toBeNull();
   expect(within(screen.getByRole("list", { name: en["overview.summary"] })).getAllByRole("link").length).toBe(3);
 });
 
@@ -303,8 +316,8 @@ test("the status of the system is a count, and one failure asks for attention", 
   service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [dev, uat] }] } } });
   open();
   const loja = await projectBlock("Loja do Bairro");
-  const rows = loja.getAllByRole("row").slice(1);
-  const status = (row: HTMLElement) => within(row).getAllByRole("cell")[0];
+  const rows = cards(loja);
+  const status = statusOf;
   // dev: nothing fails and nothing runs; one status is not known.
   expect(status(rows[0]).textContent).toBe(text("status.summary.stopped", { stopped: 2, total: 3 }) + text("status.summary.alsoUnknown", { unknown: 1 }));
   expect(status(rows[0]).querySelector(".sign-absent")).toBeTruthy();
@@ -323,8 +336,8 @@ test("a running environment has the sign of fine, and its name leads to its scre
   service(everything);
   open();
   const loja = await projectBlock("Loja do Bairro");
-  const dev = loja.getAllByRole("row")[1];
-  expect(within(dev).getAllByRole("cell")[0].querySelector(".sign-fine")).toBeTruthy();
+  const dev = cards(loja)[0];
+  expect(statusOf(dev).querySelector(".sign-fine")).toBeTruthy();
   expect(within(dev).getByRole("link", { name: "dev" }).getAttribute("href")).toBe("/console/projects/loja/dev");
 });
 
@@ -334,10 +347,10 @@ test("the status of tenants is apart from the status of the system", async () =>
   service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [uat] }] } } });
   open();
   const loja = await projectBlock("Loja do Bairro");
-  const cells = within(loja.getAllByRole("row")[2]).getAllByRole("cell");
+  const cells = all(cards(loja)[1]);
   // The system runs whole; the failure is of a tenant and shows in its column.
-  expect(cells[0].textContent).toBe(text("status.summary.fine", { fine: 3, total: 3 }));
-  expect(cells[2].textContent).toBe("1" + text("status.summary.attention", { attention: 1, total: 2 }));
+  expect(cells[0]).toBe(text("status.summary.fine", { fine: 3, total: 3 }));
+  expect(cells[2]).toBe("1" + text("status.summary.attention", { attention: 1, total: 2 }));
   expect(
     part(en["overview.attention"]).getByText(text("overview.attention.failingTenants", { count: 1, environment: "uat", project: "Loja do Bairro" })),
   ).toBeTruthy();
@@ -357,7 +370,7 @@ test("the version of an environment is one when every component runs the same, o
   service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [dev, uat, old] }] } } });
   open();
   const loja = await projectBlock("Loja do Bairro");
-  const version = (row: number) => within(loja.getAllByRole("row")[row]).getAllByRole("cell")[1].textContent;
+  const version = (row: number) => said(cards(loja)[row - 1], en["overview.column.version"]).textContent;
   expect(version(1)).toBe(text("version.mixed", { count: 2 }));
   expect(version(2)).toBe("1.4.0");
   expect(version(4)).toBe(en["version.none"]);
