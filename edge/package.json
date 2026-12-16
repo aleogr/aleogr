@@ -1,0 +1,8 @@
+{
+  "name": "console-edge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -43,6 +43,7 @@ is agreed with the operator first and then recorded here.
 | 13 | **A single Cloud Run service** serves the screen and the API, in its own cloud project. DNS at Cloudflare. | One deployment, free tier, a container that runs the same on any cloud. The console's first environment is assembled by hand, with guidance. |
 | 14 | **Minimum cost.** A shared platform with one database instance split among the environments that choose it, stopped when unused. | With the templates, `dev` and `uat` use the shared one and `prd` has its own. |
 | 15 | **Names and the shared platform are redesigned without looking at what exists.** | Only afterwards compare: if the current shared platform fits, adopt it; if not, recreate it. |
+| 55 | **`aleogr.dev` reaches the service through a Cloudflare Worker.** | Chosen by the operator among the ways in [facts.md](facts.md): it is the one whose free amount is written by the vendor (100 thousand requests a day), and the vendor warns of no slowness in it. The load balancer costs about US$ 18 a month; Cloud Run domain mapping is in preview, with a warning of latency and no stated price; Firebase Hosting needs billing and lets only one cookie through. The Worker only changes where a visit goes; it lives in `edge/`. The address the cloud gave the service stays open: the Worker reaches the service through it. |
 | 16 | **First delivery: login and a read-only dashboard.** | The simplest option. Proves login, connections and hosting without writing anywhere. |
 
 ## What the console shows

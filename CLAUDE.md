@@ -58,6 +58,7 @@ CLAUDE.md        these agreements
 docs/            the design: decisions, naming, project file schema
 web/             the screen: public presentation + the console (TypeScript, React)
 api/             the service behind it, organized by families (Go)
+edge/            the door at the domain: a Worker in front of the service (JavaScript)
 .github/         composite actions and reusable workflows
 .devcontainer/   devcontainer features distributed to projects
 ```
