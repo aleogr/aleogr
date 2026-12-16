@@ -20,6 +20,7 @@ so the dashboard shows it as Not managed and never touches it.
 | Identity that publishes | `console-deploy` | May only send images to `console`, update services and run them as `console-run` |
 | Secret (Secret Manager) | `console-session-key` | Signs the sessions and seals what the browser keeps of the connections; drawn at random, never seen by anyone |
 | Trust in GitHub (Workload Identity Federation) | pool `github`, provider `aleogr` | Accepts only this repository, only on `main` |
+| Door at the domain (Cloudflare Worker) | `console` | At Cloudflare, not in the cloud project: receives every visit to `aleogr.dev` and hands it to the service. See "The door at the domain" |
 
 Services turned on in the project: Cloud Run, Artifact Registry, Secret
 Manager, IAM Credentials, Security Token Service.
@@ -128,8 +129,9 @@ Done by the operator once (roadmap step 1.31). It costs nothing.
 
 5. Sign in again: the console opens.
 
-When the console's address changes (roadmap step 1.25), the new redirect
-address is added to the client and `PUBLIC_URL` is changed.
+When the console's address changes, the new redirect address is added to the
+client and `PUBLIC_URL` is changed. This was done in roadmap step 1.25: see
+"The door at the domain".
 
 ## The connection with GitHub
 
@@ -180,8 +182,8 @@ amount was shown on any of the vendor's screens.
    "All repositories", so a new repository shows without another step; with
    "Only select repositories", only the chosen ones show.
 
-When the console's address changes (roadmap step 1.25), the new return
-address is added to the app.
+When the console's address changes, the new return address is added to the
+app. This was done in roadmap step 1.25: see "The door at the domain".
 
 ### What the live check saw
 
@@ -264,8 +266,8 @@ reading hid the other regions of that kind, and what a scheduled job sends
 (body and header values) came among its other properties. Both fixes are
 covered by tests; they were not seen again on the hosted console.
 
-When the console's address changes (roadmap step 1.25), the new return
-address is added to the client.
+When the console's address changes, the new return address is added to the
+client. This was done in roadmap step 1.25: see "The door at the domain".
 
 ## The billing export
 
@@ -389,6 +391,70 @@ under the domain, made by the previous platform, came as "other": an address
 is now an address at any level, and a deeper one says so. And the vendor
 answers a token that is not valid differently on each route; one of the three
 was read as a refusal instead of an ended connection.
+
+## The door at the domain
+
+The console answers at `aleogr.dev` through a Cloudflare Worker placed in
+front of the service (decision 55; the code is in [`edge/`](../edge/README.md)).
+It was assembled by hand in roadmap step 1.25, on the Free plan, at no cost.
+The address the cloud gave the service stays open: the Worker needs it.
+
+At Cloudflare, in the account (not inside the zone), under Workers & Pages:
+
+1. Create a Worker named `console` from the "Hello World" start.
+2. In its settings, add a variable of type Text named `ORIGIN`, holding the
+   host of the service with no `https://` and no path
+   (`console-123456789012.us-central1.run.app` in the example).
+3. Open the editor on the latest version (adding the variable makes a new
+   one; an older version opens read-only), replace the code with
+   `edge/worker.js` and deploy.
+4. Under Domains, add a domain with the subdomain left empty, so that it is
+   the domain itself. Cloudflare creates the DNS record and the certificate.
+   The domain had no address record of its own before; had there been one, it
+   would have to be removed first, with the operator's yes.
+
+Then the new address is told to whoever sends the browser back:
+
+5. At the Google client (one client serves the sign-in and the connection
+   with Google Cloud), add the redirect addresses
+   `https://aleogr.dev/api/auth/callback` and
+   `https://aleogr.dev/api/connections/gcp/callback`.
+6. At the GitHub App, add the return address
+   `https://aleogr.dev/api/connections/github/callback`.
+7. Change the service's own address:
+
+   ```sh
+   gcloud run services update console --region=us-central1 --project="$P" \
+     --update-env-vars="PUBLIC_URL=https://aleogr.dev"
+   ```
+
+8. Sign in at the new address and connect GitHub and Google Cloud again:
+   those two connections live in cookies of the browser, which belong to one
+   address. The connection with Cloudflare is a secret of the service and
+   needs nothing.
+
+The old return addresses were kept at both vendors. Signing in at the address
+the cloud gave is expected to fail, since the service now sends the browser
+back to `aleogr.dev`; this was not tried.
+
+### What the live check saw
+
+Checked on 15 December 2026 (roadmap step 1.25):
+
+- The Worker's own preview address showed the public presentation, so the
+  service accepts visits that come from a Worker.
+- Adding the domain itself as a custom domain was offered on the Free plan.
+- `aleogr.dev` opened the public presentation in the browser with no
+  certificate warning; `/api/health` answered 200 and `/api/session` 401
+  without a session.
+- The sign-in at `aleogr.dev` worked and landed on the Overview.
+- GitHub and Google Cloud were connected again at the new address; the
+  Connections screen showed 3 of 3 connected.
+- The Overview showed the same real state as before, read through the door.
+
+Not seen: the speed compared with the direct address, the daily limit being
+reached, and the sign-in failing at the old address. Plain `http://` is
+answered without a redirect to `https://`; browsers force HTTPS on `.dev`.
 
 ## The Connections screen
 
@@ -616,5 +682,5 @@ again, and the warning, which shows only when a connection is down.
 ## Not done yet
 
 - Cleaning old images automatically (a cleanup policy on the image store).
-- `aleogr.dev` pointing at the service (roadmap step 1.25); until then the
-  service answers at the address the vendor gave it.
+- Publishing the door from the repository: the Worker is pasted by hand, so
+  the copy at Cloudflare can drift from `edge/worker.js`.
