@@ -230,6 +230,50 @@ environment in the cloud is "Initialize", on each environment, afterwards.
 | 5 | Review | Four parts (project, repository, components, environments), each with "Change", which leads back to its step. |
 | 6 | Confirm | The "Before it starts" piece: what the console will do, where and at what cost; the access it needs and has now; what this task does not do; a link to see the project file as it will be written. |
 
+### 15. Tasks
+
+Approved by the operator on 16 December 2026, from a sketch. It answers "what
+is the console doing, and what has it done?".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Now | A summary sentence ("Tasks that need you: 2 · running: 5") and one line per task that is running or that stopped and needs the operator. The stopped ones come first. With nothing to show it becomes a single line, "Nothing is running and nothing needs you"; before the first task ever, a line saying what starts a task. |
+| 2 | History | What ended, newest first: task, where (project and environment), result, when it started and how long it took. Absent before the first task. |
+
+A line of "Now" (always a line, even with one task; cards did not scale):
+
+- State, centered in the height of the line: "Running", or "Stopped" with the
+  button "Continue" under it, the word centered over the button. A stopped
+  line carries a strip in the warning color at its edge.
+- Task: its name and where ("Initialize uat · Loja do Bairro"), a link to the
+  Task screen; when stopped, the reason in one sentence; under it, when it
+  started or stopped.
+- Progress: one segment per step, and "Step 4 of 9" with the name of the step.
+
+History:
+
+- Results are "Done" and "Stopped · left as is". Nothing is undone by itself
+  (see `families.md`).
+- Two filters, each a list that opens: "Project" and "Result". A button per
+  project was dropped: it does not scale.
+- The table shows the newest tasks, says how many of how many, and offers
+  "Show older".
+
+The frame: while a task runs or needs the operator, the top bar shows it on
+every screen, to the left of the reading time: "2 need you" (warning color) and
+"5 tasks running". Each leads to Tasks.
+
+Narrow: the form changes by the width of the screen area, not of the window,
+so it changes while the side navigation is still open. A line of "Now" keeps
+the state on the left, beside the task, with the progress under the task. The
+History table becomes lines: task and result on top, place and date under
+them; how long it took shows only on the Task screen.
+
+Explanations (what a task is; where the history is kept) are tips beside the
+titles of the parts.
+
 ### 3. Overview
 
 Approved by the operator. It answers "is everything fine?" and "what needs
