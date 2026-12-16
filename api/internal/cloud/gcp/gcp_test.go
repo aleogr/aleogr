@@ -113,13 +113,16 @@ func TestTheOperatorIsAskedOnlyForTheSmallestAccess(t *testing.T) {
 	}
 }
 
+// A project whose deletion was asked stays listed by the vendor for 30 days.
+// It no longer exists for the console, so it is left out.
 func TestBoxesAreListedWithTheirLabels(t *testing.T) {
 	v := gcptest.New(t)
 	v.Data["/cloudresourcemanager.googleapis.com/v3/projects:search"] = map[string]any{"nextPageToken": "2", "projects": []any{
 		map[string]any{"name": "projects/111", "projectId": box, "displayName": "loja uat", "parent": "folders/9", "state": "ACTIVE",
 			"labels": map[string]any{"aleogr-managed": "true", "aleogr-project": "loja", "aleogr-environment": "uat"}}}}
 	v.Data["/cloudresourcemanager.googleapis.com/v3/projects:search?pageToken=2"] = map[string]any{"projects": []any{
-		map[string]any{"name": "projects/222", "projectId": "by-hand", "parent": "organizations/5", "state": "DELETE_REQUESTED"}}}
+		map[string]any{"name": "projects/222", "projectId": "by-hand", "parent": "organizations/5", "state": "ACTIVE"},
+		map[string]any{"name": "projects/333", "projectId": "gone", "parent": "organizations/5", "state": "DELETE_REQUESTED"}}}
 	boxes, err := client(v).Boxes(ctx, lent(v))
 	if err != nil || len(boxes) != 2 {
 		t.Fatalf("got %+v, %v", boxes, err)
@@ -129,7 +132,7 @@ func TestBoxesAreListedWithTheirLabels(t *testing.T) {
 		a.Labels["aleogr-environment"] != "uat" || !strings.Contains(a.Link, box) || a.ReadAt.IsZero() || !json.Valid(a.Properties) {
 		t.Errorf("the managed box: %+v", a)
 	}
-	if b.ID != "by-hand" || b.Name != "by-hand" || b.Managed || b.Status != cloud.Stopped || b.Labels == nil {
+	if b.ID != "by-hand" || b.Name != "by-hand" || b.Managed || b.Status != cloud.Fine || b.Labels == nil {
 		t.Errorf("the box made outside: %+v", b)
 	}
 }

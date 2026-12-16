@@ -182,7 +182,7 @@ was shown on any screen.
 | After being added as a test user | A warning "Google hasn't verified this app", with "Continue"; then the consent with one box for each scope |
 | Where the readings are counted | In the project that owns the OAuth client: each API read has to be turned on there, or the vendor refuses with "has not been used in project ... or it is disabled". Turning an API on showed no amount |
 | The API in the project that is read | Also has to be on there: where it is not, that part comes as "turned off" and the rest is read |
-| A project whose deletion was asked | Is still listed, with the state `DELETE_REQUESTED`; most readings in it are refused, yet its Cloud SQL instances were still listed |
+| A project whose deletion was asked | Is still listed for 30 days, with the state `DELETE_REQUESTED`; most readings in it are refused, yet its Cloud SQL instances were still listed. The console leaves it out |
 | A region the account may not use | Cloud Run refused one region for jobs ("Permission denied on 'locations/...'") and answered the others |
 
 #### Read in the documentation for step 1.13

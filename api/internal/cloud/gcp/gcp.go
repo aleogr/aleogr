@@ -228,7 +228,7 @@ func (g *GCP) Reach(ctx context.Context, access family.Access) (family.Reach, er
 	return reach, nil
 }
 
-// Boxes lists every project the access sees.
+// Boxes lists every project the access sees, except the ones being deleted.
 func (g *GCP) Boxes(ctx context.Context, access family.Access) ([]cloud.Box, error) {
 	raws, _, err := g.list(ctx, access.Token, g.at(hostProjects)+"/v3/projects:search", "projects", "pageSize", "500")
 	if err != nil {
@@ -248,12 +248,14 @@ func (g *GCP) Boxes(ctx context.Context, access family.Access) ([]cloud.Box, err
 		if err := json.Unmarshal(raw, &p); err != nil || p.ID == "" {
 			return nil, &family.Error{Kind: family.Unavailable, Detail: "a project could not be read"}
 		}
+		// The vendor keeps listing a project for 30 days after its deletion
+		// was asked. It no longer exists for the console.
+		if p.State == "DELETE_REQUESTED" {
+			continue
+		}
 		status := cloud.Unknown
-		switch p.State {
-		case "ACTIVE":
+		if p.State == "ACTIVE" {
 			status = cloud.Fine
-		case "DELETE_REQUESTED":
-			status = cloud.Stopped
 		}
 		if p.Name == "" {
 			p.Name = p.ID
