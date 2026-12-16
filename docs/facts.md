@@ -1,7 +1,7 @@
 # Checked facts
 
 What deliveries 1 and 2 depend on, checked against the vendor's own
-documentation (roadmap steps 1.2, 2.1 and 2.12). Each fact has its source. Checked
+documentation (roadmap steps 1.2, 2.1, 2.4 and 2.12). Each fact has its source. Checked
 on 2026-12-15, and on 2026-12-16 for delivery 2; prices and limits change, so
 a fact is checked again before money depends on it.
 
@@ -476,6 +476,56 @@ again with the read scopes.
 | Publish a Worker | Account, "Workers Scripts Write"; the smallest set that works is **not confirmed** | [Token templates](https://developers.cloudflare.com/fundamentals/api/reference/template/) |
 | Publish a Pages site | Account, "Cloudflare Pages", "Edit" | [Direct Upload in CI](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) |
 
+## What the write contracts depend on (roadmap step 2.4)
+
+Read on the vendors' pages on 2026-12-16, by a helper; each line names the
+page it came from.
+
+### Cloudflare: the door by program
+
+| Fact | Value | Source |
+|---|---|---|
+| Access application | Created, changed and deleted by API; its addresses go in `destinations`; up to 50 addresses per application | [Applications](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/), [Account limits](https://developers.cloudflare.com/cloudflare-one/account-limits/) |
+| Reusable policy | Created, changed and deleted by API, with a rule per e-mail; "reuse policies across multiple applications"; it must be taken off every application before it is deleted | [Policies](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/create/), [Policy management](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/policy-management/) |
+| Permission for policies | "Access: Policies Write", or "Access: Apps and Policies Write" | same |
+| Permission for applications | **Not confirmed**: the application pages list none. "Access: Apps and Policies Write" exists for an account and for a zone | [Permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) |
+| Users and seats | Listed by API, with the seat of each; a seat is freed by API: "Removes a user from a Zero Trust seat when both `access_seat` and `gateway_seat` are set to false". Permission "Access: Users Write" | [Users](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/users/methods/list/), [Seats](https://developers.cloudflare.com/api/resources/zero_trust/subresources/seats/methods/edit/) |
+| When a seat is taken and freed | A user takes a seat at the first sign-in and keeps it until removed; "If a user is removed but authenticates later, they will consume a seat again"; inactive users are not removed by default, and an automatic removal after one month to one year can be switched on | [Seat management](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/seat-management/) |
+| Tags of an application | "up to 25 custom tags", each "up to 35 alphanumeric characters"; a tag is created first, then given. Whether tags are in the Free plan: **not confirmed** | [Tags](https://developers.cloudflare.com/learning-paths/clientless-access/customize-ux/tags/) |
+| Worker | Uploaded and deleted by API; a custom domain is attached and detached by API ("Attaches a domain that routes traffic to a Worker"). Permission "Workers Scripts Write", of the account | [Scripts](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/), [Domains](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/) |
+| Tags of a Worker | The upload takes `tags`, "List of strings to use as tags for this Worker". Their limits and reading them back: **not confirmed** | same |
+| One Worker, many addresses | "You can add multiple Custom Domains"; "Custom Domains do not support wildcard DNS records" | [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
+| Limits | 100 Workers per account on the Free plan; 100 custom domains per zone; 500 applications and 500 reusable policies, not split by plan | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Account limits](https://developers.cloudflare.com/cloudflare-one/account-limits/) |
+| What a detached custom domain leaves | Its certificate is not removed by itself; what happens to the DNS record is **not confirmed** | [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
+
+Seen live when the test of step 2.1 was cleaned: removing the one test user
+left the user list empty, although the page above says the record stays as
+inactive.
+
+### Google Cloud: what carries a label and what does not
+
+| Fact | Value | Source |
+|---|---|---|
+| Workload identity pool and provider | Created and deleted with the scope `iam`, narrower than the full access. No labels; each has a description. The identifier has 4 to 32 characters | [Pools](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools/create), [Providers](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools.providers) |
+| A deleted pool or provider | "You can undelete a pool for 30 days"; until then "you cannot reuse its name" | [Manage pools and providers](https://docs.cloud.google.com/iam/docs/manage-workload-identity-pools-providers) |
+| How many pools per project | **Not confirmed** | — |
+| Service account | Created and deleted with the scope `iam`. No labels: only a display name and a description of up to 256 bytes. The identifier has 6 to 30 characters. Removed for good 30 days after deletion; the same name can be made again and is "a separate identity" | [Service accounts](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts), [Delete and undelete](https://docs.cloud.google.com/iam/docs/service-accounts-delete-undelete) |
+| Who may call a Cloud Run service | Set only with `cloud-platform` | [setIamPolicy](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/setIamPolicy) |
+| Labels | Cloud Run services and jobs take them. Up to 64 per resource; keys of 1 to 63 characters, values up to 63; lowercase letters, digits and dashes are accepted everywhere | [Labels overview](https://docs.cloud.google.com/resource-manager/docs/labels-overview), [Projects](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects) |
+| Cloud Scheduler job | No labels; the only free text is `description` | [Jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs) |
+| A service that only serves files | Two documented ways: a ready-made base with Nginx ("The Static runtime only serves static files"), deployed with a `beta` command; or the public `nginx` image with a bucket mounted, where "each file read by Cloud Run translates to a Cloud Storage API call" and the mount "can slightly increase" the cold start | [Static runtime](https://docs.cloud.google.com/docs/buildpacks/static), [Cloud Storage volume mounts](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts) |
+
+Which of the two ways the small service of decision 57 uses, or an image of
+our own with the files inside, is chosen in step 2.8, with the workflows that
+build a project.
+
+### GitHub: creating a repository
+
+A GitHub App acting for the operator can create a repository for them
+(`POST /user/repos`) with "Repository creation" (write), and from a template
+with that and "Contents" (read)
+([Repositories](https://docs.github.com/en/rest/repos/repos)).
+
 ## Closing a project address with a guest list (roadmap step 2.1)
 
 Tested live on 2026-12-16 with one small closed service, one test Worker and
@@ -559,7 +609,8 @@ addresses. The Worker does not check the guest token itself; Google does.
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
 | Whether a GitHub App reaches a repository it has just created | A free test in step 2.14 |
-| What happens to an open page when the 24-hour guest session ends; whether removing a user frees a seat of the 50 | Step 2.9 |
+| What happens to an open page when the 24-hour guest session ends | Step 2.9 |
+| Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
 | One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |

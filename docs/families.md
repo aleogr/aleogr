@@ -1,14 +1,16 @@
 # Family contracts
 
 What the console asks of each family, whatever the vendor (decision 10). This
-is the **reading part**, enough for delivery 1. The writing part is added in
-delivery 2 (roadmap step 2.4).
+file has the **reading part**, built in delivery 1, and the **writing part**,
+for delivery 2 (roadmap step 2.4): what the console may create and change.
+What it may remove is written with delivery 3.
 
 A contract is on paper here: what is asked and what comes back, in plain
 words. The code follows it. Before each contract was closed, it was checked
 against how AWS would fit, so that it is not born shaped like the first vendor.
 
-Status: approved by the operator.
+Status: approved by the operator, the reading part in delivery 1 and the
+writing part in roadmap step 2.4.
 
 ## What every family has in common
 
@@ -78,10 +80,11 @@ when the representative can fill it.
 
 ### Reading only
 
-In delivery 1 no contract has an operation that creates, changes or removes.
-Where the vendor cannot limit the access to reading (see
-[facts.md](facts.md)), reading only is guaranteed by the representative having
-no such operation and by tests.
+Every operation above this line and in the three family sections that follow
+only reads. Where the vendor cannot limit the access to reading (see
+[facts.md](facts.md)), reading only is guaranteed by the reading operations
+having no way to write and by tests. The operations that write are apart, in
+"The writing part".
 
 ## Repository family
 
@@ -233,6 +236,192 @@ representative and not "read the comment". A Route 53 representative would
 keep its mark elsewhere (for example a companion text record) and still answer
 yes or no. There is no proxy: that is why proxy is a declared ability.
 
+## The writing part
+
+For delivery 2. It adds operations to the three families above and one
+family, the door.
+
+### What every write has in common
+
+| Rule | Meaning |
+|---|---|
+| Only inside a task | A write never happens while a screen is read. It is one step of a task the operator started (roadmap step 2.3), and the task shows it as it happens |
+| Said before | Before a task starts, the console shows everything it will create or change, where, and what it costs. Anything with a cost waits for the operator's yes (hard rule) |
+| Everything has an owner | Each item belongs to the console itself, to one environment of one project, or to the shared platform. It is created in the owner's place (its box, its repository, its address) and carries the owner's mark from the moment it is born. Nothing is created loose |
+| Marked at birth | The mark goes in the same call that creates the item, where the vendor allows; otherwise in the very next step, and the task is not done until the mark is read back |
+| Never the unmarked | An operation that changes takes only an item the representative answers "managed" for. On anything else it stops with "made outside" and changes nothing |
+| Safe to repeat | Asked twice, a create does not make two. If the item exists and is the console's, the operation goes on from what is there; if it exists and is not, it stops with "made outside" |
+| No undoing by itself | A task that fails stops where it is and shows what it made. Running it again continues. Nothing is removed automatically: removals belong to delivery 3 and each asks for confirmation |
+| The smallest access | Each operation says which access it needs. The connection is raised to it only when a task needs it (step 2.14), and the Connections screen says which access is held |
+| Comes back as it is read | A write answers with the item as the reading part describes it, read again from the vendor, not as it was asked |
+| Secrets go one way | A secret value may be written by the console and is never read back, shown or kept in the notebook |
+
+**The mark where there are no labels.** Some items cannot carry labels. There
+the mark is the same sentence as on a DNS record, in the item's description:
+
+```
+aleogr-managed project=loja environment=uat component=api
+```
+
+Two more errors, in common words, besides those of the reading part:
+
+| Error | Meaning |
+|---|---|
+| Made outside | The item exists and does not carry the mark; nothing was changed |
+| Limit reached | The vendor's quota or plan does not allow one more |
+
+The only removals in delivery 2 are taking a guest off a list and what a
+change needs to replace (an old version of a secret is disabled, not deleted).
+
+### Repository family, writing
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| Create a repository | Owner, name, visibility, description, topics, settings; optionally a template | The repository |
+| Write files to the main line | Only on a repository with no history yet: the project file and the first files | The point in history written |
+| Propose a change | Files to add or change, a title and a text | A pull request; the operator merges it, never the console |
+| Set a variable for the automation (a declared ability) | Name and value | The name |
+| Set a secret for the automation (a declared ability) | Name and value; never read back | The name |
+
+- **Managed** stays "has a project file": a repository is the console's from
+  the commit that brings the file.
+- **After the first files**, every change to the project file or to the
+  workflows goes by a pull request (decision 33 keeps versions out of the
+  file, so promoting does not need one).
+- **Access (`github`)**: the same GitHub App, with permissions added and
+  approved by the operator: "Repository creation" to create, "Contents" to
+  write, "Workflows" for files under `.github/workflows`, "Pull requests",
+  and "Variables" and "Secrets". "Administration" is not asked in delivery 2;
+  protecting the main line needs it and waits.
+- **Not confirmed**: whether the app reaches a repository it has just created
+  when it is not installed on all repositories; a free test in step 2.14.
+
+**How AWS would fit (CodeCommit).** Creating a repository, writing files and
+proposing a change fit: it has pull requests. It has no templates, no topics
+and no settings like these: a representative fills what it has and says what
+it left out. Variables and secrets for the automation live in another service
+there, which is why they are a declared ability.
+
+### Cloud family, writing
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| Create a box | Its name, its labels, where it sits in the hierarchy, and who pays | The box, ready to receive the kinds of resource the task will make |
+| Create or change a service | Box, name, region, labels, the image and its version, variables, references to secrets, whether it is open or closed | The service |
+| Create or change a job | The same, without address | The job |
+| Create or change the schedule of a job | The job, when, the time zone | The scheduled job |
+| Put a version to run | A service or job, and the version | The service or job, with the version running |
+| Run a job now | The job | The run and its result |
+| Create a secret, add a version to it | Box, name, labels; the value | The secret, never the value |
+| Create an image registry | Box, name, region, labels | The registry |
+| Create a storage bucket | Box, name, region, labels, how long objects are kept | The bucket |
+| Let one door into a closed service | The service, and what the door shows to prove itself (who signs it and for whom) | What the door must present to get in |
+| Create a database instance | Box, name, region, size, labels | The instance; always with its cost approved before |
+| Start or stop a database instance | The instance | The instance |
+| Create a database and its user in an instance | Instance, names | The database; the password goes straight into a secret of the environment's box |
+| Create a spending alert | Box, amount | The alert |
+
+- **A static site** (decision 57) is asked as a static site. `gcp` has no free
+  place of its own for one, so its representative makes a small service that
+  only hands out the files, and answers "service" with the vendor's kind
+  beside it; the console knows it is a site from the project file.
+- **Closed is the default.** A service is born closed and is opened only when
+  the project file says the component or the environment is open.
+- **Never kept awake.** A service is created with no instance kept running
+  while idle ([facts.md](facts.md)): that is what keeps a sleeping
+  environment free.
+- **Letting one door in (`gcp`)**: a workload identity pool with one provider
+  that trusts the door's tokens, and a service account that can only call that
+  service (decision 56). These three carry no labels: the pool and the account
+  carry the mark in their description.
+- **Scheduled jobs (`gcp`)** carry no labels either: the mark goes in the
+  description. This settles what the reading part left open.
+- **Names taken for 30 days (`gcp`)**: a removed box, pool or provider keeps
+  its name for 30 days. Boxes already carry a random suffix (decision 21);
+  pools and providers are named after the box, so they inherit it.
+- **Access (`gcp`)**: borrowed for the task, by the narrowest scope each call
+  accepts: `cloudplatformprojects` for a box, `cloud-billing` to tie it to who
+  pays, `service.management` to switch a service on, `iam` for the pool, the
+  provider and the service account, `sqlservice.admin` for the database,
+  `cloud-scheduler` for schedules. Services, jobs, secrets, registries and who
+  may call a service accept only `cloud-platform`, the full access: it is
+  asked when a task needs it and given back when the task ends, by ending the
+  connection and connecting again with the reading scopes.
+
+**How AWS would fit.** Creating an account inside the organization is the
+create-a-box; it is slower and closing one takes 90 days, so the suffix and
+"safe to repeat" matter even more. Services and jobs map to more than one
+product; the representative picks and says which. "Let one door in" fits as a
+role the door assumes with its signed token, the same shape as here. A
+database instance, a bucket, a secret and a spending alert all exist under
+other names. Tags can be given at creation for most kinds, not all: that is
+why "marked at birth" allows the next step.
+
+### DNS family, writing
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| Create a record | Name, type, content, how long it may be cached, proxy where there is one, and the owner | The record, with the mark |
+| Change a record | A managed record and the new content | The record |
+
+- The mark is written with the record (for `cloudflare`, its comment).
+- The record of an address that has a door is made by the door, not here; the
+  DNS family writes the records that have none, such as a proof of domain.
+- **Access (`cloudflare`)**: a second token, "DNS Write" for the one domain,
+  made by the operator and kept in the secret store like the first.
+
+**How AWS would fit (Route 53).** Creating and changing records fit; there
+they are one operation that says "make it so". The mark lives elsewhere, as
+said in the reading part.
+
+### Door family
+
+New in delivery 2. The door is what stands in front of an address: it sends
+each visit to the right service and, when the address is closed, lets only
+the guests through (decisions 55 and 56).
+
+Representative built first: `cloudflare`.
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| List the doors | — | For each: its addresses, where each one leads, open or closed, how many guests, managed or not |
+| Read one door | The door | The same, with every other property |
+| Open a door for an address | The address, the service it leads to, the paths that lead to other services, open or closed, the owner | The door, and what it shows to prove itself to a closed service |
+| Change where a door leads | A managed door and the new destinations | The door |
+| Read a guest list | The address | The guests, and since when |
+| Put a guest on a list | The address, the guest's e-mail | The list |
+| Take a guest off a list | The address, the guest's e-mail | The list; the guest's seat is freed when no other list has them |
+| Read the seats | — | How many are used and how many the plan has |
+
+- **A guest list** belongs to an address: the list of an environment covers
+  every address of it, and each tenant address has its own beside it
+  (decision 47). Lists live at the door's vendor, never in a file.
+- **A guest's e-mail** is personal data of someone else: it is shown only on
+  the list's own screen, never in the notebook, a log or a repository.
+- **Components by path** (decision 28) are destinations of the same door.
+- **Door (`cloudflare`)**: a Worker with the address as its custom domain,
+  which also makes the DNS record and the certificate; an Access application
+  for the address and a policy with the guests' e-mails. A Worker may have
+  many addresses and an application up to 50, so one door can serve a whole
+  environment; how many doors an environment has is decided on paper before
+  the first one is built (step 2.7).
+- **Managed (`cloudflare`)**: the Worker and the application each carry a tag.
+  Tags of an application take only letters and digits, up to 35; the exact
+  tags and how the owner is written are settled by the first free creation.
+- **Limits (`cloudflare`, free plans)**: 50 guests in all, 100 Workers, 100
+  custom domains per domain, 500 applications and 500 policies.
+- **Access (`cloudflare`)**: a token made by the operator, kept in the secret
+  store: "Workers Scripts Write", "Access: Apps and Policies Write" and
+  "Access: Users Write". Whether these three are enough is checked by the
+  first free creation.
+
+**How AWS would fit.** A distribution in front of the service with a function
+at the edge is the door; the guest list would live in a user directory of its
+own, which has a free amount and then a price per guest: the seats and their
+cost stay something the representative declares. A load balancer that signs
+visitors in exists too, with a fixed monthly cost, which is why the contract
+asks for a door and not for a kind of product.
+
 ## Stated from memory about AWS
 
 The AWS side of these checks was done from memory, which is enough to shape
@@ -244,3 +433,9 @@ documentation when an AWS representative is built:
 3. A Route 53 record has no comment or tag of its own.
 4. Reading costs on AWS is charged per call.
 5. Access on AWS is given by assuming a role, with no consent screen.
+6. CodeCommit has pull requests and has no templates or topics.
+7. Closing an AWS account takes 90 days; not every kind of resource accepts
+   tags in the call that creates it.
+8. A role can be assumed with a token signed by an outside issuer.
+9. A user directory for guests has a free amount and then a price per guest;
+   a load balancer that signs visitors in has a fixed monthly cost.
