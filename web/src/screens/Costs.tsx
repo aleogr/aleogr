@@ -19,6 +19,8 @@ export type CostsAnswer = {
   from?: string;
   to?: string;
   countedUntil?: string;
+  // Up to when the vendor has counted, in any month.
+  lastCounted?: string;
   projects?: ProjectCost[];
   platform?: BoxCost[];
   mislabelled?: BoxCost[];
@@ -180,8 +182,22 @@ export function Costs({ search = "", turn = 0, today = new Date() }: { search?: 
     </td>
   );
 
-  const nowTitle = t(current ? "costs.month.soFar" : "costs.month.whole", { month: monthName(month) });
-  const beforeTitle = t("costs.month.whole", { month: monthName(monthMoved(month, -1)) });
+  // A past month is whole only when the vendor has counted up to its end.
+  // The vendor fills the export in late, and by order of time: until it
+  // gets there, the column says up to which day it goes.
+  const last = now.lastCounted ?? before.lastCounted;
+  const whole = (a: CostsAnswer) => Boolean(last && a.to && new Date(last) >= new Date(a.to));
+  const day = (value: string) =>
+    new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
+  const past = (a: CostsAnswer, m: string) => {
+    if (whole(a)) return t("costs.month.whole", { month: monthName(m) });
+    return a.countedUntil
+      ? t("costs.month.upTo", { month: monthName(m), day: day(a.countedUntil) })
+      : t("costs.month.none", { month: monthName(m) });
+  };
+  const nowTitle = current ? t("costs.month.soFar", { month: monthName(month) }) : past(now, month);
+  const beforeTitle = past(before, monthMoved(month, -1));
+  const partial = (!current && !whole(now)) || !whole(before);
   const later = monthMoved(month, 1);
 
   const table = (id: string, title: string, first: string, rows: Line[], total: string | null) => (
@@ -241,6 +257,11 @@ export function Costs({ search = "", turn = 0, today = new Date() }: { search?: 
         {now.countedUntil ? t("costs.counted", { when: moment(now.countedUntil) }) : t("costs.notCounted")}
       </p>
       <p className="costs-note">{t("costs.delay")}</p>
+      {partial && (
+        <p className="costs-partial" role="alert">
+          {last ? t("costs.partial", { when: moment(last) }) : t("costs.partial.none")}
+        </p>
+      )}
       <nav className="costs-months" aria-label={t("costs.months")}>
         <a href={`${COSTS_PATH}?month=${monthMoved(month, -1)}`}>{t("costs.earlier")}</a>
         {!current && <a href={later >= thisMonth ? COSTS_PATH : `${COSTS_PATH}?month=${later}`}>{t("costs.later")}</a>}

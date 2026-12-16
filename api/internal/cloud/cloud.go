@@ -119,5 +119,9 @@ type Costs struct {
 	// CountedUntil is the end of the last usage the vendor has counted in
 	// the period; zero when it has counted nothing.
 	CountedUntil time.Time `json:"countedUntil"`
-	ReadAt       time.Time `json:"readAt"`
+	// LastCounted is the end of the last usage the vendor has counted in
+	// any period; zero when it has counted nothing at all. A period that
+	// ends after it is not whole yet.
+	LastCounted time.Time `json:"lastCounted"`
+	ReadAt      time.Time `json:"readAt"`
 }

@@ -80,7 +80,10 @@ type costsAnswer struct {
 	From         *time.Time `json:"from,omitempty"`
 	To           *time.Time `json:"to,omitempty"` // not included
 	CountedUntil *time.Time `json:"countedUntil,omitempty"`
-	Delay        string     `json:"delay,omitempty"`
+	// LastCounted: up to when the vendor has counted, in any month. A
+	// month that ends after it is not whole yet.
+	LastCounted *time.Time `json:"lastCounted,omitempty"`
+	Delay       string     `json:"delay,omitempty"`
 
 	Projects []projectCost `json:"projects,omitzero"`
 	// Platform is the shared platform: a cost of its own, not split among
@@ -141,6 +144,9 @@ func groupCosts(boxes []cloud.Box, spent cloud.Costs, at time.Time) costsAnswer 
 		Projects: []projectCost{}, Platform: []boxCost{}, Mislabelled: []boxCost{}, NotManaged: []boxCost{}, Other: []boxCost{}}
 	if !spent.CountedUntil.IsZero() {
 		answer.CountedUntil = &spent.CountedUntil
+	}
+	if !spent.LastCounted.IsZero() {
+		answer.LastCounted = &spent.LastCounted
 	}
 	total, byBox := purse{}, map[string]purse{}
 	for _, item := range spent.Items {

@@ -58,13 +58,17 @@ func TestCostsOfAPeriodComeByBoxAndCurrency(t *testing.T) {
 	if until := march.Add(41 * time.Hour); !got.CountedUntil.Equal(until) {
 		t.Errorf("counted until %v, want %v", got.CountedUntil, until)
 	}
+	// The export goes further than the period: up to the first hour of April.
+	if last := april.Add(time.Hour); !got.LastCounted.Equal(last) {
+		t.Errorf("last counted %v, want %v", got.LastCounted, last)
+	}
 	if got.ReadAt.IsZero() {
 		t.Error("the answer does not say when it was read")
 	}
 	// The fake does not run SQL: the bounds of the period are pinned here,
 	// and the rest of the question is only proved on the real export.
 	sql, _ := v.Questions[0]["query"].(string)
-	for _, part := range []string{"usage_start_time >= @from", "usage_start_time < @to", "GROUP BY box, currency"} {
+	for _, part := range []string{"usage_start_time >= @from", "usage_start_time < @to", "GROUP BY box, currency", "UNION ALL", "MAX(usage_end_time)) FROM `"} {
 		if !strings.Contains(sql, part) {
 			t.Errorf("the question lacks %q: %s", part, sql)
 		}
@@ -78,7 +82,7 @@ func TestCostsOfAPeriodComeByBoxAndCurrency(t *testing.T) {
 func TestAMonthWithNothingSpentIsEmptyNotAnError(t *testing.T) {
 	v := gcptest.New(t)
 	got, err := client(v).Costs(ctx, lent(v), march, april)
-	if err != nil || len(got.Items) != 0 || !got.CountedUntil.IsZero() {
+	if err != nil || len(got.Items) != 0 || !got.CountedUntil.IsZero() || !got.LastCounted.IsZero() {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
