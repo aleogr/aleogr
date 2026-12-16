@@ -205,26 +205,7 @@ export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?
         {explained.length === 0 ? (
           <p className="resource-note">{t("resource.fields.none")}</p>
         ) : (
-          <div className="resource-scroll" role="group" aria-label={t("resource.fields")} tabIndex={0}>
-            <table className="resource-explained">
-              <thead>
-                <tr>
-                  <th scope="col">{t("resource.column.field")}</th>
-                  <th scope="col">{t("resource.column.value")}</th>
-                  <th scope="col">{t("resource.column.about")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {explained.map((f) => (
-                  <tr key={f.name}>
-                    <th scope="row">{f.name}</th>
-                    <td>{f.value}</td>
-                    <td className="resource-about">{f.about}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Explained fields={explained} />
         )}
       </section>
 
@@ -278,6 +259,24 @@ export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?
 
 // Part 4: every label, each with its meaning. A DNS record has the same
 // part: its labels are read from the mark the console leaves on it.
+// The fields the console explains, as a list: the name of the field, its
+// value and one sentence about it, one under the other. The fields are few,
+// and a list reads the same in a wide window and on a phone, whatever the
+// length of a value.
+export function Explained({ fields }: { fields: { name: string; value: string; about: string }[] }) {
+  return (
+    <dl className="resource-fields">
+      {fields.map((f) => (
+        <div key={f.name}>
+          <dt>{f.name}</dt>
+          <dd>{f.value}</dd>
+          {f.about && <dd className="resource-about">{f.about}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Labels({ labels }: { labels: Record<string, string> }) {
   const { t } = useI18n();
   return (

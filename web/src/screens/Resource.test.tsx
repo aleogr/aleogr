@@ -90,6 +90,9 @@ const cells = (p: ReturnType<typeof within>, name: string) =>
   within(p.getByRole("rowheader", { name }).closest("tr")!)
     .getAllByRole("cell")
     .map((c) => c.textContent);
+// One explained field of the list: its value and, when it has one, its sentence.
+const field = (p: ReturnType<typeof within>, name: string) =>
+  [...p.getByText(name, { selector: "dt" }).parentElement!.querySelectorAll("dd")].map((d) => d.textContent);
 const value = (name: string) => screen.getByText(name, { selector: "dt" }).nextElementSibling!;
 
 test("the address of a resource says where it sits and which it is", () => {
@@ -153,7 +156,7 @@ test("the fields the console chose are explained, each in one sentence", async (
   open();
   await screen.findByRole("heading", { name: "loja-api", level: 1 });
   const fields = part(en["resource.fields"]);
-  expect(fields.getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
+  expect(fields.getAllByRole("term").map((h) => h.textContent)).toEqual([
     en["environment.region"],
     en["resource.field.version"],
     en["resource.field.addresses"],
@@ -162,14 +165,14 @@ test("the fields the console chose are explained, each in one sentence", async (
     en["resource.field.lastDeployment"],
     "somethingNew",
   ]);
-  expect(cells(fields, en["resource.field.version"])).toEqual(["1.4.0 (registry.example/loja/api:1.4.0)", en["resource.field.version.about"]]);
-  expect(cells(fields, en["resource.field.addresses"])[0]).toBe("https://loja-api.example, https://loja-api-2.example");
-  expect(cells(fields, en["resource.field.lastDeployment"])[0]).toMatch(/^Jan 14, 2026/);
+  expect(field(fields, en["resource.field.version"])).toEqual(["1.4.0 (registry.example/loja/api:1.4.0)", en["resource.field.version.about"]]);
+  expect(field(fields, en["resource.field.addresses"])[0]).toBe("https://loja-api.example, https://loja-api-2.example");
+  expect(field(fields, en["resource.field.lastDeployment"])[0]).toMatch(/^Jan 14, 2026/);
   // A field the console does not explain yet shows by its own name.
-  expect(cells(fields, "somethingNew")).toEqual(["7", ""]);
-  // The table shares the width in fixed parts, so a long value breaks inside
-  // its own column and does not squeeze the sentence beside it.
-  expect(fields.getByRole("table").className).toBe("resource-explained");
+  expect(field(fields, "somethingNew")).toEqual(["7"]);
+  // They are a list, and no table: a long value takes the whole width.
+  expect(fields.queryByRole("table")).toBeNull();
+  expect(fields.getByText("7").closest("dl")?.className).toBe("resource-fields");
 });
 
 test("variables and secrets show by name, and a value never", async () => {
@@ -231,8 +234,8 @@ test("a resource that is not managed says so, and still shows what the console c
   expect(value(en["resource.serves"]).textContent).toBe(en["resource.serves.none"]);
   expect(value(en["environment.column.status"]).querySelector(".sign-absent")).toBeTruthy();
   const fields = part(en["resource.fields"]);
-  expect(cells(fields, en["resource.field.on"])[0]).toBe(en["environment.detail.off"]);
-  expect(cells(fields, en["resource.field.engine"])[0]).toBe("POSTGRES_16");
+  expect(field(fields, en["resource.field.on"])[0]).toBe(en["environment.detail.off"]);
+  expect(field(fields, en["resource.field.engine"])[0]).toBe("POSTGRES_16");
   // A database is no program: it has no table of variables.
   expect(screen.queryByRole("region", { name: en["resource.variables"] })).toBeNull();
   expect(part(en["resource.labels"]).getByText(en["resource.labels.none"])).toBeTruthy();
@@ -279,5 +282,5 @@ test("two resources with the same name in different regions are told apart", asy
   service({ body: { resources: [api, other] } });
   open(other.id);
   await screen.findByRole("heading", { name: "loja-api", level: 1 });
-  expect(cells(part(en["resource.fields"]), en["environment.region"])[0]).toBe("southamerica-east1");
+  expect(field(part(en["resource.fields"]), en["environment.region"])[0]).toBe("southamerica-east1");
 });

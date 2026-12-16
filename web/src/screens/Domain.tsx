@@ -3,7 +3,7 @@ import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH } from "./Connections";
 import { CLOUD_API, PROJECTS_API, environmentPath, joined, projectPath, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 import { useRead, type Read, type Stopped } from "./readings";
-import { Labels, Properties } from "./Resource";
+import { Explained, Labels, Properties } from "./Resource";
 import "./resource.css";
 import "./domain.css";
 
@@ -393,26 +393,7 @@ export function DomainRecord({ id, name, turn = 0 }: { id: string; name: string;
 
       <section aria-labelledby="resource-fields">
         <h2 id="resource-fields">{t("resource.fields")}</h2>
-        <div className="resource-scroll" role="group" aria-label={t("resource.fields")} tabIndex={0}>
-          <table className="resource-explained">
-            <thead>
-              <tr>
-                <th scope="col">{t("resource.column.field")}</th>
-                <th scope="col">{t("resource.column.value")}</th>
-                <th scope="col">{t("resource.column.about")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {explained.map((f) => (
-                <tr key={f.name}>
-                  <th scope="row">{f.name}</th>
-                  <td>{f.value}</td>
-                  <td className="resource-about">{f.about}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Explained fields={explained} />
       </section>
 
       <Labels labels={labels} />

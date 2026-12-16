@@ -130,6 +130,40 @@
   }
 }
 
+/* The explained fields, as a list: name, value and sentence one under the
+   other, with a line between two fields. */
+.resource-fields {
+  margin: 0;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.resource-fields > div {
+  padding: 12px 16px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.resource-fields > div:first-child {
+  border-top: 0;
+}
+
+.resource-fields dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.resource-fields dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.resource-fields dd.resource-about {
+  font-size: 13px;
+}
+
 .resource-about {
   color: var(--md-on-surface-variant);
 }
