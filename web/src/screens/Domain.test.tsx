@@ -72,6 +72,9 @@ const row = (p: ReturnType<typeof within>, n: number) =>
   within(p.getAllByRole("row")[n])
     .getAllByRole("cell")
     .map((c) => c.textContent);
+// The explained fields are a list: the names, and what one field says.
+const names = (p: ReturnType<typeof within>) => p.getAllByRole("term").map((h: HTMLElement) => h.textContent);
+const field = (p: ReturnType<typeof within>, n: number) => [...p.getAllByRole("term")[n - 1].parentElement!.querySelectorAll("dd")].map((d) => d.textContent);
 const said = (name: string) => screen.getByText(name, { selector: "dt" }).nextElementSibling!;
 const ready = () => screen.findByRole("heading", { name: "loja.com.br", level: 1 });
 
@@ -234,9 +237,12 @@ test("the screen of a record that is not managed: what it is for, its fields and
   expect(said(en["resource.serves"]).textContent).toBe(en["domain.record.serves.none"]);
   expect(said(en["place.domain"]).textContent).toBe("loja.com.br");
   const fields = part(en["resource.fields"]);
-  expect(headers(fields)).toEqual([en["domain.column.type"], en["domain.column.content"], en["domain.field.ttl"]]);
-  expect(row(fields, 1)).toEqual(["MX", en["domain.field.type.about"]]);
-  expect(row(fields, 3)).toEqual([text("domain.field.ttl.seconds", { seconds: 3600 }), en["domain.field.ttl.about"]]);
+  expect(names(fields)).toEqual([en["domain.column.type"], en["domain.column.content"], en["domain.field.ttl"]]);
+  // A list, and no table: a long value takes the whole width.
+  expect(fields.queryByRole("table")).toBeNull();
+  expect(fields.getAllByRole("term")[0].closest("dl")?.className).toBe("resource-fields");
+  expect(field(fields, 1)).toEqual(["MX", en["domain.field.type.about"]]);
+  expect(field(fields, 3)).toEqual([text("domain.field.ttl.seconds", { seconds: 3600 }), en["domain.field.ttl.about"]]);
   expect(screen.getByText(en["resource.labels.none"])).toBeTruthy();
   expect(screen.getByText(text("resource.all.count", { count: 5 }))).toBeTruthy();
 });
@@ -248,9 +254,9 @@ test("the screen of a record the console manages: the mark, whom it serves, the 
   expect(screen.getByText(en["resource.managed"])).toBeTruthy();
   expect(said(en["resource.serves"]).textContent).toBe(text("resource.serves.environment", { name: "prd" }) + text("resource.serves.project", { name: "loja" }));
   const fields = part(en["resource.fields"]);
-  expect(headers(fields)).toEqual([en["domain.column.type"], en["domain.column.pointsTo"], en["domain.column.proxy"], en["domain.field.ttl"]]);
-  expect(row(fields, 3)[0]).toBe(en["domain.proxy.on"]);
-  expect(row(fields, 4)[0]).toBe(en["domain.field.ttl.auto"]);
+  expect(names(fields)).toEqual([en["domain.column.type"], en["domain.column.pointsTo"], en["domain.column.proxy"], en["domain.field.ttl"]]);
+  expect(field(fields, 3)[0]).toBe(en["domain.proxy.on"]);
+  expect(field(fields, 4)[0]).toBe(en["domain.field.ttl.auto"]);
   expect(headers(part(en["resource.labels"]))).toEqual(["aleogr-environment", "aleogr-project"]);
 });
 

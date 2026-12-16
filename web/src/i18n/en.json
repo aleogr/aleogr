@@ -261,7 +261,6 @@
   "resource.vendor.open": "Open its page",
   "resource.fields": "Explained fields",
   "resource.fields.none": "The console explains no field of this kind of resource. Everything the vendor returned is below.",
-  "resource.column.field": "Field",
   "resource.column.value": "Value",
   "resource.column.about": "What it is",
   "resource.column.name": "Name",

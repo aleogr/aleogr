@@ -309,7 +309,7 @@ In order:
 | # | Part | What it holds |
 |---|---|---|
 | 1 | Header | Name, whom it serves (component, environment, project and, when it applies, tenant), kind, status, the mark "Managed by the console" or "Not managed, never touched", and a link to the vendor's console. |
-| 2 | Explained fields | The fields the console chose, in a table of three columns: field, value and what it is, in one short sentence. They change with the kind of resource. |
+| 2 | Explained fields | The fields the console chose, as a list (agreed with the operator on 16 December 2026; it was a table of three columns): the name of the field, its value and, under it, what it is in one short sentence. A long value takes the whole width. They change with the kind of resource. The screen of one DNS record shows them the same way. |
 | 3 | Variables and secrets | Only for a service or a job. The same table as on the Environment screen. |
 | 4 | Labels | The `aleogr-*` labels and any other the resource has, each with its meaning. |
 | 5 | All other properties | Everything else the vendor returns, in a table of two columns (property and value) with a filter. It starts collapsed and says how many there are. It can also be seen as the vendor returned it. |

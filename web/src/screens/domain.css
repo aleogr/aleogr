@@ -65,7 +65,7 @@
 }
 
 /* The type of a record is one short word: it never breaks. */
-.domain td:nth-child(2) {
+.domain td.domain-type {
   white-space: nowrap;
 }
 
