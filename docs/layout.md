@@ -167,6 +167,20 @@ Rules:
 - Pieces the console makes by itself (boxes, services, databases, doors) and
   the shared platform have no dashed element: nobody creates them one by one.
 
+### Steps (a wizard)
+
+Approved by the operator on 16 December 2026, from a sketch. The frame of any
+screen that goes step by step:
+
+- Top: one numbered circle per step, joined by a line, with the name of the
+  step under its number. The current step is a filled circle. A step that is
+  done keeps its number and gains a small "done" mark at its corner; the line
+  up to the current step is in the accent color. A step leads to itself when
+  chosen.
+- Middle: the content of the current step, one step per page.
+- Foot: "Cancel" on the left, as text; "Back" (outlined) and "Next" (filled)
+  on the right. On the last step "Next" becomes the name of the action.
+
 ## Screens
 
 ### 3. Overview
