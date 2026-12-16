@@ -259,3 +259,29 @@ test("the address of a resource of the platform is read back as the platform", (
   expect(resourcePath("platform", "b", "x/y")).toBe("/console/platform/resource?box=b&id=x%2Fy");
   expect(resourceAsked("/console/platform/resource", "?box=b&id=x%2Fy")).toEqual({ place: "platform", box: "b", id: "x/y" });
 });
+
+test("each column says where it goes in a narrow window, and no table scrolls sideways", async () => {
+  service();
+  open();
+  await ready();
+  // The kind of each column, in order, read from its title and from a row.
+  const kinds = (name: string) => {
+    const p = part(name);
+    const of = (list: HTMLElement[]) => list.map((c) => c.className.replace("platform-", ""));
+    const title = of(p.getAllByRole("columnheader"));
+    const first = p.getAllByRole("row")[1];
+    expect(of([within(first).getByRole("rowheader"), ...within(first).getAllByRole("cell")])).toEqual(title);
+    return title;
+  };
+  await part(en["platform.users"]).findByRole("table");
+  // Project and environment side by side; region and status on the line below.
+  expect(kinds(en["platform.users"])).toEqual(["first", "second", "under", "under"]);
+  // Resource and status side by side; kind and details on lines of their own.
+  expect(kinds(en["platform.rest"])).toEqual(["first", "whole", "second", "whole"]);
+  expect(document.querySelectorAll(".platform-records").length).toBe(2);
+  // A row that folds is not laid out as a table any more: every part says
+  // what it is in words of its own.
+  for (const tag of ["table", "thead", "tbody", "tr", "th", "td"]) {
+    for (const e of document.querySelectorAll(`.platform-records ${tag}`)) expect(e.getAttribute("role"), tag).toBeTruthy();
+  }
+});

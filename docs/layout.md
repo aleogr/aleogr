@@ -351,6 +351,12 @@ Rules:
   instance (decision 26).
 - With the instance stopped, part 3 shows the environments as offline with the
   "stopped" sign; it is not an error.
+- Narrow windows and phones (agreed with the operator on 16 December 2026):
+  the tables stay tables and never scroll sideways; a row folds into two
+  columns. In part 3, the project and the environment stay side by side, and
+  the region and the status go to the line below them. In parts 4 and 5, the
+  resource and its status stay side by side, and the kind and the details
+  each take a line of their own below.
 - Not created yet: the screen says the platform is created with the first
   project and what it will hold, and that a database instance that the console does
   not manage is not the shared platform, with a link to Not managed.

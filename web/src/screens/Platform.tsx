@@ -10,6 +10,9 @@ import "./signs.css";
 import "./resource.css";
 import "./platform.css";
 
+// Where a column of a table goes when the window is narrow.
+type Fold = "first" | "second" | "under" | "whole";
+
 export const PLATFORM_PATH = "/console/platform";
 // The project of the labels that is the shared platform, and not a project.
 const PLATFORM = "shared";
@@ -113,24 +116,33 @@ export function Platform({ turn = 0 }: { turn?: number }) {
       </span>
     ));
   };
-  const table = (label: string, head: string[], rows: { key: string; cells: ReactNode[] }[]) => (
-    <div className="resource-scroll" role="group" aria-label={label} tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col">
+  // A table that folds. Each column has a kind, which says where it goes in a
+  // narrow window: "first" and "second" stay side by side on the first line,
+  // "under" goes to the line below them, each under one of the two, and
+  // "whole" takes a line of its own. Nothing scrolls sideways. The roles are
+  // written out because a row that folds is no longer laid out as a table.
+  const table = (label: string, head: [Fold, string][], rows: { key: string; cells: ReactNode[] }[]) => (
+    <div className="resource-scroll platform-records" role="group" aria-label={label} tabIndex={0}>
+      <table role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            {head.map(([kind, h]) => (
+              <th key={h} scope="col" role="columnheader" className={`platform-${kind}`}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row">{row.cells[0]}</th>
+            <tr key={row.key} role="row">
+              <th scope="row" role="rowheader" className={`platform-${head[0][0]}`}>
+                {row.cells[0]}
+              </th>
               {row.cells.slice(1).map((c, i) => (
-                <td key={i}>{c}</td>
+                <td key={i} role="cell" className={`platform-${head[i + 1][0]}`}>
+                  {c}
+                </td>
               ))}
             </tr>
           ))}
@@ -141,7 +153,12 @@ export function Platform({ turn = 0 }: { turn?: number }) {
   const resources = (label: string, list: Resource[], place: "platform" | null) =>
     table(
       label,
-      [t("environment.column.resource"), t("environment.column.kind"), t("environment.column.status"), t("environment.column.details")],
+      [
+        ["first", t("environment.column.resource")],
+        ["whole", t("environment.column.kind")],
+        ["second", t("environment.column.status")],
+        ["whole", t("environment.column.details")],
+      ],
       list.map((r) => ({ key: r.id, cells: [<a href={resourcePath(place, box.id, r.id)}>{r.name}</a>, kind(r), status(r), details(r)] })),
     );
 
@@ -228,7 +245,12 @@ export function Platform({ turn = 0 }: { turn?: number }) {
         ) : (
           table(
             t("platform.users"),
-            [t("domain.column.project"), t("domain.column.environment"), t("platform.users.region"), t("environment.column.status")],
+            [
+              ["first", t("domain.column.project")],
+              ["second", t("domain.column.environment")],
+              ["under", t("platform.users.region")],
+              ["under", t("environment.column.status")],
+            ],
             users.map(({ project, row }) => {
               const region = word(row.said?.region);
               // Far from the database: the data stays where the instance is.
