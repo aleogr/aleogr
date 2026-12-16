@@ -133,7 +133,7 @@ screen of the dashboard sits inside the frame.
 | 1.34 | Four more adjustments asked for at the acceptance: the tables of the Domain screen fold on a narrow window instead of scrolling sideways (name, type and "managed" side by side, the content on a line below, the rest left for the screen of the record); the note on the Costs screen about amounts not all counted is a warning (yellow), not an error (red); the explained fields of a resource and of a DNS record are a list instead of a table, after a long value squeezed the sentence beside it; on the Domain screen, what a record is for is a tip on its name instead of a column | The four are seen on the hosted console | Done |
 | 1.35 | The tables of the Shared platform screen fold on a narrow window instead of scrolling sideways, as the ones of the Domain screen do (asked for at the acceptance) | No window width shows a sideways scroll bar on the screen, seen in screenshots with made-up data; the real platform only exists from step 2.5 on | Done |
 | 1.36 | A project whose deletion was asked at the vendor is no longer shown as a box: Google keeps listing it for 30 days, and the console counted it as existing (found when the boxes of the previous project were cleaned) | The "Not managed" screen of the hosted console shows only the boxes that exist | Done |
-| 1.37 | What was not read in a box is said plainly: a service not switched on in the box and a part read in every region but one are not shown as failures, and the vendor's long message is left out (asked for at the acceptance) | The two sentences were seen on the "Not managed" screen of the hosted console | Doing |
+| 1.37 | What was not read in a box is said plainly: a service not switched on in the box and a part read in every region but one are not shown as failures, and the vendor's long message is left out (asked for at the acceptance) | The two sentences were seen on the "Not managed" screen of the hosted console | Done |
 
 ## Phase 2: delivery 2, Create
 
@@ -172,7 +172,7 @@ each removal, or kept if the operator wants it.
 |---|---|---|---|
 | 2.2 | Plan of delivery 2, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done |
 | 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | Done |
-| 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | The test result is written in `docs/facts.md`; the operator chose how addresses and guest lists are built | To do |
+| 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | The test result is written in `docs/facts.md`; the operator chose how addresses and guest lists are built | Doing |
 | 2.4 | Write part of the family contracts, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
 | 2.13 | Layout of the delivery 2 screens, in a conversation of its own: the wizard, tasks and history, and the actions inside Environment, Tenant and Shared platform | The layout is recorded in `docs/layout.md` | To do |
 
