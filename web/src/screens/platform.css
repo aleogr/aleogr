@@ -1,5 +1,68 @@
-.platform table {
-  min-width: 760px;
+/* The tables never scroll sideways. In a narrow window a row folds into two
+   columns: the first two cells stay side by side, the cells "under" go to
+   the line below them, and a cell "whole" takes a line of its own. */
+.platform-records {
+  container-type: inline-size;
+}
+
+@container (max-width: 720px) {
+  .platform-records table,
+  .platform-records thead,
+  .platform-records tbody {
+    display: block;
+  }
+
+  .platform-records tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    border-bottom: 1px solid var(--md-outline-variant);
+  }
+
+  .platform-records tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .platform-records th,
+  .platform-records td {
+    border-bottom: 0;
+    padding: 10px 12px;
+    min-width: 0;
+  }
+
+  .platform-records .platform-first {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .platform-records .platform-second {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .platform-records td.platform-under,
+  .platform-records td.platform-whole {
+    padding-top: 0;
+  }
+
+  .platform-records td.platform-whole {
+    grid-column: 1 / -1;
+  }
+
+  /* A cell with nothing to say takes no line. */
+  .platform-records td:empty {
+    display: none;
+  }
+
+  /* These cells say themselves; their titles are kept for who does not see. */
+  .platform-records th.platform-under,
+  .platform-records th.platform-whole {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .platform-state {
