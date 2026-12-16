@@ -117,7 +117,7 @@ screen of the dashboard sits inside the frame.
 | 1.19 | Every property of a resource available; secret values never shown | Any property the vendor returns can be seen; a test proves secrets are hidden | Done |
 | 1.20 | Not managed: boxes, loose resources, repositories without a project file and DNS records that the console does not manage are shown and marked as never touched | A resource without the labels shows, marked; a repository without a project file shows | Done |
 | 1.21 | DNS records grouped and explained | Project addresses, e-mail and domain proofs show in separate groups | Done |
-| 1.22 | The shared platform: instance on or stopped, and its cost | The state matches the vendor's console | Doing |
+| 1.22 | The shared platform: instance on or stopped, and its cost | The state matches the vendor's console | Done |
 
 ### 1.F Hosting and acceptance
 
