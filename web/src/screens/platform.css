@@ -1,0 +1,16 @@
+.platform table {
+  min-width: 760px;
+}
+
+.platform-state {
+  font-size: 22px;
+  margin: 12px 0;
+}
+
+.platform-stopped {
+  color: var(--md-on-surface-variant);
+}
+
+.platform-far {
+  color: var(--md-error);
+}

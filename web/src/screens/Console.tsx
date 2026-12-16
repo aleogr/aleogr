@@ -6,8 +6,9 @@ import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
+import { PLATFORM_PATH, Platform } from "./Platform";
 import { Project, projectAsked } from "./Project";
-import { Frame, PLACES, PREFERENCES_PATH, type Step } from "./Frame";
+import { Frame, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
 import { Resource, resourceAsked, shortName } from "./Resource";
 import "./presentation.css";
@@ -59,7 +60,7 @@ export function Console({
   return <Inside path={path} search={search} session={session} leave={leave} />;
 }
 
-// Inside the frame. The places that are not built yet open and say so.
+// Inside the frame: each address opens its screen.
 function Inside({
   path,
   search,
@@ -83,7 +84,6 @@ function Inside({
     fetch(SIGN_OUT_PATH, { method: "POST", credentials: "same-origin" }).finally(() => leave("/"));
   };
 
-  const place = PLACES.find((p) => p.path === path);
   const asked = environmentAsked(path);
   const project = projectAsked(path);
   const resource = resourceAsked(path, search);
@@ -109,6 +109,9 @@ function Inside({
   } else if (path === NOT_MANAGED_PATH) {
     steps = [{ text: t("place.notManaged") }];
     screen = <NotManaged turn={turn} />;
+  } else if (path === PLATFORM_PATH) {
+    steps = [{ text: t("place.platform") }];
+    screen = <Platform turn={turn} />;
   } else if (path === DOMAIN_PATH) {
     steps = [{ text: t("place.domain") }];
     screen = <Domain turn={turn} />;
@@ -118,7 +121,10 @@ function Inside({
     screen = <DomainRecord id={dnsRecord.id} name={dnsRecord.name} turn={turn} />;
   } else if (resource) {
     // The path follows where the resource sits.
-    steps = resource.place
+    steps =
+      resource.place === "platform"
+        ? [{ text: t("place.platform"), path: PLATFORM_PATH }, { text: shortName(resource.id) }]
+        : resource.place
       ? [
           overview,
           { text: resource.place.project, path: projectPath(resource.place.project) },
@@ -130,9 +136,6 @@ function Inside({
   } else if (project !== null) {
     steps = [overview, { text: project }];
     screen = <Project project={project} turn={turn} />;
-  } else if (place) {
-    steps = [{ text: t(place.text) }];
-    screen = <Arriving heading={place.text} detail="place.arriving" />;
   } else {
     // Below the Overview nothing exists yet: the path leads back to it.
     steps = [overview, { text: t("place.unknown") }];
