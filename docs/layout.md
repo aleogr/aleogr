@@ -46,7 +46,7 @@ screen.
 
 | Place | Where it fits |
 |---|---|
-| Create project (wizard) | Main action of the Overview |
+| Create project (wizard) | The dashed block of the Overview (see "Creating") |
 | Tasks and history | A new screen, beside the ones across projects |
 | Initialize, promote, guests | Actions and sections inside Environment and Tenant |
 | Change, launch, remove | Actions inside Project, Environment and Tenant |
@@ -87,10 +87,11 @@ Rules:
   shows where the operator is and leads back.
 - Costs is in the navigation only if reading costs proves possible (roadmap
   step 1.2).
-- Deliveries 2 and 3 add to the frame without moving anything: the main action
-  ("New project"), a prominent button at the top of the side navigation and
-  the only Material 3 Expressive element of the frame; and the place Tasks,
-  right after Overview. Delivery 1 has neither.
+- Delivery 2 adds to the frame without moving anything: the place Tasks,
+  right after Overview. The side navigation has no "New project" button
+  (changed with the operator on 16 December 2026; it was to be a prominent
+  button at its top): a project is created from the Overview, by the dashed
+  block described under "Creating".
 - Narrow screens (phones): the side navigation becomes a panel opened by a
   menu button; the path shrinks to "back to the level above" plus the current
   name; the reading time shows without its label.
@@ -109,6 +110,31 @@ Rules:
   not managed, and so on). The tip opens on hover, on keyboard focus and on
   tap. It has one or two sentences and no action. Names of the operator's own
   things and values never carry a tip.
+
+### Creating (all screens, from delivery 2)
+
+Approved by the operator on 16 December 2026. Whatever the operator can
+create is created where it will live, by one same figure: an element with a
+dashed border, a plus sign and the name of the action, placed after the last
+item of its kind and shaped like its neighbours.
+
+| What is created | Where the dashed element sits | Its shape |
+|---|---|---|
+| A project | On the Overview, after the last project | A block as wide as a project block |
+| An environment | Inside a project, after its last environment | A card among the environment cards |
+| A tenant | On the Environment screen, after the last tenant | To draw with that screen |
+| A guest | In a guest list, after the last guest | To draw with that part; it may take another form if the list asks for it |
+
+Rules:
+
+- The dashed element is the only way in to each creation; there is no second
+  button elsewhere for the same thing.
+- With nothing yet, the dashed element takes the place of the sentence that
+  says there is none.
+- Test projects have no dashed block of their own: being a test is a choice
+  inside the creation of a project.
+- Pieces the console makes by itself (boxes, services, databases, doors) and
+  the shared platform have no dashed element: nobody creates them one by one.
 
 ## Screens
 
@@ -169,11 +195,13 @@ Rules:
 - Narrow windows and phones: nothing scrolls sideways. The cards go three,
   two, then one in a row; the four items of the summary go four in a row, two
   and two, then one.
-- Place kept for delivery 2 (agreed with the operator on 16 December 2026):
-  after the last environment of a project, a card with a dashed border, a plus
-  sign and "Add environment", which opens the creation of an environment. It
-  takes the free place beside the cards, or a line of its own when the last
-  line is full. Delivery 1 does not show it: nothing can be created yet.
+- From delivery 2 (agreed with the operator on 16 December 2026): after the
+  last environment of a project, a card with a dashed border, a plus sign and
+  "Add environment", which opens the creation of an environment. It takes the
+  free place beside the cards, or a line of its own when the last line is
+  full. After the last project, a dashed block "New project", which opens the
+  wizard; with no project it takes the place of the sentence of part 3. See
+  "Creating". Delivery 1 shows neither: nothing can be created yet.
 - How a version is written (the sketches used `1.9.2`) is not decided.
 
 ### 4. Project
