@@ -4,7 +4,7 @@ import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, COSTS_PATH, added, amountWritten, type CostsAnswer } from "./Costs";
 import { NOT_MANAGED_PATH } from "./NotManaged";
 import { CLOUD_API, PROJECTS_API, environmentPath, joined, projectPath, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
-import { Sign, signOf, useRead, type Resource, type Stopped } from "./readings";
+import { Sign, signOf, useRead, type Resource, type Stopped, unreadPart } from "./readings";
 import { resourcePath } from "./Resource";
 import "./signs.css";
 import "./resource.css";
@@ -189,7 +189,7 @@ export function Platform({ turn = 0 }: { turn?: number }) {
       </dl>
       {(found.notRead ?? []).map((n) => (
         <p key={n.what} className="resource-note">
-          {t("environment.attention.notRead", { what: n.what, why: n.why })}
+          {unreadPart(t, n)}
         </p>
       ))}
 

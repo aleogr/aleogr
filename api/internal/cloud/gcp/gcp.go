@@ -44,6 +44,10 @@ const (
 	// TurnedOff is said of a part of a box whose service is turned off
 	// there, or in the box of the console itself.
 	TurnedOff = "turned off"
+
+	// SomeRegions is said of a part of a box read in every region but the
+	// ones named: the rest of the part is shown.
+	SomeRegions = "some regions"
 )
 
 // The scopes asked of the operator, each with what it means in plain words.
@@ -324,7 +328,7 @@ func (g *GCP) Resources(ctx context.Context, access family.Access, box string) (
 
 	reading := cloud.Reading{Resources: []cloud.Resource{}, Regions: []string{}, ReadAt: g.cfg.Now().UTC(),
 		NotRead: []cloud.NotRead{{What: "Secret Manager secrets", Kind: string(family.Refused),
-			Why: "the vendor only lists them with full access, which the console does not ask for; the names of the secrets a service uses show with the service"}}}
+			Why: "listing them takes the full access, which the console does not ask for; their names show with the service that uses them"}}}
 	regions := map[string]bool{}
 	for i, r := range results {
 		switch {
@@ -338,11 +342,16 @@ func (g *GCP) Resources(ctx context.Context, access family.Access, box string) (
 				return cloud.Reading{}, r.err
 			}
 			kind := string(family.KindOf(r.err))
+			why := r.err.Error()
 			var off *turnedOff
-			if errors.As(r.err, &off) {
+			var some *someRegions
+			switch {
+			case errors.As(r.err, &off):
 				kind = TurnedOff
+			case errors.As(r.err, &some):
+				kind, why = SomeRegions, strings.Join(some.regions, ", ")
 			}
-			reading.NotRead = append(reading.NotRead, cloud.NotRead{What: parts[i].what, Kind: kind, Why: r.err.Error()})
+			reading.NotRead = append(reading.NotRead, cloud.NotRead{What: parts[i].what, Kind: kind, Why: why})
 		}
 		reading.Resources = append(reading.Resources, r.resources...)
 		for _, region := range r.regions {
@@ -447,7 +456,7 @@ func (g *GCP) regional(host, version, locationsVersion, key string, to mapper) f
 		// One region that fails does not hide the others: it is named.
 		if first != nil && len(read) > 0 && family.KindOf(first) != family.Expired {
 			sort.Strings(failed)
-			first = &family.Error{Kind: family.KindOf(first), Detail: "not read in " + strings.Join(failed, ", ") + ": " + first.Error()}
+			first = &someRegions{regions: failed, said: first}
 		}
 		return all, read, first
 	}
@@ -854,6 +863,17 @@ func (g *GCP) list(ctx context.Context, token, address, key string, more ...stri
 	}
 	return nil, 0, &family.Error{Kind: family.Unavailable, Detail: "a list did not end"}
 }
+
+// someRegions is a part read in every region but the ones named.
+type someRegions struct {
+	regions []string
+	said    error
+}
+
+func (e *someRegions) Error() string {
+	return "not read in " + strings.Join(e.regions, ", ") + ": " + e.said.Error()
+}
+func (e *someRegions) Unwrap() error { return e.said }
 
 // turnedOff is the vendor saying a service is not turned on.
 type turnedOff struct{ said family.Error }

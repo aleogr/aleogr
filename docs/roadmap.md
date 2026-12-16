@@ -63,7 +63,7 @@ created in the cloud before the operator sees the checked amount and says yes.
 | C. Login | 1.8 to 1.11, 1.27 | None |
 | D. Connections | 1.12 to 1.15, 1.28, 1.29 | None |
 | E. Dashboard | 1.30, 1.16 to 1.22 | None |
-| F. Hosting and acceptance | 1.23 to 1.26, 1.31 to 1.36 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
+| F. Hosting and acceptance | 1.23 to 1.26, 1.31 to 1.37 | Close to none per month if the service fits the free tier: the service sleeps when unused; stored images and a few secrets may cost cents |
 
 ### 1.A Preparation
 
@@ -132,7 +132,8 @@ screen of the dashboard sits inside the frame.
 | 1.33 | The Overview shows the environments of a project as cards, not as a table (asked for at the acceptance): the cards wrap and stretch to fill the block, each up to half of it; the four items of the summary go four in a row, two and two, then one | No window width shows a sideways scroll bar on the Overview; seen on the hosted console | Done |
 | 1.34 | Four more adjustments asked for at the acceptance: the tables of the Domain screen fold on a narrow window instead of scrolling sideways (name, type and "managed" side by side, the content on a line below, the rest left for the screen of the record); the note on the Costs screen about amounts not all counted is a warning (yellow), not an error (red); the explained fields of a resource and of a DNS record are a list instead of a table, after a long value squeezed the sentence beside it; on the Domain screen, what a record is for is a tip on its name instead of a column | The four are seen on the hosted console | Done |
 | 1.35 | The tables of the Shared platform screen fold on a narrow window instead of scrolling sideways, as the ones of the Domain screen do (asked for at the acceptance) | No window width shows a sideways scroll bar on the screen, seen in screenshots with made-up data; the real platform only exists from step 2.5 on | Done |
-| 1.36 | A project whose deletion was asked at the vendor is no longer shown as a box: Google keeps listing it for 30 days, and the console counted it as existing (found when the boxes of the previous project were cleaned) | The "Not managed" screen of the hosted console shows only the boxes that exist | Doing |
+| 1.36 | A project whose deletion was asked at the vendor is no longer shown as a box: Google keeps listing it for 30 days, and the console counted it as existing (found when the boxes of the previous project were cleaned) | The "Not managed" screen of the hosted console shows only the boxes that exist | Done |
+| 1.37 | What was not read in a box is said plainly: a service not switched on in the box and a part read in every region but one are not shown as failures, and the vendor's long message is left out (asked for at the acceptance) | The two sentences were seen on the "Not managed" screen of the hosted console | Doing |
 
 ## Phase 2: delivery 2, Create
 
@@ -157,7 +158,7 @@ operator sees the checked amount and says yes.
 |---|---|---|
 | A. Preparation | 2.2, 2.12, 2.1, 2.4, 2.13 | None. The test of step 2.1 uses one small service that sleeps when unused and one free rule |
 | B. Ground for writing | 2.14, 2.3 | None: the notebook uses free storage (decision 8) |
-| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; a few US dollars a month, less with the automatic shutdown. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
+| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; checked in step 2.12: about 9 US dollars a month always on (instance and 10 GB of disk); the automatic shutdown saves close to nothing while the instance has a public address, which is settled before step 2.5. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
 | D. Use | 2.10, 2.9, 2.11 | None beyond block C |
 | E. Acceptance | 2.15, 2.16 | None |
 
@@ -170,7 +171,7 @@ each removal, or kept if the operator wants it.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 2.2 | Plan of delivery 2, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done |
-| 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | To do |
+| 2.12 | Check the facts delivery 2 depends on: price of the shared database instance on and stopped, of its disk and backups, of scheduled jobs, of the backup bucket and of the spending alert (items 4 and 7 to verify); allowed names of services; the smallest write access each vendor accepts; where the notebook lives; how a static site is hosted | Each fact has its source written in `docs/facts.md`, or a free test result | Done |
 | 2.1 | Free test of the Cloudflare rule in front of services protected by login (items 1 to 3 to verify); talk again if it does not work | The test result is written in `docs/facts.md`; the operator chose how addresses and guest lists are built | To do |
 | 2.4 | Write part of the family contracts, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
 | 2.13 | Layout of the delivery 2 screens, in a conversation of its own: the wizard, tasks and history, and the actions inside Environment, Tenant and Shared platform | The layout is recorded in `docs/layout.md` | To do |

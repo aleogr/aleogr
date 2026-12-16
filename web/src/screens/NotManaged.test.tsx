@@ -33,7 +33,11 @@ const cloud = {
         resource("handmade", "service", "needs attention", { region: "southamerica-east1", said: "CONDITION_FAILED", vendorKind: "Cloud Run service" }),
         resource("images", "image registry"),
       ],
-      notRead: [{ what: "Cloud Run jobs", kind: "refused", why: "not allowed" }],
+      notRead: [
+        { what: "Cloud Run jobs", kind: "refused", why: "not allowed" },
+        { what: "Cloud SQL instances", kind: "turned off", why: "the vendor answered 403: a long message with a link" },
+        { what: "Cloud Scheduler jobs", kind: "some regions", why: "me-central2" },
+      ],
     },
     { box: { id: "empty-box" }, resources: [] },
   ],
@@ -110,6 +114,11 @@ test("each box that is not managed is a folded block with its resources", async 
   expect(block.getByRole("link", { name: "handmade" }).getAttribute("href")).toBe("/console/not-managed/resource?box=old-site-1234&id=id%2Fhandmade");
   // What could not be read in the box is said beside what was.
   expect(block.getByText(text("environment.attention.notRead", { what: "Cloud Run jobs", why: "not allowed" }))).toBeTruthy();
+  // A service not switched on in the box, and a part read in all regions but
+  // one, are not said as failures, and the vendor's long message is left out.
+  expect(block.getByText(text("environment.attention.turnedOff", { what: "Cloud SQL instances" }))).toBeTruthy();
+  expect(block.queryByText(/a long message/)).toBeNull();
+  expect(block.getByText(text("environment.attention.someRegions", { what: "Cloud Scheduler jobs", regions: "me-central2" }))).toBeTruthy();
   // A box with no name shows by its identifier, and says it has nothing.
   const empty = within(boxes.getByRole("heading", { name: "empty-box", level: 3 }).closest("details")!);
   expect(empty.getByText(en["notManaged.box.empty"])).toBeTruthy();

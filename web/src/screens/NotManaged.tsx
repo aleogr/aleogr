@@ -3,7 +3,7 @@ import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH } from "./Connections";
 import { DNS_API, DOMAIN_PATH, type DnsAnswer } from "./Domain";
 import { CLOUD_API, environmentPath, type CloudAnswer } from "./Overview";
-import { Sign, signOf, useRead, type Read, type Resource, type Stopped } from "./readings";
+import { Sign, signOf, useRead, type Read, type Resource, type Stopped, unreadPart } from "./readings";
 import { resourcePath } from "./Resource";
 import "./signs.css";
 import "./notmanaged.css";
@@ -155,7 +155,7 @@ export function NotManaged({ turn = 0 }: { turn?: number }) {
               )}
               {(b.notRead ?? []).map((n) => (
                 <p key={n.what} className="notmanaged-note">
-                  {t("environment.attention.notRead", { what: n.what, why: n.why })}
+                  {unreadPart(t, n)}
                 </p>
               ))}
               {(b.resources ?? []).length === 0 ? (

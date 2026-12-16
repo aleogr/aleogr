@@ -148,13 +148,16 @@ Stated from memory or not yet proven. Check each one before building on it.
    like the dedicated tenant.
 3. Cloudflare's free certificate covers `*.domain` (one level). **Checked:
    confirmed; see [facts.md](facts.md).**
-4. Cloud Run publishes a test revision of a service at no cost while idle.
+4. Cloud Run publishes a test revision of a service at no cost while idle. **Checked:
+   true with zero minimum instances; see [facts.md](facts.md).**
 5. Merging by rebase on GitHub loses the commit signature. **Checked:
    confirmed; see [facts.md](facts.md).**
 6. Whether the cloud lets costs be read with borrowed access, and with what
    delay. **Checked: possible through the billing export, with about a day of
    delay; see [facts.md](facts.md).**
-7. A scheduled job costs nothing while it is not running.
+7. A scheduled job costs nothing while it is not running. **Checked: true for
+   the job, false for its schedule, which costs past the third of the billing
+   account; see [facts.md](facts.md).**
 8. Which web libraries implement Material Design 3 today, how complete and
    maintained each one is, and whether any brings Material 3 Expressive.
    **Checked: see [facts.md](facts.md); the choice is made in step 1.7.**
