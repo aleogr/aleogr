@@ -46,6 +46,7 @@ is agreed with the operator first and then recorded here.
 | 55 | **`aleogr.dev` reaches the service through a Cloudflare Worker.** | Chosen by the operator among the ways in [facts.md](facts.md): it is the one whose free amount is written by the vendor (100 thousand requests a day), and the vendor warns of no slowness in it. The load balancer costs about US$ 18 a month; Cloud Run domain mapping is in preview, with a warning of latency and no stated price; Firebase Hosting needs billing and lets only one cookie through. The Worker only changes where a visit goes; it lives in `edge/`. The address the cloud gave the service stays open: the Worker reaches the service through it. |
 | 56 | **A closed address is closed in two places: the guest list at Cloudflare, in front of the Worker, and a service that accepts only the Worker.** | Chosen by the operator after the free test of roadmap step 2.1, written in [facts.md](facts.md). Cloudflare Access (free plan, up to 50 guests) stops whoever is not on the list before the Worker runs. The service requires authentication, so its own address from the cloud answers nobody else. The Worker proves itself to Google with the guest's token from Cloudflare, which Google trusts by federation: no key and no secret is stored. Guests sign in with a one-time code sent by e-mail; signing in with Google can be added later. The lists of decision 47 live at Cloudflare. The console itself keeps its own login (decision 5) and is not behind Access. Kept as reserve: the list alone, with the service open at its cloud address, and Google's own sign-in on the service. |
 | 57 | **A static site is hosted as a small service in the box of its environment.** | Chosen by the operator in roadmap step 2.4, among the ways in [facts.md](facts.md). The service only hands out the files; it is created with the environment, in the same box as the project's other components, with the same labels, and is removed with them. It is closed, versioned and promoted exactly as a service (decisions 51 and 56), so nothing new is built for sites, and it costs nothing within the free amounts of the cloud. The price is a slower first visit after the service has slept. Keeping the files at Cloudflare stays possible later for a launched project that needs the speed. |
+| 58 | **Nothing is created loose: every item has an owner.** | Asked by the operator in roadmap step 2.4. An item belongs to the console itself, to one environment of one project, or to the shared platform. It is created in the owner's place and carries the owner's mark from birth; what helps the console itself lives in the console's box. Where a vendor has no boxes or labels, the mark goes in a tag or in the description ([families.md](families.md)). |
 | 16 | **First delivery: login and a read-only dashboard.** | The simplest option. Proves login, connections and hosting without writing anywhere. |
 
 ## What the console shows
@@ -120,6 +121,7 @@ when a real project needs them.
 | Repository | **github**, gitlab, bitbucket |
 | Cloud | **gcp**, aws, azure |
 | DNS | **cloudflare**, aws-route53, gcp-cloud-dns |
+| Door: what stands in front of an address and holds its guest list (added in roadmap step 2.4) | **cloudflare**, aws-cloudfront |
 | Database | **gcp-cloud-sql**, aws-rds, azure-sql |
 | Image registry | **gcp-artifact-registry**, ghcr, aws-ecr |
 | Language | **go**, typescript, python, java |
@@ -175,3 +177,6 @@ Stated from memory or not yet proven. Check each one before building on it.
 1. Which composite actions and devcontainer features come first (delivery 2).
 2. What to do with what the previous project left in the cloud: a separate
    task, with a stop before each removal.
+3. The console's own box was assembled by hand and carries no labels, so the
+   console shows it as not managed. Whether and how it is marked as the
+   console's own (decision 58).

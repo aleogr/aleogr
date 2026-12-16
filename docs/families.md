@@ -9,8 +9,8 @@ A contract is on paper here: what is asked and what comes back, in plain
 words. The code follows it. Before each contract was closed, it was checked
 against how AWS would fit, so that it is not born shaped like the first vendor.
 
-Status: the reading part is approved by the operator. The writing part is a
-draft, waiting for the operator's approval.
+Status: approved by the operator, the reading part in delivery 1 and the
+writing part in roadmap step 2.4.
 
 ## What every family has in common
 
@@ -238,7 +238,7 @@ yes or no. There is no proxy: that is why proxy is a declared ability.
 
 ## The writing part
 
-Draft for delivery 2. It adds operations to the three families above and one
+For delivery 2. It adds operations to the three families above and one
 family, the door.
 
 ### What every write has in common
