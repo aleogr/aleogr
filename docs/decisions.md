@@ -44,6 +44,7 @@ is agreed with the operator first and then recorded here.
 | 14 | **Minimum cost.** A shared platform with one database instance split among the environments that choose it, stopped when unused. | With the templates, `dev` and `uat` use the shared one and `prd` has its own. |
 | 15 | **Names and the shared platform are redesigned without looking at what exists.** | Only afterwards compare: if the current shared platform fits, adopt it; if not, recreate it. |
 | 55 | **`aleogr.dev` reaches the service through a Cloudflare Worker.** | Chosen by the operator among the ways in [facts.md](facts.md): it is the one whose free amount is written by the vendor (100 thousand requests a day), and the vendor warns of no slowness in it. The load balancer costs about US$ 18 a month; Cloud Run domain mapping is in preview, with a warning of latency and no stated price; Firebase Hosting needs billing and lets only one cookie through. The Worker only changes where a visit goes; it lives in `edge/`. The address the cloud gave the service stays open: the Worker reaches the service through it. |
+| 56 | **A closed address is closed in two places: the guest list at Cloudflare, in front of the Worker, and a service that accepts only the Worker.** | Chosen by the operator after the free test of roadmap step 2.1, written in [facts.md](facts.md). Cloudflare Access (free plan, up to 50 guests) stops whoever is not on the list before the Worker runs. The service requires authentication, so its own address from the cloud answers nobody else. The Worker proves itself to Google with the guest's token from Cloudflare, which Google trusts by federation: no key and no secret is stored. Guests sign in with a one-time code sent by e-mail; signing in with Google can be added later. The lists of decision 47 live at Cloudflare. The console itself keeps its own login (decision 5) and is not behind Access. Kept as reserve: the list alone, with the service open at its cloud address, and Google's own sign-in on the service. |
 | 16 | **First delivery: login and a read-only dashboard.** | The simplest option. Proves login, connections and hosting without writing anywhere. |
 
 ## What the console shows
@@ -141,11 +142,17 @@ Stated from memory or not yet proven. Check each one before building on it.
    Cloud Run services protected by login. Also check whether it removes the
    need to map the hostname to Cloud Run (and the wait of about one hour for
    the certificate) and whether it can apply to the path only. If it does not
-   work, talk again before building.
+   work, talk again before building. **Checked in step 2.1: it works, and the
+   hostname is given to the Worker, not mapped to Cloud Run; the certificate
+   was ready within minutes. The path-only rule was not tested; see
+   [facts.md](facts.md) and decision 56.**
 2. How login to closed environments works with the rule in front.
    Also whether access can be blocked per tenant address when one service
    answers all tenants; if it cannot, the guest list per tenant stays reserved,
-   like the dedicated tenant.
+   like the dedicated tenant. **Checked in step 2.1 for the login: a one-time
+   code by e-mail, then the Worker is let in by Google without a key. The list
+   per tenant address was not tested: it is designed on paper in step 2.9
+   before anything is built.**
 3. Cloudflare's free certificate covers `*.domain` (one level). **Checked:
    confirmed; see [facts.md](facts.md).**
 4. Cloud Run publishes a test revision of a service at no cost while idle. **Checked:
