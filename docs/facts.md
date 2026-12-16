@@ -67,10 +67,11 @@ Checked on 2026-12-15.
 | Cloudflare Worker in front | A Worker on a custom domain of the zone, the apex included: Cloudflare creates the DNS record and the certificate. It cannot be created on a hostname that has a CNAME record. Overriding the Host header with an Origin Rule, the other way to put Cloudflare in front, is for the Enterprise plan only | Free plan: 100,000 requests per day, 10 ms of processor per request (waiting for the service does not count), 50 requests to other addresses per visit, request body up to 100 MB. Past the daily limit a route either skips the Worker or answers error 1027, as chosen. The paid plan starts at $5 per month | [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Origin Rules](https://developers.cloudflare.com/rules/origin-rules/) |
 
 Read again on 15 December 2026, before step 1.25. The operator chose the
-Cloudflare Worker (decision 55). Two things no page says, each settled by a
-free test in step 1.25: which Host header the service receives from a
-Worker, and whether a Custom Domain is offered on the Free plan (the page
-names no plan).
+Cloudflare Worker (decision 55). Two things no page says were settled by a
+free test in step 1.25, on 15 December 2026: the service answers visits
+handed over by a Worker (which Host header it receives was not looked at; the
+service does not use it), and a Custom Domain on the domain itself is offered
+on the Free plan.
 
 ### Names and labels
 
@@ -367,7 +368,7 @@ decided.
 | Fact | Settled in |
 |---|---|
 | Whether Cloud Run domain mapping has a cost; whether a custom domain on Firebase Hosting is free | Not needed: neither way was chosen (decision 55) |
-| Which Host header the service receives from a Worker; whether a Worker Custom Domain is offered on the Free plan | A free test in step 1.25 |
+| Whether the service answers behind a Worker; whether a Worker Custom Domain is offered on the Free plan | Settled in step 1.25: yes to both |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | Not needed in delivery 1 (nothing is created); before delivery 2 |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
