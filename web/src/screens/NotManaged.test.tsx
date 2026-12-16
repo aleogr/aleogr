@@ -3,7 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
-import { DNS_API, NotManaged, REPOSITORIES_API } from "./NotManaged";
+import { DNS_API } from "./Domain";
+import { NotManaged, REPOSITORIES_API } from "./NotManaged";
 import { CLOUD_API } from "./Overview";
 
 afterEach(() => vi.unstubAllGlobals());

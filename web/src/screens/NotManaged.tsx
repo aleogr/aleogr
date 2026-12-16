@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH } from "./Connections";
+import { DNS_API, DOMAIN_PATH, type DnsAnswer } from "./Domain";
 import { CLOUD_API, environmentPath, type CloudAnswer } from "./Overview";
 import { Sign, signOf, useRead, type Read, type Resource, type Stopped } from "./readings";
 import { resourcePath } from "./Resource";
@@ -9,8 +10,6 @@ import "./notmanaged.css";
 
 export const NOT_MANAGED_PATH = "/console/not-managed";
 export const REPOSITORIES_API = "/api/repositories";
-export const DNS_API = "/api/dns";
-const DOMAIN_PATH = "/console/domain";
 const PLATFORM_PATH = "/console/platform";
 // The project of the labels that is the shared platform, and not a project.
 const PLATFORM = "shared";
@@ -20,7 +19,6 @@ type Box = { id: string; name?: string; link?: string; where?: string };
 type Loose = { box: Box; resources?: Resource[]; notRead?: { what: string; kind: string; why: string }[] };
 type Repository = { id: string; name: string; owner: string; link?: string; visibility?: string; lastChange?: string; managed?: boolean };
 export type RepositoriesAnswer = { repositories?: Repository[] };
-export type DnsAnswer = { domain?: string; count?: { records: number; managed: number; notManaged: number } };
 
 export function NotManaged({ turn = 0 }: { turn?: number }) {
   const { t, language } = useI18n();

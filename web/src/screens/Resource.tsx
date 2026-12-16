@@ -67,15 +67,11 @@ type BoxAnswer = { resources?: Read[]; notRead?: { what: string; kind: string; w
 export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?: number }) {
   const { t, language } = useI18n();
   const reading = useRead<BoxAnswer>(`/api/cloud/boxes/${encodeURIComponent(box)}/resources`, turn);
-  const [filter, setFilter] = useState("");
 
   const moment = (value: unknown) => {
     const when = new Date(word(value));
     return word(value) && !Number.isNaN(when.getTime()) ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(when) : "";
   };
-  // A value the service took out is written in words.
-  const shown = (value: string) => (value === HIDDEN ? t("resource.neverShown") : value);
-
   if (reading.state !== "read") {
     const vendor = t("connections.vendor.gcp");
     return (
@@ -153,12 +149,6 @@ export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?
     .map(record)
     .filter((s) => word(s.name));
   const program = r.kind === "service" || r.kind === "job";
-
-  // Part 5: everything the vendor returned.
-  const all = flattened(r.properties);
-  const wanted = filter.trim().toLowerCase();
-  const matching = wanted ? all.filter(([path, value]) => path.toLowerCase().includes(wanted) || shown(value).toLowerCase().includes(wanted)) : all;
-  const returned = JSON.stringify(r.properties ?? {}, null, 2).split(JSON.stringify(HIDDEN)).join(JSON.stringify(t("resource.neverShown")));
 
   return (
     <main className="resource">
@@ -276,72 +266,97 @@ export function Resource({ box, id, turn = 0 }: { box: string; id: string; turn?
         </section>
       )}
 
-      <section aria-labelledby="resource-labels">
-        <h2 id="resource-labels">{t("resource.labels")}</h2>
-        {Object.keys(labels).length === 0 ? (
-          <p className="resource-note">{t("resource.labels.none")}</p>
-        ) : (
-          <div className="resource-scroll" role="group" aria-label={t("resource.labels")} tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t("resource.column.label")}</th>
-                  <th scope="col">{t("resource.column.value")}</th>
-                  <th scope="col">{t("resource.column.about")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(labels)
-                  .sort(([a], [b]) => a.localeCompare(b))
-                  .map(([name, value]) => (
-                    <tr key={name}>
-                      <th scope="row">{name}</th>
-                      <td>{value}</td>
-                      <td className="resource-about">{t(LABELS.includes(name) ? (`resource.label.${name}` as TextKey) : "resource.label.other")}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <Labels labels={labels} />
+      <Properties properties={r.properties} />
+    </main>
+  );
+}
 
-      <section aria-labelledby="resource-all">
-        <h2 id="resource-all">{t("resource.all")}</h2>
-        <p className="resource-note">{t("resource.all.about")}</p>
-        <details className="resource-fold">
-          <summary>{t("resource.all.count", { count: all.length })}</summary>
-          <label className="resource-filter">
-            {t("resource.filter")}
-            <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          </label>
-          {wanted && <p className="resource-note">{t("resource.filter.count", { count: matching.length, total: all.length })}</p>}
-          <div className="resource-scroll" role="group" aria-label={t("resource.all")} tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t("resource.column.property")}</th>
-                  <th scope="col">{t("resource.column.value")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {matching.map(([path, value]) => (
-                  <tr key={path}>
-                    <th scope="row" className="resource-path">
-                      {path}
-                    </th>
-                    <td>{shown(value)}</td>
+
+// Part 4: every label, each with its meaning. A DNS record has the same
+// part: its labels are read from the mark the console leaves on it.
+export function Labels({ labels }: { labels: Record<string, string> }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="resource-labels">
+      <h2 id="resource-labels">{t("resource.labels")}</h2>
+      {Object.keys(labels).length === 0 ? (
+        <p className="resource-note">{t("resource.labels.none")}</p>
+      ) : (
+        <div className="resource-scroll" role="group" aria-label={t("resource.labels")} tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("resource.column.label")}</th>
+                <th scope="col">{t("resource.column.value")}</th>
+                <th scope="col">{t("resource.column.about")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(labels)
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([name, value]) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td>{value}</td>
+                    <td className="resource-about">{t(LABELS.includes(name) ? (`resource.label.${name}` as TextKey) : "resource.label.other")}</td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-        <details className="resource-fold">
-          <summary>{t("resource.returned")}</summary>
-          <pre>{returned}</pre>
-        </details>
-      </section>
-    </main>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Part 5: everything the vendor returned, folded, with a filter, and as
+// the vendor returned it.
+export function Properties({ properties }: { properties: unknown }) {
+  const { t } = useI18n();
+  const [filter, setFilter] = useState("");
+  // A value the service took out is written in words.
+  const shown = (value: string) => (value === HIDDEN ? t("resource.neverShown") : value);
+  const all = flattened(properties);
+  const wanted = filter.trim().toLowerCase();
+  const matching = wanted ? all.filter(([path, value]) => path.toLowerCase().includes(wanted) || shown(value).toLowerCase().includes(wanted)) : all;
+  const returned = JSON.stringify(properties ?? {}, null, 2).split(JSON.stringify(HIDDEN)).join(JSON.stringify(t("resource.neverShown")));
+  return (
+    <section aria-labelledby="resource-all">
+      <h2 id="resource-all">{t("resource.all")}</h2>
+      <p className="resource-note">{t("resource.all.about")}</p>
+      <details className="resource-fold">
+        <summary>{t("resource.all.count", { count: all.length })}</summary>
+        <label className="resource-filter">
+          {t("resource.filter")}
+          <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </label>
+        {wanted && <p className="resource-note">{t("resource.filter.count", { count: matching.length, total: all.length })}</p>}
+        <div className="resource-scroll" role="group" aria-label={t("resource.all")} tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("resource.column.property")}</th>
+                <th scope="col">{t("resource.column.value")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matching.map(([path, value]) => (
+                <tr key={path}>
+                  <th scope="row" className="resource-path">
+                    {path}
+                  </th>
+                  <td>{shown(value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <details className="resource-fold">
+        <summary>{t("resource.returned")}</summary>
+        <pre>{returned}</pre>
+      </details>
+    </section>
   );
 }

@@ -1,0 +1,30 @@
+.domain table {
+  min-width: 800px;
+}
+
+/* The type of a record is one short word: it never breaks. */
+.domain td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.domain-attention {
+  margin: 0;
+  padding: 12px 16px 12px 32px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  font-size: 14px;
+}
+
+.domain-attention li + li {
+  margin-top: 6px;
+}
+
+.domain select {
+  font: inherit;
+  color: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--md-outline);
+  border-radius: 8px;
+  background: var(--md-surface-container-low);
+}
