@@ -1,0 +1,128 @@
+.notmanaged {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  box-sizing: border-box;
+}
+
+.notmanaged h1 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 16px 0 0;
+}
+
+.notmanaged h2 {
+  font-size: 20px;
+  font-weight: 500;
+  margin: 32px 0 8px;
+}
+
+.notmanaged-note {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+  margin: 4px 0 12px;
+}
+
+.notmanaged-small {
+  display: block;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+.notmanaged-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px 24px;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.notmanaged-counts dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.notmanaged-counts dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+
+.notmanaged-box {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  margin: 0 0 12px;
+  padding: 0 16px;
+}
+
+.notmanaged-box summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+
+.notmanaged-box h3 {
+  display: inline;
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0 12px 0 4px;
+}
+
+.notmanaged-chips {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+.notmanaged-chips span + span::before {
+  content: "·";
+  margin: 0 6px;
+}
+
+.notmanaged-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.notmanaged-box .notmanaged-scroll {
+  margin: 0 -16px;
+  border-width: 1px 0 0;
+  border-radius: 0 0 12px 12px;
+}
+
+.notmanaged table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.notmanaged th,
+.notmanaged td {
+  padding: 10px 16px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid var(--md-outline-variant);
+  overflow-wrap: anywhere;
+}
+
+.notmanaged thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+}
+
+.notmanaged tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.notmanaged-scroll th[scope="row"] {
+  white-space: nowrap;
+}
