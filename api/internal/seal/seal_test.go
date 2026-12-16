@@ -48,7 +48,14 @@ func TestOnlyTheSameKeyAndNameOpen(t *testing.T) {
 	if s.Open("cloud", sealed, &got) == nil {
 		t.Fatal("it opened under another name")
 	}
-	changed := sealed[:len(sealed)-2] + "AA"
+	// One character is swapped for another. It is the first one, whose bits
+	// all count: the last characters may carry bits that are thrown away, so
+	// a change there can leave the sealed bytes the same.
+	other := "A"
+	if sealed[0] == 'A' {
+		other = "B"
+	}
+	changed := other + sealed[1:]
 	if s.Open("github", changed, &got) == nil {
 		t.Fatal("a changed text opened")
 	}
