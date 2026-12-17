@@ -21,19 +21,23 @@ type Vendor struct {
 	T   *testing.T
 	Srv *httptest.Server
 
-	mu        sync.Mutex
-	Codes     map[string]string // code -> PKCE challenge of the attempt
-	Tokens    map[string]bool
-	Renewals  map[string]bool
-	next      int
-	Installs  []Install
-	Files     map[string]string // "owner/name" -> project file
-	Empty     map[string]bool   // repositories without any commit
-	Fail      func(w http.ResponseWriter, r *http.Request) bool
-	Calls     []string
-	Revoked   []string
-	Deny      bool // the operator refuses at the vendor's page
-	LastToken url.Values
+	mu       sync.Mutex
+	Codes    map[string]string // code -> PKCE challenge of the attempt
+	Tokens   map[string]bool
+	Renewals map[string]bool
+	next     int
+	Installs []Install
+	Files    map[string]string // "owner/name" -> project file
+	Empty    map[string]bool   // repositories without any commit
+	Fail     func(w http.ResponseWriter, r *http.Request) bool
+	Calls    []string
+	Revoked  []string
+	Deny     bool // the operator refuses at the vendor's page
+	// Login is whose access the vendor lends; empty: "operator".
+	Login string
+	// Permissions is what the app may do where it is installed; nil: it reads.
+	Permissions map[string]any
+	LastToken   url.Values
 }
 
 type Install struct {
@@ -194,14 +198,22 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.URL.Path == "/user":
-		json.NewEncoder(w).Encode(map[string]any{"login": "operator", "id": 7})
+		login := v.Login
+		if login == "" {
+			login = "operator"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"login": login, "id": 7})
 	case r.URL.Path == "/user/installations":
 		list := []any{}
+		permissions := v.Permissions
+		if permissions == nil {
+			permissions = map[string]any{"contents": "read", "metadata": "read"}
+		}
 		from, to := slice(len(v.Installs))
 		for _, in := range v.Installs[from:to] {
 			list = append(list, map[string]any{"id": in.ID, "account": map[string]any{"login": in.Account},
 				"app_slug": "the-console-app", "repository_selection": in.Selection,
-				"permissions": map[string]any{"contents": "read", "metadata": "read"},
+				"permissions": permissions,
 				"html_url":    "https://github.example/settings/installations/" + strconv.Itoa(in.ID)})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"total_count": len(v.Installs), "installations": list})

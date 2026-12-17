@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	Token  = "cf-token-kept-in-the-vault"
-	ZoneID = "0123456789abcdef0123456789abcdef"
-	Domain = "loja.com.br"
+	Token = "cf-token-kept-in-the-vault"
+	// WriteToken is a second token, the one the operator made to write.
+	WriteToken = "cf-token-that-writes"
+	ZoneID     = "0123456789abcdef0123456789abcdef"
+	Domain     = "loja.com.br"
 )
 
 type Vendor struct {
@@ -26,9 +28,11 @@ type Vendor struct {
 	Status  string // what the vendor says of the token; empty: active
 	Expires string // when the token ends, if it does
 	Revoked bool   // the token was taken back at the vendor
-	Denied  bool   // the token lacks the permission to read records
-	Fail    int    // when not zero, every call answers this status
-	Calls   int
+	// WriteRevoked: the second token was taken back at the vendor.
+	WriteRevoked bool
+	Denied       bool // the token lacks the permission to read records
+	Fail         int  // when not zero, every call answers this status
+	Calls        int
 }
 
 func New(t *testing.T) *Vendor {
@@ -63,7 +67,9 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case v.Fail != 0:
 		answer(w, v.Fail, nil, nil, 0, "the vendor is not well")
-	case v.Revoked || r.Header.Get("Authorization") != "Bearer "+Token:
+	case v.Revoked && r.Header.Get("Authorization") == "Bearer "+Token,
+		v.WriteRevoked && r.Header.Get("Authorization") == "Bearer "+WriteToken,
+		r.Header.Get("Authorization") != "Bearer "+Token && r.Header.Get("Authorization") != "Bearer "+WriteToken:
 		// What the vendor answered to a made-up token on 15 Dec 2026: each
 		// route has its own status and code.
 		switch {

@@ -288,8 +288,9 @@ change needs to replace (an old version of a secret is disabled, not deleted).
 - **After the first files**, every change to the project file or to the
   workflows goes by a pull request (decision 33 keeps versions out of the
   file, so promoting does not need one).
-- **Access (`github`)**: the same GitHub App, with permissions added and
-  approved by the operator: "Repository creation" to create, "Contents" to
+- **Access (`github`)**: a second GitHub App (decision 59), registered by
+  the operator with the permissions to write; the first app keeps only
+  reading. Its permissions: "Repository creation" to create, "Contents" to
   write, "Workflows" for files under `.github/workflows`, "Pull requests",
   and "Variables" and "Secrets". "Administration" is not asked in delivery 2;
   protecting the main line needs it and waits.

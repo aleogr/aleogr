@@ -791,19 +791,27 @@ sketch):
   "Can write, only while raised".
 - Raising by hand is possible and not needed: the sentence says that a task
   raises the access when it needs to and gives it back when it ends.
-- How each vendor does it, in the words of the button: GitHub and Google
-  Cloud, "Raise to write" (the vendor asks the operator to accept) and "Lower
-  to read" (at Google this reconnects with the read access, because one access
-  cannot be given back alone); Cloudflare, "Add write token" and "Remove write
-  token" (a second token, made by the operator, kept in the secret store).
+- How each vendor does it, in the words of the button (checked in roadmap
+  step 2.14, [facts.md](facts.md)):
+  - GitHub: "Raise to write" sends the operator to authorize the second app,
+    the one that can write (decision 59); "Lower to read" ends that access
+    and leaves the reading as it is.
+  - Google Cloud: "Raise to write" sends the operator to the vendor's page to
+    accept the wider access; "Lower to read" ends the whole access, because
+    the vendor cannot take back one part alone, and sends the operator to
+    connect again for reading. The button says so before it acts.
+  - Cloudflare: "Add write token" and "Remove write token" do not act. The
+    console only reads its secret store, so each opens the steps to do it
+    there: a second token, made by the operator at the vendor.
 - **Door**, a fourth block, after Cloudflare: what stands in front of a closed
   address and holds its guest list, with its own token. Not connected, it says
   that the first "Initialize" of a closed environment needs it. Connected, its
   properties add how many doors the console has, the seats in use and how
   many doors are not managed, a link to Not managed.
 - The header counts four connections and says how many can write now.
-- To verify in roadmap step 2.14: how each vendor really raises and lowers,
-  and the real list of what can be written.
+- The list of what can be written is what the vendor says about the access
+  when it is raised; nothing is shown from memory.
+- The Door block is built with the door itself, in roadmap step 2.7.
 
 ### 13. Preferences
 
