@@ -467,7 +467,11 @@ sketch):
   "Initialize" creates and carries the button, once; the header has no second
   button.
 - **Tenants** gains the dashed line "Add tenant" after the last tenant (see
-  "Creating"). What it opens is drawn with the Tenant screen.
+  "Creating"). Chosen, it becomes a small form, in place: the name, the only
+  field typed, checked as free in the environment; the address, made from the
+  name and closed as the environment is; the model, "Shared", fixed, with a
+  tip saying that the dedicated one is reserved. "Cancel" on the left, "Next"
+  on the right; "Next" shows the "Before it starts" piece.
 - **Guests**, a new part right after Tenants, on a closed environment. One
   line per guest: e-mail, when it was added, and "Remove", which asks for
   confirmation. To the right of the title, the seats of the account ("5 of 50
@@ -505,9 +509,24 @@ Rules:
   the title of each table says it.
 - A shared resource shows the same status it has for the system (decision 46).
 - Each resource leads to the Resource screen.
-- Places kept: the guest list of the tenant, after the tables (delivery 2); a
-  dedicated tenant (reserved, decision 45) will have its own services,
-  database and version in the "Only this tenant" table.
+- Place kept: a dedicated tenant (reserved, decision 45) will have its own
+  services, database and version in the "Only this tenant" table.
+
+What delivery 2 adds (approved by the operator on 16 December 2026, from a
+sketch):
+
+- **Guests of this tenant**, a new part after the tables, with the form of the
+  part Guests of the Environment screen: one line per guest (e-mail, when it
+  was added, "Remove"), the seats of the account beside the title, and the
+  dashed line "Add guest" after the last one. With no guest of its own, the
+  dashed line takes the place of the sentence and says so.
+- Under the list, a sentence says that the guests of the environment also
+  open this address, how many they are, and leads to them.
+- A tip beside the title says that these guests open only the addresses of
+  this tenant.
+- This part depends on closing each tenant address apart when one service
+  answers all tenants, which was not tested (decisions, open points). If it
+  cannot be done, the list per tenant stays reserved and this part waits.
 
 ### 7. Resource
 
