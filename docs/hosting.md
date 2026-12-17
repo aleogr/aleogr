@@ -23,7 +23,10 @@ so the dashboard shows it as Not managed and never touches it.
 | Door at the domain (Cloudflare Worker) | `console` | At Cloudflare, not in the cloud project: receives every visit to `aleogr.dev` and hands it to the service. See "The door at the domain" |
 
 Services turned on in the project: Cloud Run, Artifact Registry, Secret
-Manager, IAM Credentials, Security Token Service.
+Manager, IAM Credentials, Security Token Service, Firestore, Cloud Tasks.
+
+The notebook and the queue of the tasks were added in roadmap step 2.3: see
+"The notebook and the queue".
 
 ## How a version is published
 
@@ -781,6 +784,76 @@ record is for shows in a tip under its name, in the light theme and in the
 dark one, and the content column took the width that was freed. Not seen: the
 list on the screen of a resource of the cloud (there is none yet), the tip by
 keyboard focus and on a touch device, and the list in the dark theme.
+
+## The notebook and the queue
+
+A task goes on with the tab closed because a queue wakes the service once
+per step, and what the task did is written in a notebook (decisions 8 and
+60). Both live in the console's own cloud project.
+
+| Piece | Name | Notes |
+|---|---|---|
+| Notebook (Firestore) | the default database, `(default)` | Native mode, Standard edition, `us-central1`. The one free database of the project; the vendor's answer said `freeTier: true`. Point-in-time recovery off |
+| Queue (Cloud Tasks) | `console-queue` | `us-central1`. At most 20 attempts per call, 5 to 60 seconds between two |
+| What the service may do | `roles/datastore.user` on the project, `roles/cloudtasks.enqueuer` on that queue only | Given to `console-run` |
+
+The commands, in order, with `P` as in "The commands, in order":
+
+```bash
+gcloud services enable firestore.googleapis.com cloudtasks.googleapis.com --project="$P"
+gcloud firestore databases create --location=us-central1 --project="$P"
+gcloud tasks queues create console-queue --location=us-central1 --project="$P" \
+  --max-attempts=20 --min-backoff=5s --max-backoff=60s
+gcloud projects add-iam-policy-binding "$P" --condition=None \
+  --member="serviceAccount:console-run@$P.iam.gserviceaccount.com" --role="roles/datastore.user"
+gcloud tasks queues add-iam-policy-binding console-queue --location=us-central1 --project="$P" \
+  --member="serviceAccount:console-run@$P.iam.gserviceaccount.com" --role="roles/cloudtasks.enqueuer"
+gcloud run services update console --region=us-central1 --project="$P" \
+  --update-env-vars="NOTEBOOK=firestore,TASKS_QUEUE=projects/$P/locations/us-central1/queues/console-queue"
+```
+
+The region of the database cannot be changed afterwards. The queue calls
+`PUBLIC_URL` + `/api/tasks/wake`, so its calls come in through the door at
+the domain like any visit; `TASKS_WAKE_URL` names another address when that
+is wanted. The call carries no identity of the queue: the service accepts it
+only when its body opens with the service's own key. Without `NOTEBOOK` and
+`TASKS_QUEUE` the service keeps the tasks in memory and the Tasks screen says
+so in a warning.
+
+Erasing the notebook, when it is wanted (it asks before it does):
+
+```bash
+gcloud firestore bulk-delete --collection-ids=tasks --database='(default)' --project="$P"
+```
+
+### What the live check saw
+
+Checked on the hosted console on 17 December 2026 (roadmap step 2.3), with
+the test task, which reads the account at GitHub with the access it took and
+then waits. It cost nothing.
+
+| Check | Result |
+|---|---|
+| The Tasks screen before the set-up | The warning that the console was started without a notebook |
+| The Tasks screen after the set-up | The warning gone; the list read from the notebook |
+| A task of five steps, four of them waiting 30 seconds, with the screen open | Done in 2 min 5 s; each step shown as it happened; "1 task running" in the top bar; the queue's calls passed the door at the domain |
+| The same task with every tab of the console closed for three minutes | Done in 2 min 4 s, found in the history when the console was opened again |
+| A task made to fail at its third step | Stopped after 7 s; "1 needs you" in the top bar; the step said what was answered and that nothing is undone by itself |
+| Continue on that task | Went on from the step that stopped, with the access taken again from the session; the two steps already done were not done again; ended as done |
+| The notebook erased | Tasks back to "No task was started yet", with no history; the Overview as before, with its project, its environment and the cost of the month |
+
+Four defects showed and were corrected after the check: the sign in the top
+bar stayed on the task screen after the task ended, the time in the top bar
+did not follow the task screens while they read by themselves, one
+continuation was written "Continued 1 times", and the step that went on
+counted the time it had waited for the operator. The corrections are covered
+by tests and were not seen on the hosted console.
+
+Not seen there: a call of the queue that finds the service busy or down, a
+wake that the queue refuses, an access that ends while a task runs, two
+tasks at once, the history past fifty tasks, and the task screens in a
+narrow window (these last ones were seen with made-up data only). The first
+five are covered by tests.
 
 ## Not done yet
 

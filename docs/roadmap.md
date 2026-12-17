@@ -181,7 +181,7 @@ each removal, or kept if the operator wants it.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 2.14 | Connections that can write: each vendor is asked for write access only when a task needs it, the smallest it accepts; the Connections screen says which access each one has | A connection is raised to write and lowered again from the screen; without it, an action explains what is missing | Done |
-| 2.3 | The notebook and the tasks: a task goes on with the tab closed, shows each step as it happens and stays in the history; the Tasks screen | A long test task is followed to the end with the tab closed and reopened; erasing the notebook loses nothing about the projects | Doing |
+| 2.3 | The notebook and the tasks: a task goes on with the tab closed, shows each step as it happens and stays in the history; the Tasks screen | A long test task is followed to the end with the tab closed and reopened; erasing the notebook loses nothing about the projects | Done |
 
 ### 2.C Create
 
