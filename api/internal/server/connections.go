@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -108,6 +110,9 @@ type borrowed struct {
 	Session int64 `json:"x"`
 	// Ended: the vendor stopped accepting it.
 	Ended bool `json:"e,omitempty"`
+	// ForTask: an access to write that was raised for a task, not by the
+	// operator on Connections: the task gives it back when it ends.
+	ForTask bool `json:"k,omitempty"`
 }
 
 type attempt struct {
@@ -116,6 +121,11 @@ type attempt struct {
 	Verifier string `json:"v"`
 	// Write: the attempt is to raise the access, not to connect.
 	Write bool `json:"w,omitempty"`
+	// ForTask: a screen raises the access to start or continue a task.
+	ForTask bool `json:"k,omitempty"`
+	// Back is where the browser lands afterwards, inside the console;
+	// empty: on Connections.
+	Back string `json:"b,omitempty"`
 }
 
 // hold is one access of a connection and who lends it: the one that reads,
@@ -219,6 +229,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+RepositoriesPath, c.repositories)
 	mux.HandleFunc("GET "+RepositoriesPath+"/{owner}/{name}/project", c.projectFile)
 	mux.HandleFunc("GET "+ProjectsPath, c.projects)
+	mux.HandleFunc("GET "+ProjectsCheckPath, c.projectsCheck)
 	mux.HandleFunc("GET "+DNSPath, c.dns)
 	mux.HandleFunc("GET "+CloudPath, c.cloud)
 	mux.HandleFunc("GET "+CostsPath, c.costs)
@@ -284,28 +295,62 @@ func (l *link) failed(err error) {
 }
 
 func (l *link) land(w http.ResponseWriter, r *http.Request, result string) {
-	http.Redirect(w, r, afterConnect+l.vendor+"="+result, http.StatusSeeOther)
+	l.landAt(w, r, "", result)
+}
+
+// landAt sends the browser to a screen of the console, with the result in
+// the address.
+func (l *link) landAt(w http.ResponseWriter, r *http.Request, back, result string) {
+	at := afterConnect
+	if back != "" {
+		at = back + "?"
+		if strings.Contains(back, "?") {
+			at = back + "&"
+		}
+	}
+	http.Redirect(w, r, at+l.vendor+"="+result, http.StatusSeeOther)
+}
+
+// insideConsole tells whether back is a screen of the console and nothing
+// else: the browser is never sent anywhere it was asked to from outside.
+func insideConsole(back string) bool {
+	u, err := url.Parse(back)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, "/console/") {
+		return false
+	}
+	for _, part := range strings.Split(u.Path[1:], "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return !strings.ContainsAny(back, "\\\r\n")
 }
 
 // connect sends the browser to the vendor.
-func (l *link) connect(w http.ResponseWriter, r *http.Request) { l.begin(w, r, &l.read, false) }
+func (l *link) connect(w http.ResponseWriter, r *http.Request) { l.begin(w, r, &l.read, attempt{}) }
 
 // raise sends the browser to the vendor for the access that can write. It
-// is asked on top of a reading that works.
+// is asked on top of a reading that works. With ?for=task it is raised for
+// a task, which gives it back when it ends; ?back= is the screen of the
+// console the browser returns to.
 func (l *link) raise(w http.ResponseWriter, r *http.Request) {
+	a := attempt{Write: true, ForTask: r.URL.Query().Get("for") == "task"}
+	if back := r.URL.Query().Get("back"); insideConsole(back) {
+		a.Back = back
+	}
 	if _, err := l.use(w, r); err != nil {
-		l.land(w, r, "failed")
+		l.landAt(w, r, a.Back, "failed")
 		return
 	}
-	l.begin(w, r, &l.write, true)
+	l.begin(w, r, &l.write, a)
 }
 
-func (l *link) begin(w http.ResponseWriter, r *http.Request, h *hold, write bool) {
+func (l *link) begin(w http.ResponseWriter, r *http.Request, h *hold, a attempt) {
 	if !h.configured() {
-		l.land(w, r, "failed")
+		l.landAt(w, r, a.Back, "failed")
 		return
 	}
-	a := attempt{Vendor: l.vendor, State: random(), Verifier: random(), Write: write}
+	a.Vendor, a.State, a.Verifier = l.vendor, random(), random()
 	sealed, err := l.c.Sealer.Seal(connectCookie, a)
 	if err != nil {
 		l.land(w, r, "failed")
@@ -339,38 +384,38 @@ func (l *link) callback(w http.ResponseWriter, r *http.Request) {
 		h, done = &l.write, "raised"
 	}
 	if q.Get("error") != "" || q.Get("code") == "" {
-		l.land(w, r, "cancelled")
+		l.landAt(w, r, a.Back, "cancelled")
 		return
 	}
 	ends, ok := l.c.signIn.SessionEnds(r)
 	if !ok || !h.configured() {
-		l.land(w, r, "failed")
+		l.landAt(w, r, a.Back, "failed")
 		return
 	}
 	access, err := h.lender.Exchange(r.Context(), q.Get("code"), a.Verifier)
 	if err == nil {
-		b := borrowed{Access: access, Since: l.c.Now().UTC(), Session: ends.Unix()}
+		b := borrowed{Access: access, Since: l.c.Now().UTC(), Session: ends.Unix(), ForTask: a.Write && a.ForTask}
 		if b.Account, err = h.lender.Account(r.Context(), access.Token); err == nil {
 			if a.Write {
 				if err = l.mayRaise(r, h, b); err != nil {
 					l.giveBack(r, h, b)
 					if family.KindOf(err) == family.NeedsWrite {
 						// The operator left the writing out at the vendor's page.
-						l.land(w, r, "cancelled")
+						l.landAt(w, r, a.Back, "cancelled")
 						return
 					}
 				}
 			}
 			if err == nil {
 				l.keep(w, h, b)
-				l.land(w, r, done)
+				l.landAt(w, r, a.Back, done)
 				return
 			}
 		}
 	}
 	log.Printf("%s connection failed: %v", l.vendor, err)
 	l.failed(err)
-	l.land(w, r, "failed")
+	l.landAt(w, r, a.Back, "failed")
 }
 
 // mayRaise checks an access that came back to be the one that writes: it
@@ -585,6 +630,8 @@ type connection struct {
 
 // raised is what is told of the access that can write.
 type raised struct {
+	// By: who raised it, "operator" on Connections or "task".
+	By    string        `json:"by"`
 	Since *time.Time    `json:"since,omitempty"`
 	Until string        `json:"until,omitempty"`
 	Reach *family.Reach `json:"reach,omitempty"`
@@ -641,7 +688,11 @@ func (l *link) level(w http.ResponseWriter, r *http.Request, conn *connection) {
 	switch {
 	case err == nil:
 		conn.Access = "write"
-		conn.Write = &raised{Since: &b.Since, Until: "with the session", Reach: &reach}
+		by := "operator"
+		if b.ForTask {
+			by = "task"
+		}
+		conn.Write = &raised{By: by, Since: &b.Since, Until: "with the session", Reach: &reach}
 	case family.KindOf(err) == family.Expired:
 		l.ended(w, &l.write, b)
 	default:

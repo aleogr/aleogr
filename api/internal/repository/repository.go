@@ -1,5 +1,6 @@
 // Package repository is the contract of the repository family
-// (docs/families.md), reading part. Each vendor is a package below it.
+// (docs/families.md): what is read and what is written. Each vendor is a
+// package below it.
 package repository
 
 import (
@@ -32,4 +33,34 @@ type ProjectFile struct {
 	Commit  string // the vendor's identifier of that point
 	Link    string // the file at that point, at the vendor
 	ReadAt  time.Time
+}
+
+// New is what a repository is created with. A representative fills what
+// its vendor has and says what it left out.
+type New struct {
+	Owner       string
+	Name        string
+	Description string
+	Private     bool
+	// Merge is the single way to merge that is allowed: squash,
+	// mergeCommit or rebase.
+	Merge               string
+	DeleteBranchOnMerge bool
+	Issues              bool
+	Wiki                bool
+	Projects            bool
+}
+
+// File is one file to write: its place from the root of the repository,
+// what it holds, and the sentence that goes with it in the history.
+type File struct {
+	Path    string
+	Content []byte
+	Message string
+}
+
+// Written is what writing the first files answers.
+type Written struct {
+	Paths  []string // the files this call wrote; the ones already there are not here
+	Commit string   // the newest point of the main line afterwards
 }

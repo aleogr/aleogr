@@ -681,6 +681,19 @@ addresses. The Worker does not check the guest token itself; Google does.
 | A service-account key in the Worker | Barred by the organization's default rule; lifting it was not considered |
 | Google's own sign-in (IAP) directly on the service | Not tested. Its behaviour behind a Worker is not documented |
 
+## Creating a project from scratch (roadmap step 2.6)
+
+Read on 17 December 2026, on the vendor's pages, for the task of the wizard.
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Creating a repository in the operator's account | `POST /user/repos` takes `name`, `description`, `private`, `has_issues`, `has_projects`, `has_wiki`, `auto_init`, `allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge` and `delete_branch_on_merge`; it answers 201, and 422 when it is not valid. It takes no topics | [Repositories](https://docs.github.com/en/rest/repos/repos) |
+| Writing one file | `PUT /repos/{owner}/{repo}/contents/{path}` takes `message` and `content` (Base64); `branch` defaults to the repository's default branch; the author defaults to the authenticated user; it answers 201 for a new file. Each call is one point of history | [Repository contents](https://docs.github.com/en/rest/repos/contents) |
+| Calls of that address at the same time | "the concurrent requests will conflict and you will receive errors. You must use these endpoints serially instead": the console writes one file after the other | same |
+| Writing the first file of a repository with nothing in it | **Not said on the page.** The console does it this way because the other way, building the point of history piece by piece, is known from memory to refuse an empty repository; the first project created by the wizard shows whether it works | — |
+| Topics | Setting them is another call, which asks for "Administration"; the app does not have it, so the task refuses a project file with extra topics and sets none. The schema speaks of topics "the console always sets": none is set in delivery 2 | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), from memory; settled with the main line's protection |
+| Creating in an organization | Another address (`POST /orgs/{org}/repos`), not built: the task creates only in the account that lent the access, and says so otherwise | — |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -691,6 +704,8 @@ addresses. The Worker does not check the guest token itself; Google does.
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
 | Whether a GitHub App reaches a repository it has just created | The first repository created in step 2.6; nothing creates one before |
+| Whether GitHub writes a file to a repository with nothing in it | The first repository created in step 2.6 |
+| Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
 | One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |

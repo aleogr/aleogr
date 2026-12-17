@@ -63,6 +63,9 @@ type Task struct {
 	Started   time.Time  `json:"started"`
 	Ended     *time.Time `json:"ended,omitempty"`
 	Continued int        `json:"continued"`
+	// GiveBack names the accesses that were raised for this task: they are
+	// given back at the vendor when it ends or stops.
+	GiveBack []string `json:"giveBack,omitempty"`
 
 	// What follows never leaves the service.
 

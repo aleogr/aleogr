@@ -290,3 +290,49 @@ func TestTheNewestTasksComeFirst(t *testing.T) {
 		t.Errorf("identifiers do not sort by time: %s, %s", first.ID, second.ID)
 	}
 }
+
+func TestAnAccessRaisedForATaskIsGivenBackWhenItEndsOrStops(t *testing.T) {
+	b := newBench(t)
+	var back []string
+	b.engine.SetRelease(func(_ context.Context, access map[string]family.Access) {
+		for key, a := range access {
+			back = append(back, key+"="+a.Token)
+		}
+	})
+	both := func(token string) map[string]family.Access {
+		return map[string]family.Access{"github": {Token: "reads"}, "github write": {Token: token}}
+	}
+	task, err := b.engine.Start(context.Background(), "three", json.RawMessage(`{"fail":2}`), both("first"), "github write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = b.deliver()
+	if len(back) != 0 {
+		t.Fatalf("given back while running: %v", back)
+	}
+	_ = b.deliver()
+	if got := strings.Join(back, ","); got != "github write=first" {
+		t.Fatalf("when it stopped: %s", got)
+	}
+	if shown := b.get(task.ID).Shown(); len(shown.GiveBack) != 1 || shown.Access != "" {
+		t.Fatalf("shown: %+v", shown)
+	}
+	if _, err := b.engine.Continue(context.Background(), task.ID, both("second"), "github write"); err != nil {
+		t.Fatal(err)
+	}
+	_ = b.deliver()
+	_ = b.deliver()
+	if got := strings.Join(back, ","); got != "github write=first,github write=second" || b.get(task.ID).State != Done {
+		t.Fatalf("when it ended: %s", got)
+	}
+
+	// One the operator raised by hand stays as it is.
+	back = nil
+	other, _ := b.engine.Start(context.Background(), "three", json.RawMessage(`{}`), both("by hand"))
+	for range 3 {
+		_ = b.deliver()
+	}
+	if b.get(other.ID).State != Done || len(back) != 0 {
+		t.Fatalf("given back: %v", back)
+	}
+}

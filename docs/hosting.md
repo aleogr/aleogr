@@ -847,7 +847,7 @@ bar stayed on the task screen after the task ended, the time in the top bar
 did not follow the task screens while they read by themselves, one
 continuation was written "Continued 1 times", and the step that went on
 counted the time it had waited for the operator. The corrections are covered
-by tests and were not seen on the hosted console.
+by tests and were seen on the hosted console afterwards, on the same day.
 
 Not seen there: a call of the queue that finds the service busy or down, a
 wake that the queue refuses, an access that ends while a task runs, two

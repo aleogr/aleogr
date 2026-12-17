@@ -20,6 +20,11 @@ const (
 	// NeedsWrite: the access only reads, and this asks to write. The
 	// operator raises it on Connections.
 	NeedsWrite Kind = "needs write"
+	// MadeOutside: the item exists and is not the console's; nothing was
+	// changed (docs/families.md, "The writing part").
+	MadeOutside Kind = "made outside"
+	// LimitReached: the vendor's quota or plan does not allow one more.
+	LimitReached Kind = "limit reached"
 )
 
 // Error is what a representative answers when it cannot do what was asked.
