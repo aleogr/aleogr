@@ -215,3 +215,17 @@ func TestASchemaWithAnUnknownRuleIsRefused(t *testing.T) {
 		t.Fatal("a schema that points to a missing definition must be refused")
 	}
 }
+
+// The files the wizard composes (web/src/screens/NewProject.tsx) are kept
+// as the screen's tests pin them; here they are checked against the design.
+func TestTheFilesTheWizardComposesAreValid(t *testing.T) {
+	for _, name := range []string{"new-project-small.json", "new-project-full.json"} {
+		raw, err := os.ReadFile("../../../web/src/screens/testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if problems := Check(raw); len(problems) > 0 {
+			t.Errorf("%s: %+v", name, problems)
+		}
+	}
+}

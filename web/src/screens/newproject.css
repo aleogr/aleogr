@@ -1,0 +1,666 @@
+/* The wizard (docs/layout.md, "Steps (a wizard)" and "Choices in a form"). */
+.new {
+  container-type: inline-size;
+}
+
+.new-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.new h2 {
+  font-size: 20px;
+  font-weight: 500;
+  margin: 0 0 16px;
+}
+
+.new h3 {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  margin: 24px 0 8px;
+}
+
+.new-text {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  border: 0;
+  background: transparent;
+  color: var(--md-primary);
+  padding: 8px;
+  cursor: pointer;
+}
+
+/* The box of the steps: Back, the steps, Next. The two buttons are as
+   tall as the box, so they never move. */
+.new-steps {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) 88px;
+  gap: 12px;
+  align-items: stretch;
+  padding: 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.new-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.new-steps li {
+  position: relative;
+}
+
+/* The line that joins a step to the one before it. */
+.new-steps li + li::before {
+  content: "";
+  position: absolute;
+  top: 19px;
+  right: calc(50% + 18px);
+  width: calc(100% - 36px);
+  height: 2px;
+  background: var(--md-outline-variant);
+}
+
+.new-steps li.new-step-done + li::before {
+  background: var(--md-primary);
+}
+
+.new-steps li button {
+  font: inherit;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.new-steps li button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.new-circle {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid var(--md-outline);
+  background: var(--md-surface-container-low);
+  box-sizing: border-box;
+}
+
+.new-step-now .new-circle {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.new-step-done .new-circle {
+  border-color: var(--md-primary);
+  color: var(--md-primary);
+}
+
+.new-mark {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.new-step-name {
+  font-size: 12px;
+}
+
+.new-step-now .new-step-name {
+  color: var(--md-on-surface);
+  font-weight: 500;
+}
+
+.new-back,
+.new-next {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.new-back {
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-primary);
+}
+
+.new-next {
+  border: 1px solid var(--md-primary);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.new-back:disabled,
+.new-next:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The content of the step, in a box of its own. */
+.new-body {
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.new .new-body h2 {
+  margin: 0 0 8px;
+}
+
+.new-about {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+  margin: 0 0 20px;
+}
+
+/* A field: the label on the left, the field and its note on the right. */
+.new-row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 4px 16px;
+  margin-bottom: 16px;
+}
+
+.new-label {
+  font-size: 14px;
+  font-weight: 500;
+  padding-top: 11px;
+}
+
+.new-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.new-value input[type="text"],
+.new-value select {
+  font: inherit;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.new-value input[readonly] {
+  background: transparent;
+  color: var(--md-on-surface-variant);
+}
+
+.new-note {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+.new-free {
+  color: var(--md-primary);
+}
+
+.new-warning {
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+.new-refused {
+  font-size: 14px;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+  overflow-wrap: anywhere;
+}
+
+/* Switches: one per line, from edge to edge, a thin line between them. */
+.new-switches {
+  width: 100%;
+}
+
+.new-switches:empty {
+  display: none;
+}
+
+.new-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  cursor: pointer;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.new-switch-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.new-switch-text > span:not(.new-warning) {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+.new-switch input {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--md-outline);
+  background: var(--md-surface-container-high);
+  position: relative;
+  cursor: pointer;
+}
+
+.new-switch input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--md-outline);
+  transition: left 0.15s;
+}
+
+.new-switch input:checked {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+}
+
+.new-switch input:checked::after {
+  left: 23px;
+  background: var(--md-on-primary);
+}
+
+/* A row of options, one of them marked. */
+.new-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.new-options button {
+  font: inherit;
+  font-size: 14px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+.new-options button[aria-checked="true"] {
+  border-color: var(--md-primary);
+  background: var(--md-secondary-container, var(--md-surface-container-high));
+  color: var(--md-on-secondary-container, var(--md-on-surface));
+  font-weight: 500;
+}
+
+/* Cards of components and environments, and the dashed one that adds. */
+.new-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.new-card {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface);
+}
+
+/* A card that is open to edit takes the whole width. */
+.new-card-open {
+  grid-column: 1 / -1;
+}
+
+.new-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 8px;
+}
+
+.new-card-name {
+  font: inherit;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--md-on-surface);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.new-card-name span {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.new-card-body {
+  border-top: 1px solid var(--md-outline-variant);
+  padding: 16px;
+}
+
+.new-dashed {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  width: 100%;
+  height: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  border: 1.5px dashed var(--md-outline);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--md-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.new-dashed:hover {
+  background: var(--md-surface-container-low);
+}
+
+.new-templates {
+  cursor: default;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  color: var(--md-on-surface-variant);
+}
+
+.new-templates button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-primary);
+  cursor: pointer;
+}
+
+/* Review: four parts, each with "Change". */
+.new-part {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface);
+  padding: 4px 16px 12px;
+  margin-bottom: 12px;
+}
+
+.new-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.new-part-head h3 {
+  margin: 8px 0;
+  font-size: 16px;
+  color: var(--md-on-surface);
+}
+
+.new-part dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) minmax(0, 1fr);
+  gap: 4px 16px;
+  font-size: 14px;
+}
+
+.new-part dl > div {
+  display: contents;
+}
+
+.new-part dt {
+  color: var(--md-on-surface-variant);
+}
+
+.new-part dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* "Before it starts": one line per thing: what, where and its cost. */
+.new-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.new-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  padding: 10px 16px;
+}
+
+.new-table td {
+  padding: 10px 16px;
+  border-top: 1px solid var(--md-outline-variant);
+  vertical-align: top;
+}
+
+.new-table tfoot td {
+  font-weight: 500;
+  background: var(--md-surface-container-low);
+}
+
+.new-table tfoot td:first-child {
+  border-bottom-left-radius: 12px;
+}
+
+.new-table tfoot td:last-child {
+  border-bottom-right-radius: 12px;
+}
+
+.new-table .new-cost,
+.new-table td:first-child {
+  white-space: nowrap;
+}
+
+.new-table tbody td:first-child:not(:only-child) {
+  white-space: normal;
+}
+
+.new-line-cost .new-cost {
+  color: var(--md-on-warning-container);
+  font-weight: 500;
+}
+
+.new-not {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+  margin: 16px 0 8px;
+}
+
+.new-file {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+
+.new-file summary {
+  cursor: pointer;
+  color: var(--md-primary);
+}
+
+.new-file pre {
+  margin: 8px 0 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface);
+  font-size: 13px;
+  overflow-x: auto;
+}
+
+/* Narrow: only the name of the current step shows, and the two buttons
+   go under the steps. */
+@container (max-width: 620px) {
+  .new-steps {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .new-steps ol {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .new-back,
+  .new-next {
+    min-height: 44px;
+  }
+
+  .new-steps li:not(.new-step-now) .new-step-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .new-row {
+    grid-template-columns: 1fr;
+  }
+
+  .new-label {
+    padding-top: 0;
+  }
+
+  .new-body {
+    padding: 16px;
+  }
+
+  /* A line keeps what and cost side by side, with the place under. */
+  .new-table thead {
+    display: none;
+  }
+
+  .new-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--md-outline-variant);
+  }
+
+  .new-table tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .new-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .new-table td:first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .new-table .new-cost {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .new-table .new-where {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 13px;
+    color: var(--md-on-surface-variant);
+  }
+
+  .new-part dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .new-part dd {
+    margin-bottom: 6px;
+  }
+}
+
+@container (max-width: 620px) {
+  .new-table tfoot td {
+    background: transparent;
+  }
+
+  .new-table tfoot tr {
+    background: var(--md-surface-container-low);
+    border-radius: 0 0 12px 12px;
+  }
+}

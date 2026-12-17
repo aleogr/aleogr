@@ -237,8 +237,8 @@ test("with nothing to show the attention part is a single line", async () => {
   });
   open();
   expect(await part(en["overview.attention"]).findByText(en["overview.attention.none"])).toBeTruthy();
-  // No projects: the part says how a project comes to show; the summary stays.
-  expect(part(en["overview.projects"]).getByText(en["overview.projects.none"])).toBeTruthy();
+  // No projects: the dashed block that creates one takes the place of the sentence; the summary stays.
+  expect(part(en["overview.projects"]).getByRole("link", { name: new RegExp(en["overview.new"]) }).getAttribute("href")).toBe("/console/new");
   expect(within(screen.getByRole("list", { name: en["overview.summary"] })).getAllByRole("link").length).toBe(4);
   expect(screen.getByText(text("overview.notManaged.count", { boxes: 0, resources: 0 }))).toBeTruthy();
 });

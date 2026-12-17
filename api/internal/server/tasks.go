@@ -198,6 +198,68 @@ func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t.Shown())
 }
 
+// planned is a task laid out and not started: what the screen shows
+// before it starts.
+type planned struct {
+	Name        string      `json:"name"`
+	Project     string      `json:"project,omitempty"`
+	Environment string      `json:"environment,omitempty"`
+	Before      []task.Line `json:"before"`
+	Steps       []string    `json:"steps"`
+	Needs       []needed    `json:"needs"`
+}
+
+type needed struct {
+	Vendor string `json:"vendor"`
+	Write  bool   `json:"write"`
+}
+
+// taskPlan lays a task out and starts nothing: it takes no access and
+// touches no vendor.
+func (c *connections) taskPlan(w http.ResponseWriter, r *http.Request) {
+	var asked struct {
+		Kind  string          `json:"kind"`
+		Input json.RawMessage `json:"input"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&asked); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "the request is not what a task is started with"})
+		return
+	}
+	kind, ok := c.tasks.Kind(asked.Kind)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "unknown kind of task"})
+		return
+	}
+	plan, err := kind.Plan(asked.Input)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
+		return
+	}
+	answer := planned{Name: plan.Name, Project: plan.Project, Environment: plan.Environment, Before: plan.Before,
+		Steps: []string{}, Needs: []needed{}}
+	if answer.Before == nil {
+		answer.Before = []task.Line{}
+	}
+	for _, s := range plan.Steps {
+		answer.Steps = append(answer.Steps, s.Name)
+	}
+	// One line per vendor: the one that writes says it all.
+	for _, n := range kind.Needs {
+		at := -1
+		for i, has := range answer.Needs {
+			if has.Vendor == n.Vendor {
+				at = i
+			}
+		}
+		if at < 0 {
+			answer.Needs = append(answer.Needs, needed{Vendor: n.Vendor, Write: n.Write})
+		} else if n.Write {
+			answer.Needs[at].Write = true
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
 func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
 	t, err := c.tasks.Get(r.Context(), r.PathValue("id"))
 	if err != nil {

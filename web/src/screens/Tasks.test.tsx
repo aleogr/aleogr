@@ -285,3 +285,47 @@ test("the frame shows the sign of the tasks on every screen, and the path of a t
   await waitFor(() => expect(path.getByRole("listitem", { current: "page" }).textContent).toBe("Initialize · uat · loja"));
   expect(path.getByRole("link", { name: en["place.tasks"] }).getAttribute("href")).toBe(TASKS_PATH);
 });
+
+test("the task screen shows the cost approved and what was shown before it started", async () => {
+  const made = task("t-new", "done", {
+    name: "New project",
+    environment: undefined,
+    before: [{ what: "Create the repository, private and with nothing in it", where: "GitHub · operator/padaria" }],
+    giveBack: ["github write"],
+  });
+  service({ [`${TASKS_API}/t-new`]: () => ({ body: made }) });
+  openOne("t-new");
+  expect(await screen.findByText(text("tasks.cost", { cost: en["tasks.cost.none"] }))).toBeTruthy();
+  expect(screen.getByText(en["tasks.before"])).toBeTruthy();
+  expect(screen.getByText("Create the repository, private and with nothing in it")).toBeTruthy();
+  expect(screen.getByText(text("tasks.before.raised", { vendors: en["connections.vendor.github"] }))).toBeTruthy();
+});
+
+test("continuing without the access to write offers to raise it for the task, and continues on the way back", async () => {
+  let raised = false;
+  const answers = {
+    [`${TASKS_API}/t-stop`]: () => ({ body: stopped }),
+    [`POST ${TASKS_API}/t-stop/continue`]: () => (raised ? { body: running } : { status: 409, body: { error: "needs write" } }),
+  };
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method ?? "GET" });
+    const key = (init?.method ?? "GET") === "GET" ? url : `${init?.method} ${url}`;
+    const { status = 200, body = {} } = (answers[key as keyof typeof answers] ?? (() => ({ status: 404 })))() as { status?: number; body?: unknown };
+    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body), headers: { get: (name: string) => (name === "X-Connection" ? "github" : null) } });
+  });
+  const { unmount } = openOne("t-stop");
+  fireEvent.click(await screen.findByRole("button", { name: en["tasks.continue"] }));
+  const link = await screen.findByRole("link", { name: en["tasks.continue.raise"] });
+  expect(link.getAttribute("href")).toBe(`/api/connections/github/raise?for=task&back=${encodeURIComponent("/console/tasks/t-stop?continue=1")}`);
+  unmount();
+
+  raised = true;
+  const before = calls.filter((c) => c.method === "POST").length;
+  render(
+    <I18nProvider>
+      <TaskScreen id="t-stop" search="?continue=1&github=raised" every={60000} />
+    </I18nProvider>,
+  );
+  await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(before + 1));
+});

@@ -160,6 +160,12 @@ func (c *connections) newProject() task.Kind {
 			return r.Token, w.Token, err
 		}
 		plan := task.Plan{Name: "New project", Project: a.Name}
+		where := "GitHub · " + full
+		plan.Before = []task.Line{
+			{What: "Create the repository, " + a.Repo.Visibility + " and with nothing in it", Where: where},
+			{What: "Write the project file, " + repository.ProjectFilePath, Where: where + ", main line"},
+			{What: "Write a README.md with the name and the description", Where: where + ", main line"},
+		}
 		plan.Steps = []task.StepDef{
 			{Name: "Check that the names are free", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 				read, write, err := tokens(run)

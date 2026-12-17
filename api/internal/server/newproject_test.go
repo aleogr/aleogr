@@ -318,3 +318,41 @@ func TestTheWizardAsksWhetherTheNamesAreFree(t *testing.T) {
 		}
 	}
 }
+
+func TestATaskIsLaidOutBeforeItStartsAndNothingIsTouched(t *testing.T) {
+	h := wizard(t)
+	calls := len(h.vendor.Calls)
+	code, body := h.send("POST", TasksPath+"/plan", newProjectBody(t, "padaria", "padaria", nil))
+	var p struct {
+		Name, Project string
+		Before        []struct{ What, Where, Cost string }
+		Steps         []string
+		Needs         []struct {
+			Vendor string
+			Write  bool
+		}
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &p) != nil {
+		t.Fatalf("%d %s", code, body)
+	}
+	if p.Name != "New project" || p.Project != "padaria" || len(p.Steps) != 4 || len(p.Before) != 3 ||
+		p.Before[0].Where != "GitHub · operator/padaria" || p.Before[0].Cost != "" {
+		t.Fatalf("%+v", p)
+	}
+	if len(p.Needs) != 1 || p.Needs[0].Vendor != "github" || !p.Needs[0].Write {
+		t.Fatalf("needs %+v", p.Needs)
+	}
+	if code, body := h.send("POST", TasksPath+"/plan", newProjectBody(t, "padaria", "padaria", func(f map[string]any) { f["version"] = 2 })); code != 400 || !strings.Contains(body, "not valid") {
+		t.Fatalf("%d %s", code, body)
+	}
+	if len(h.vendor.Calls) != calls || len(h.writer.Calls) != 0 || len(h.tasks().Tasks) != 0 {
+		t.Fatal("laying out touched something")
+	}
+	// What was shown stays with the task.
+	h.raiseForTask()
+	done := h.startNew(newProjectBody(t, "padaria", "padaria", nil))
+	code, body, _ = h.call("GET", TasksPath+"/"+done.ID)
+	if code != 200 || !strings.Contains(body, `"before":[{"what":"Create the repository, private`) {
+		t.Fatalf("the task: %s", body)
+	}
+}

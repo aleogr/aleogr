@@ -224,6 +224,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+TasksPath, c.taskList)
 	mux.HandleFunc("POST "+TasksPath, c.taskStart)
 	mux.HandleFunc("POST "+WakePath, c.taskWake)
+	mux.HandleFunc("POST "+TasksPath+"/plan", c.taskPlan)
 	mux.HandleFunc("GET "+TasksPath+"/{id}", c.taskGet)
 	mux.HandleFunc("POST "+TasksPath+"/{id}/continue", c.taskContinue)
 	mux.HandleFunc("GET "+RepositoriesPath, c.repositories)
