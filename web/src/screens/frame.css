@@ -137,6 +137,7 @@
 .frame-up,
 .frame-here,
 .frame-read-bare,
+.frame-tasks-bare,
 .frame-menu,
 .frame-close,
 .frame-scrim {
@@ -155,6 +156,23 @@
   color: var(--md-on-surface-variant);
   white-space: nowrap;
   padding: 0 4px;
+}
+
+.frame-tasks {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  margin: 0 2px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.frame-tasks-need {
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
 }
 
 .frame-button {
@@ -313,6 +331,25 @@
   .frame-here,
   .frame-read-bare {
     display: inline;
+  }
+
+  /* The signs of the tasks keep only their numbers. */
+  .frame-tasks-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .frame-tasks-bare {
+    display: inline;
+  }
+
+  /* What needs the operator stays; what only runs gives its room to the path. */
+  .frame-tasks:not(.frame-tasks-need) {
+    display: none;
   }
 }
 

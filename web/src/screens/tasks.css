@@ -1,0 +1,451 @@
+/* Tasks and Task (docs/layout.md, screens 15 and 16). The form changes by
+   the width of the screen area, not of the window. */
+.tasks {
+  container-type: inline-size;
+}
+
+.tasks h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tasks-none,
+.tasks-memory {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.tasks-memory {
+  border-color: var(--md-on-warning-container);
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+.tasks-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  overflow: hidden;
+}
+
+.tasks-line {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px 20px;
+  align-items: center;
+  padding: 14px 16px;
+  border-left: 4px solid transparent;
+}
+
+.tasks-line + .tasks-line {
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+/* A stopped line carries a strip in the warning color at its edge. */
+.tasks-line-stopped {
+  border-left-color: var(--md-warning-container);
+}
+
+.tasks-one {
+  border: 1px solid var(--md-outline-variant);
+  border-left-width: 4px;
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  margin-top: 16px;
+}
+
+.tasks-one.tasks-line-stopped {
+  border-left-color: var(--md-warning-container);
+}
+
+.tasks-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.tasks-word {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tasks-state-stopped .tasks-word {
+  border-radius: 8px;
+  padding: 2px 10px;
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+.tasks-state-done .tasks-word {
+  color: var(--md-on-surface-variant);
+}
+
+.tasks-button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 0 20px;
+  border-radius: 18px;
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-primary);
+  cursor: pointer;
+}
+
+.tasks-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tasks-link {
+  font: inherit;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--md-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tasks-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tasks-what > a {
+  font-weight: 500;
+}
+
+.tasks-reason {
+  font-size: 14px;
+}
+
+.tasks-when,
+.tasks-step-now,
+.tasks-step-vendor,
+.tasks-step-took {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+.tasks-refused {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--md-error);
+}
+
+.tasks-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tasks-segments {
+  display: flex;
+  gap: 3px;
+}
+
+.tasks-segment {
+  flex: 1 1 0;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--md-surface-container-highest, var(--md-outline-variant));
+}
+
+.tasks-segment-done {
+  background: var(--md-primary);
+}
+
+.tasks-segment-running {
+  background: var(--md-primary);
+  opacity: 0.5;
+}
+
+.tasks-segment-stopped {
+  background: var(--md-warning-container);
+  outline: 1px solid var(--md-on-warning-container);
+  outline-offset: -1px;
+}
+
+.tasks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 0 12px;
+  font-size: 14px;
+}
+
+.tasks-filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--md-on-surface-variant);
+}
+
+.tasks-filters select {
+  font: inherit;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--md-outline);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+}
+
+.tasks-table {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.tasks-table td,
+.tasks-table th {
+  overflow-wrap: anywhere;
+}
+
+.tasks-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+.tasks-step {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 12px 16px;
+}
+
+.tasks-step + .tasks-step {
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.tasks-number {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--md-outline);
+  color: var(--md-on-surface-variant);
+  box-sizing: border-box;
+}
+
+.tasks-step-to-come {
+  color: var(--md-on-surface-variant);
+}
+
+.tasks-step-to-come .tasks-number {
+  border-color: var(--md-outline-variant);
+}
+
+.tasks-step-done .tasks-number {
+  border-color: var(--md-primary);
+  color: var(--md-primary);
+}
+
+.tasks-step-running .tasks-number {
+  border-color: var(--md-primary);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.tasks-step-stopped .tasks-number {
+  border-color: var(--md-on-warning-container);
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+.tasks-step-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tasks-step-running .tasks-step-name,
+.tasks-step-stopped .tasks-step-name {
+  font-weight: 500;
+}
+
+.tasks-made {
+  margin: 2px 0 0;
+  padding: 0 0 0 18px;
+  font-size: 14px;
+}
+
+.tasks-stopped-box {
+  margin: 8px 0 0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  border: 1px solid var(--md-on-warning-container);
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+.tasks-stopped-box p {
+  margin: 0;
+}
+
+.tasks-stopped-box p + p {
+  margin-top: 6px;
+}
+
+.tasks-test {
+  margin-top: 32px;
+  border-top: 1px dashed var(--md-outline);
+}
+
+.tasks-test-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tasks-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A tip: a small sign beside a title; its sentence shows on hover and on focus. */
+.tasks-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+.tasks-tip button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-style: italic;
+  line-height: 1;
+  padding: 0;
+  cursor: help;
+}
+
+.tasks-tip [role="tooltip"] {
+  display: none;
+  position: absolute;
+  top: 28px;
+  left: 0;
+  z-index: 2;
+  width: min(320px, 70vw);
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  background: var(--md-inverse-surface, var(--md-on-surface));
+  color: var(--md-inverse-on-surface, var(--md-surface));
+}
+
+.tasks-tip:hover [role="tooltip"],
+.tasks-tip:focus-within [role="tooltip"] {
+  display: block;
+}
+
+/* Narrow: the state stays on the left, beside the task, with the progress
+   under the task. The history becomes lines: task and result on top, place
+   and date under them; how long it took shows only on the Task screen. */
+@container (max-width: 640px) {
+  .tasks-line {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .tasks-line .tasks-progress {
+    grid-column: 2;
+  }
+
+  .tasks-table table,
+  .tasks-table tbody {
+    display: block;
+  }
+
+  .tasks-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tasks-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 10px 12px;
+    gap: 2px 12px;
+    border-bottom: 1px solid var(--md-outline-variant);
+  }
+
+  .tasks-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .tasks-table td {
+    border-bottom: 0;
+    padding: 0;
+  }
+
+  .tasks-table .tasks-cell-result {
+    text-align: right;
+    order: 1;
+  }
+
+  .tasks-table .tasks-cell-where {
+    order: 2;
+  }
+
+  .tasks-table .tasks-cell-started {
+    order: 3;
+  }
+
+  .tasks-table .tasks-cell-where,
+  .tasks-table .tasks-cell-started {
+    font-size: 13px;
+    color: var(--md-on-surface-variant);
+  }
+
+  .tasks-table .tasks-cell-started {
+    text-align: right;
+  }
+
+  .tasks-table .tasks-took {
+    display: none;
+  }
+
+  .tasks-step {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+}

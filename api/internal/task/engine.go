@@ -166,7 +166,7 @@ func (e *Engine) Advance(ctx context.Context, id string, at int) error {
 	switch {
 	case err != nil:
 		step.State, step.Detail, step.Ended = StepStopped, err.Error(), &now
-		t.State, t.Reason, t.Access = Stopped, reasonOf(step.Name, err), ""
+		t.State, t.Reason, t.Access, t.Ended = Stopped, reasonOf(step.Name, err), "", &now
 		return e.store.Update(ctx, t, version)
 	case result.Wait > 0:
 		if err := e.store.Update(ctx, t, version); err != nil {
@@ -239,7 +239,7 @@ func (e *Engine) stop(ctx context.Context, id, reason string) {
 		return
 	}
 	now := e.now().UTC()
-	t.State, t.Reason, t.Access, t.Lease = Stopped, reason, "", time.Time{}
+	t.State, t.Reason, t.Access, t.Lease, t.Ended = Stopped, reason, "", time.Time{}, &now
 	t.Steps[t.At].State, t.Steps[t.At].Detail, t.Steps[t.At].Ended = StepStopped, reason, &now
 	_ = e.store.Update(ctx, t, version)
 }

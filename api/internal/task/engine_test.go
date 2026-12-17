@@ -153,7 +153,7 @@ func TestAStepThatFailsStopsTheTaskAndContinueGoesOn(t *testing.T) {
 	if stopped.State != Stopped || stopped.At != 1 || stopped.Steps[1].State != StepStopped || stopped.Steps[1].Detail == "" {
 		t.Fatalf("stopped as %+v", stopped)
 	}
-	if stopped.Reason == "" || stopped.Access != "" || len(b.queue) != 0 {
+	if stopped.Reason == "" || stopped.Access != "" || stopped.Ended == nil || len(b.queue) != 0 {
 		t.Fatalf("reason %q, access %q, %d calls", stopped.Reason, stopped.Access, len(b.queue))
 	}
 	if stopped.Steps[0].State != StepDone || stopped.Steps[2].State != ToCome {

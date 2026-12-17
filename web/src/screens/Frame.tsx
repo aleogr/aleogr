@@ -9,6 +9,7 @@ import "./frame.css";
 // are reached by going down from the Overview.
 export const PLACES = [
   { path: "/console", text: "place.overview", icon: "overview" },
+  { path: "/console/tasks", text: "place.tasks", icon: "tasks" },
   { path: "/console/platform", text: "place.platform", icon: "platform", divider: true },
   { path: "/console/domain", text: "place.domain", icon: "domain" },
   { path: "/console/not-managed", text: "place.notManaged", icon: "notManaged" },
@@ -34,11 +35,12 @@ function rememberedCollapsed(): boolean {
 // is; the others are links back.
 export type Step = { text: string; path?: string };
 
-type IconName = "overview" | "platform" | "domain" | "notManaged" | "costs" | "connections" | "menu" | "close" | "again" | "preferences" | "back" | "dark" | "light";
+type IconName = "overview" | "tasks" | "platform" | "domain" | "notManaged" | "costs" | "connections" | "menu" | "close" | "again" | "preferences" | "back" | "dark" | "light";
 
 // Drawn here, in the current color: the screen loads nothing from outside.
 const ICONS: Record<IconName, string> = {
   overview: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
   platform: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3v12c0 1.7-3.6 3-8 3s-8-1.3-8-3zM4 6c0 1.7 3.6 3 8 3s8-1.3 8-3M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   domain: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18",
   notManaged: "M4 4h6v6H4zM14 14h6v6h-6zM14 4l6 6M20 4l-6 6M4 14l6 6M10 14l-6 6",
@@ -70,6 +72,7 @@ export function Frame({
   connections = [],
   readAt,
   onReadAgain,
+  tasks,
   children,
 }: {
   path: string;
@@ -77,6 +80,8 @@ export function Frame({
   connections?: Connection[];
   readAt?: Date | null;
   onReadAgain?: () => void;
+  // How many tasks run and how many need the operator, when any does.
+  tasks?: { running: number; needYou: number };
   children: ReactNode;
 }) {
   const { t, language } = useI18n();
@@ -174,6 +179,27 @@ export function Frame({
               {here.text}
             </span>
           </nav>
+          {/* While a task runs or needs the operator, every screen says so. */}
+          {tasks && tasks.needYou > 0 && (
+            <a className="frame-tasks frame-tasks-need" href="/console/tasks">
+              <span className="frame-tasks-label">
+                {t(tasks.needYou === 1 ? "frame.tasks.needYou.one" : "frame.tasks.needYou", { n: tasks.needYou })}
+              </span>
+              <span className="frame-tasks-bare" aria-hidden="true">
+                {tasks.needYou}
+              </span>
+            </a>
+          )}
+          {tasks && tasks.running > 0 && (
+            <a className="frame-tasks" href="/console/tasks">
+              <span className="frame-tasks-label">
+                {t(tasks.running === 1 ? "frame.tasks.running.one" : "frame.tasks.running", { n: tasks.running })}
+              </span>
+              <span className="frame-tasks-bare" aria-hidden="true">
+                {tasks.running}
+              </span>
+            </a>
+          )}
           {readAt && (
             <span className="frame-read">
               <span className="frame-read-label">{t("frame.readAt", { time: time(readAt) })}</span>
