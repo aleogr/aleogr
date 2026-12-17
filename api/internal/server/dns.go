@@ -23,6 +23,8 @@ const keptInVault = "A token the operator made at the vendor, kept in the secret
 type vault struct {
 	c      *connections
 	reader *cloudflare.Cloudflare // nil: not configured
+	// writer holds the second token, the one that can write; nil: none.
+	writer *cloudflare.Cloudflare
 
 	mu        sync.Mutex
 	lastError *failure
@@ -35,7 +37,7 @@ func (v *vault) failed(err error) {
 }
 
 func (v *vault) state(r *http.Request) connection {
-	conn := connection{Family: "dns", Vendor: "cloudflare", Status: "not configured", Kept: keptInVault}
+	conn := connection{Family: "dns", Vendor: "cloudflare", Status: "not configured", Kept: keptInVault, Raise: "store"}
 	if v.reader.Configured() {
 		conn.Status = "connected"
 		standing, err := v.reader.Check(r.Context())
@@ -58,12 +60,31 @@ func (v *vault) state(r *http.Request) connection {
 			conn.Since, conn.Until = standing.Since, until(standing.Until)
 			reach := v.reader.Reach(domain)
 			conn.Account, conn.Reach = domain, &reach
+			conn.Access = "read"
+			v.level(r, domain, &conn)
 		}
 	}
 	v.mu.Lock()
 	conn.LastError = v.lastError
 	v.mu.Unlock()
 	return conn
+}
+
+// level tells whether a second token, one that can write, is in the secret
+// store and still counts.
+func (v *vault) level(r *http.Request, domain string, conn *connection) {
+	if !v.writer.Configured() {
+		return
+	}
+	standing, err := v.writer.Check(r.Context())
+	switch {
+	case err == nil:
+		reach := v.writer.WriteReach(domain)
+		conn.Access = "write"
+		conn.Write = &raised{Since: standing.Since, Until: until(standing.Until), Reach: &reach}
+	case family.KindOf(err) != family.Expired:
+		v.failed(err)
+	}
 }
 
 func until(end *time.Time) string {
@@ -115,7 +136,7 @@ func (c *connections) dns(w http.ResponseWriter, r *http.Request) {
 // statusOf is how an error in common words is answered to the screen.
 func statusOf(kind family.Kind) int {
 	switch kind {
-	case family.NotConnected, family.Expired:
+	case family.NotConnected, family.Expired, family.NeedsWrite:
 		return http.StatusConflict
 	case family.Refused:
 		return http.StatusForbidden

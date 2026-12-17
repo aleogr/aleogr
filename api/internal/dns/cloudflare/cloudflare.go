@@ -114,6 +114,13 @@ func (c *Cloudflare) Reach(domain string) family.Reach {
 		Manage: ManageURL}
 }
 
+// WriteReach says what is known of the second token, the one that writes.
+func (c *Cloudflare) WriteReach(domain string) family.Reach {
+	return family.Reach{Accounts: []string{domain}, Can: []string{"DNS: change the records of one domain"},
+		Sees:   "The vendor does not tell what a token may do: this is the token the operator saved as the one that writes, and what it may do is what the operator chose when making it.",
+		Manage: ManageURL}
+}
+
 // Records reads every record of the domain.
 func (c *Cloudflare) Records(ctx context.Context) ([]dns.Record, error) {
 	domain, err := c.Domain(ctx)

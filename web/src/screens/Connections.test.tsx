@@ -233,3 +233,104 @@ test("when the connections cannot be read, the screen says so and reads again on
   fireEvent.click(screen.getByRole("button", { name: en["connections.again"] }));
   expect(await screen.findByText(text("connections.count", { connected: 2, total: 3 }))).toBeTruthy();
 });
+
+// Delivery 2: the level of the access, and how it goes up and down.
+const reading: Connection = { ...github, access: "read", raise: "vendor" };
+const writing: Connection = {
+  ...github,
+  access: "write",
+  raise: "vendor",
+  write: { since: "2026-01-01T10:00:00Z", until: "with the session", reach: { can: ["contents: write"], sees: "One repository.", manage: "https://github.example/apps/writer" } },
+};
+
+test("at reading, the access line says so and offers to raise at the vendor", async () => {
+  service([reading, gcp, cloudflare]);
+  open();
+  const block = within(await screen.findByRole("region", { name: text("connections.vendor.github") }));
+  expect(block.getByLabelText(text("connections.access.read.is"))).toBeTruthy();
+  expect(block.getByText(text("connections.access.read.says"))).toBeTruthy();
+  expect(block.getByRole("link", { name: text("connections.raise") }).getAttribute("href")).toBe(`${CONNECTIONS_API}/github/raise`);
+  expect(block.queryByRole("button", { name: text("connections.lower") })).toBeNull();
+  expect(block.getByText(text("connections.can.write.none"))).toBeTruthy();
+  expect(screen.getByText(text("connections.count.write", { writing: 0 }))).toBeTruthy();
+});
+
+test("at writing, the line shows since when, what can be written, and lowers at once", async () => {
+  let list = [writing, gcp, cloudflare];
+  const calls = service(() => list);
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method ?? "GET" });
+    if (init?.method === "POST") {
+      list = [reading, gcp, cloudflare];
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ reconnect: "" }) });
+    }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ connections: list }) });
+  });
+  open();
+  const block = within(await screen.findByRole("region", { name: text("connections.vendor.github") }));
+  expect(block.getByLabelText(text("connections.access.write.is"))).toBeTruthy();
+  expect(block.getByText("contents: write")).toBeTruthy();
+  expect(block.getByText("One repository.")).toBeTruthy();
+  expect(screen.getByText(text("connections.count.write", { writing: 1 }))).toBeTruthy();
+  expect(block.queryByRole("link", { name: text("connections.raise") })).toBeNull();
+  fireEvent.click(block.getByRole("button", { name: text("connections.lower") }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === `${CONNECTIONS_API}/github/lower`)).toBe(true));
+  expect(await block.findByRole("link", { name: text("connections.raise") })).toBeTruthy();
+});
+
+test("where lowering ends the reading too, the screen asks first and then goes to connect again", async () => {
+  const cloud: Connection = { ...gcp, status: "connected", reach: { can: ["Cloud Run: read"] }, access: "write", raise: "vendor", lowerEndsReading: true, write: { reach: { can: ["full"] } } };
+  const calls: string[] = [];
+  const went: string[] = [];
+  vi.stubGlobal("location", { ...window.location, assign: (to: string) => went.push(to) });
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      calls.push(url);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ reconnect: `${CONNECTIONS_API}/gcp/connect` }) });
+    }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ connections: [github, cloud, cloudflare] }) });
+  });
+  open();
+  const block = within(await screen.findByRole("region", { name: text("connections.vendor.gcp") }));
+  fireEvent.click(block.getByRole("button", { name: text("connections.lower") }));
+  expect(block.getByText(text("connections.lower.ask", { vendor: text("connections.vendor.gcp") }))).toBeTruthy();
+  expect(calls).toEqual([]);
+  fireEvent.click(block.getByRole("button", { name: text("connections.lower.no") }));
+  expect(calls).toEqual([]);
+  fireEvent.click(block.getByRole("button", { name: text("connections.lower") }));
+  fireEvent.click(block.getByRole("button", { name: text("connections.lower.yes") }));
+  await waitFor(() => expect(went).toEqual([`${CONNECTIONS_API}/gcp/connect`]));
+  expect(calls).toEqual([`${CONNECTIONS_API}/gcp/lower`]);
+});
+
+test("the token in the secret store is not changed here: the button opens the steps", async () => {
+  const calls = service([github, gcp, { ...cloudflare, access: "read", raise: "store" }]);
+  open();
+  const block = within(await screen.findByRole("region", { name: text("connections.vendor.cloudflare") }));
+  expect(block.queryByText(text("connections.token.add.1"))).toBeNull();
+  fireEvent.click(block.getByRole("button", { name: text("connections.token.add") }));
+  expect(block.getByText(text("connections.token.add.why"))).toBeTruthy();
+  expect(block.getByText(text("connections.token.add.3"))).toBeTruthy();
+  expect(calls.every((c) => c.method === "GET")).toBe(true);
+});
+
+test("with a second token in the store, the block is at writing and tells how to remove it", async () => {
+  service([github, gcp, { ...cloudflare, access: "write", raise: "store", write: { until: "no end", reach: { can: ["DNS: change the records of one domain"] } } }]);
+  open();
+  const block = within(await screen.findByRole("region", { name: text("connections.vendor.cloudflare") }));
+  expect(block.getByText("DNS: change the records of one domain")).toBeTruthy();
+  fireEvent.click(block.getByRole("button", { name: text("connections.token.remove") }));
+  expect(block.getByText(text("connections.token.remove.2"))).toBeTruthy();
+});
+
+test("without the settings for writing, the block says the access cannot be raised", async () => {
+  service([{ ...reading, raise: "not configured" }, gcp, cloudflare]);
+  open();
+  const block = within(await screen.findByRole("region", { name: text("connections.vendor.github") }));
+  expect(block.getByText(text("connections.raise.notSetUp"))).toBeTruthy();
+  expect(block.queryByRole("link", { name: text("connections.raise") })).toBeNull();
+});
+
+test("coming back from raising, the screen says the vendor can write now", () => {
+  expect(backFrom("?github=raised")).toEqual({ vendor: "github", how: "raised" });
+});

@@ -17,6 +17,9 @@ const (
 	NotFound     Kind = "not found"          // the item does not exist
 	TooManyCalls Kind = "too many calls"     // the vendor asked to slow down
 	Unavailable  Kind = "vendor unavailable" // the vendor did not answer
+	// NeedsWrite: the access only reads, and this asks to write. The
+	// operator raises it on Connections.
+	NeedsWrite Kind = "needs write"
 )
 
 // Error is what a representative answers when it cannot do what was asked.

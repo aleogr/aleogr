@@ -37,6 +37,7 @@ type Vendor struct {
 	Tokens   map[string]bool   // access tokens that work
 	Renewals map[string]bool   // renewals that work
 	Revoked  []string
+	scopeOf  map[string]string // code or renewal -> what was asked with it
 
 	Deny      bool     // the operator says no
 	Grant     []string // what the operator grants; nil: everything asked
@@ -91,7 +92,7 @@ type Usage struct {
 }
 
 func New(t *testing.T) *Vendor {
-	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{},
+	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{}, scopeOf: map[string]string{},
 		Wildcard: map[string]bool{}, Regions: []string{"us-central1", "southamerica-east1"},
 		Data: map[string]any{}, Off: map[string]bool{}, Denied: map[string]bool{}, Calls: map[string]int{}}
 	mux := http.NewServeMux()
@@ -128,14 +129,20 @@ func (v *Vendor) authorize(w http.ResponseWriter, r *http.Request) {
 		v.next++
 		code := "code-" + strconv.Itoa(v.next)
 		v.Codes[code] = q.Get("code_challenge")
+		v.scopeOf[code] = q.Get("scope")
 		back.Set("code", code)
 	}
 	http.Redirect(w, r, q.Get("redirect_uri")+"?"+back.Encode(), http.StatusFound)
 }
 
-func (v *Vendor) granted() string {
+// granted is what the token answer says was lent: what the operator
+// granted or, when the test says nothing, what was asked.
+func (v *Vendor) granted(asked string) string {
 	grant := v.Grant
 	if grant == nil {
+		if asked != "" {
+			return asked
+		}
 		grant = Asked
 	}
 	full := make([]string, len(grant))
@@ -171,7 +178,7 @@ func (v *Vendor) token(w http.ResponseWriter, r *http.Request) {
 		// The renewal keeps working: no new one is given.
 		if v.Renewals[r.Form.Get("refresh_token")] {
 			v.Tokens[tok] = true
-			answer, status = map[string]any{"access_token": tok, "expires_in": 3599, "scope": v.granted(), "token_type": "Bearer"}, http.StatusOK
+			answer, status = map[string]any{"access_token": tok, "expires_in": 3599, "scope": v.granted(v.scopeOf[r.Form.Get("refresh_token")]), "token_type": "Bearer"}, http.StatusOK
 		}
 	case r.Form.Get("grant_type") == "authorization_code":
 		v.Exchanges++
@@ -180,15 +187,17 @@ func (v *Vendor) token(w http.ResponseWriter, r *http.Request) {
 			delete(v.Codes, code)
 			ren := "1//" + strconv.Itoa(v.next)
 			v.Tokens[tok], v.Renewals[ren] = true, true
+			v.scopeOf[ren] = v.scopeOf[code]
 			answer, status = map[string]any{"access_token": tok, "expires_in": 3599, "refresh_token": ren,
-				"scope": v.granted(), "token_type": "Bearer"}, http.StatusOK
+				"scope": v.granted(v.scopeOf[code]), "token_type": "Bearer"}, http.StatusOK
 		}
 	}
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(answer)
 }
 
-// revoke takes back an access and, with it, every renewal.
+// revoke takes back an access and, with it, every other access and every
+// renewal the operator gave this client (docs/facts.md).
 func (v *Vendor) revoke(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -198,7 +207,7 @@ func (v *Vendor) revoke(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	delete(v.Tokens, tok)
+	v.Tokens = map[string]bool{}
 	v.Renewals = map[string]bool{}
 	v.Revoked = append(v.Revoked, tok)
 	w.WriteHeader(http.StatusOK)

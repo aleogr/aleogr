@@ -1,7 +1,7 @@
 # Checked facts
 
 What deliveries 1 and 2 depend on, checked against the vendor's own
-documentation (roadmap steps 1.2, 2.1, 2.4 and 2.12). Each fact has its source. Checked
+documentation (roadmap steps 1.2, 2.1, 2.4, 2.12 and 2.14). Each fact has its source. Checked
 on 2026-12-15, and on 2026-12-16 for delivery 2; prices and limits change, so
 a fact is checked again before money depends on it.
 
@@ -525,6 +525,41 @@ A GitHub App acting for the operator can create a repository for them
 (`POST /user/repos`) with "Repository creation" (write), and from a template
 with that and "Contents" (read)
 ([Repositories](https://docs.github.com/en/rest/repos/repos)).
+
+## Raising and lowering an access (roadmap step 2.14)
+
+Read on the vendors' pages on 2026-12-17, by a helper; each line names the
+page it came from.
+
+### GitHub
+
+| Fact | Value | Source |
+|---|---|---|
+| What a user access token of a GitHub App may do | "A GitHub App user access token only has permissions that both the user and the app have". Nothing is chosen when authorizing: the `scope` parameter "does not control permissions for the user access token" | [Generating a user access token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) |
+| A token with less than the app has | `POST /applications/{client_id}/token/scoped`: "Use a non-scoped user access token to create a repository-scoped and/or permission-scoped user access token", each permission `read` or `write`. How long the scoped token lasts, and whether the first one stays valid: **not confirmed** | [Apps](https://docs.github.com/en/rest/apps/apps) |
+| A permission added to the app | For repository permissions, "each account where the app is installed will need to approve the new permissions"; "Updated permissions won't take effect on an installation or user authorization until the new permissions are approved". A permission removed takes effect at once. Whether a token already lent gains the new permission after the approval: **not confirmed** | [Modifying a registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration) |
+| Taking back one token, or everything | `DELETE /applications/{client_id}/token` ends "a single token"; `DELETE /applications/{client_id}/grant` "will also delete all OAuth tokens associated with the application for the user" | [OAuth applications](https://docs.github.com/en/rest/apps/oauth-applications) |
+| A repository the app creates | "If the app creates any repositories, the app will automatically be granted access to those repositories as well". The page does not say with which kind of token: a free test settles it | [Installing your own GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app) |
+| One person authorizing two apps | **Not confirmed** by a sentence; the settings page lists "the GitHub Apps that have access to your account" | [Reviewing authorizations](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps) |
+
+### Google Cloud
+
+| Fact | Value | Source |
+|---|---|---|
+| Asking for more later | With `include_granted_scopes=true`, "the new access token will also cover any scopes to which the user previously granted the application access" | [Web server applications](https://developers.google.com/identity/protocols/oauth2/web-server) |
+| Asking for less later | Whether a new authorization that asks for fewer scopes, without that parameter, gives a token limited to them: **not confirmed**; the answer's `scope` field shows it in a free test | same |
+| Giving back | "Revocation removes all OAuth 2.0 scopes previously granted to a project, invalidating any issued access or refresh tokens". No way to give back one scope was found | same |
+| The consent screen | Without `prompt`, "the user will be prompted only the first time your project requests access"; with `prompt=consent` it shows every time | same, and [OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) |
+| Renewals | "a limit of 100 refresh tokens per Google Account per OAuth 2.0 client ID"; past it the oldest stops working without warning | [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2) |
+
+### Cloudflare
+
+| Fact | Value | Source |
+|---|---|---|
+| Whether a token works | `GET /user/tokens/verify`, with the token itself: `status` (active, disabled or expired), `expires_on`, `not_before`. It does not say what the token may do | [Verify token](https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/verify/) |
+| What a token may do | Only `GET /user/tokens/{token_id}`, which needs "API Tokens Read": a common token cannot read its own permissions | [Token details](https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/get/) |
+| An end date | `not_before` and `expires_on` are set when the token is made; "By default, tokens do not expire" | [Create tokens via API](https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/), [Restrict tokens](https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/) |
+| Tokens made by program | Possible only with a token that can make tokens, which "can create tokens with access to any of a user's resources". The console does not hold one | same |
 
 ## Closing a project address with a guest list (roadmap step 2.1)
 

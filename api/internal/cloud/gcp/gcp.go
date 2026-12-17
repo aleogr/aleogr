@@ -59,6 +59,12 @@ var scopes = []struct{ name, plain string }{
 	{"cloud-scheduler", "Cloud Scheduler: control. The vendor has no read-only access for it; the console only reads"},
 }
 
+// The scope asked when the access is raised to write. Services, jobs,
+// secrets and registries accept no narrower one (docs/families.md).
+var writeScopes = []struct{ name, plain string }{
+	{"cloud-platform", "Google Cloud: full access, to create, change and remove. The console acts only on what carries its marks"},
+}
+
 // Config is how the console presents itself to Google. It comes from the
 // service configuration, never from the repository.
 type Config struct {
@@ -80,6 +86,38 @@ type Config struct {
 // GCP answers the contract of the cloud family.
 type GCP struct {
 	cfg Config
+	// write: this one borrows the access that can write.
+	write bool
+}
+
+// Writer returns the same representative asking for the access that can
+// write. Nothing else differs.
+func (g *GCP) Writer() *GCP {
+	if g == nil {
+		return nil
+	}
+	return &GCP{cfg: g.cfg, write: true}
+}
+
+func (g *GCP) asks() []struct{ name, plain string } {
+	if g.write {
+		return writeScopes
+	}
+	return scopes
+}
+
+// CanWrite tells whether an access lent to the writer can write: the
+// operator may leave a box unticked at the vendor's page.
+func (g *GCP) CanWrite(access family.Access) bool {
+	if access.Granted == nil {
+		return true
+	}
+	for _, s := range access.Granted {
+		if s == scopePrefix+writeScopes[0].name {
+			return true
+		}
+	}
+	return false
 }
 
 // New returns the representative for cfg.
@@ -109,8 +147,8 @@ func (g *GCP) Configured() bool {
 // AuthorizeURL is where the operator authorizes the console. challenge is
 // the PKCE challenge of the attempt.
 func (g *GCP) AuthorizeURL(state, challenge string) string {
-	asked := make([]string, len(scopes))
-	for i, s := range scopes {
+	asked := make([]string, len(g.asks()))
+	for i, s := range g.asks() {
 		asked[i] = scopePrefix + s.name
 	}
 	return g.at(hostAccounts) + "/o/oauth2/v2/auth?" + url.Values{
@@ -217,8 +255,11 @@ func (g *GCP) Reach(ctx context.Context, access family.Access) (family.Reach, er
 	for _, s := range access.Granted {
 		granted[strings.TrimPrefix(s, scopePrefix)] = true
 	}
+	if g.write {
+		reach.Sees = "Every project the operator's account sees at the vendor, with everything the account may do there. The console acts only on what carries its marks."
+	}
 	var missing []string
-	for _, s := range scopes {
+	for _, s := range g.asks() {
 		// A vendor that did not say what it granted granted what was asked.
 		if access.Granted == nil || granted[s.name] {
 			reach.Can = append(reach.Can, s.plain)

@@ -80,6 +80,14 @@ func main() {
 	} else {
 		log.Printf("the connection with GitHub is not configured (GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, PUBLIC_URL)")
 	}
+	// The second GitHub App, the one that can write (decision 59). Without
+	// it the access to GitHub cannot be raised. It returns to the same
+	// address as the first.
+	if id, secret := os.Getenv("GITHUB_WRITE_APP_CLIENT_ID"), os.Getenv("GITHUB_WRITE_APP_CLIENT_SECRET"); public != "" && id != "" && secret != "" {
+		vendors.GitHubWrite = github.New(github.Config{ClientID: id, ClientSecret: secret, RedirectURL: public + server.GitHubCallbackPath})
+	} else {
+		log.Printf("the access to GitHub cannot be raised to write (GITHUB_WRITE_APP_CLIENT_ID, GITHUB_WRITE_APP_CLIENT_SECRET)")
+	}
 	// The connection with Google Cloud: an OAuth client that asks only for
 	// what each service accepts for reading. It may be the client of the
 	// sign-in.
@@ -101,6 +109,11 @@ func main() {
 		vendors.Cloudflare = cloudflare.New(cloudflare.Config{Token: token, ZoneID: zone})
 		if !vendors.Cloudflare.Configured() {
 			log.Printf("the connection with Cloudflare is not configured: CLOUDFLARE_ZONE_ID is not a zone identifier")
+		}
+		// A second token, one that can write, when the operator put it in
+		// the secret store.
+		if write := os.Getenv("CLOUDFLARE_WRITE_TOKEN"); write != "" {
+			vendors.CloudflareWrite = cloudflare.New(cloudflare.Config{Token: write, ZoneID: zone})
 		}
 	} else {
 		log.Printf("the connection with Cloudflare is not configured (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID)")

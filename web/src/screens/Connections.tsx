@@ -17,19 +17,27 @@ export type Connection = {
   account?: string;
   since?: string;
   until?: string;
-  reach?: { accounts?: string[]; can?: string[]; sees?: string; manage?: string };
+  reach?: Reach;
   lastError?: { what: string; when: string };
+  // The level of a connection that works, and how it goes up: at the
+  // vendor (a button here sends the operator there) or at the secret store.
+  access?: "read" | "write";
+  raise?: "vendor" | "store" | "not configured";
+  lowerEndsReading?: boolean;
+  write?: { since?: string; until?: string; reach?: Reach };
 };
+
+type Reach = { accounts?: string[]; can?: string[]; sees?: string; manage?: string };
 
 export type Session = { doorkeeper?: string; since?: string };
 
 // What the service says when a connection came back from the vendor:
-// ?gcp=connected, ?github=cancelled and so on.
-export function backFrom(search: string): { vendor: Vendor; how: "connected" | "cancelled" | "failed" } | null {
+// ?gcp=connected, ?github=cancelled, ?github=raised and so on.
+export function backFrom(search: string): { vendor: Vendor; how: "connected" | "raised" | "cancelled" | "failed" } | null {
   const asked = new URLSearchParams(search);
   for (const vendor of VENDORS) {
     const how = asked.get(vendor);
-    if (how === "connected" || how === "cancelled" || how === "failed") return { vendor, how };
+    if (how === "connected" || how === "raised" || how === "cancelled" || how === "failed") return { vendor, how };
   }
   return null;
 }
@@ -82,6 +90,11 @@ export function Connections({
   const { list, failed, readAt } = reading;
   const [asking, setAsking] = useState<string | null>(null);
   const [notEnded, setNotEnded] = useState<string | null>(null);
+  // Lowering an access that takes the reading with it asks first; the
+  // steps for the secret store open in place.
+  const [lowering, setLowering] = useState<string | null>(null);
+  const [notLowered, setNotLowered] = useState<string | null>(null);
+  const [steps, setSteps] = useState<string | null>(null);
   // How a connection came back from the vendor is said once: the address is
   // cleaned, so that reading the page again does not repeat it, and the
   // sentence goes away with the next action on this screen.
@@ -102,6 +115,23 @@ export function Connections({
       .then((answer) => (answer.ok ? undefined : Promise.reject()))
       .catch(() => setNotEnded(vendor))
       .finally(reading.again);
+  };
+
+  const lower = (vendor: string) => {
+    setLowering(null);
+    setNotLowered(null);
+    setBack(null);
+    fetch(`${CONNECTIONS_API}/${vendor}/lower`, { method: "POST", credentials: "same-origin" })
+      .then((answer) => (answer.ok ? answer.json() : Promise.reject()))
+      .then((body: { reconnect?: string }) => {
+        // The vendor took the reading too: the browser goes to connect again.
+        if (body.reconnect?.startsWith(`${CONNECTIONS_API}/`)) window.location.assign(body.reconnect);
+        else reading.again();
+      })
+      .catch(() => {
+        setNotLowered(vendor);
+        reading.again();
+      });
   };
 
   if (failed && !list) {
@@ -125,6 +155,7 @@ export function Connections({
   }
 
   const connected = list.filter((c) => c.status === "connected").length;
+  const writing = list.filter((c) => c.access === "write").length;
   // What is down comes first; the rest keeps the order of the vendors.
   const ordered = [...list].sort(
     (a, b) => Number(down(b)) - Number(down(a)) || VENDORS.indexOf(a.vendor as Vendor) - VENDORS.indexOf(b.vendor as Vendor),
@@ -142,7 +173,10 @@ export function Connections({
   return (
     <main className="connections">
       <h1>{t("connections.title")}</h1>
-      <p className="connections-count">{t("connections.count", { connected, total: list.length })}</p>
+      <p className="connections-count">
+        <span>{t("connections.count", { connected, total: list.length })}</span>{" "}
+        <span>{t("connections.count.write", { writing })}</span>
+      </p>
       {back && (
         <p className="connections-note" role="status">
           {t(`connections.back.${back.how}`, { vendor: name(back.vendor) })}
@@ -236,19 +270,117 @@ export function Connections({
               )}
             </dl>
 
-            {c.reach && (
-              <div className="connections-can">
-                <h3>{t("connections.can")}</h3>
-                {(c.reach.can ?? []).length > 0 ? (
-                  <ul>
-                    {(c.reach.can ?? []).map((permission) => (
-                      <li key={permission}>{permission}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>{t("connections.can.none")}</p>
+            {c.access && (
+              <div className={"connections-access" + (c.access === "write" ? " connections-access-write" : "")}>
+                <p className="connections-levels" aria-label={t(`connections.access.${c.access}.is`)}>
+                  <span className={c.access === "read" ? "connections-level-now" : ""} aria-hidden="true">
+                    {t("connections.access.read")}
+                  </span>
+                  <span className={c.access === "write" ? "connections-level-now" : ""} aria-hidden="true">
+                    {t("connections.access.write")}
+                  </span>
+                </p>
+                <p className="connections-access-says">
+                  {c.access === "read"
+                    ? t(borrowed(c) ? "connections.access.read.says" : "connections.access.read.says.vault")
+                    : t(borrowed(c) ? "connections.access.write.says" : "connections.access.write.says.vault", {
+                        since: c.write?.since ? moment(c.write.since) : t("connections.access.since.unknown"),
+                        until: c.write?.until ? until(c.write.until) : t("connections.until.never"),
+                      })}
+                </p>
+                {c.raise === "vendor" && c.access === "read" && (
+                  <a className="connections-button" href={`${CONNECTIONS_API}/${c.vendor}/raise`}>
+                    {t("connections.raise")}
+                  </a>
                 )}
-                {c.reach.sees && <p>{c.reach.sees}</p>}
+                {borrowed(c) && c.access === "write" && lowering !== c.vendor && (
+                  <button
+                    type="button"
+                    className="connections-button"
+                    onClick={() => (c.lowerEndsReading ? setLowering(c.vendor) : lower(c.vendor))}
+                  >
+                    {t("connections.lower")}
+                  </button>
+                )}
+                {c.raise === "store" && (
+                  <button
+                    type="button"
+                    className="connections-button"
+                    aria-expanded={steps === c.vendor}
+                    onClick={() => setSteps(steps === c.vendor ? null : c.vendor)}
+                  >
+                    {t(c.access === "write" ? "connections.token.remove" : "connections.token.add")}
+                  </button>
+                )}
+              </div>
+            )}
+            {c.access === "read" && c.raise === "not configured" && (
+              <p className="connections-note">{t("connections.raise.notSetUp")}</p>
+            )}
+            {lowering === c.vendor && (
+              <div className="connections-ask" role="alertdialog" aria-labelledby={`lower-${c.vendor}`}>
+                <p id={`lower-${c.vendor}`}>{t("connections.lower.ask", { vendor: name(c.vendor) })}</p>
+                <button type="button" className="connections-button" onClick={() => lower(c.vendor)}>
+                  {t("connections.lower.yes")}
+                </button>
+                <button type="button" className="connections-button connections-prominent" onClick={() => setLowering(null)}>
+                  {t("connections.lower.no")}
+                </button>
+              </div>
+            )}
+            {notLowered === c.vendor && <p role="alert">{t("connections.lower.failed")}</p>}
+            {steps === c.vendor && c.raise === "store" && (
+              <div className="connections-steps">
+                <p>{t(c.access === "write" ? "connections.token.remove.why" : "connections.token.add.why")}</p>
+                <ol>
+                  {(c.access === "write" ? (["1", "2"] as const) : (["1", "2", "3"] as const)).map((n) => (
+                    <li key={n}>
+                      {t(`connections.token.${c.access === "write" ? "remove" : "add"}.${n}` as TextKey)}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {c.reach && (
+              <div className="connections-columns">
+                <div className="connections-can">
+                  <h3>{t("connections.can")}</h3>
+                  {(c.reach.can ?? []).length > 0 ? (
+                    <ul>
+                      {(c.reach.can ?? []).map((permission) => (
+                        <li key={permission}>{permission}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>{t("connections.can.none")}</p>
+                  )}
+                  {c.reach.sees && <p>{c.reach.sees}</p>}
+                </div>
+                {c.access && (
+                  <div className="connections-can">
+                    <h3>{t("connections.can.write")}</h3>
+                    {!c.write?.reach ? (
+                      <p>{t("connections.can.write.none")}</p>
+                    ) : (c.write.reach.can ?? []).length > 0 ? (
+                      <ul>
+                        {(c.write.reach.can ?? []).map((permission) => (
+                          <li key={permission}>{permission}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>{t("connections.can.none")}</p>
+                    )}
+                    {c.write?.reach?.sees && <p>{c.write.reach.sees}</p>}
+                    {c.write?.reach?.manage && /^https:\/\//.test(c.write.reach.manage) && borrowed(c) && (
+                      <p>
+                        <a href={c.write.reach.manage} target="_blank" rel="noreferrer">
+                          {t("connections.manage.write", { vendor: name(c.vendor) })}
+                        </a>
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
             {!borrowed(c) && <p className="connections-note">{t("connections.vault.change")}</p>}
