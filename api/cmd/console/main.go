@@ -15,9 +15,12 @@ import (
 	"github.com/aleogr/aleogr/api/internal/auth"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
 	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
+	"github.com/aleogr/aleogr/api/internal/own"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/seal"
 	"github.com/aleogr/aleogr/api/internal/server"
+	"github.com/aleogr/aleogr/api/internal/task/cloudtasks"
+	"github.com/aleogr/aleogr/api/internal/task/firestore"
 )
 
 func main() {
@@ -117,6 +120,30 @@ func main() {
 		}
 	} else {
 		log.Printf("the connection with Cloudflare is not configured (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID)")
+	}
+
+	// The notebook and the queue of the tasks (decision 60), in the
+	// console's own box, reached as the service itself. Without them the
+	// tasks live in the service's memory and stop when it sleeps.
+	identity := &own.Identity{}
+	if os.Getenv("NOTEBOOK") == "firestore" {
+		vendors.Notebook = firestore.New(identity, "")
+	} else {
+		log.Printf("no notebook (NOTEBOOK=firestore): tasks are kept in memory and lost when the service restarts")
+	}
+	if name := os.Getenv("TASKS_QUEUE"); name != "" {
+		target := os.Getenv("TASKS_WAKE_URL")
+		if target == "" {
+			target = public + server.WakePath
+		}
+		queue := cloudtasks.New(cloudtasks.Config{Identity: identity, Sealer: vendors.Sealer, Queue: name, Target: target})
+		if queue.Configured() && strings.HasPrefix(target, "https://") {
+			vendors.Queue = queue
+		} else {
+			log.Printf("the queue of the tasks is not configured: TASKS_QUEUE is not projects/…/locations/…/queues/…, or the address it calls is not https")
+		}
+	} else {
+		log.Printf("no queue (TASKS_QUEUE): a task goes on only while the service is awake")
 	}
 
 	srv := &http.Server{

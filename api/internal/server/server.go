@@ -58,7 +58,9 @@ func open(p string) bool {
 		return false
 	}
 	if strings.HasPrefix(p, "/api/") {
-		return p == "/api/health" || strings.HasPrefix(p, "/api/auth/")
+		// The queue has no session: its call is accepted by what it
+		// carries, sealed with the service's key (decision 60).
+		return p == "/api/health" || p == WakePath || strings.HasPrefix(p, "/api/auth/")
 	}
 	return true
 }

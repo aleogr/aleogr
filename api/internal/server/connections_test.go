@@ -17,9 +17,13 @@ import (
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp/gcptest"
 	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
 	"github.com/aleogr/aleogr/api/internal/dns/cloudflare/cloudflaretest"
+	"github.com/aleogr/aleogr/api/internal/own"
+	"github.com/aleogr/aleogr/api/internal/own/owntest"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/repository/github/githubtest"
 	"github.com/aleogr/aleogr/api/internal/seal"
+	"github.com/aleogr/aleogr/api/internal/task/cloudtasks"
+	"github.com/aleogr/aleogr/api/internal/task/firestore"
 )
 
 // hosted is the service on an address, the vendor beside it, and a browser
@@ -34,6 +38,7 @@ type hosted struct {
 	mux     *http.ServeMux
 	cloud   *gcptest.Vendor
 	dns     *cloudflaretest.Vendor
+	own     *owntest.Vendor // the cloud the service runs in: the notebook and the queue
 	signIn  *auth.Auth
 	srv     *httptest.Server
 	browser *http.Client
@@ -46,7 +51,7 @@ func newHosted(t *testing.T) *hosted { return newHostedWith(t, gcptest.BillingTa
 // newHostedWith starts the console told where the billing export is (or
 // not told, with an empty table).
 func newHostedWith(t *testing.T, table string) *hosted {
-	h := &hosted{table: table, t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), writer: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t)}
+	h := &hosted{table: table, t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), writer: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t), own: owntest.New(t)}
 	clock := func() time.Time { return h.now }
 	key := []byte("a key only for this test, 32 bytes long")
 	h.signIn = auth.New(auth.Config{AllowedSubject: "42", SessionKey: key, Now: clock})
@@ -67,6 +72,10 @@ func newHostedWith(t *testing.T, table string) *hosted {
 		Cloudflare: cloudflare.New(cloudflare.Config{Token: cloudflaretest.Token, ZoneID: cloudflaretest.ZoneID,
 			BaseURL: h.dns.Srv.URL, Now: clock}),
 	}
+	identity := &own.Identity{BaseURL: h.own.Srv.URL}
+	h.vendors.Notebook = firestore.New(identity, h.own.Srv.URL)
+	h.vendors.Queue = cloudtasks.New(cloudtasks.Config{Identity: identity, Sealer: h.vendors.Sealer, Queue: owntest.Queue,
+		Target: h.srv.URL + WakePath, BaseURL: h.own.Srv.URL, Now: clock})
 	mux.Handle("/", New(page, h.signIn, h.vendors))
 	jar, _ := cookiejar.New(nil)
 	h.browser = &http.Client{Jar: jar}

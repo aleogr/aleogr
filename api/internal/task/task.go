@@ -1,0 +1,185 @@
+// Package task runs what the console does that takes more than a moment:
+// a list of steps, one at a time, each written in the notebook as it
+// happens (decisions 8 and 60). The service sleeps between its answers, so
+// nothing runs by itself: a queue wakes the service once per step, and the
+// tab may be closed meanwhile.
+package task
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/aleogr/aleogr/api/internal/family"
+)
+
+// The states of a task.
+const (
+	Running = "running"
+	Stopped = "stopped" // it needs the operator; nothing is undone by itself
+	Done    = "done"
+)
+
+// The states of a step.
+const (
+	ToCome      = "to come"
+	StepRunning = "running"
+	StepDone    = "done"
+	StepStopped = "stopped"
+)
+
+// Item is something a step made, named for the operator.
+type Item struct {
+	Name string `json:"name"`
+	Kind string `json:"kind,omitempty"`
+	Link string `json:"link,omitempty"` // its place in the console
+}
+
+// Step is one step of a task, as the notebook keeps it.
+type Step struct {
+	Name    string     `json:"name"`
+	Vendor  string     `json:"vendor,omitempty"`
+	State   string     `json:"state"`
+	Made    []Item     `json:"made"`
+	Started *time.Time `json:"started,omitempty"`
+	Ended   *time.Time `json:"ended,omitempty"`
+	// Detail is what was answered when the step stopped; never a secret.
+	Detail string `json:"detail,omitempty"`
+}
+
+// Task is one entry of the notebook.
+type Task struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Project     string `json:"project,omitempty"`
+	Environment string `json:"environment,omitempty"`
+
+	State     string     `json:"state"`
+	Reason    string     `json:"reason,omitempty"` // why it stopped, in one sentence
+	Steps     []Step     `json:"steps"`
+	At        int        `json:"at"` // the step being done, from 0
+	Started   time.Time  `json:"started"`
+	Ended     *time.Time `json:"ended,omitempty"`
+	Continued int        `json:"continued"`
+
+	// What follows never leaves the service.
+
+	Input json.RawMessage `json:"input,omitempty"`
+	// Access is what the task took with it, sealed with the service's key.
+	// It is there only while the task runs.
+	Access string `json:"access,omitempty"`
+	// Lease is since when a step is being worked on, so that two calls of
+	// the queue never work on it together.
+	Lease time.Time `json:"lease,omitzero"`
+	// Notes is what a step remembers between two calls; never a secret.
+	Notes map[string]string `json:"notes,omitempty"`
+}
+
+// Shown returns the task as the screen receives it: without its input, its
+// access and its notes.
+func (t Task) Shown() Task {
+	t.Input, t.Access, t.Notes, t.Lease = nil, "", nil, time.Time{}
+	return t
+}
+
+// Need is an access a kind of task takes with it.
+type Need struct {
+	Vendor string // the representative: github, gcp
+	Write  bool
+}
+
+// Key names a need among the accesses a task carries.
+func (n Need) Key() string {
+	if n.Write {
+		return n.Vendor + " write"
+	}
+	return n.Vendor
+}
+
+// Result is what a step answers when nothing went wrong.
+type Result struct {
+	Made []Item
+	// Wait: the step is not over; call it again after this long.
+	Wait time.Duration
+}
+
+// Run is what a step receives.
+type Run struct {
+	Task   Task
+	access map[string]family.Access
+}
+
+// Access returns an access the task took with it.
+func (r *Run) Access(n Need) (family.Access, error) {
+	a, ok := r.access[n.Key()]
+	if !ok {
+		return family.Access{}, &family.Error{Kind: family.NotConnected, Detail: "the task did not take this access"}
+	}
+	return a, nil
+}
+
+// Note reads what a step remembered.
+func (r *Run) Note(key string) string { return r.Task.Notes[key] }
+
+// SetNote remembers a value until the task ends. Never a secret.
+func (r *Run) SetNote(key, value string) {
+	if r.Task.Notes == nil {
+		r.Task.Notes = map[string]string{}
+	}
+	r.Task.Notes[key] = value
+}
+
+// StepDef is a step of a kind of task: its name and what it does. Do must
+// be safe to repeat (docs/families.md): it may be called again after a
+// call that did not finish.
+type StepDef struct {
+	Name   string
+	Vendor string
+	Do     func(ctx context.Context, run *Run) (Result, error)
+}
+
+// Plan is a task laid out from its input, before anything is done.
+type Plan struct {
+	Name        string
+	Project     string
+	Environment string
+	Steps       []StepDef
+}
+
+// Kind is a kind of task: what it needs and how it is laid out. Plan must
+// answer the same for the same input, since it is asked again at each step.
+type Kind struct {
+	Needs []Need
+	Plan  func(input json.RawMessage) (Plan, error)
+}
+
+// The errors of the notebook and of the engine.
+var (
+	ErrNotFound = errors.New("task: not found")
+	// ErrChanged: the entry was written by someone else since it was read.
+	ErrChanged = errors.New("task: changed meanwhile")
+	// ErrBusy: the step is being worked on by another call; try later.
+	ErrBusy = errors.New("task: the step is being worked on")
+	// ErrBadInput: the task cannot be laid out from what was asked.
+	ErrBadInput = errors.New("task: not a valid request")
+	// ErrNotStopped: only a stopped task is continued.
+	ErrNotStopped = errors.New("task: not stopped")
+)
+
+// Store is the notebook. Erasing it loses nothing about the projects.
+type Store interface {
+	Create(ctx context.Context, t Task) error
+	// Get returns the entry and its version, for Update.
+	Get(ctx context.Context, id string) (Task, string, error)
+	// Update writes the entry if it still is at that version.
+	Update(ctx context.Context, t Task, version string) error
+	// List returns the newest entries first.
+	List(ctx context.Context, limit int) ([]Task, error)
+}
+
+// Waker asks for the service to be called again for a step of a task.
+type Waker interface {
+	Wake(ctx context.Context, id string, at int, after time.Duration) error
+}
