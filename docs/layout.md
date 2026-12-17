@@ -45,8 +45,9 @@ screen.
 
 ### Delivery 2: what the console creates
 
-Approved by the operator on 16 December 2026. Each screen and part below is
-drawn and approved one by one; until then only its place is recorded.
+Approved by the operator on 16 December 2026. Each screen and part below was
+then drawn and approved one by one (16 and 17 December 2026); the detail of
+each is under its own title.
 
 | # | Screen | What it answers | Where it is reached |
 |---|---|---|---|
@@ -67,7 +68,7 @@ New actions and parts inside the screens that exist:
 | Project | "Add environment"; "Promote" |
 | Environment | "Initialize" while it is not in the cloud; "Promote"; the part Guests, after Tenants; the dashed "Add tenant" |
 | Tenant | The guest list of the tenant |
-| Shared platform | While it does not exist: what will be created and its cost, shown in the task of the first project that uses a database |
+| Shared platform | Nothing on the screen itself. While it does not exist, what will be created and its cost show in "Before it starts" of the first environment that uses a database |
 | Connections | Which access each connection holds (read or write), raising and lowering it; a block for the door |
 | Not managed | A part for doors the console does not manage |
 | The frame | Tasks in the navigation; a sign in the top bar while a task runs |
@@ -701,6 +702,18 @@ Rules:
 - A part with nothing is absent. With nothing at all, the screen says
   "Everything is managed".
 - Many boxes: blocks collapse; the header counts stay.
+
+What delivery 2 adds (settled with the operator on 17 December 2026, by
+description, with no sketch):
+
+- **Doors not managed**, a new part after "Repositories not managed": the
+  doors that exist at the vendor and that the console did not make. One line
+  per door: the address it stands in front of, its kind, and how many guests
+  it has. Shown and never touched, as the rest of the screen; each line links
+  to the vendor's console.
+- The header counts doors with the other counts. With no door of this kind
+  the part is absent.
+- It shows only while the Door connection is connected (see Connections).
 
 ### 11. Costs
 
