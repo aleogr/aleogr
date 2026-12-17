@@ -193,6 +193,37 @@ screen that goes step by step:
 To verify during construction: on a narrow window the names of the steps run
 into each other; showing only the name of the current step is one way out.
 
+### Before it starts (every action that writes)
+
+Approved by the operator on 17 December 2026, from a sketch. A full page with
+its own step in the path ("Overview › Loja do Bairro › uat › Initialize"). The
+last step of a wizard ("Confirm") holds the same parts.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Title | The name of the action and what it acts on, and the sentence "Before it starts. Nothing was created or changed yet." |
+| 2 | What the console will do | One line per thing: what, where (vendor and place) and its cost. A last line with the number of steps and the total cost. |
+| 3 | The cost | Only when there is one: the amount per month, how long it goes on, and a switch to say yes. A line with a cost shows it in the warning color. |
+| 4 | Access this needs | One line per connection: the access held now and what happens for this task (raised to write when it starts, and whether the vendor asks the operator; enough as it is; not needed). |
+| 5 | Not done by this task | One sentence, and that nothing is undone by itself if it stops. |
+| 6 | Foot | "Cancel" on the left, as text; "Back" (outlined) and "Start" (filled) on the right. |
+
+Rules:
+
+- With a cost, "Start" stays off until the switch of the cost is on. Without
+  one, part 3 is absent and "Start" is ready.
+- The first environment that uses a database creates the shared platform: it
+  shows here as a line of its own, with its cost, and a tip says that the next
+  environments only use it. This is how the Shared platform shows while it
+  does not exist; that screen gains no creation of its own.
+- An action of a single step and no cost (adding a guest) does not open the
+  page: the sentence in place, beside its button, does the part of this piece.
+- Narrow: a line keeps what and cost side by side, with the place under.
+- The amounts in the sketch were made up; the real cost of the instance is
+  researched before roadmap step 2.5.
+
 ### Choices in a form
 
 Approved by the operator on 16 December 2026, from a sketch.
