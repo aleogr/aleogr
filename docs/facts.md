@@ -444,7 +444,7 @@ on Cloudflare the files of a site live outside the project's cloud.
 | Variables and secrets of a repository | "Variables" (write), "Secrets" (write) | same |
 | Branch protection, rulesets, creating an environment | "Administration" (write); "Environments" covers only an environment's variables and secrets | same |
 | A permission added to the app later | The owner approves it; until then the old ones stay | [Modifying a registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration) |
-| Whether the app reaches a repository it has just created when it is not installed on all repositories | **Not confirmed**; a free test in step 2.14 | — |
+| Whether the app reaches a repository it has just created when it is not installed on all repositories | **Not confirmed**; the first repository created in step 2.6 shows it. The operator installed both apps on all repositories, so the console does not depend on it | — |
 
 **Google Cloud** (scopes each method accepts, from its reference page):
 
@@ -540,17 +540,29 @@ page it came from.
 | A permission added to the app | For repository permissions, "each account where the app is installed will need to approve the new permissions"; "Updated permissions won't take effect on an installation or user authorization until the new permissions are approved". A permission removed takes effect at once. Whether a token already lent gains the new permission after the approval: **not confirmed** | [Modifying a registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration) |
 | Taking back one token, or everything | `DELETE /applications/{client_id}/token` ends "a single token"; `DELETE /applications/{client_id}/grant` "will also delete all OAuth tokens associated with the application for the user" | [OAuth applications](https://docs.github.com/en/rest/apps/oauth-applications) |
 | A repository the app creates | "If the app creates any repositories, the app will automatically be granted access to those repositories as well". The page does not say with which kind of token: a free test settles it | [Installing your own GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app) |
-| One person authorizing two apps | **Not confirmed** by a sentence; the settings page lists "the GitHub Apps that have access to your account" | [Reviewing authorizations](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps) |
+| One person authorizing two apps | Not said in a sentence; the settings page lists "the GitHub Apps that have access to your account". **Seen live** in step 2.14: one account authorized both apps and both accesses worked at once | [Reviewing authorizations](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps) |
 
 ### Google Cloud
 
 | Fact | Value | Source |
 |---|---|---|
 | Asking for more later | With `include_granted_scopes=true`, "the new access token will also cover any scopes to which the user previously granted the application access" | [Web server applications](https://developers.google.com/identity/protocols/oauth2/web-server) |
-| Asking for less later | Whether a new authorization that asks for fewer scopes, without that parameter, gives a token limited to them: **not confirmed**; the answer's `scope` field shows it in a free test | same |
+| Asking for less later | Whether a new authorization that asks for fewer scopes, without that parameter, gives a token limited to them: not said on the page. **Seen live** in step 2.14, after everything was given back: the vendor's page asked only for the reading accesses. The `scope` field of the answer was not read apart, so that the token holds nothing more rests on the revocation before it | same |
 | Giving back | "Revocation removes all OAuth 2.0 scopes previously granted to a project, invalidating any issued access or refresh tokens". No way to give back one scope was found | same |
 | The consent screen | Without `prompt`, "the user will be prompted only the first time your project requests access"; with `prompt=consent` it shows every time | same, and [OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) |
 | Renewals | "a limit of 100 refresh tokens per Google Account per OAuth 2.0 client ID"; past it the oldest stops working without warning | [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2) |
+
+### Seen live
+
+On the hosted console on 17 December 2026; the checks are in
+[hosting.md](hosting.md), "Raising and lowering".
+
+| Fact | Value |
+|---|---|
+| What the second GitHub App's access reports | `actions_variables: write`, `contents: write`, `metadata: read`, `pull_requests: write`, `repository_creation: write`, `secrets: write`, `workflows: write` |
+| Renaming a GitHub App | The connection made before the new name kept working |
+| Google's consent for more | Asked on its own page, one line for full access to Google Cloud; the application is in testing, so the "not verified" notice shows first |
+| Google's consent after giving everything back | The reading accesses are asked again, each with a box that comes unticked |
 
 ### Cloudflare
 
@@ -643,7 +655,7 @@ addresses. The Worker does not check the guest token itself; Google does.
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
-| Whether a GitHub App reaches a repository it has just created | A free test in step 2.14 |
+| Whether a GitHub App reaches a repository it has just created | The first repository created in step 2.6; nothing creates one before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
 | One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
