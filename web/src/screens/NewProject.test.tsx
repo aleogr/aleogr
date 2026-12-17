@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { type Connection } from "./Connections";
@@ -256,4 +256,25 @@ test("Cancel forgets what was typed and goes back to the Overview", () => {
   fireEvent.click(screen.getByRole("button", { name: en["new.cancel"] }));
   expect(leave).toHaveBeenCalledWith("/console");
   expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+});
+
+test("a short name that is too long says so, and does not go on", () => {
+  service({});
+  open();
+  fireEvent.change(field(en["new.displayName"]), { target: { value: "Padaria" } });
+  fireEvent.change(field(en["new.name"]), { target: { value: "padariadobairro" } });
+  expect(screen.getByRole("alert").textContent).toBe(en["new.name.long"].replace("{count}", "15"));
+  expect(next().disabled).toBe(true);
+});
+
+test("opening the wizard again starts it empty; reading the page again keeps what was typed", () => {
+  service({});
+  at(0);
+  open({ resumed: false });
+  expect(field(en["new.displayName"]).value).toBe("");
+  expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toContain(small.displayName);
+  cleanup();
+  at(0);
+  open({ resumed: true });
+  expect(field(en["new.displayName"]).value).toBe(small.displayName);
 });

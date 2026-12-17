@@ -163,10 +163,27 @@ function filled(d: Draft, step: number): boolean {
   }
 }
 
-function load(): Draft {
+// Whether the browser came to this page by reading it again or by its own
+// back and forward. A browser that does not say is taken as having done so.
+function resumedHere(): boolean {
+  try {
+    const [here] = window.performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return !here || here.type === "reload" || here.type === "back_forward";
+  } catch {
+    return true;
+  }
+}
+
+// What was typed survives reading the page again and the trip to the vendor
+// that raises the access. Opening the wizard again starts it empty.
+function load(resumed: boolean): Draft {
   try {
     const kept = window.sessionStorage.getItem(DRAFT_KEY);
-    if (kept) return { ...emptyDraft(), ...(JSON.parse(kept) as Draft) };
+    if (kept) {
+      const draft = { ...emptyDraft(), ...(JSON.parse(kept) as Draft) };
+      if (resumed || draft.starting) return draft;
+      window.sessionStorage.removeItem(DRAFT_KEY);
+    }
   } catch {
     // Nothing kept, or nothing readable: the wizard starts empty.
   }
@@ -301,14 +318,16 @@ export function NewProject({
   search = "",
   wait = 400,
   leave = (to) => window.location.assign(to),
+  resumed,
 }: {
   connections: Connection[] | null;
   search?: string;
   wait?: number;
   leave?: (to: string) => void;
+  resumed?: boolean;
 }) {
   const { t } = useI18n();
-  const [d, setD] = useState<Draft>(load);
+  const [d, setD] = useState<Draft>(() => load(resumed ?? resumedHere()));
   const [open, setOpen] = useState<{ list: "components" | "environments"; at: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -477,7 +496,13 @@ export function NewProject({
           note={
             <>
               <span className="new-note">{t("new.name.note")}</span>
-              {said(free.state === "read" ? free.name : undefined, "name")}
+              {d.name !== "" && !filled({ ...d, displayName: "-" }, 0) ? (
+                <span className="new-warning" role="alert">
+                  {SHORT.test(d.name) ? t("new.name.never") : d.name.length > 14 ? t("new.name.long", { count: d.name.length }) : t("new.name.bad")}
+                </span>
+              ) : (
+                said(free.state === "read" ? free.name : undefined, "name")
+              )}
             </>
           }
         >
