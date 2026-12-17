@@ -4,6 +4,7 @@ import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./C
 import { COSTS_PATH, Costs } from "./Costs";
 import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
+import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
 import { PLATFORM_PATH, Platform } from "./Platform";
@@ -123,7 +124,10 @@ function Inside({
     screen = <Tasks search={search} turn={turn} onCounts={setCounts} onRead={setTasksRead} />;
   } else if (task) {
     steps = [{ text: t("place.tasks"), path: TASKS_PATH }, { text: taskName || t("tasks.task") }];
-    screen = <TaskScreen id={task} turn={turn} onName={setTaskName} onRead={setTasksRead} onMoved={recount} />;
+    screen = <TaskScreen id={task} search={search} turn={turn} onName={setTaskName} onRead={setTasksRead} onMoved={recount} />;
+  } else if (path === NEW_PROJECT_PATH) {
+    steps = [overview, { text: t("place.new") }];
+    screen = <NewProject connections={reading.list} search={search} />;
   } else if (path === COSTS_PATH) {
     steps = [{ text: t("place.costs") }];
     screen = <Costs search={search} turn={turn} />;

@@ -248,3 +248,8 @@
     padding: 16px 12px 48px;
   }
 }
+
+/* The dashed block that creates a project: as wide as a project block. */
+.overview-new {
+  margin-bottom: 16px;
+}

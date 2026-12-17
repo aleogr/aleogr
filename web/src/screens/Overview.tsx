@@ -4,6 +4,7 @@ import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, COSTS_PATH, amountWritten, type CostsAnswer, type Money } from "./Costs";
 import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Read, type Resource, type Stopped } from "./readings";
 import "./signs.css";
+import { NEW_PROJECT_PATH } from "./NewProject";
 import "./overview.css";
 
 export const PROJECTS_API = "/api/projects";
@@ -494,8 +495,11 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
           </p>
         ) : (
           <>
-            {real.length === 0 && <p className="overview-about">{t("overview.projects.none")}</p>}
             {real.map(block)}
+            {/* The only way in to creating a project (layout, "Creating"). */}
+            <a className="new-dashed overview-new" href={NEW_PROJECT_PATH}>
+              <span aria-hidden="true">{t("new.plus")}</span> {t("overview.new")}
+            </a>
           </>
         )}
       </section>

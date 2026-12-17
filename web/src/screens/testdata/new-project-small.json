@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "name": "padaria",
+  "displayName": "Padaria da Esquina",
+  "test": false,
+  "repo": {
+    "provider": "github",
+    "owner": "operator",
+    "name": "padaria",
+    "visibility": "private",
+    "description": "Bread every morning",
+    "topics": [],
+    "settings": {
+      "merge": "squash",
+      "deleteBranchOnMerge": true,
+      "issues": true,
+      "wiki": false,
+      "projects": false
+    }
+  },
+  "cloud": {
+    "provider": "gcp"
+  },
+  "database": null,
+  "registry": {
+    "provider": "gcp-artifact-registry"
+  },
+  "components": [
+    {
+      "name": "web",
+      "kind": "service",
+      "stack": "go",
+      "version": "1.24",
+      "path": "web",
+      "address": "main",
+      "database": "none",
+      "public": false
+    }
+  ],
+  "environments": [
+    {
+      "name": "dev",
+      "region": "us-central1",
+      "versions": {
+        "source": "latest"
+      },
+      "database": null,
+      "access": "closed",
+      "address": {
+        "kind": "aleogr"
+      },
+      "alias": false,
+      "tenants": []
+    }
+  ]
+}

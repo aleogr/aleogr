@@ -449,3 +449,14 @@
     grid-template-columns: 32px minmax(0, 1fr) auto;
   }
 }
+
+.tasks-before {
+  margin-top: 24px;
+  font-size: 14px;
+}
+
+.tasks-before summary {
+  cursor: pointer;
+  color: var(--md-primary);
+  margin-bottom: 8px;
+}

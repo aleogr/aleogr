@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "name": "padaria",
+  "displayName": "Padaria da Esquina",
+  "test": true,
+  "repo": {
+    "provider": "github",
+    "owner": "operator",
+    "name": "padaria",
+    "visibility": "public",
+    "description": "Bread every morning",
+    "topics": [],
+    "settings": {
+      "merge": "rebase",
+      "deleteBranchOnMerge": true,
+      "issues": true,
+      "wiki": true,
+      "projects": false
+    }
+  },
+  "cloud": {
+    "provider": "gcp"
+  },
+  "database": {
+    "provider": "gcp-cloud-sql"
+  },
+  "registry": {
+    "provider": "gcp-artifact-registry"
+  },
+  "components": [
+    {
+      "name": "web",
+      "kind": "service",
+      "stack": "go",
+      "version": "1.24",
+      "path": "web",
+      "address": "main",
+      "database": "project",
+      "public": true
+    },
+    {
+      "name": "worker",
+      "kind": "service",
+      "stack": "go",
+      "version": "1.24",
+      "path": "services/worker",
+      "address": "none",
+      "database": "none",
+      "public": false
+    },
+    {
+      "name": "cleanup",
+      "kind": "job",
+      "stack": "go",
+      "version": "1.24",
+      "path": "cleanup",
+      "schedule": "0 3 * * *",
+      "database": "project"
+    },
+    {
+      "name": "report",
+      "kind": "job",
+      "stack": "go",
+      "version": "1.24",
+      "path": "report",
+      "schedule": null,
+      "database": "none"
+    },
+    {
+      "name": "help",
+      "kind": "static",
+      "path": "help",
+      "address": "path",
+      "public": false
+    }
+  ],
+  "environments": [
+    {
+      "name": "dev",
+      "region": "us-central1",
+      "versions": {
+        "source": "latest"
+      },
+      "database": {
+        "instance": "shared"
+      },
+      "access": "closed",
+      "address": {
+        "kind": "aleogr"
+      },
+      "alias": false,
+      "tenants": []
+    },
+    {
+      "name": "uat",
+      "region": "southamerica-east1",
+      "versions": {
+        "source": "promoted",
+        "from": "dev",
+        "confirm": true
+      },
+      "database": {
+        "instance": "shared"
+      },
+      "access": "closed",
+      "address": {
+        "kind": "aleogr"
+      },
+      "alias": true,
+      "tenants": []
+    }
+  ]
+}

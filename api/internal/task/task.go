@@ -36,6 +36,15 @@ type Item struct {
 	Link string `json:"link,omitempty"` // its place in the console
 }
 
+// Line is one thing a task will do, as it is shown before it starts
+// (docs/layout.md, "Before it starts"): what, where, and its cost.
+type Line struct {
+	What  string `json:"what"`
+	Where string `json:"where"`
+	// Cost is the amount, written; empty: it costs nothing.
+	Cost string `json:"cost,omitempty"`
+}
+
 // Step is one step of a task, as the notebook keeps it.
 type Step struct {
 	Name    string     `json:"name"`
@@ -63,6 +72,8 @@ type Task struct {
 	Started   time.Time  `json:"started"`
 	Ended     *time.Time `json:"ended,omitempty"`
 	Continued int        `json:"continued"`
+	// Before is what was shown before it started.
+	Before []Line `json:"before,omitempty"`
 	// GiveBack names the accesses that were raised for this task: they are
 	// given back at the vendor when it ends or stops.
 	GiveBack []string `json:"giveBack,omitempty"`
@@ -148,7 +159,10 @@ type Plan struct {
 	Name        string
 	Project     string
 	Environment string
-	Steps       []StepDef
+	// Before is what the task will create or change, for the operator to
+	// see before it starts.
+	Before []Line
+	Steps  []StepDef
 }
 
 // Kind is a kind of task: what it needs and how it is laid out. Plan must

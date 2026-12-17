@@ -109,7 +109,7 @@ func (e *Engine) Start(ctx context.Context, kind string, input json.RawMessage, 
 	}
 	now := e.now().UTC()
 	t := Task{ID: newID(now), Kind: kind, Name: plan.Name, Project: plan.Project, Environment: plan.Environment,
-		State: Running, Started: now, Input: input, GiveBack: giveBack}
+		State: Running, Started: now, Input: input, GiveBack: giveBack, Before: plan.Before}
 	for _, s := range plan.Steps {
 		t.Steps = append(t.Steps, Step{Name: s.Name, Vendor: s.Vendor, State: ToCome, Made: []Item{}})
 	}

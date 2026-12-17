@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
-import { CONNECTIONS_PATH } from "./Connections";
+import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom } from "./Connections";
 import { environmentPath, projectPath } from "./Overview";
 import "./resource.css";
 import "./tasks.css";
+import "./newproject.css";
 
 export const TASKS_PATH = "/console/tasks";
 export const TASKS_API = "/api/tasks";
@@ -31,6 +32,9 @@ export type Task = {
   started: string;
   ended?: string;
   continued: number;
+  // What was shown before it started, and the accesses raised for it.
+  before?: { what: string; where: string; cost?: string }[];
+  giveBack?: string[];
 };
 export type TasksAnswer = { tasks?: Task[]; running?: number; needYou?: number; kept?: string; more?: boolean };
 // How many tasks run and how many need the operator: the sign in the top bar.
@@ -110,26 +114,46 @@ function useWritten() {
   return { when, took };
 }
 
-// What the service said when it would not continue a task.
-type Refusal = "connection" | "write" | "failed";
+// What the service said when it would not continue a task. With "write",
+// the connection whose access has to go up comes with it.
+type Refusal = "connection" | "write" | "failed" | `write ${string}`;
 
 function continueTask(id: string): Promise<Refusal | null> {
   return fetch(`${TASKS_API}/${encodeURIComponent(id)}/continue`, { method: "POST", credentials: "same-origin" })
     .then((answer): Promise<Refusal | null> | null => {
       if (answer.ok) return null;
       if (answer.status !== 409) return Promise.resolve("failed");
+      const vendor = answer.headers?.get("X-Connection") ?? "";
       return Promise.resolve()
         .then(() => answer.json())
         .then((said: { error?: string }): Refusal =>
-          said.error === "needs write" ? "write" : said.error === "not connected" || said.error === "expired" ? "connection" : "failed",
+          said.error === "needs write"
+            ? /^[a-z]+$/.test(vendor)
+              ? `write ${vendor}`
+              : "write"
+            : said.error === "not connected" || said.error === "expired"
+              ? "connection"
+              : "failed",
         )
         .catch((): Refusal => "failed");
     })
     .catch((): Refusal => "failed");
 }
 
-function Refused({ why }: { why: Refusal }) {
+// Where the browser goes to raise an access for a task and come back to
+// the task, which continues then.
+const raiseFor = (vendor: string, id: string) =>
+  `${CONNECTIONS_API}/${vendor}/raise?for=task&back=${encodeURIComponent(taskPath(id) + "?continue=1")}`;
+
+function Refused({ why, id }: { why: Refusal; id: string }) {
   const { t } = useI18n();
+  if (why.startsWith("write ")) {
+    return (
+      <p className="tasks-refused" role="alert">
+        {t("tasks.continue.write")} <a href={raiseFor(why.slice(6), id)}>{t("tasks.continue.raise")}</a>
+      </p>
+    );
+  }
   return (
     <p className="tasks-refused" role="alert">
       {t(`tasks.continue.${why}` as TextKey)}
@@ -287,7 +311,7 @@ export function Tasks({
                       <a href={taskPath(task.id)}>{titleOf(task)}</a>
                       {task.state === "stopped" && task.reason && <span className="tasks-reason">{task.reason}</span>}
                       <span className="tasks-when">{t("tasks.started", { when: when(task.started) })}</span>
-                      {refused?.id === task.id && <Refused why={refused.why} />}
+                      {refused?.id === task.id && <Refused why={refused.why} id={task.id} />}
                     </div>
                     <Progress task={task} />
                   </li>
@@ -374,7 +398,7 @@ export function Tasks({
                 {t("tasks.test.stops")}
               </button>
             </p>
-            {refused?.id === "test" && <Refused why={refused.why} />}
+            {refused?.id === "test" && <Refused why={refused.why} id="" />}
           </section>
         )}
       </>
@@ -392,6 +416,7 @@ export function Tasks({
 // The screen of one task: each step, what it made, where it stopped.
 export function TaskScreen({
   id,
+  search = "",
   turn = 0,
   every = 3000,
   onName,
@@ -399,6 +424,8 @@ export function TaskScreen({
   onMoved,
 }: {
   id: string;
+  // Back from the vendor with the access raised: the task continues.
+  search?: string;
   turn?: number;
   every?: number;
   onName?: (name: string) => void;
@@ -430,6 +457,23 @@ export function TaskScreen({
     // Told when the state changes.
   }, [state]);
 
+  const go = () => {
+    setBusy(true);
+    setRefused(null);
+    continueTask(id).then((why) => {
+      setBusy(false);
+      setRefused(why);
+      again();
+    });
+  };
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || state !== "stopped") return;
+    resumed.current = true;
+    if (new URLSearchParams(search).get("continue") === "1" && backFrom(search)?.how === "raised") go();
+    // Once, when the task is first read.
+  }, [state]);
+
   if (!task) {
     return (
       <main className="resource tasks">
@@ -444,15 +488,6 @@ export function TaskScreen({
       </main>
     );
   }
-  const go = () => {
-    setBusy(true);
-    setRefused(null);
-    continueTask(task.id).then((why) => {
-      setBusy(false);
-      setRefused(why);
-      again();
-    });
-  };
   const place =
     task.project && task.environment ? environmentPath(task.project, task.environment) : task.project ? projectPath(task.project) : "";
 
@@ -470,10 +505,13 @@ export function TaskScreen({
             })}
           </span>
           {task.continued > 0 && <span className="tasks-when">{t(task.continued === 1 ? "tasks.continued.one" : "tasks.continued", { n: task.continued })}</span>}
+          {task.before && (
+            <span className="tasks-when">{t("tasks.cost", { cost: task.before.map((l) => l.cost).filter(Boolean).join(" + ") || t("tasks.cost.none") })}</span>
+          )}
           {task.state === "done" && place && (
             <a href={place}>{t("tasks.open", { place: task.environment ?? task.project ?? "" })}</a>
           )}
-          {refused && <Refused why={refused} />}
+          {refused && <Refused why={refused} id={task.id} />}
         </div>
         <Progress task={task} />
       </section>
@@ -511,6 +549,37 @@ export function TaskScreen({
           ))}
         </ol>
       </section>
+
+      {task.before && task.before.length > 0 && (
+        <details className="tasks-before">
+          <summary>{t("tasks.before")}</summary>
+          <table className="new-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("new.column.what")}</th>
+                <th scope="col">{t("new.column.where")}</th>
+                <th scope="col">{t("new.column.cost")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {task.before.map((line, n) => (
+                <tr key={n} className={line.cost ? "new-line-cost" : undefined}>
+                  <td>{line.what}</td>
+                  <td className="new-where">{line.where}</td>
+                  <td className="new-cost">{line.cost || t("new.cost.none")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(task.giveBack ?? []).length > 0 && (
+            <p className="resource-note">
+              {t("tasks.before.raised", {
+                vendors: (task.giveBack ?? []).map((key) => t(`connections.vendor.${key.split(" ")[0]}` as TextKey)).join(", "),
+              })}
+            </p>
+          )}
+        </details>
+      )}
     </main>
   );
 }
