@@ -11,6 +11,8 @@ import { Project, projectAsked } from "./Project";
 import { Frame, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
 import { Resource, resourceAsked, shortName } from "./Resource";
+import { TASKS_API, TASKS_PATH, TaskScreen, Tasks, taskAsked, type TaskCounts, type TasksAnswer } from "./Tasks";
+import { useRead } from "./readings";
 import "./presentation.css";
 
 export { PREFERENCES_PATH };
@@ -80,6 +82,12 @@ function Inside({
     reading.again();
     setTurn((n) => n + 1);
   };
+  // The sign of the tasks in the top bar: read with every screen, and
+  // kept fresh by the Tasks screen while it is open.
+  const listed = useRead<TasksAnswer>(TASKS_API + "?limit=50", turn);
+  const [counts, setCounts] = useState<TaskCounts | null>(null);
+  const [taskName, setTaskName] = useState("");
+  const tasks = counts ?? (listed.state === "read" ? { running: listed.answer.running ?? 0, needYou: listed.answer.needYou ?? 0 } : undefined);
   const signOut = () => {
     fetch(SIGN_OUT_PATH, { method: "POST", credentials: "same-origin" }).finally(() => leave("/"));
   };
@@ -88,6 +96,7 @@ function Inside({
   const project = projectAsked(path);
   const resource = resourceAsked(path, search);
   const dnsRecord = recordAsked(path, search);
+  const task = taskAsked(path);
   const overview: Step = { text: t("place.overview"), path: OVERVIEW_PATH };
   let steps: Step[];
   let screen;
@@ -97,6 +106,12 @@ function Inside({
   } else if (path === CONNECTIONS_PATH) {
     steps = [{ text: t("connections.title") }];
     screen = <Connections reading={reading} search={search} session={session} />;
+  } else if (path === TASKS_PATH) {
+    steps = [{ text: t("place.tasks") }];
+    screen = <Tasks search={search} turn={turn} onCounts={setCounts} />;
+  } else if (task) {
+    steps = [{ text: t("place.tasks"), path: TASKS_PATH }, { text: taskName || t("tasks.task") }];
+    screen = <TaskScreen id={task} turn={turn} onName={setTaskName} />;
   } else if (path === COSTS_PATH) {
     steps = [{ text: t("place.costs") }];
     screen = <Costs search={search} turn={turn} />;
@@ -143,7 +158,7 @@ function Inside({
   }
 
   return (
-    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={reading.readAt} onReadAgain={readAgain}>
+    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={reading.readAt} onReadAgain={readAgain} tasks={tasks}>
       {screen}
     </Frame>
   );

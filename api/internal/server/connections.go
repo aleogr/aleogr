@@ -20,6 +20,7 @@ import (
 	"github.com/aleogr/aleogr/api/internal/repository"
 	"github.com/aleogr/aleogr/api/internal/repository/github"
 	"github.com/aleogr/aleogr/api/internal/seal"
+	"github.com/aleogr/aleogr/api/internal/task"
 )
 
 const (
@@ -75,8 +76,14 @@ type Vendors struct {
 	// CloudflareWrite reads the second token, the one that can write.
 	// nil: the operator has not put one in the secret store.
 	CloudflareWrite *cloudflare.Cloudflare
-	Secure          bool             // the console answers on https
-	Now             func() time.Time // nil: time.Now
+	// Notebook keeps the tasks (decision 60). nil: the service's memory,
+	// lost when it restarts.
+	Notebook task.Store
+	// Queue wakes the service for each step of a task. nil: the service
+	// wakes itself, which works only while it is awake.
+	Queue  task.Waker
+	Secure bool             // the console answers on https
+	Now    func() time.Time // nil: time.Now
 }
 
 // lender is what every vendor that lends an access in the operator's name
@@ -157,6 +164,7 @@ type connections struct {
 	gcp    *link
 	// cloudflare is no link: nothing is borrowed, kept or given back.
 	cloudflare *vault
+	tasks      *task.Engine
 }
 
 func newConnections(v Vendors, signIn *auth.Auth) *connections {
@@ -189,6 +197,7 @@ func newConnections(v Vendors, signIn *auth.Auth) *connections {
 	}
 	c.links = []*link{c.github, c.gcp}
 	c.cloudflare = &vault{c: c, reader: v.Cloudflare, writer: v.CloudflareWrite}
+	c.startTasks()
 	return c
 }
 
@@ -202,6 +211,11 @@ func (c *connections) routes(mux *http.ServeMux) {
 		l.end(w, r)
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("GET "+TasksPath, c.taskList)
+	mux.HandleFunc("POST "+TasksPath, c.taskStart)
+	mux.HandleFunc("POST "+WakePath, c.taskWake)
+	mux.HandleFunc("GET "+TasksPath+"/{id}", c.taskGet)
+	mux.HandleFunc("POST "+TasksPath+"/{id}/continue", c.taskContinue)
 	mux.HandleFunc("GET "+RepositoriesPath, c.repositories)
 	mux.HandleFunc("GET "+RepositoriesPath+"/{owner}/{name}/project", c.projectFile)
 	mux.HandleFunc("GET "+ProjectsPath, c.projects)
@@ -429,7 +443,7 @@ func (l *link) lower(w http.ResponseWriter, r *http.Request) {
 // use returns an access that reads and works, renewing it when it is about
 // to end.
 func (l *link) use(w http.ResponseWriter, r *http.Request) (family.Access, error) {
-	return l.useOf(w, r, &l.read)
+	return l.useOf(w, r, &l.read, renewBefore)
 }
 
 // useWrite returns the access that can write. When there is none, the
@@ -438,21 +452,26 @@ func (l *link) useWrite(w http.ResponseWriter, r *http.Request) (family.Access, 
 	if _, err := l.use(w, r); err != nil {
 		return family.Access{}, err
 	}
-	access, err := l.useOf(w, r, &l.write)
+	return l.writeOf(w, r, renewBefore)
+}
+
+func (l *link) writeOf(w http.ResponseWriter, r *http.Request, before time.Duration) (family.Access, error) {
+	access, err := l.useOf(w, r, &l.write, before)
 	if kind := family.KindOf(err); err != nil && (kind == family.NotConnected || kind == family.Expired) {
 		return family.Access{}, &family.Error{Kind: family.NeedsWrite, Detail: "the access is at reading; raise it to write on Connections"}
 	}
 	return access, err
 }
 
-func (l *link) useOf(w http.ResponseWriter, r *http.Request, h *hold) (family.Access, error) {
+// useOf returns the access of a hold, renewed when it ends within before.
+func (l *link) useOf(w http.ResponseWriter, r *http.Request, h *hold, before time.Duration) (family.Access, error) {
 	b, ok := l.kept(r, h)
 	switch {
 	case !h.configured() || !ok:
 		return family.Access{}, &family.Error{Kind: family.NotConnected}
 	case b.Ended:
 		return family.Access{}, &family.Error{Kind: family.Expired}
-	case b.TokenEnds.IsZero() || l.c.Now().Before(b.TokenEnds.Add(-renewBefore)):
+	case b.TokenEnds.IsZero() || l.c.Now().Before(b.TokenEnds.Add(-before)):
 		return b.Access, nil
 	}
 	access, err := l.renew(r.Context(), h, b.Renewal)
@@ -614,7 +633,7 @@ func (l *link) level(w http.ResponseWriter, r *http.Request, conn *connection) {
 	if !ok {
 		return
 	}
-	access, err := l.useOf(w, r, &l.write)
+	access, err := l.useOf(w, r, &l.write, renewBefore)
 	if err != nil {
 		return
 	}

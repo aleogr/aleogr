@@ -83,6 +83,7 @@ test("the navigation has the places across projects, in order, and each one open
   expect(home.getAttribute("aria-label")).toBe(text("frame.home", { name: en["app.name"], kind: en["app.kind"] }));
   expect(links.map((l) => l.textContent)).toEqual([
     en["place.overview"],
+    en["place.tasks"],
     en["place.platform"],
     en["place.domain"],
     en["place.notManaged"],
