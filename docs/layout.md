@@ -1,8 +1,9 @@
 # Layout of the screens
 
 What each screen shows, in what order, and its rules. The scope is delivery 1
-(public presentation, login and the read-only dashboard); the navigation keeps
-room for deliveries 2 and 3.
+(public presentation, login and the read-only dashboard) and, as each part is
+approved, delivery 2 (what the console creates); the navigation keeps room
+for delivery 3.
 
 Only what the operator approved is recorded here, screen by screen. A sketch is
 a proposal, never a record. The operator may revisit anything below after
@@ -42,13 +43,44 @@ screen.
 | 12 | Connections | Are the repository, cloud and DNS vendors connected? With what access, and until when? |
 | 13 | Preferences | Language, theme and sign out. |
 
-### Places kept for deliveries 2 and 3 (not drawn now)
+### Delivery 2: what the console creates
+
+Approved by the operator on 16 December 2026. Each screen and part below was
+then drawn and approved one by one (16 and 17 December 2026); the detail of
+each is under its own title.
+
+| # | Screen | What it answers | Where it is reached |
+|---|---|---|---|
+| 14 | New project (wizard) | What do I want to create? | The dashed block of the Overview (see "Creating") |
+| 15 | Tasks | What is the console doing, and what has it done? | The side navigation, right after Overview |
+| 16 | Task | How is this task? Each step, what it made, where it stopped | From Tasks |
+
+One piece repeats: **"Before it starts"**. Every action that writes goes
+through it. It shows everything that will be created or changed, where, what
+it costs and which access it needs, and nothing starts without the operator's
+yes.
+
+New actions and parts inside the screens that exist:
+
+| Screen | What it gains |
+|---|---|
+| Overview | The dashed "New project" block and the dashed "Add environment" card |
+| Project | "Add environment"; "Promote" |
+| Environment | "Initialize" while it is not in the cloud; "Promote"; the part Guests, after Tenants; the dashed "Add tenant" |
+| Tenant | The guest list of the tenant |
+| Shared platform | Nothing on the screen itself. While it does not exist, what will be created and its cost show in "Before it starts" of the first environment that uses a database |
+| Connections | Which access each connection holds (read or write), raising and lowering it; a block for the door |
+| Not managed | A part for doors the console does not manage |
+| The frame | Tasks in the navigation; a sign in the top bar while a task runs |
+
+Choices made in this map: the seats of the guests (how many of how many) show
+inside the part Guests, with no screen of their own; a door has no screen of
+its own and shows on the Environment screen, as the address does.
+
+### Places kept for delivery 3 (not drawn now)
 
 | Place | Where it fits |
 |---|---|
-| Create project (wizard) | Main action of the Overview |
-| Tasks and history | A new screen, beside the ones across projects |
-| Initialize, promote, guests | Actions and sections inside Environment and Tenant |
 | Change, launch, remove | Actions inside Project, Environment and Tenant |
 | Turn the instance on, schedule | Actions inside Shared platform |
 
@@ -87,10 +119,11 @@ Rules:
   shows where the operator is and leads back.
 - Costs is in the navigation only if reading costs proves possible (roadmap
   step 1.2).
-- Deliveries 2 and 3 add to the frame without moving anything: the main action
-  ("New project"), a prominent button at the top of the side navigation and
-  the only Material 3 Expressive element of the frame; and the place Tasks,
-  right after Overview. Delivery 1 has neither.
+- Delivery 2 adds to the frame without moving anything: the place Tasks,
+  right after Overview. The side navigation has no "New project" button
+  (changed with the operator on 16 December 2026; it was to be a prominent
+  button at its top): a project is created from the Overview, by the dashed
+  block described under "Creating".
 - Narrow screens (phones): the side navigation becomes a panel opened by a
   menu button; the path shrinks to "back to the level above" plus the current
   name; the reading time shows without its label.
@@ -110,7 +143,192 @@ Rules:
   tap. It has one or two sentences and no action. Names of the operator's own
   things and values never carry a tip.
 
+### Creating (all screens, from delivery 2)
+
+Approved by the operator on 16 December 2026. Whatever the operator can
+create is created where it will live, by one same figure: an element with a
+dashed border, a plus sign and the name of the action, placed after the last
+item of its kind and shaped like its neighbours.
+
+| What is created | Where the dashed element sits | Its shape |
+|---|---|---|
+| A project | On the Overview, after the last project | A block as wide as a project block |
+| An environment | Inside a project, after its last environment | A card among the environment cards |
+| A tenant | On the Environment screen, after the last tenant | A line as wide as the list |
+| A guest | In a guest list, after the last guest | A line as wide as the list; chosen, it becomes the field for the e-mail |
+
+Rules:
+
+- The dashed element is the only way in to each creation; there is no second
+  button elsewhere for the same thing.
+- With nothing yet, the dashed element takes the place of the sentence that
+  says there is none.
+- Test projects have no dashed block of their own: being a test is a choice
+  inside the creation of a project.
+- Pieces the console makes by itself (boxes, services, databases, doors) and
+  the shared platform have no dashed element: nobody creates them one by one.
+
+### Steps (a wizard)
+
+Approved by the operator on 16 December 2026, from a sketch. The frame of any
+screen that goes step by step:
+
+- Top: one numbered circle per step, joined by a line, with the name of the
+  step under its number. The current step is a filled circle. A step that is
+  done keeps its number and gains a small "done" mark at its corner; the line
+  up to the current step is in the accent color. A step leads to itself when
+  chosen.
+- Below it: the content of the current step, one step per page.
+- "Back" (outlined) and "Next" (filled) sit in the same box as the steps:
+  "Back" to the left of the first step, "Next" to the right of the last one.
+  Both are square with rounded corners, of the same width, and as tall as the
+  box, so they never move when the content of a step is longer or shorter. On
+  the last step "Next" becomes the name of the action, in one word ("Create").
+- "Cancel" is text, to the right of the title of the screen, away from the
+  action.
+- The name of a step is one word, so the box keeps the same height.
+- The last two steps are always "Review" (what was chosen, each part leading
+  back to its step) and "Confirm" (the "Before it starts" piece: everything the
+  console will do, where, at what cost and with which access).
+
+To verify during construction: on a narrow window the names of the steps run
+into each other; showing only the name of the current step is one way out.
+
+### Before it starts (every action that writes)
+
+Approved by the operator on 17 December 2026, from a sketch. A full page with
+its own step in the path ("Overview › Loja do Bairro › uat › Initialize"). The
+last step of a wizard ("Confirm") holds the same parts.
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Title | The name of the action and what it acts on, and the sentence "Before it starts. Nothing was created or changed yet." |
+| 2 | What the console will do | One line per thing: what, where (vendor and place) and its cost. A last line with the number of steps and the total cost. |
+| 3 | The cost | Only when there is one: the amount per month, how long it goes on, and a switch to say yes. A line with a cost shows it in the warning color. |
+| 4 | Access this needs | One line per connection: the access held now and what happens for this task (raised to write when it starts, and whether the vendor asks the operator; enough as it is; not needed). |
+| 5 | Not done by this task | One sentence, and that nothing is undone by itself if it stops. |
+| 6 | Foot | "Cancel" on the left, as text; "Back" (outlined) and "Start" (filled) on the right. |
+
+Rules:
+
+- With a cost, "Start" stays off until the switch of the cost is on. Without
+  one, part 3 is absent and "Start" is ready.
+- The first environment that uses a database creates the shared platform: it
+  shows here as a line of its own, with its cost, and a tip says that the next
+  environments only use it. This is how the Shared platform shows while it
+  does not exist; that screen gains no creation of its own.
+- An action of a single step and no cost (adding a guest) does not open the
+  page: the sentence in place, beside its button, does the part of this piece.
+- Narrow: a line keeps what and cost side by side, with the place under.
+- The amounts in the sketch were made up; the real cost of the instance is
+  researched before roadmap step 2.5.
+
+### Choices in a form
+
+Approved by the operator on 16 December 2026, from a sketch.
+
+- A choice between yes and no is a switch, with its name beside it. The safe
+  state is "on" when one of the two states is a risk: the visibility of a
+  repository is the switch "Private", on by default.
+- A choice among named options (the way to merge, the kind of a component) is a
+  row of options, one of them marked.
+- Switches sit one per line, each line from edge to edge of the field: the
+  name in bold and a short explanation under it on the left, the switch at the
+  right end, a thin line between one and the next.
+- A sentence that only explains a field or a group of fields is a tip beside
+  its label (see "Words and tips"), not a line under it.
+- A warning is never a tip. It shows only while it applies, on the line of the
+  choice that causes it, in the warning color: with "Private" off, its line
+  says that anyone can see the repository and that the console asks again
+  before creating it.
+
 ## Screens
+
+### 14. New project (wizard)
+
+Approved by the operator on 16 December 2026, from a sketch. It follows "Steps
+(a wizard)" and "Choices in a form". Nothing is created before "Create" on the
+last step. It creates the repository and its first files only; putting an
+environment in the cloud is "Initialize", on each environment, afterwards.
+
+| # | Step | What it holds |
+|---|---|---|
+| 1 | Project | Display name; short name, checked as free; under "Options", the switches "Test project" and "Database". |
+| 2 | Repository | Vendor and owner, from the connection; name, suggested from the short name and checked as free; description; settings: the way to merge (a row of options) and the switches "Private", "Delete the branch after merging", "Issues", "Wiki" and "Projects". With "Private" off its line shows the warning, and the console asks again before creating. A tip beside "Settings" says that they start at the defaults and that every choice is written in the project file. |
+| 3 | Components | One card per component and the dashed card "Add component". A card opens to edit: name, kind, folder, language and version, address, public or not, database, schedule. |
+| 4 | Environments | One card per environment and the dashed card "Add environment", which offers the templates dev and uat, or an empty one. They are only written in the project file. Production is not offered: it comes with "Launch" (delivery 3). |
+| 5 | Review | Four parts (project, repository, components, environments), each with "Change", which leads back to its step. |
+| 6 | Confirm | The "Before it starts" piece: what the console will do, where and at what cost; the access it needs and has now; what this task does not do; a link to see the project file as it will be written. |
+
+### 15. Tasks
+
+Approved by the operator on 16 December 2026, from a sketch. It answers "what
+is the console doing, and what has it done?".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | Now | A summary sentence ("Tasks that need you: 2 · running: 5") and one line per task that is running or that stopped and needs the operator. The stopped ones come first. With nothing to show it becomes a single line, "Nothing is running and nothing needs you"; before the first task ever, a line saying what starts a task. |
+| 2 | History | What ended, newest first: task, where (project and environment), result, when it started and how long it took. Absent before the first task. |
+
+A line of "Now" (always a line, even with one task; cards did not scale):
+
+- State, centered in the height of the line: "Running", or "Stopped" with the
+  button "Continue" under it, the word centered over the button. A stopped
+  line carries a strip in the warning color at its edge.
+- Task: its name and where ("Initialize uat · Loja do Bairro"), a link to the
+  Task screen; when stopped, the reason in one sentence; under it, when it
+  started or stopped.
+- Progress: one segment per step, and "Step 4 of 9" with the name of the step.
+
+History:
+
+- Results are "Done" and "Stopped · left as is". Nothing is undone by itself
+  (see `families.md`).
+- Two filters, each a list that opens: "Project" and "Result". A button per
+  project was dropped: it does not scale.
+- The table shows the newest tasks, says how many of how many, and offers
+  "Show older".
+
+The frame: while a task runs or needs the operator, the top bar shows it on
+every screen, to the left of the reading time: "2 need you" (warning color) and
+"5 tasks running". Each leads to Tasks.
+
+Narrow: the form changes by the width of the screen area, not of the window,
+so it changes while the side navigation is still open. A line of "Now" keeps
+the state on the left, beside the task, with the progress under the task. The
+History table becomes lines: task and result on top, place and date under
+them; how long it took shows only on the Task screen.
+
+Explanations (what a task is; where the history is kept) are tips beside the
+titles of the parts.
+
+### 16. Task
+
+Approved by the operator on 16 December 2026, from a sketch. It answers "how
+is this task?": each step, what it made, where it stopped. Reached from a line
+of Tasks; the path is "Tasks › Initialize uat · Loja do Bairro".
+
+In order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | State | The same form as a line of "Now" on Tasks: the state on the left ("Running", "Stopped" with "Continue" under it, or "Done"), the current step, the progress, when it started, how long it runs or took, how many times it was continued, and the cost the operator approved. Stopped, it also shows the reason in one sentence; done, a link to what it made ("Open the environment uat"). |
+| 2 | Steps | One line per step: its number, in the circle of "Steps (a wizard)" (done keeps the number and gains the mark; the current one is filled; the one that stopped is filled in the warning color; the ones to come are faint), its name, the vendor, what it made (each item a link to its Resource screen) and how long it took. |
+| 3 | What was shown before it started | Closed until opened: the "Before it starts" piece as the operator saw it, and the access raised for the task. |
+
+The step where the task stopped opens a box in the warning color: what the
+vendor answered, whether anything of the step was made, and what to do before
+"Continue". Steps that are done are kept and nothing is made twice.
+
+Narrow (by the width of the screen area, as on Tasks): what a step made goes
+under its name, and the time it took stays at the right of the name.
+
+The names of the steps come from the tasks themselves (roadmap step 2.3); the
+sketch used examples.
 
 ### 3. Overview
 
@@ -169,11 +387,13 @@ Rules:
 - Narrow windows and phones: nothing scrolls sideways. The cards go three,
   two, then one in a row; the four items of the summary go four in a row, two
   and two, then one.
-- Place kept for delivery 2 (agreed with the operator on 16 December 2026):
-  after the last environment of a project, a card with a dashed border, a plus
-  sign and "Add environment", which opens the creation of an environment. It
-  takes the free place beside the cards, or a line of its own when the last
-  line is full. Delivery 1 does not show it: nothing can be created yet.
+- From delivery 2 (agreed with the operator on 16 December 2026): after the
+  last environment of a project, a card with a dashed border, a plus sign and
+  "Add environment", which opens the creation of an environment. It takes the
+  free place beside the cards, or a line of its own when the last line is
+  full. After the last project, a dashed block "New project", which opens the
+  wizard; with no project it takes the place of the sentence of part 3. See
+  "Creating". Delivery 1 shows neither: nothing can be created yet.
 - How a version is written (the sketches used `1.9.2`) is not decided.
 
 ### 4. Project
@@ -263,8 +483,38 @@ Rules:
   shows what the file says, "Needs attention" says it was not found, and parts
   3 to 6 give way to a short explanation.
 - Many components or tenants: blocks collapse; the tenants table stays compact.
-- Places kept for deliveries 2 and 3: "Promote", "Initialize", "Change" and
-  "Remove" in the header; the guest list as a new part right after Tenants.
+- Places kept for delivery 3: "Change" and "Remove" in the header.
+
+What delivery 2 adds (approved by the operator on 16 December 2026, from a
+sketch):
+
+- **Promote.** A button beside the title, on the environment that receives the
+  version, saying where it comes from ("Promote from dev"). Absent on an
+  environment that always takes the newest version. It opens a box under the
+  header: one line per component with the version here and the version there,
+  and a mark on each one that goes (all marked at first). "Cancel" closes it;
+  "Next" shows the "Before it starts" piece.
+- **Initialize.** On an environment that is in the project file and not in the
+  cloud, the short explanation that takes the place of parts 3 to 6 says what
+  "Initialize" creates and carries the button, once; the header has no second
+  button.
+- **Tenants** gains the dashed line "Add tenant" after the last tenant (see
+  "Creating"). Chosen, it becomes a small form, in place: the name, the only
+  field typed, checked as free in the environment; the address, made from the
+  name and closed as the environment is; the model, "Shared", fixed, with a
+  tip saying that the dedicated one is reserved. "Cancel" on the left, "Next"
+  on the right; "Next" shows the "Before it starts" piece.
+- **Guests**, a new part right after Tenants, on a closed environment. One
+  line per guest: e-mail, when it was added, and "Remove", which asks for
+  confirmation. To the right of the title, the seats of the account ("5 of 50
+  in use"). After the last guest, the dashed line "Add guest"; chosen, it
+  becomes a field for the e-mail with "Add" and "Cancel", in place, and a
+  sentence saying that it uses one seat and what the guest will have to do. A
+  tip beside the title says who the list lets in.
+- Narrow: a tenant or a guest becomes two short lines; the model of a tenant
+  shows only on its screen.
+- To verify during construction: what a guest receives or has to do when
+  opening the address (the sketch followed the free test of step 2.1).
 - To verify during construction: what each resource really reports while the
   shared instance is stopped (the sketch assumed the database shows as stopped
   and the address still answers).
@@ -291,9 +541,24 @@ Rules:
   the title of each table says it.
 - A shared resource shows the same status it has for the system (decision 46).
 - Each resource leads to the Resource screen.
-- Places kept: the guest list of the tenant, after the tables (delivery 2); a
-  dedicated tenant (reserved, decision 45) will have its own services,
-  database and version in the "Only this tenant" table.
+- Place kept: a dedicated tenant (reserved, decision 45) will have its own
+  services, database and version in the "Only this tenant" table.
+
+What delivery 2 adds (approved by the operator on 16 December 2026, from a
+sketch):
+
+- **Guests of this tenant**, a new part after the tables, with the form of the
+  part Guests of the Environment screen: one line per guest (e-mail, when it
+  was added, "Remove"), the seats of the account beside the title, and the
+  dashed line "Add guest" after the last one. With no guest of its own, the
+  dashed line takes the place of the sentence and says so.
+- Under the list, a sentence says that the guests of the environment also
+  open this address, how many they are, and leads to them.
+- A tip beside the title says that these guests open only the addresses of
+  this tenant.
+- This part depends on closing each tenant address apart when one service
+  answers all tenants, which was not tested (decisions, open points). If it
+  cannot be done, the list per tenant stays reserved and this part waits.
 
 ### 7. Resource
 
@@ -438,6 +703,18 @@ Rules:
   "Everything is managed".
 - Many boxes: blocks collapse; the header counts stay.
 
+What delivery 2 adds (settled with the operator on 17 December 2026, by
+description, with no sketch):
+
+- **Doors not managed**, a new part after "Repositories not managed": the
+  doors that exist at the vendor and that the console did not make. One line
+  per door: the address it stands in front of, its kind, and how many guests
+  it has. Shown and never touched, as the rest of the screen; each line links
+  to the vendor's console.
+- The header counts doors with the other counts. With no door of this kind
+  the part is absent.
+- It shows only while the Door connection is connected (see Connections).
+
 ### 11. Costs
 
 Answers: how much is being spent this month, and where? The screen exists only
@@ -501,6 +778,32 @@ Rules:
   and that button is the prominent one.
 - A new vendor (AWS) is one more block; nothing moves.
 - The real list of permissions comes from roadmap steps 1.2 and 1.3.
+
+What delivery 2 adds (approved by the operator on 17 December 2026, from a
+sketch):
+
+- **The access line**, in each block, after the properties: a mark with two
+  levels, "Read" and "Write", the current one filled; one sentence saying who
+  raised it (the operator, or which task, as a link) and until when; and the
+  button that raises or lowers it. In "Write" the mark and the border of the
+  line take the warning color: write is not the normal state.
+- **What the console can do with it** becomes two columns: "Can read" and
+  "Can write, only while raised".
+- Raising by hand is possible and not needed: the sentence says that a task
+  raises the access when it needs to and gives it back when it ends.
+- How each vendor does it, in the words of the button: GitHub and Google
+  Cloud, "Raise to write" (the vendor asks the operator to accept) and "Lower
+  to read" (at Google this reconnects with the read access, because one access
+  cannot be given back alone); Cloudflare, "Add write token" and "Remove write
+  token" (a second token, made by the operator, kept in the secret store).
+- **Door**, a fourth block, after Cloudflare: what stands in front of a closed
+  address and holds its guest list, with its own token. Not connected, it says
+  that the first "Initialize" of a closed environment needs it. Connected, its
+  properties add how many doors the console has, the seats in use and how
+  many doors are not managed, a link to Not managed.
+- The header counts four connections and says how many can write now.
+- To verify in roadmap step 2.14: how each vendor really raises and lowers,
+  and the real list of what can be written.
 
 ### 13. Preferences
 

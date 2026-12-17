@@ -42,7 +42,7 @@ is agreed with the operator first and then recorded here.
 | 12 | **Service in Go, screen in TypeScript with React.** | Go is the language of the operator's projects. |
 | 13 | **A single Cloud Run service** serves the screen and the API, in its own cloud project. DNS at Cloudflare. | One deployment, free tier, a container that runs the same on any cloud. The console's first environment is assembled by hand, with guidance. |
 | 14 | **Minimum cost.** A shared platform with one database instance split among the environments that choose it, stopped when unused. | With the templates, `dev` and `uat` use the shared one and `prd` has its own. |
-| 15 | **Names and the shared platform are redesigned without looking at what exists.** | Only afterwards compare: if the current shared platform fits, adopt it; if not, recreate it. |
+| 15 | **Names and the shared platform are redesigned without looking at what exists.** | Only afterwards compare: if the current shared platform fits, adopt it; if not, recreate it. Settled by the operator on 16 December 2026: the old shared box was removed, with nothing in it worth keeping, and the console creates the new platform (roadmap step 2.5). |
 | 55 | **`aleogr.dev` reaches the service through a Cloudflare Worker.** | Chosen by the operator among the ways in [facts.md](facts.md): it is the one whose free amount is written by the vendor (100 thousand requests a day), and the vendor warns of no slowness in it. The load balancer costs about US$ 18 a month; Cloud Run domain mapping is in preview, with a warning of latency and no stated price; Firebase Hosting needs billing and lets only one cookie through. The Worker only changes where a visit goes; it lives in `edge/`. The address the cloud gave the service stays open: the Worker reaches the service through it. |
 | 56 | **A closed address is closed in two places: the guest list at Cloudflare, in front of the Worker, and a service that accepts only the Worker.** | Chosen by the operator after the free test of roadmap step 2.1, written in [facts.md](facts.md). Cloudflare Access (free plan, up to 50 guests) stops whoever is not on the list before the Worker runs. The service requires authentication, so its own address from the cloud answers nobody else. The Worker proves itself to Google with the guest's token from Cloudflare, which Google trusts by federation: no key and no secret is stored. Guests sign in with a one-time code sent by e-mail; signing in with Google can be added later. The lists of decision 47 live at Cloudflare. The console itself keeps its own login (decision 5) and is not behind Access. Kept as reserve: the list alone, with the service open at its cloud address, and Google's own sign-in on the service. |
 | 57 | **A static site is hosted as a small service in the box of its environment.** | Chosen by the operator in roadmap step 2.4, among the ways in [facts.md](facts.md). The service only hands out the files; it is created with the environment, in the same box as the project's other components, with the same labels, and is removed with them. It is closed, versioned and promoted exactly as a service (decisions 51 and 56), so nothing new is built for sites, and it costs nothing within the free amounts of the cloud. The price is a slower first visit after the service has slept. Keeping the files at Cloudflare stays possible later for a launched project that needs the speed. |
@@ -175,8 +175,9 @@ Stated from memory or not yet proven. Check each one before building on it.
 ## Open points
 
 1. Which composite actions and devcontainer features come first (delivery 2).
-2. What to do with what the previous project left in the cloud: a separate
-   task, with a stop before each removal.
+2. *Closed.* What the previous project left in the cloud was removed, with a
+   stop before each removal. Four empty folders stay; whether boxes sit in
+   folders is decided in roadmap step 2.7.
 3. The console's own box was assembled by hand and carries no labels, so the
    console shows it as not managed. Whether and how it is marked as the
    console's own (decision 58).
