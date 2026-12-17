@@ -1,5 +1,6 @@
 // Package githubtest is a GitHub for tests: it answers like the vendor's
-// documentation says, and fails the test when it is asked to change anything.
+// documentation says, and fails the test when it is asked to change anything
+// without Writes set.
 package githubtest
 
 import (
@@ -38,6 +39,18 @@ type Vendor struct {
 	// Permissions is what the app may do where it is installed; nil: it reads.
 	Permissions map[string]any
 	LastToken   url.Values
+
+	// Writes: this is the app that can write. Without it, a call that
+	// changes anything fails the test.
+	Writes bool
+	// Mirror is the other app, of the same account: what is created or
+	// written here shows there too.
+	Mirror *Vendor
+	// HidesNew: the app does not reach a repository it has just created.
+	HidesNew bool
+	Created  map[string]map[string]any    // "owner/name" -> what it was created with
+	Written  map[string]map[string]string // "owner/name" -> path -> content
+	Commits  map[string][]string          // "owner/name" -> the sentence of each point of history
 }
 
 type Install struct {
@@ -54,7 +67,8 @@ const (
 
 func New(t *testing.T) *Vendor {
 	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{},
-		Files: map[string]string{}, Empty: map[string]bool{}}
+		Files: map[string]string{}, Empty: map[string]bool{},
+		Created: map[string]map[string]any{}, Written: map[string]map[string]string{}, Commits: map[string][]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login/oauth/authorize", v.authorize)
 	mux.HandleFunc("POST /login/oauth/access_token", v.token)
@@ -160,18 +174,116 @@ func (v *Vendor) revoke(w http.ResponseWriter, r *http.Request) {
 
 func (v *Vendor) repo(full string) map[string]any {
 	owner, name, _ := strings.Cut(full, "/")
-	return map[string]any{
+	repo := map[string]any{
 		"id": crc32.ChecksumIEEE([]byte(full)), "name": name, "full_name": full, "owner": map[string]any{"login": owner},
 		"private": true, "visibility": "private", "html_url": "https://github.example/" + full,
 		"pushed_at": "2026-12-01T10:00:00Z", "default_branch": "main", "archived": false,
 	}
+	for k, val := range v.Created[full] {
+		repo[k] = val
+	}
+	if private, ok := repo["private"].(bool); ok && !private {
+		repo["visibility"] = "public"
+	}
+	return repo
+}
+
+// add puts a new repository where the app sees it.
+func (v *Vendor) add(full string, with map[string]any, seen bool) {
+	v.Created[full], v.Empty[full] = with, true
+	if seen && len(v.Installs) > 0 {
+		v.Installs[0].Repos = append(v.Installs[0].Repos, full)
+	}
+}
+
+// put writes one file.
+func (v *Vendor) put(full, path, content, message string) {
+	if v.Written[full] == nil {
+		v.Written[full] = map[string]string{}
+	}
+	v.Written[full][path] = content
+	v.Commits[full] = append(v.Commits[full], message)
+	delete(v.Empty, full)
+	if path == ".aleogr/project.json" {
+		v.Files[full] = content
+	}
+}
+
+// change answers a call that writes: creating a repository and writing a
+// file. It tells whether the call was one of those.
+func (v *Vendor) change(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/user/repos":
+		login := v.Login
+		if login == "" {
+			login = "operator"
+		}
+		name, _ := body["name"].(string)
+		full := login + "/" + name
+		if _, has := v.Created[full]; has || v.known(full) || name == "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			w.Write([]byte(`{"message":"Repository creation failed.","errors":[{"message":"name already exists on this account"}]}`))
+			return true
+		}
+		delete(body, "name")
+		v.add(full, body, !v.HidesNew)
+		if m := v.Mirror; m != nil {
+			m.mu.Lock()
+			m.add(full, body, true)
+			m.mu.Unlock()
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(v.repo(full))
+	case r.Method == http.MethodPut && len(parts) > 4 && parts[0] == "repos" && parts[3] == "contents":
+		full, path := parts[1]+"/"+parts[2], strings.Join(parts[4:], "/")
+		content, err := base64.StdEncoding.DecodeString(body["content"].(string))
+		message, _ := body["message"].(string)
+		switch {
+		case !v.known(full):
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		case err != nil || message == "":
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return true
+		}
+		if _, has := v.Written[full][path]; has {
+			// A file that is there is changed only with its identifier.
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			w.Write([]byte(`{"message":"Invalid request.\n\n\"sha\" wasn't supplied."}`))
+			return true
+		}
+		v.put(full, path, string(content), message)
+		if m := v.Mirror; m != nil {
+			m.mu.Lock()
+			m.put(full, path, string(content), message)
+			m.mu.Unlock()
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"content": map[string]any{"path": path}, "commit": map[string]any{"sha": "c0ffee"}})
+	default:
+		return false
+	}
+	return true
+}
+
+func (v *Vendor) known(full string) bool {
+	for _, in := range v.Installs {
+		for _, f := range in.Repos {
+			if f == full {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.Calls = append(v.Calls, r.Method+" "+r.URL.RequestURI())
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && !v.Writes {
 		v.T.Errorf("the representative only reads, and yet it sent %s %s", r.Method, r.URL.Path)
 	}
 	if v.Fail != nil && v.Fail(w, r) {
@@ -196,6 +308,12 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 	slice := func(n int) (int, int) { return min((page-1)*per, n), min(page*per, n) }
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		if !v.change(w, r, parts) {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		return
+	}
 	switch {
 	case r.URL.Path == "/user":
 		login := v.Login
@@ -232,12 +350,7 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	case len(parts) >= 3 && parts[0] == "repos":
 		full := parts[1] + "/" + parts[2]
-		known := false
-		for _, in := range v.Installs {
-			for _, f := range in.Repos {
-				known = known || f == full
-			}
-		}
+		known := v.known(full)
 		rest := strings.Join(parts[3:], "/")
 		content, has := v.Files[full]
 		switch {
@@ -262,6 +375,15 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]any{"type": "file", "encoding": "base64", "sha": "b10b",
 				"content":  base64.StdEncoding.EncodeToString([]byte(content))[:4] + "\n" + base64.StdEncoding.EncodeToString([]byte(content))[4:],
 				"html_url": "https://github.example/" + full + "/blob/main/.aleogr/project.json"})
+		case strings.HasPrefix(rest, "contents/") && !v.Empty[full]:
+			content, has := v.Written[full][strings.TrimPrefix(rest, "contents/")]
+			if !has {
+				w.WriteHeader(http.StatusNotFound)
+				w.Write([]byte(`{"message":"Not Found"}`))
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"type": "file", "encoding": "base64", "sha": "b10b",
+				"content": base64.StdEncoding.EncodeToString([]byte(content))})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			w.Write([]byte(`{"message":"Not Found"}`))

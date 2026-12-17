@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -40,14 +41,36 @@ func (c *connections) startTasks() {
 	if c.Queue == nil {
 		c.tasks.SetWaker(&task.Local{Engine: c.tasks})
 	}
+	c.tasks.SetRelease(c.release)
 	c.tasks.Register(testKind, c.testTask())
+	c.tasks.Register(newProjectKind, c.newProject())
+}
+
+// release gives back, at the vendor, the accesses to write that were
+// raised for a task that ended or stopped. It is the queue's call: there
+// is no browser, so what the browser keeps is found ended the next time it
+// is used.
+func (c *connections) release(ctx context.Context, access map[string]family.Access) {
+	for _, l := range c.links {
+		a, ok := access[task.Need{Vendor: l.vendor, Write: true}.Key()]
+		if !ok || a.Token == "" || !l.write.configured() || l.lowerEndsAll {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		if err := l.write.lender.Revoke(ctx, a.Token); err != nil {
+			log.Printf("%s: the access raised for a task could not be given back at the vendor: %v", l.vendor, err)
+		}
+		cancel()
+	}
 }
 
 // take returns the accesses a kind of task carries, each good for the
 // horizon of a task and without what renews it. The first that is missing
-// answers the request, in common words.
-func (c *connections) take(w http.ResponseWriter, r *http.Request, needs []task.Need) (map[string]family.Access, bool) {
+// answers the request, in common words. It also names the ones that were
+// raised for a task, for the task to give back.
+func (c *connections) take(w http.ResponseWriter, r *http.Request, needs []task.Need) (map[string]family.Access, []string, bool) {
 	taken := map[string]family.Access{}
+	var giveBack []string
 	for _, need := range needs {
 		var l *link
 		for _, candidate := range c.links {
@@ -57,7 +80,7 @@ func (c *connections) take(w http.ResponseWriter, r *http.Request, needs []task.
 		}
 		if l == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not found", "detail": "no connection named " + need.Vendor})
-			return nil, false
+			return nil, nil, false
 		}
 		var access family.Access
 		var err error
@@ -65,18 +88,33 @@ func (c *connections) take(w http.ResponseWriter, r *http.Request, needs []task.
 			if _, err = l.useOf(w, r, &l.read, renewBefore); err == nil {
 				access, err = l.writeOf(w, r, taskHorizon)
 			}
+			if err == nil {
+				// It may have been given back by a task that ended, with no
+				// browser there to forget it: it is asked about before it
+				// is taken.
+				b, _ := l.kept(r, &l.write)
+				if _, err = l.write.lender.Account(r.Context(), access.Token); family.KindOf(err) == family.Expired {
+					l.ended(w, &l.write, b)
+					err = &family.Error{Kind: family.NeedsWrite, Detail: "the access is at reading; raise it to write"}
+				}
+				// One that takes the reading with it when it is given back
+				// is not given back by a task yet.
+				if err == nil && b.ForTask && !l.lowerEndsAll {
+					giveBack = append(giveBack, need.Key())
+				}
+			}
 		} else {
 			access, err = l.useOf(w, r, &l.read, taskHorizon)
 		}
 		if err != nil {
 			w.Header().Set("X-Connection", l.vendor)
 			l.refuse(w, r, err)
-			return nil, false
+			return nil, nil, false
 		}
 		access.Renewal, access.RenewalEnds = "", time.Time{}
 		taken[need.Key()] = access
 	}
-	return taken, true
+	return taken, giveBack, true
 }
 
 type taskList struct {
@@ -148,11 +186,11 @@ func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 		return
 	}
-	access, ok := c.take(w, r, kind.Needs)
+	access, giveBack, ok := c.take(w, r, kind.Needs)
 	if !ok {
 		return
 	}
-	t, err := c.tasks.Start(r.Context(), asked.Kind, asked.Input, access)
+	t, err := c.tasks.Start(r.Context(), asked.Kind, asked.Input, access, giveBack...)
 	if err != nil {
 		notebookFailed(w, err)
 		return
@@ -175,11 +213,11 @@ func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "not valid", "detail": "this kind of task is not known to this version of the console"})
 		return
 	}
-	access, ok := c.take(w, r, kind.Needs)
+	access, giveBack, ok := c.take(w, r, kind.Needs)
 	if !ok {
 		return
 	}
-	t, err = c.tasks.Continue(r.Context(), t.ID, access)
+	t, err = c.tasks.Continue(r.Context(), t.ID, access, giveBack...)
 	if err != nil {
 		notebookFailed(w, err)
 		return

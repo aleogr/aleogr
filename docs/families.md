@@ -295,7 +295,21 @@ change needs to replace (an old version of a secret is disabled, not deleted).
   and "Variables" and "Secrets". "Administration" is not asked in delivery 2;
   protecting the main line needs it and waits.
 - **Not confirmed**: whether the app reaches a repository it has just created
-  when it is not installed on all repositories; a free test in step 2.14.
+  when it is not installed on all repositories; the first project created by
+  the wizard shows it (step 2.6). When it does not, the task stops after
+  creating, says so, and Continue goes on from the repository it made.
+- **What the first representative leaves out** (`github`, step 2.6): topics
+  (setting them asks for "Administration") and creating in an organization;
+  the task says so before it starts and creates nothing.
+- **The first files** are written one after the other, the project file
+  first: the repository is the console's from its first point of history, and
+  a task that stopped between two files goes on from the one that is there.
+- **The access raised for a task**: a screen raises it when the task starts
+  and the task gives it back at the vendor when it ends or stops; Continue
+  raises it again. An access the operator raised by hand on Connections stays
+  until the operator lowers it. The browser forgets a given-back access the
+  next time it uses it. Google Cloud, where giving back ends the reading too,
+  is not given back by a task yet (settled with its first task, step 2.5).
 
 **How AWS would fit (CodeCommit).** Creating a repository, writing files and
 proposing a change fit: it has pull requests. It has no templates, no topics

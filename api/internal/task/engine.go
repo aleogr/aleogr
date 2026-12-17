@@ -30,6 +30,8 @@ type Engine struct {
 	sealer *seal.Sealer
 	now    func() time.Time
 	kinds  map[string]Kind
+	// release gives back, at the vendor, the accesses raised for a task.
+	release func(ctx context.Context, access map[string]family.Access)
 }
 
 // New returns an engine over a notebook and a waker.
@@ -52,9 +54,48 @@ func (e *Engine) Kind(name string) (Kind, bool) {
 // SetWaker changes who wakes the service; for a waker that needs the engine.
 func (e *Engine) SetWaker(w Waker) { e.waker = w }
 
+// SetRelease tells how an access raised for a task is given back at its
+// vendor. It is called when such a task ends or stops, after the notebook
+// was written.
+func (e *Engine) SetRelease(release func(ctx context.Context, access map[string]family.Access)) {
+	e.release = release
+}
+
+// raised opens, from a task that is ending, the accesses to give back.
+func (e *Engine) raised(t *Task) map[string]family.Access {
+	if len(t.GiveBack) == 0 || t.Access == "" {
+		return nil
+	}
+	all, back := map[string]family.Access{}, map[string]family.Access{}
+	if e.sealer.Open(accessSeal, t.Access, &all) != nil {
+		return nil
+	}
+	for _, key := range t.GiveBack {
+		if a, ok := all[key]; ok {
+			back[key] = a
+		}
+	}
+	return back
+}
+
+// ended writes a task that ended or stopped, without its access, and
+// gives back what was raised for it.
+func (e *Engine) ended(ctx context.Context, t Task, version string) error {
+	back := e.raised(&t)
+	t.Access = ""
+	if err := e.store.Update(ctx, t, version); err != nil {
+		return err
+	}
+	if e.release != nil && len(back) > 0 {
+		e.release(ctx, back)
+	}
+	return nil
+}
+
 // Start lays a task out, writes it in the notebook with the access it
 // takes, and asks for its first step.
-func (e *Engine) Start(ctx context.Context, kind string, input json.RawMessage, access map[string]family.Access) (Task, error) {
+// giveBack names the accesses that were raised for it.
+func (e *Engine) Start(ctx context.Context, kind string, input json.RawMessage, access map[string]family.Access, giveBack ...string) (Task, error) {
 	k, ok := e.kinds[kind]
 	if !ok {
 		return Task{}, fmt.Errorf("%w: unknown kind of task", ErrBadInput)
@@ -68,7 +109,7 @@ func (e *Engine) Start(ctx context.Context, kind string, input json.RawMessage, 
 	}
 	now := e.now().UTC()
 	t := Task{ID: newID(now), Kind: kind, Name: plan.Name, Project: plan.Project, Environment: plan.Environment,
-		State: Running, Started: now, Input: input}
+		State: Running, Started: now, Input: input, GiveBack: giveBack}
 	for _, s := range plan.Steps {
 		t.Steps = append(t.Steps, Step{Name: s.Name, Vendor: s.Vendor, State: ToCome, Made: []Item{}})
 	}
@@ -87,7 +128,7 @@ func (e *Engine) Start(ctx context.Context, kind string, input json.RawMessage, 
 
 // Continue puts a stopped task back to work, from the step where it
 // stopped, with an access taken again.
-func (e *Engine) Continue(ctx context.Context, id string, access map[string]family.Access) (Task, error) {
+func (e *Engine) Continue(ctx context.Context, id string, access map[string]family.Access, giveBack ...string) (Task, error) {
 	t, version, err := e.store.Get(ctx, id)
 	if err != nil {
 		return Task{}, err
@@ -98,7 +139,7 @@ func (e *Engine) Continue(ctx context.Context, id string, access map[string]fami
 	if t.Access, err = e.sealer.Seal(accessSeal, access); err != nil {
 		return Task{}, err
 	}
-	t.State, t.Reason, t.Ended, t.Lease = Running, "", nil, time.Time{}
+	t.State, t.Reason, t.Ended, t.Lease, t.GiveBack = Running, "", nil, time.Time{}, giveBack
 	t.Continued++
 	// The step starts again: the time it waited for the operator is not its own.
 	t.Steps[t.At].State, t.Steps[t.At].Detail, t.Steps[t.At].Started, t.Steps[t.At].Ended = ToCome, "", nil, nil
@@ -166,9 +207,11 @@ func (e *Engine) Advance(ctx context.Context, id string, at int) error {
 	t.Lease = time.Time{}
 	switch {
 	case err != nil:
+		// What it made before it stopped is shown: nothing is undone.
+		step.Made = append(step.Made, result.Made...)
 		step.State, step.Detail, step.Ended = StepStopped, err.Error(), &now
-		t.State, t.Reason, t.Access, t.Ended = Stopped, reasonOf(step.Name, err), "", &now
-		return e.store.Update(ctx, t, version)
+		t.State, t.Reason, t.Ended = Stopped, reasonOf(step.Name, err), &now
+		return e.ended(ctx, t, version)
 	case result.Wait > 0:
 		if err := e.store.Update(ctx, t, version); err != nil {
 			return err
@@ -180,8 +223,8 @@ func (e *Engine) Advance(ctx context.Context, id string, at int) error {
 	t.At++
 	if t.At == len(t.Steps) {
 		t.At = len(t.Steps) - 1
-		t.State, t.Ended, t.Access, t.Notes = Done, &now, "", nil
-		return e.store.Update(ctx, t, version)
+		t.State, t.Ended, t.Notes = Done, &now, nil
+		return e.ended(ctx, t, version)
 	}
 	if err := e.store.Update(ctx, t, version); err != nil {
 		return err
@@ -240,9 +283,9 @@ func (e *Engine) stop(ctx context.Context, id, reason string) {
 		return
 	}
 	now := e.now().UTC()
-	t.State, t.Reason, t.Access, t.Lease, t.Ended = Stopped, reason, "", time.Time{}, &now
+	t.State, t.Reason, t.Lease, t.Ended = Stopped, reason, time.Time{}, &now
 	t.Steps[t.At].State, t.Steps[t.At].Detail, t.Steps[t.At].Ended = StepStopped, reason, &now
-	_ = e.store.Update(ctx, t, version)
+	_ = e.ended(ctx, t, version)
 }
 
 // reasonOf says in one sentence why a task stopped.
@@ -252,6 +295,8 @@ func reasonOf(step string, err error) string {
 		return "The access the task took ended at \"" + step + "\". Continue takes it again."
 	case family.NeedsWrite:
 		return "\"" + step + "\" needs an access that can write."
+	case family.MadeOutside:
+		return "\"" + step + "\" found something made outside the console. Nothing was changed."
 	case family.Refused:
 		return "The vendor refused \"" + step + "\"."
 	case family.TooManyCalls:

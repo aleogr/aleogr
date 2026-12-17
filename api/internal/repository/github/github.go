@@ -1,6 +1,8 @@
 // Package github is the representative of GitHub in the repository family.
-// It only reads. The access is borrowed through a GitHub App, whose
-// permissions the vendor itself limits to reading (docs/facts.md).
+// The access is borrowed through a GitHub App, and the vendor itself limits
+// what it may do to the permissions of that app: the first app only reads,
+// the second one writes (decision 59, docs/facts.md). What writes is in
+// write.go.
 package github
 
 import (
@@ -326,7 +328,13 @@ func (g *GitHub) repository(raw json.RawMessage) (repository.Repository, error) 
 }
 
 func contentsPath(owner, name, ref string) string {
-	p := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/contents/" + repository.ProjectFilePath
+	return fileAt(owner, name, repository.ProjectFilePath, ref)
+}
+
+// fileAt is the address of one file of a repository, at a point of its
+// history or, with no ref, at the newest of its main line.
+func fileAt(owner, name, path, ref string) string {
+	p := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/contents/" + escapePath(path)
 	if ref != "" {
 		p += "?ref=" + url.QueryEscape(ref)
 	}
@@ -396,9 +404,26 @@ func (g *GitHub) headers(req *http.Request, accept string) {
 // get reads one address of the API into v. It returns the vendor's status
 // beside the error in common words.
 func (g *GitHub) get(ctx context.Context, token, path, accept string, v any) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.cfg.APIURL+path, nil)
+	return g.call(ctx, token, http.MethodGet, path, accept, nil, v)
+}
+
+// call asks one address of the API, sending body as JSON when there is
+// one, and reads the answer into v.
+func (g *GitHub) call(ctx context.Context, token, method, path, accept string, body any, v any) (int, error) {
+	var sent io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return 0, err
+		}
+		sent = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, g.cfg.APIURL+path, sent)
 	if err != nil {
 		return 0, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	raw := accept != ""
 	if !raw {
@@ -411,17 +436,17 @@ func (g *GitHub) get(ctx context.Context, token, path, accept string, v any) (in
 		return 0, unavailable(err)
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
+	answer, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 	if err != nil {
 		return res.StatusCode, unavailable(err)
 	}
-	if res.StatusCode == http.StatusOK {
+	if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusCreated {
 		switch {
 		case v == nil:
 		case raw:
-			*(v.(*string)) = strings.TrimSpace(string(body))
+			*(v.(*string)) = strings.TrimSpace(string(answer))
 		default:
-			if err := json.Unmarshal(body, v); err != nil {
+			if err := json.Unmarshal(answer, v); err != nil {
 				return res.StatusCode, &family.Error{Kind: family.Unavailable, Detail: "the answer could not be read: " + err.Error()}
 			}
 		}
@@ -429,11 +454,19 @@ func (g *GitHub) get(ctx context.Context, token, path, accept string, v any) (in
 	}
 	var said struct {
 		Message string `json:"message"`
+		Errors  []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
 	}
-	_ = json.Unmarshal(body, &said)
+	_ = json.Unmarshal(answer, &said)
 	detail := fmt.Sprintf("the vendor answered %d", res.StatusCode)
 	if said.Message != "" {
 		detail += ": " + said.Message
+	}
+	for _, e := range said.Errors {
+		if e.Message != "" {
+			detail += "; " + e.Message
+		}
 	}
 	kind := family.Unavailable
 	switch {
@@ -442,7 +475,7 @@ func (g *GitHub) get(ctx context.Context, token, path, accept string, v any) (in
 	case res.StatusCode == http.StatusTooManyRequests,
 		res.StatusCode == http.StatusForbidden && (res.Header.Get("X-RateLimit-Remaining") == "0" || res.Header.Get("Retry-After") != ""):
 		kind = family.TooManyCalls
-	case res.StatusCode == http.StatusForbidden:
+	case res.StatusCode == http.StatusForbidden, res.StatusCode == http.StatusUnprocessableEntity:
 		kind = family.Refused
 	case res.StatusCode == http.StatusNotFound:
 		kind = family.NotFound
