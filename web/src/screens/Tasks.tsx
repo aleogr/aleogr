@@ -186,11 +186,13 @@ export function Tasks({
   turn = 0,
   every = DEFAULT_EVERY,
   onCounts,
+  onRead,
 }: {
   search?: string;
   turn?: number;
   every?: number;
   onCounts?: (counts: TaskCounts) => void;
+  onRead?: (at: Date) => void;
 }) {
   const { t } = useI18n();
   const { when, took } = useWritten();
@@ -202,7 +204,9 @@ export function Tasks({
   const [result, setResult] = useState("");
   const answer = read.state === "read" ? read.answer : null;
   useEffect(() => {
-    if (answer) onCounts?.({ running: answer.running ?? 0, needYou: answer.needYou ?? 0 });
+    if (!answer) return;
+    onCounts?.({ running: answer.running ?? 0, needYou: answer.needYou ?? 0 });
+    onRead?.(new Date());
     // Told once per answer.
   }, [answer]);
 
@@ -391,11 +395,17 @@ export function TaskScreen({
   turn = 0,
   every = 3000,
   onName,
+  onRead,
+  onMoved,
 }: {
   id: string;
   turn?: number;
   every?: number;
   onName?: (name: string) => void;
+  onRead?: (at: Date) => void;
+  // Told when the task changes state under the screen: the sign in the top
+  // bar counted it as it was.
+  onMoved?: () => void;
 }) {
   const { t } = useI18n();
   const { when, took } = useWritten();
@@ -408,6 +418,17 @@ export function TaskScreen({
     if (title) onName?.(title);
     // Told when the name is known.
   }, [title]);
+  useEffect(() => {
+    if (task) onRead?.(new Date());
+    // Told once per answer.
+  }, [task]);
+  const was = useRef("");
+  const state = task?.state ?? "";
+  useEffect(() => {
+    if (was.current && state && was.current !== state) onMoved?.();
+    if (state) was.current = state;
+    // Told when the state changes.
+  }, [state]);
 
   if (!task) {
     return (
@@ -448,7 +469,7 @@ export function TaskScreen({
               time: took(task.started, task.state === "running" ? undefined : task.ended),
             })}
           </span>
-          {task.continued > 0 && <span className="tasks-when">{t("tasks.continued", { n: task.continued })}</span>}
+          {task.continued > 0 && <span className="tasks-when">{t(task.continued === 1 ? "tasks.continued.one" : "tasks.continued", { n: task.continued })}</span>}
           {task.state === "done" && place && (
             <a href={place}>{t("tasks.open", { place: task.environment ?? task.project ?? "" })}</a>
           )}

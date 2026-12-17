@@ -239,6 +239,30 @@ test("the step where a task stopped says what was answered and what Continue doe
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("the sign in the top bar goes away when the task ends under the task screen", async () => {
+  const session = () => ({ body: { signedIn: true, doorkeeper: "google" } });
+  let now: Task = running;
+  service({
+    [SESSION_PATH]: session,
+    [TASKS_API]: () => list([now])(),
+    [`${TASKS_API}/t-run`]: () => ({ body: now }),
+    "/api/connections": () => ({ body: { connections: [] } }),
+  });
+  render(
+    <I18nProvider>
+      <ThemeProvider>
+        <Console path="/console/tasks/t-run" leave={() => {}} />
+      </ThemeProvider>
+    </I18nProvider>,
+  );
+  await screen.findByRole("link", { name: en["frame.tasks.running.one"] });
+  now = { ...task("t-run", "done"), continued: 1 };
+  fireEvent.click(screen.getByRole("button", { name: en["frame.again"] }));
+  await screen.findByText(en["tasks.state.done"]);
+  await waitFor(() => expect(screen.queryByRole("link", { name: en["frame.tasks.running.one"] })).toBeNull());
+  expect(screen.getByText(en["tasks.continued.one"])).toBeTruthy();
+});
+
 test("a task that is not in the notebook is said", async () => {
   service({});
   openOne("gone");

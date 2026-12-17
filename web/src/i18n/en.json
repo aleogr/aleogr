@@ -525,6 +525,7 @@
   "tasks.tookFor": "Took {time}",
   "tasks.stoppedAfter": "Stopped after {time}",
   "tasks.continued": "Continued {n} times",
+  "tasks.continued.one": "Continued once",
   "tasks.open": "Open {place}",
   "tasks.progress": "{done} of {total} steps done",
   "tasks.step.of": "Step {n} of {total}: {name}",

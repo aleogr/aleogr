@@ -100,7 +100,8 @@ func (e *Engine) Continue(ctx context.Context, id string, access map[string]fami
 	}
 	t.State, t.Reason, t.Ended, t.Lease = Running, "", nil, time.Time{}
 	t.Continued++
-	t.Steps[t.At].State, t.Steps[t.At].Detail, t.Steps[t.At].Ended = ToCome, "", nil
+	// The step starts again: the time it waited for the operator is not its own.
+	t.Steps[t.At].State, t.Steps[t.At].Detail, t.Steps[t.At].Started, t.Steps[t.At].Ended = ToCome, "", nil, nil
 	if err := e.store.Update(ctx, t, version); err != nil {
 		return Task{}, err
 	}
