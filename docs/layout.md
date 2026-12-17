@@ -766,6 +766,32 @@ Rules:
 - A new vendor (AWS) is one more block; nothing moves.
 - The real list of permissions comes from roadmap steps 1.2 and 1.3.
 
+What delivery 2 adds (approved by the operator on 17 December 2026, from a
+sketch):
+
+- **The access line**, in each block, after the properties: a mark with two
+  levels, "Read" and "Write", the current one filled; one sentence saying who
+  raised it (the operator, or which task, as a link) and until when; and the
+  button that raises or lowers it. In "Write" the mark and the border of the
+  line take the warning color: write is not the normal state.
+- **What the console can do with it** becomes two columns: "Can read" and
+  "Can write, only while raised".
+- Raising by hand is possible and not needed: the sentence says that a task
+  raises the access when it needs to and gives it back when it ends.
+- How each vendor does it, in the words of the button: GitHub and Google
+  Cloud, "Raise to write" (the vendor asks the operator to accept) and "Lower
+  to read" (at Google this reconnects with the read access, because one access
+  cannot be given back alone); Cloudflare, "Add write token" and "Remove write
+  token" (a second token, made by the operator, kept in the secret store).
+- **Door**, a fourth block, after Cloudflare: what stands in front of a closed
+  address and holds its guest list, with its own token. Not connected, it says
+  that the first "Initialize" of a closed environment needs it. Connected, its
+  properties add how many doors the console has, the seats in use and how
+  many doors are not managed, a link to Not managed.
+- The header counts four connections and says how many can write now.
+- To verify in roadmap step 2.14: how each vendor really raises and lowers,
+  and the real list of what can be written.
+
 ### 13. Preferences
 
 Answers: how do I want to see the console, and how do I leave? A full page,
