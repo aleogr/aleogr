@@ -592,6 +592,22 @@ page it came from.
 | Firestore, access | `roles/datastore.user` for the service's account | [IAM](https://docs.cloud.google.com/firestore/docs/security/iam) |
 | How long a lent access lasts | Google: "User access tokens automatically expire after one hour". GitHub: "The user access token expires after eight hours, and the refresh token expires after six months" | [Token types](https://docs.cloud.google.com/docs/authentication/token-types), [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) |
 
+### Seen live
+
+On 2026-12-17, while setting up the notebook and the queue (the commands and
+the check are in [hosting.md](hosting.md), "The notebook and the queue").
+
+| Fact | Value |
+|---|---|
+| Which database is free | The default database, created in `us-central1` without naming an edition, answered `databaseEdition: STANDARD` and `freeTier: true` |
+| The free amounts, read again | Firestore: 1 GiB stored, 50,000 reads, 20,000 writes and 20,000 deletes a day, "exactly one free database per project". Cloud Tasks: the first 1,000,000 operations free, the table says "per 1 month / account" |
+| A queue or a database that is idle | Still **not confirmed** in words: both pages price only use (operations; reads, writes, deletes, storage) and name no fixed charge. To be read on the Costs screen after a month |
+| Whether the free million of Cloud Tasks is per billing account or per project | **Not confirmed**: the page says only "account" |
+| The queue calling the service through the domain | Worked: the calls passed Cloudflare and the Worker with no change there |
+| A permission on one queue only | `gcloud tasks queues add-iam-policy-binding` accepted `roles/cloudtasks.enqueuer` for the service's account, and creating calls worked with it alone |
+| Firestore refusing a write over a newer one | Not seen live: no two calls worked on a step together. The code still takes 400, 409 and 412 with `FAILED_PRECONDITION` or `ABORTED` as "changed" |
+| Erasing a collection | `gcloud firestore bulk-delete --collection-ids=tasks` asked first and then erased it |
+
 ## Closing a project address with a guest list (roadmap step 2.1)
 
 Tested live on 2026-12-16 with one small closed service, one test Worker and

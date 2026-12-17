@@ -87,10 +87,22 @@ function Inside({
   const listed = useRead<TasksAnswer>(TASKS_API + "?limit=50", turn);
   const [counts, setCounts] = useState<TaskCounts | null>(null);
   const [taskName, setTaskName] = useState("");
+  // The task screens read by themselves while a task runs: the time in the
+  // top bar follows them, and the sign is counted again when a task ends.
+  const [tasksRead, setTasksRead] = useState<Date | null>(null);
+  const recount = () => {
+    fetch(TASKS_API + "?limit=50", { credentials: "same-origin" })
+      .then((answer) => (answer.ok ? (answer.json() as Promise<TasksAnswer>) : null))
+      .then((answer) => answer && setCounts({ running: answer.running ?? 0, needYou: answer.needYou ?? 0 }))
+      .catch(() => undefined);
+  };
   const tasks = counts ?? (listed.state === "read" ? { running: listed.answer.running ?? 0, needYou: listed.answer.needYou ?? 0 } : undefined);
   const signOut = () => {
     fetch(SIGN_OUT_PATH, { method: "POST", credentials: "same-origin" }).finally(() => leave("/"));
   };
+
+  const onTasks = path === TASKS_PATH || taskAsked(path) !== null;
+  const readAt = onTasks && tasksRead && (!reading.readAt || tasksRead > reading.readAt) ? tasksRead : reading.readAt;
 
   const asked = environmentAsked(path);
   const project = projectAsked(path);
@@ -108,10 +120,10 @@ function Inside({
     screen = <Connections reading={reading} search={search} session={session} />;
   } else if (path === TASKS_PATH) {
     steps = [{ text: t("place.tasks") }];
-    screen = <Tasks search={search} turn={turn} onCounts={setCounts} />;
+    screen = <Tasks search={search} turn={turn} onCounts={setCounts} onRead={setTasksRead} />;
   } else if (task) {
     steps = [{ text: t("place.tasks"), path: TASKS_PATH }, { text: taskName || t("tasks.task") }];
-    screen = <TaskScreen id={task} turn={turn} onName={setTaskName} />;
+    screen = <TaskScreen id={task} turn={turn} onName={setTaskName} onRead={setTasksRead} onMoved={recount} />;
   } else if (path === COSTS_PATH) {
     steps = [{ text: t("place.costs") }];
     screen = <Costs search={search} turn={turn} />;
@@ -158,7 +170,7 @@ function Inside({
   }
 
   return (
-    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={reading.readAt} onReadAgain={readAgain} tasks={tasks}>
+    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={readAt} onReadAgain={readAgain} tasks={tasks}>
       {screen}
     </Frame>
   );

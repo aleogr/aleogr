@@ -163,6 +163,9 @@ func TestAStepThatFailsStopsTheTaskAndContinueGoesOn(t *testing.T) {
 	if _, err := b.engine.Continue(context.Background(), task.ID, map[string]family.Access{"github": {Token: "again"}}); err != nil {
 		t.Fatal(err)
 	}
+	if again := b.get(task.ID).Steps[1]; again.Started != nil || again.Ended != nil {
+		t.Errorf("the step that goes on kept its times: the wait for the operator would count as its own: %+v", again)
+	}
 	_ = b.deliver()
 	_ = b.deliver()
 	done := b.get(task.ID)
