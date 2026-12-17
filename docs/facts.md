@@ -573,6 +573,25 @@ On the hosted console on 17 December 2026; the checks are in
 | An end date | `not_before` and `expires_on` are set when the token is made; "By default, tokens do not expire" | [Create tokens via API](https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/), [Restrict tokens](https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/) |
 | Tokens made by program | Possible only with a token that can make tokens, which "can create tokens with access to any of a user's resources". The console does not hold one | same |
 
+## A task that goes on with the tab closed (roadmap step 2.3)
+
+Read on the vendors' pages on 2026-12-17, by a helper; each line names the
+page it came from.
+
+| Fact | Value | Source |
+|---|---|---|
+| Work after the answer, in a service charged by request | "when the Cloud Run service finishes handling a request, the instance's access to CPU will be disabled or severely limited"; "an idle instance can be shut down at any time". Work left running after the answer is not kept | [Tips](https://docs.cloud.google.com/run/docs/tips/general), [Container contract](https://docs.cloud.google.com/run/docs/container-contract) |
+| A service charged by instance | "billed for the entire lifetime" of an instance, idle time included; "An instance will never stay idle for more than 15 minutes after processing a request"; only "short-lived background tasks" are promised | [Pricing](https://cloud.google.com/run/pricing), [Billing settings](https://docs.cloud.google.com/run/docs/configuring/billing-settings) |
+| How long one request may last | "set by default to 5 minutes (300 seconds) and can be extended up to 60 minutes" | [Request timeout](https://docs.cloud.google.com/run/docs/configuring/request-timeout) |
+| Cloud Tasks, price | The first 1,000,000 operations a month are free, then $0.40 per million; "A billable operation is an API call or push delivery attempt". Whether a queue alone costs: **not confirmed**, the page prices only operations | [Cloud Tasks pricing](https://cloud.google.com/tasks/pricing) |
+| Cloud Tasks calling a closed service | With an identity token; "to access a handler on Cloud Run, grant the Cloud Run Invoker role" | [HTTP target tasks](https://docs.cloud.google.com/tasks/docs/creating-http-target-tasks) |
+| Cloud Tasks, limits | A call may wait for its answer between 15 seconds and 30 minutes; a task holds up to 1 MiB and may be set up to 30 days ahead; anything but a 2xx answer "will be retried"; the body is readable only with `cloudtasks.tasks.fullView` | [Tasks](https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues.tasks), [Quotas](https://docs.cloud.google.com/tasks/docs/quotas) |
+| A Cloud Run job started by the service | Possible, with values for that run; they are literal values in the run's description, so no access goes that way | [Execute jobs](https://docs.cloud.google.com/run/docs/execute/jobs) |
+| Firestore, expiry by a rule | "TTL delete operations count towards your document delete costs", with no free amount: the notebook is cleaned with ordinary deletes | [TTL](https://docs.cloud.google.com/firestore/docs/ttl) |
+| Firestore, which database is free | The pricing page says named databases do not qualify; the quotas page says the first one created does. The default database is used, which both accept | [Pricing](https://cloud.google.com/firestore/pricing), [Quotas](https://docs.cloud.google.com/firestore/quotas) |
+| Firestore, access | `roles/datastore.user` for the service's account | [IAM](https://docs.cloud.google.com/firestore/docs/security/iam) |
+| How long a lent access lasts | Google: "User access tokens automatically expire after one hour". GitHub: "The user access token expires after eight hours, and the refresh token expires after six months" | [Token types](https://docs.cloud.google.com/docs/authentication/token-types), [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) |
+
 ## Closing a project address with a guest list (roadmap step 2.1)
 
 Tested live on 2026-12-16 with one small closed service, one test Worker and
