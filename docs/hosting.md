@@ -205,6 +205,38 @@ went back to the public page and `/api/connections` answered "not signed in".
 Not checked on the hosted console: the "Disconnect" action, which has no
 button until the Connections screen exists (step 1.21).
 
+### The second app, which writes
+
+Done by the operator once (roadmap step 2.14, decision 59), on 17 December
+2026. No amount was shown on any of the vendor's screens.
+
+1. A second GitHub App is registered the same way as the first, with the
+   same return address and the same answers, and these repository
+   permissions: "Contents", "Pull requests", "Repository creation",
+   "Secrets", "Variables" and "Workflows", each "Read and write", plus
+   "Metadata: Read-only". No "Administration".
+
+2. Its client secret goes to the vault under the name
+   `console-github-write-secret`, with the two commands of step 2 above and
+   that name.
+
+3. The settings on the service:
+
+   ```bash
+   read -r -p "Client ID: " C && \
+     gcloud run services update console --region=us-central1 --project="$P" \
+       --update-env-vars="GITHUB_WRITE_APP_CLIENT_ID=$C" \
+       --update-secrets="GITHUB_WRITE_APP_CLIENT_SECRET=console-github-write-secret:latest"
+   ```
+
+4. The app is installed on its own. The operator chose "All repositories".
+
+The two apps were given names that say which is which. Renaming the first
+one did not end its connection.
+
+Without these settings the console still reads: the GitHub block says the
+access cannot be raised.
+
 ## The connection with Google Cloud
 
 Done by the operator once (roadmap step 1.13), on 15 December 2026. No amount
@@ -477,6 +509,27 @@ with nothing borrowed, and the address cleaned after coming back from GitHub.
 The sentence going away with the next action was seen only in tests.
 
 Not seen there: a connection that expired, and a last error.
+
+### Raising and lowering
+
+Checked on the hosted console on 17 December 2026 (roadmap step 2.14). It
+cost nothing.
+
+| Check | Result |
+|---|---|
+| GitHub, before the second app's settings | "The access cannot be raised", no button |
+| GitHub, raise | The vendor asked to authorize the second app; back as raised, the access line in the warning color with the hour, seven entries under "Can write", the reading untouched |
+| GitHub, lower | At once, without asking: back to reading, "Nothing now", still connected with the same start |
+| Google Cloud, raise | The vendor asked for full access to Google Cloud; back as raised, with the full-access sentence under "Can write" |
+| Google Cloud, lower | The screen asked first, saying the whole access ends; then the vendor asked for the four reading accesses again; back connected at reading, with a new start |
+| Cloudflare | "Add write token" opened the three steps and changed nothing |
+| The count at the top | 0, then 1, then 0 again, each time matching the blocks |
+
+Not seen there: a write token of Cloudflare in the secret store, a
+disconnect or a sign-out with a raised access, a raised access that
+expired, an action refused for lack of write access (no action writes yet),
+and, at the vendors, that the access given back had really ended. The first
+four are covered by tests.
 
 ## The Costs screen
 
