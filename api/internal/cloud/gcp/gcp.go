@@ -1,5 +1,6 @@
 // Package gcp is the representative of Google Cloud in the cloud family.
-// It only reads. The access is borrowed from the operator with the smallest
+// This file only reads; what creates and changes is in write.go, and is
+// only ever called by a task. The access is borrowed from the operator with the smallest
 // scope each service accepts (docs/facts.md): where the vendor has no
 // read-only scope, the scope allows more than this package ever does.
 package gcp
@@ -332,6 +333,9 @@ func (g *GCP) parts() []part {
 		{"Cloud Storage buckets", "cloud-platform.read-only", g.global(func(box string) string {
 			return g.at(hostStorage) + "/storage/v1/b?project=" + url.QueryEscape(box)
 		}, g.bucket)},
+		{"VPC networks", "cloud-platform.read-only", g.global(func(box string) string {
+			return g.compute(box) + "/global/networks"
+		}, g.network)},
 	}
 }
 
@@ -706,6 +710,7 @@ func (g *GCP) job(box string, raw json.RawMessage) (cloud.Resource, error) {
 func (g *GCP) scheduled(box string, raw json.RawMessage) (cloud.Resource, error) {
 	var j struct {
 		Name     string `json:"name"`
+		About    string `json:"description"`
 		Schedule string `json:"schedule"`
 		Zone     string `json:"timeZone"`
 		State    string `json:"state"`
@@ -751,9 +756,9 @@ func (g *GCP) scheduled(box string, raw json.RawMessage) (cloud.Resource, error)
 			}
 		}
 	}
-	// The vendor keeps no labels on these: by labels alone none is ever managed.
+	// The vendor keeps no labels on these: the mark is in the description.
 	return cloud.Resource{ID: j.Name, Kind: cloud.ScheduledJob, VendorKind: "Cloud Scheduler job", Name: name, Region: region,
-		Status: status, Said: j.State, Fields: fields,
+		Status: status, Said: j.State, Fields: fields, Labels: cloud.Marked(j.About),
 		Link: consoleURL + "/cloudscheduler?project=" + url.QueryEscape(box)}, nil
 }
 
@@ -788,6 +793,10 @@ func (g *GCP) database(box string, raw json.RawMessage) (cloud.Resource, error) 
 			Tier   string            `json:"tier"`
 			Policy string            `json:"activationPolicy"`
 			Labels map[string]string `json:"userLabels"`
+			IP     *struct {
+				Public  bool   `json:"ipv4Enabled"`
+				Network string `json:"privateNetwork"`
+			} `json:"ipConfiguration"`
 		} `json:"settings"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil || d.Name == "" {
@@ -809,10 +818,53 @@ func (g *GCP) database(box string, raw json.RawMessage) (cloud.Resource, error) 
 	if id == "" {
 		id = "projects/" + box + "/instances/" + d.Name
 	}
+	fields := map[string]any{"engine": d.Version, "on": on, "size": d.Settings.Tier}
+	if ip := d.Settings.IP; ip != nil {
+		switch {
+		case ip.Public && ip.Network != "":
+			fields["address"] = "public and private"
+		case ip.Public:
+			fields["address"] = "public"
+		case ip.Network != "":
+			fields["address"] = "private"
+		}
+	}
 	return cloud.Resource{ID: id, Kind: cloud.DatabaseInstance, VendorKind: "Cloud SQL instance", Name: d.Name, Region: d.Region,
 		Status: status, Said: said, Labels: d.Settings.Labels,
-		Fields: map[string]any{"engine": d.Version, "on": on, "size": d.Settings.Tier},
+		Fields: fields,
 		Link:   consoleURL + "/sql/instances/" + url.PathEscape(d.Name) + "/overview?project=" + url.QueryEscape(box)}, nil
+}
+
+// network maps a private network. The default one the vendor makes in a
+// new box is a network like any other: made outside the console.
+func (g *GCP) network(box string, raw json.RawMessage) (cloud.Resource, error) {
+	var n struct {
+		Name     string   `json:"name"`
+		About    string   `json:"description"`
+		Link     string   `json:"selfLink"`
+		Subnets  []string `json:"subnetworks"`
+		Peerings []struct {
+			Name string `json:"name"`
+		} `json:"peerings"`
+	}
+	if err := json.Unmarshal(raw, &n); err != nil || n.Name == "" {
+		return cloud.Resource{}, errors.New("a network without a name")
+	}
+	id := n.Link
+	if id == "" {
+		id = "projects/" + box + "/global/networks/" + n.Name
+	}
+	regions := []string{}
+	for _, s := range n.Subnets {
+		if _, after, ok := strings.Cut(s, "/regions/"); ok {
+			region, _, _ := strings.Cut(after, "/")
+			regions = append(regions, region)
+		}
+	}
+	sort.Strings(regions)
+	return cloud.Resource{ID: id, Kind: cloud.PrivateNetwork, VendorKind: "VPC network", Name: n.Name, Status: cloud.Fine,
+		Labels: cloud.Marked(n.About), Fields: map[string]any{"regions": regions, "reachesDatabases": len(n.Peerings) > 0},
+		Link: consoleURL + "/networking/networks/details/" + url.PathEscape(n.Name) + "?project=" + url.QueryEscape(box)}, nil
 }
 
 func (g *GCP) bucket(box string, raw json.RawMessage) (cloud.Resource, error) {
@@ -922,26 +974,49 @@ type turnedOff struct{ said family.Error }
 func (e *turnedOff) Error() string { return e.said.Error() }
 func (e *turnedOff) Unwrap() error { return &e.said }
 
-// get reads one address into v. Reading is all this package does: there is
-// no other call to the vendor's services.
+// get reads one address into v.
 func (g *GCP) get(ctx context.Context, token, address string, v any) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	return g.call(ctx, token, http.MethodGet, address, nil, v)
+}
+
+// call asks the vendor one thing and reads the answer into v, when v is
+// not nil. The reading part of this package only ever calls it with GET;
+// what changes something is in write.go.
+func (g *GCP) call(ctx context.Context, token, method, address string, body, v any, header ...string) (int, error) {
+	var sent io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return 0, err
+		}
+		sent = strings.NewReader(string(raw))
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, sent)
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
 	res, err := g.cfg.HTTP.Do(req)
 	if err != nil {
 		return 0, unavailable(err)
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
+	answer, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 	if err != nil {
 		return res.StatusCode, unavailable(err)
 	}
-	if res.StatusCode == http.StatusOK {
-		if err := json.Unmarshal(body, v); err != nil {
+	if res.StatusCode >= 200 && res.StatusCode < 300 {
+		if v == nil || len(answer) == 0 {
+			return res.StatusCode, nil
+		}
+		if err := json.Unmarshal(answer, v); err != nil {
 			return res.StatusCode, &family.Error{Kind: family.Unavailable, Detail: "the answer could not be read: " + err.Error()}
 		}
 		return res.StatusCode, nil
@@ -954,7 +1029,7 @@ func (g *GCP) get(ctx context.Context, token, address string, v any) (int, error
 			} `json:"details"`
 		} `json:"error"`
 	}
-	_ = json.Unmarshal(body, &said)
+	_ = json.Unmarshal(answer, &said)
 	detail := fmt.Sprintf("the vendor answered %d", res.StatusCode)
 	if said.Error.Message != "" {
 		detail += ": " + said.Error.Message
@@ -974,6 +1049,8 @@ func (g *GCP) get(ctx context.Context, token, address string, v any) (int, error
 		}
 	case http.StatusNotFound:
 		kind = family.NotFound
+	case http.StatusBadRequest, http.StatusConflict, http.StatusPreconditionFailed:
+		kind = family.Refused
 	}
 	return res.StatusCode, &family.Error{Kind: kind, Detail: detail}
 }

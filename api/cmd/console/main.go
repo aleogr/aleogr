@@ -126,6 +126,10 @@ func main() {
 	// console's own box, reached as the service itself. Without them the
 	// tasks live in the service's memory and stop when it sleeps.
 	identity := &own.Identity{}
+	// Only where the service runs in the cloud does it know its own box.
+	if os.Getenv("K_SERVICE") != "" {
+		vendors.OwnBox = identity.Project
+	}
 	if os.Getenv("NOTEBOOK") == "firestore" {
 		vendors.Notebook = firestore.New(identity, "")
 	} else {

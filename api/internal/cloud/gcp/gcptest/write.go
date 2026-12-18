@@ -1,0 +1,272 @@
+package gcptest
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// The writing side of the fake. It is off unless CanWrite is set: a test
+// that only reads still fails on any call that is not a reading.
+//
+// What was made is kept in Things, by the path it is read at. Slow is how
+// many readings a new thing stays "being made" for.
+
+// one matches the paths that name one thing: read before it is made, they
+// answer "not found" (or "refused", for a box), not an empty list.
+var one = []*regexp.Regexp{
+	regexp.MustCompile(`^/cloudresourcemanager\.googleapis\.com/v3/projects/[^/:]+$`),
+	regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/(networks|addresses)/[^/]+$`),
+	regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/regions/[^/]+/subnetworks/[^/]+$`),
+	regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+$`),
+	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/(serviceAccounts|roles)/[^/]+$`),
+	regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs/[^/]+$`),
+	regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b/[^/]+$`),
+}
+
+func isOne(path string) bool {
+	for _, re := range one {
+		if re.MatchString(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// Made tells whether something was made at path.
+func (v *Vendor) Made(path string) map[string]any {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.Things[path]
+}
+
+// Put places a thing as if it had always been there.
+func (v *Vendor) Put(path string, thing map[string]any) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.Things[path] = thing
+}
+
+// lists names, for the paths that list a kind, the key the vendor puts the
+// list under.
+var lists = []struct {
+	re  *regexp.Regexp
+	key string
+}{
+	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances$`), "items"},
+	{regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/networks$`), "items"},
+	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
+}
+
+// listed answers a list out of what was made. It says whether it answered.
+func (v *Vendor) listed(w http.ResponseWriter, path string) bool {
+	if _, set := v.Data[path]; set {
+		return false
+	}
+	var found []any
+	add := func(prefix string) {
+		for at, thing := range v.Things {
+			if strings.HasPrefix(at, prefix) && !strings.Contains(at[len(prefix):], "/") && !strings.Contains(at[len(prefix):], ":") {
+				found = append(found, thing)
+			}
+		}
+	}
+	if path == "/cloudresourcemanager.googleapis.com/v3/projects:search" {
+		if add("/cloudresourcemanager.googleapis.com/v3/projects/"); len(found) == 0 {
+			return false
+		}
+		json.NewEncoder(w).Encode(map[string]any{"projects": found})
+		return true
+	}
+	for _, l := range lists {
+		if l.re.MatchString(path) && !strings.Contains(path, "/locations/-/") {
+			add(path + "/")
+			json.NewEncoder(w).Encode(map[string]any{l.key: found})
+			return true
+		}
+	}
+	return false
+}
+
+// readThing answers the reading of one thing. It says whether it answered.
+func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
+	if v.listed(w, path) {
+		return true
+	}
+	thing, there := v.Things[path]
+	if strings.HasSuffix(path, "/billingInfo") && !there {
+		json.NewEncoder(w).Encode(map[string]any{})
+		return true
+	}
+	if m := regexp.MustCompile(`^/serviceusage\.googleapis\.com/v1/projects/([^/]+)/services/([^/:]+)$`).FindStringSubmatch(path); m != nil {
+		state := "DISABLED"
+		if v.Enabled[m[1]+" "+m[2]] {
+			state = "ENABLED"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"state": state})
+		return true
+	}
+	if m := regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/([^/]+)$`).FindStringSubmatch(path); m != nil {
+		status := "UNSPECIFIED_XPN_PROJECT_STATUS"
+		if v.Hosts[m[1]] {
+			status = "HOST"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"name": m[1], "xpnProjectStatus": status})
+		return true
+	}
+	if !isOne(path) {
+		if there {
+			json.NewEncoder(w).Encode(thing)
+		}
+		return there
+	}
+	if !there || v.pending[path] > 0 {
+		if there && strings.Contains(path, "/instances/") {
+			v.pending[path]--
+			being := map[string]any{}
+			for k, val := range thing {
+				being[k] = val
+			}
+			being["state"] = "PENDING_CREATE"
+			json.NewEncoder(w).Encode(being)
+			return true
+		}
+		if there {
+			v.pending[path]--
+		}
+		status := http.StatusNotFound
+		if strings.HasPrefix(path, "/cloudresourcemanager.") {
+			status = http.StatusForbidden
+		}
+		refuse(w, status, "not found, or not yours", "")
+		return true
+	}
+	json.NewEncoder(w).Encode(thing)
+	return true
+}
+
+// write answers a call that changes something.
+func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	var body map[string]any
+	raw, _ := io.ReadAll(r.Body)
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &body); err != nil {
+			refuse(w, http.StatusBadRequest, "not JSON", "")
+			return
+		}
+	}
+	v.Writes = append(v.Writes, r.Method+" "+path)
+	if status, there := v.Refuse[r.Method+" "+path]; there {
+		refuse(w, status, "the vendor says no", "")
+		return
+	}
+	make := func(at string, thing map[string]any) {
+		if _, there := v.Things[at]; there {
+			refuse(w, http.StatusConflict, "already exists", "")
+			return
+		}
+		v.Things[at], v.pending[at] = thing, v.Slow
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/1", "done": false})
+	}
+	name := func(key string) string { s, _ := body[key].(string); return s }
+	switch {
+	case strings.HasSuffix(path, ":testIamPermissions"):
+		granted := []string{}
+		if !v.NoShare {
+			granted, _ = toStrings(body["permissions"])
+		}
+		json.NewEncoder(w).Encode(map[string]any{"permissions": granted})
+	case path == "/cloudresourcemanager.googleapis.com/v3/projects":
+		v.next++
+		body["name"], body["state"] = "projects/"+strconv.Itoa(700000+v.next), "ACTIVE"
+		make(path+"/"+name("projectId"), body)
+	case strings.HasSuffix(path, "/billingInfo") && r.Method == http.MethodPut:
+		body["billingEnabled"] = true
+		v.Things[path] = body
+		json.NewEncoder(w).Encode(body)
+	case strings.HasSuffix(path, "/services:batchEnable"):
+		box := strings.Split(path, "/")[4]
+		ids, _ := toStrings(body["serviceIds"])
+		for _, id := range ids {
+			v.Enabled[box+" "+id] = true
+		}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/2"})
+	case strings.HasSuffix(path, "/enableXpnHost"):
+		if v.NoShare {
+			refuse(w, http.StatusForbidden, "Required 'compute.organizations.enableXpnHost' permission", "")
+			return
+		}
+		v.Hosts[strings.Split(path, "/")[5]] = true
+		json.NewEncoder(w).Encode(map[string]any{"name": "operation-3"})
+	case strings.HasSuffix(path, "/global/networks"), strings.HasSuffix(path, "/subnetworks"), strings.HasSuffix(path, "/global/addresses"),
+		strings.HasSuffix(path, "/jobs") && strings.HasPrefix(path, "/cloudscheduler."):
+		short := name("name")
+		if i := strings.LastIndex(short, "/"); i >= 0 {
+			short = short[i+1:]
+		}
+		make(path+"/"+short, body)
+	case strings.HasSuffix(path, "/connections") && strings.HasPrefix(path, "/servicenetworking."):
+		v.Things[path+"?network="+name("network")] = map[string]any{"connections": []any{body}}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/4"})
+	case strings.HasSuffix(path, "/instances") && r.Method == http.MethodPost:
+		body["state"] = "RUNNABLE"
+		make(path+"/"+name("name"), body)
+	case strings.Contains(path, "/instances/") && r.Method == http.MethodPatch:
+		thing, there := v.Things[path]
+		if !there {
+			refuse(w, http.StatusNotFound, "no such instance", "")
+			return
+		}
+		settings, _ := thing["settings"].(map[string]any)
+		asked, _ := body["settings"].(map[string]any)
+		for k, val := range asked {
+			settings[k] = val
+		}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operation-5"})
+	case strings.HasSuffix(path, "/serviceAccounts"):
+		account, _ := body["serviceAccount"].(map[string]any)
+		box := strings.Split(path, "/")[4]
+		make(path+"/"+name("accountId")+"@"+box+".iam.gserviceaccount.com", account)
+	case strings.HasSuffix(path, "/roles"):
+		role, _ := body["role"].(map[string]any)
+		make(path+"/"+name("roleId"), role)
+	case strings.HasSuffix(path, ":getIamPolicy"):
+		policy, there := v.Things[strings.TrimSuffix(path, ":getIamPolicy")+":policy"]
+		if !there {
+			policy = map[string]any{"etag": "e0", "bindings": []any{}}
+		}
+		json.NewEncoder(w).Encode(policy)
+	case strings.HasSuffix(path, ":setIamPolicy"):
+		policy, _ := body["policy"].(map[string]any)
+		v.Things[strings.TrimSuffix(path, ":setIamPolicy")+":policy"] = policy
+		json.NewEncoder(w).Encode(policy)
+	case path == "/storage.googleapis.com/storage/v1/b":
+		make(path+"/"+name("name"), body)
+	case strings.HasSuffix(path, "/budgets"):
+		if r.Header.Get("X-Goog-User-Project") == "" {
+			refuse(w, http.StatusForbidden, "this API requires a quota project", "")
+			return
+		}
+		list, _ := v.Things[path]["budgets"].([]any)
+		v.Things[path] = map[string]any{"budgets": append(list, body)}
+		json.NewEncoder(w).Encode(body)
+	default:
+		v.T.Errorf("the fake does not know %s %s", r.Method, path)
+		w.WriteHeader(http.StatusNotImplemented)
+	}
+}
+
+func toStrings(v any) ([]string, bool) {
+	list, ok := v.([]any)
+	out := []string{}
+	for _, item := range list {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out, ok
+}

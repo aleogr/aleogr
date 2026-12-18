@@ -1,26 +1,39 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, COSTS_PATH, added, amountWritten, type CostsAnswer } from "./Costs";
 import { NOT_MANAGED_PATH } from "./NotManaged";
 import { CLOUD_API, PROJECTS_API, environmentPath, joined, projectPath, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 import { Sign, signOf, useRead, type Resource, type Stopped, unreadPart } from "./readings";
+import { PLATFORM, PLATFORM_CREATE_PATH, PLATFORM_PATH, PLATFORM_TURN_ON_PATH, TURN_KEY, clock, daily, shutdownOf } from "./PlatformTasks";
 import { resourcePath } from "./Resource";
+import { useStart } from "./starting";
 import "./signs.css";
 import "./resource.css";
+import "./newproject.css";
+import "./automation.css";
 import "./platform.css";
 
 // Where a column of a table goes when the window is narrow.
 type Fold = "first" | "second" | "under" | "whole";
 
-export const PLATFORM_PATH = "/console/platform";
-// The project of the labels that is the shared platform, and not a project.
-const PLATFORM = "shared";
+export { PLATFORM_PATH };
 const INSTANCE = "database instance";
-const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
+const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry", "private network"];
 
-export function Platform({ turn = 0 }: { turn?: number }) {
+export function Platform({
+  turn = 0,
+  search = "",
+  leave = (to: string) => window.location.assign(to),
+}: {
+  turn?: number;
+  search?: string;
+  leave?: (to: string) => void;
+}) {
   const { t, language } = useI18n();
+  // "Stop" costs nothing: it is confirmed in place and starts its task.
+  const { start, busy, failed } = useStart({ storage: TURN_KEY, back: PLATFORM_PATH, vendor: "gcp", search, leave });
+  const [stopping, setStopping] = useState(false);
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
   const costs = useRead<CostsAnswer>(COSTS_API, turn);
@@ -52,11 +65,17 @@ export function Platform({ turn = 0 }: { turn?: number }) {
       <main className="resource platform">
         <h1>{t("place.platform")}</h1>
         <p className="platform-state">{t("overview.platform.none")}</p>
-        <p className="resource-note">{t("platform.none.when")}</p>
         <p className="resource-note">{t("platform.none.holds")}</p>
         <p className="resource-note">
           {t("platform.none.notIt")} <a href={NOT_MANAGED_PATH}>{t("platform.none.see")}</a>
         </p>
+        <a className="new-dashed platform-create" href={PLATFORM_CREATE_PATH}>
+          <span aria-hidden="true">{t("new.plus")}</span>
+          <span className="platform-create-text">
+            {t("platform.create")}
+            <span className="resource-small">{t("platform.create.hint")}</span>
+          </span>
+        </a>
       </main>
     );
   }
@@ -68,6 +87,12 @@ export function Platform({ turn = 0 }: { turn?: number }) {
   const outside = found.notManaged ?? [];
   // The instance is on unless the vendor says it is turned off or stopped.
   const on = instance ? instance.fields?.on !== false && instance.status !== "stopped" : false;
+
+  // The automatic shutdown: the schedule that stops the instance.
+  const shutdown = shutdownOf(rest);
+  const stopsAt = shutdown ? daily(word(shutdown.fields?.when)) : null;
+  const zone = word(shutdown?.fields?.timeZone);
+  const address = word(instance?.fields?.address);
 
   // The cost of the month, of the whole platform.
   const spent = costs.state === "read" && costs.answer.able ? added((costs.answer.platform ?? []).map((b) => b.costs)) : null;
@@ -199,11 +224,62 @@ export function Platform({ turn = 0 }: { turn?: number }) {
           <p className="resource-note">{t("platform.instance.none")}</p>
         ) : (
           <>
-            <p className={on ? "platform-state" : "platform-state platform-stopped"}>
-              <Sign kind={on ? "fine" : "absent"} />
-              {t(on ? "platform.instance.on" : "platform.instance.stopped")}
-              {instance.said && <span className="resource-small">{t("environment.said", { said: instance.said })}</span>}
-            </p>
+            <div className="platform-turn">
+              <p className={on ? "platform-state" : "platform-state platform-stopped"}>
+                <Sign kind={on ? "fine" : "absent"} />
+                {t(on ? "platform.instance.on" : "platform.instance.stopped")}
+                <span className="resource-small">
+                  {[
+                    on ? stopsAt && t("platform.instance.stops", { time: clock(language, stopsAt), zone }) : t("platform.instance.waits"),
+                    instance.said && t("environment.said", { said: instance.said }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </p>
+              {!on ? (
+                <a className="automation-button" href={PLATFORM_TURN_ON_PATH}>
+                  {t("platform.turnOn")}
+                </a>
+              ) : (
+                !stopping && (
+                  <button type="button" className="automation-button automation-tonal" disabled={busy} onClick={() => setStopping(true)}>
+                    {t("platform.stop")}
+                  </button>
+                )
+              )}
+            </div>
+            {on && stopping && (
+              <div className="platform-confirm" role="group" aria-label={t("platform.stop.confirm")}>
+                <p>
+                  <strong>{t("platform.stop.confirm")}</strong> {t("platform.stop.about")}
+                </p>
+                <div className="automation-actions">
+                  <button
+                    type="button"
+                    className="automation-button"
+                    disabled={busy}
+                    onClick={() => start(JSON.stringify({ kind: "shared instance", input: { on: false, hours: 0 } }))}
+                  >
+                    {t("platform.stop.yes")}
+                  </button>
+                  <button type="button" className="automation-button automation-tonal" disabled={busy} onClick={() => setStopping(false)}>
+                    {t("automation.cancel")}
+                  </button>
+                </div>
+              </div>
+            )}
+            {failed && (
+              <p className="new-refused" role="alert">
+                {t(failed.key, { vendor: t("connections.vendor.gcp") })} {failed.detail}
+                {failed.link && (
+                  <>
+                    {" "}
+                    <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
+                  </>
+                )}
+              </p>
+            )}
             <dl className="resource-header">
               <div>
                 <dt>{t("resource.column.name")}</dt>
@@ -222,6 +298,29 @@ export function Platform({ turn = 0 }: { turn?: number }) {
               <div>
                 <dt>{t("resource.field.engine")}</dt>
                 <dd>{word(instance.fields?.engine) || t("overview.unknown")}</dd>
+              </div>
+              <div>
+                <dt>{t("platform.address")}</dt>
+                <dd>{address === "private" ? t("platform.address.private") : address ? t("platform.address.public") : t("overview.unknown")}</dd>
+              </div>
+              <div>
+                <dt>{t("platform.shutdown")}</dt>
+                <dd>
+                  {!shutdown ? (
+                    t("platform.shutdown.none")
+                  ) : stopsAt ? (
+                    <>
+                      {t("platform.shutdown.daily", { time: clock(language, stopsAt) })}
+                      {zone && <span className="resource-small">{zone}</span>}
+                    </>
+                  ) : (
+                    [word(shutdown.fields?.when), zone].filter(Boolean).join(" ")
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("platform.start")}</dt>
+                <dd>{t("platform.start.off")}</dd>
               </div>
               <div>
                 <dt>{t("platform.cost")}</dt>

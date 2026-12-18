@@ -383,14 +383,87 @@ us-central1.
 | A public IPv4 address while the instance is stopped | "IPv4 addresses while idle: $0.01 / 1 hour" (about $7.30 for a whole month stopped, our arithmetic) | [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
 | Backups | $0.000109589 per GiB-hour (about $0.08 per GiB per month); on by default, can be turned off | same, [gcloud sql instances create](https://docs.cloud.google.com/sdk/gcloud/reference/sql/instances/create) |
 | Free amount | None that lasts; only a trial instance for 30 days, one per project | [Free trial instance](https://docs.cloud.google.com/sql/docs/postgres/free-trial-instance) |
-| Stopping and starting on a schedule | No setting of the instance was found. The vendor's tutorial uses Cloud Scheduler, a message topic and a function that calls the administration API | [Scheduling tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-compute-engine-instances-on-a-schedule) |
+| Stopping and starting on a schedule | No setting of the instance was found. The vendor's tutorial uses Cloud Scheduler, a message topic and a function that calls the administration API; read again in step 2.5 (below): the schedule may call that API itself | [Scheduling tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-compute-engine-instances-on-a-schedule) |
 
 **What this changes.** With a public address, the smallest instance costs about
 $7.67 a month always on and about $7.30 a month always stopped, plus the disk
 (about $1.70 for 10 GB) either way: the automatic shutdown of decision 14 saves
 close to nothing. It saves only if the instance has no public address. How the
-services reach an instance without one, and what that costs, is not checked
-yet; it is settled before step 2.5, with the operator, before any yes.
+services reach an instance without one, and what that costs, was read at the
+start of step 2.5 (below).
+
+### Reaching the shared instance without a public address
+
+Read on the vendor's pages on 2026-12-18, region us-central1. Nothing was
+created.
+
+| Fact | Value | Source |
+|---|---|---|
+| An instance with no public address | "To disable public IP, use the --no-assign-ip flag"; the public address can be removed and enabled again later ("you receive a different IPv4 address"); the private one, "After it's activated, it can't be deactivated" | [Configure private IP](https://docs.cloud.google.com/sql/docs/postgres/configure-private-ip), [Instance settings](https://docs.cloud.google.com/sql/docs/postgres/instance-settings) |
+| What the private address costs | "When you create a private services access connection, there are no hourly or data charges for the connection itself"; "There is no charge for static or ephemeral internal IP addresses". The Cloud SQL pricing page lists no line for a private address | [VPC pricing](https://cloud.google.com/vpc/pricing), [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| How a service or a job reaches it | Direct VPC egress, to "the same VPC network as your Cloud SQL instance", then "your instance's private IP address and port 5432". "Cost: You only pay for network traffic charges, which scale to zero just like the service itself"; "There is no charge for data transfer to Google Cloud resources in the same region". The subnet "must be /26 or larger"; jobs "that run for more than 1 hour might experience connection breaks" | [Connect from Cloud Run](https://docs.cloud.google.com/sql/docs/postgres/connect-run), [Connecting to a VPC](https://docs.cloud.google.com/run/docs/configuring/connecting-vpc), [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc), [Cloud Run pricing](https://cloud.google.com/run/pricing) |
+| From another project: a shared network | "Shared VPC connects projects within the same organization"; Direct VPC egress sends traffic "to a Shared VPC network without a Serverless VPC Access connector"; "You can connect to your instance using a Shared VPC between projects" | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc), [Direct VPC egress with Shared VPC](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc), [Private IP](https://docs.cloud.google.com/sql/docs/postgres/private-ip) |
+| From another project: peering two networks | Does not reach the instance: "because VPC Network Peering isn't transitive, a private connection isn't available to peered VPC networks" | [Private services access](https://docs.cloud.google.com/vpc/docs/private-services-access) |
+| From another project: Private Service Connect | One endpoint "in each VPC network that needs to connect"; "Private Service Connect endpoint (forwarding rule) $0.01 / 1 hour" (about $7.30 a month each, our arithmetic) and $0.01 per GiB: the price of the idle public address, once per project | [About Private Service Connect](https://docs.cloud.google.com/sql/docs/postgres/about-private-service-connect), [VPC pricing](https://cloud.google.com/vpc/pricing) |
+| The older connector (Serverless VPC Access) | At least 2 machines, always on, that "don't scale down": about $12.23 a month with the default `e2-micro` (our arithmetic) | [VPC connectors](https://docs.cloud.google.com/run/docs/configuring/vpc-connectors), [Compute pricing](https://cloud.google.com/products/compute/pricing/general-purpose) |
+| The built-in connection of Cloud Run (`/cloudsql`) | Described under "Public IP (default)": "Make sure that the instance has a public IP address". "For private IP paths, your application connects directly ... without using the Cloud SQL Auth Proxy" | [Connect from Cloud Run](https://docs.cloud.google.com/sql/docs/postgres/connect-run), [Quickstart](https://docs.cloud.google.com/sql/docs/postgres/connect-instance-cloud-run) |
+| Signing in to the database with the service's identity | "can only be performed over an SSL connection"; the automatic form "requires the use of a Cloud SQL connector" (there is one for Go) | [IAM authentication](https://docs.cloud.google.com/sql/docs/postgres/iam-authentication) |
+
+**What this changes.** One way has no fixed cost: a private address in a
+network of the shared platform's box, shared with each environment's box
+(Shared VPC), reached by Direct VPC egress. With it a stopped instance costs
+only its disk. Every other way costs, per month, as much as the public address
+or more.
+
+What the shared network asks, read on 2026-12-18:
+
+| Fact | Value | Source |
+|---|---|---|
+| Who may share a network between boxes | "Shared VPC Admins have the Compute Shared VPC Admin (compute.xpnAdmin) and Project IAM Admin (resourcemanager.projectIamAdmin) roles for the organization or one or more folders". The grant is made by an organization administrator, at the organization or at a folder, never at a box. The owner role does not carry the two permissions that share (`compute.organizations.enableXpnHost`, `enableXpnResource`): the role has to be given explicitly | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc), [Provisioning Shared VPC](https://docs.cloud.google.com/vpc/docs/provisioning-shared-vpc), [Compute roles](https://docs.cloud.google.com/iam/docs/roles-permissions/compute) |
+| The calls | `projects.enableXpnHost` on the box that holds the network; `projects.enableXpnResource` there, naming each box that uses it; `getXpnResources` lists them. "A service project can only attach to one host project". "The Compute Engine API must be enabled" in both | [Provisioning Shared VPC](https://docs.cloud.google.com/vpc/docs/provisioning-shared-vpc) |
+| A lock on the box that holds the network | "a special lock—called a lien—is placed upon it", removed when the box no longer shares: it matters when the platform is removed | same |
+| What a service or job of another box needs | The Cloud Run service agent of that box needs "Compute Network User (roles/compute.networkUser) on the Shared VPC host project", or the viewer role there and the user role on the subnet alone. The agent "is automatically created when you deploy or execute a Cloud Run resource in your project", so it may not exist yet | [Direct VPC egress with Shared VPC](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc) |
+| The subnet | The region of the service "must match the region of your subnet"; "/26 or larger"; addresses are taken "in blocks of 16", about twice the number of running instances, kept "for up to 20 minutes" after scaling down; a job's task keeps one for its run "plus 7 minutes". "You might experience connection establishment delays of a minute or more on instance startup". A subnet in use cannot be deleted for "1-2 hours" after its last user leaves | same, [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc) |
+| The private address of the instance | Two steps in the box that holds the network: set a range aside (`globalAddresses.insert`, purpose `VPC_PEERING`), then one connection (`services.connections.create` of Service Networking). "The minimum size for such blocks is 256 addresses (prefix length /24)"; Service Networking and Compute Engine have to be switched on in that box. On a shared network the private address is given at creation: "You can't assign a private IP address for an existing Cloud SQL instance in a Shared VPC network" | [Configure private services access](https://docs.cloud.google.com/sql/docs/postgres/configure-private-services-access), [About private services access](https://docs.cloud.google.com/sql/docs/postgres/about-private-services-access) |
+| Creating the instance | `settings.ipConfiguration` with `ipv4Enabled: false`, `privateNetwork` and `allocatedIpRange`; `sslMode: ENCRYPTED_ONLY` refuses a connection that is not encrypted. "Connections to a Cloud SQL instance using a private IP address are automatically authorized for RFC 1918 address ranges" | [instances](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances), same |
+| What the vendor recommends | "Private Service Connect is recommended over private services access"; private services access stays supported. It is not followed here because each endpoint has an hourly price | [Private IP](https://docs.cloud.google.com/sql/docs/postgres/private-ip) |
+| Access for the calls | Networks, subnets, ranges and sharing accept `compute`; the connection and switching a service on accept `service.management`; the instance `sqlservice.admin`; a box `cloudplatformprojects`; who pays and the spending alert `cloud-billing`. For a bucket the method page lists none; the scopes page lists `devstorage.read_write` and `devstorage.full_control` | The reference page of each method |
+
+**How AWS would fit**, read on its pages the same day: the owner account
+"shares one or more subnets with other accounts (participants) that belong to
+the same organization"; a database "has a private IP address for traffic
+inside the VPC" and the public one is an option. The same shape. Prices were
+not on the pages read.
+
+What the automatic shutdown, the copies and the spending alert ask, read on
+2026-12-18:
+
+| Fact | Value | Source |
+|---|---|---|
+| A schedule that stops the instance with nothing in between | A Cloud Scheduler job may call the vendor's own interface: "Cloud Scheduler accepts OAuth tokens only for target URLs hosted on *.googleapis.com". Its target accepts `PATCH`, a body and "Content-Type ... application/json". The stop is `PATCH .../instances/<name>` with `{"settings": {"activationPolicy": "NEVER"}}`. No page of the vendor shows the two together; its tutorial puts a topic and a function between them | [HTTP target authentication](https://docs.cloud.google.com/scheduler/docs/http-target-auth), [Jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs), [Start, stop and restart](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance), [Tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-sql-server-instances-on-a-schedule) |
+| Who the schedule acts as | A service account "within the same project as the job"; who creates the job needs `iam.serviceAccounts.actAs` on it. The narrowest ready-made role that changes an instance is Cloud SQL Editor; "you can define your own custom roles" | same, [Cloud SQL roles](https://docs.cloud.google.com/sql/docs/postgres/iam-roles) |
+| The schedule itself | "$0.10/job/31 days", not per run; "Each Google billing account gets 3 jobs per month free"; five cron fields and a `timeZone` "from the tz database"; no labels, a `description` of at most 500 characters; scope `cloud-scheduler`; no App Engine app needed for this kind of target | [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing), [Jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs), [Setup](https://docs.cloud.google.com/scheduler/docs/setup) |
+| While the instance is stopped | It "does not respond to application connections, until you start it again"; automatic backups are taken "while your instance is running"; a maintenance update is skipped and applied at the next start. The vendor itself stops an instance "nearly out of storage capacity" | [Start, stop and restart](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance), [Backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/backups), [Maintenance](https://docs.cloud.google.com/sql/docs/postgres/maintenance) |
+| The instance's own backups | Daily; "The default value for the number of retained backups is 7 but you can change it to any value in the range of 1 to 365" | [Instance settings](https://docs.cloud.google.com/sql/docs/postgres/instance-settings) |
+| Copies sent to a bucket | "Cloud SQL does not provide a way to automate exports"; the call is `instances.export`, and it needs the instance running. The serverless kind "costs extra" ($0.01 per GiB of the disk) | [Import and export](https://docs.cloud.google.com/sql/docs/postgres/import-export), [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| The bucket | A rule deletes by age: `lifecycle.rule` with action `Delete` and condition `age` in days. Always free: "5 GB-months of regional storage (US regions only)", us-central1 included | [Buckets](https://docs.cloud.google.com/storage/docs/json_api/v1/buckets), [Free features](https://docs.cloud.google.com/free/docs/free-cloud-features) |
+| The spending alert | A budget may count "usage from only this set of projects". It "doesn't automatically cap ... usage or spending". Creating one by the interface asks `billing.budgets.create` on the billing account (Billing Account Costs Manager or Administrator) | [Budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets), [budgets.create](https://docs.cloud.google.com/billing/docs/reference/budget/rest/v1/billingAccounts.budgets/create) |
+
+Not confirmed on the pages read: what the vendor answers when an instance
+already stopped is asked to stop again; how long a stop and a start take;
+that a new instance has its backups on by default; that a budget is free.
+
+Not confirmed on the pages read: whether the line "IPv4 addresses while idle"
+of the price list charges only a public address (the private one is IPv4 too;
+the page does not say); whether one subnet serves services of several boxes
+(the page says only "place multiple resources on the same subnet"); whether
+jobs with Direct VPC egress are past the preview stage (an example still
+carries `launch-stage: BETA`); that the smallest machine (`db-f1-micro`)
+accepts a private address (no page says yes or no); that a network, a subnet
+and the range set aside for the vendor are free (no price line exists, and no
+sentence says so); what sharing a network asks of the operator's account in
+the organization; whether an instance on a shared network stops and starts as
+any other.
 
 ### Scheduled jobs, test revisions and the notebook
 
@@ -769,7 +842,9 @@ theme on the hosted console.
 | Whether the service answers behind a Worker; whether a Worker Custom Domain is offered on the Free plan | Settled in step 1.25: yes to both |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
-| Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
+| Whether a database instance without a public address can be reached by the services at no fixed cost | Read at the start of step 2.5: yes on paper, by a shared network. Whether the smallest machine accepts it is settled by the first creation of step 2.5, after the operator sees the cost |
+| The shape of each call that creates the shared platform (box, services, network, range and connection for the databases, shared network, instance, account and role of the shutdown, schedule, bucket, budget) | Written from the vendor's reference and from memory, and tried only against the console's own fake vendor. Settled in the live creation of step 2.5: each step of the task is one of them, and a call the vendor refuses stops the task with its words |
+| Whether the budget of the spending alert takes an amount with no currency and reads it in the currency of the billing account | The live creation of step 2.5 |
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |

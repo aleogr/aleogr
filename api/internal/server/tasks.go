@@ -45,6 +45,8 @@ func (c *connections) startTasks() {
 	c.tasks.Register(testKind, c.testTask())
 	c.tasks.Register(newProjectKind, c.newProject())
 	c.tasks.Register(automationKind, c.automationTask())
+	c.tasks.Register(platformKind, c.platformTask())
+	c.tasks.Register(turnKind, c.turnTask())
 }
 
 // release gives back, at the vendor, the accesses to write that were
@@ -206,6 +208,8 @@ type planned struct {
 	Project     string      `json:"project,omitempty"`
 	Environment string      `json:"environment,omitempty"`
 	Before      []task.Line `json:"before"`
+	Cost        string      `json:"cost,omitempty"`
+	CostNote    string      `json:"costNote,omitempty"`
 	Steps       []string    `json:"steps"`
 	Needs       []needed    `json:"needs"`
 }
@@ -237,7 +241,7 @@ func (c *connections) taskPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer := planned{Name: plan.Name, Project: plan.Project, Environment: plan.Environment, Before: plan.Before,
-		Steps: []string{}, Needs: []needed{}}
+		Cost: plan.Cost, CostNote: plan.CostNote, Steps: []string{}, Needs: []needed{}}
 	if answer.Before == nil {
 		answer.Before = []task.Line{}
 	}

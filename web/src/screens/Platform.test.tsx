@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
@@ -8,7 +8,10 @@ import { CLOUD_API, PROJECTS_API } from "./Overview";
 import { Platform } from "./Platform";
 import { resourceAsked, resourcePath } from "./Resource";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.sessionStorage.clear();
+});
 
 const text = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
   en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
@@ -82,14 +85,16 @@ const cells = (p: ReturnType<typeof within>, n: number) =>
     .getAllByRole("cell")
     .map((c: HTMLElement) => c.textContent);
 // The state in evidence: on or stopped, with the vendor's word.
-const state = () => document.querySelector("#platform-instance + .platform-state")!.textContent;
+const state = () => document.querySelector("#platform-instance + .platform-turn .platform-state")!.textContent;
 const ready = () => screen.findByRole("heading", { name: en["platform.instance"] });
 
 test("not created yet: the screen says when it comes, what it will hold and what it is not", async () => {
   service(everything({ projects: [{ name: "loja", environments: [] }], notManaged: [{ box: { id: "old" }, resources: [instance({ managed: false })] }] }));
   open();
   expect(await screen.findByText(en["overview.platform.none"])).toBeTruthy();
-  expect(screen.getByText(en["platform.none.when"])).toBeTruthy();
+  const create = screen.getByRole("link", { name: new RegExp(en["platform.create"]) });
+  expect(create.getAttribute("href")).toBe("/console/platform/create");
+  expect(create.textContent).toContain(en["platform.create.hint"]);
   expect(screen.getByText(en["platform.none.holds"])).toBeTruthy();
   expect(screen.getByText(en["platform.none.notIt"], { exact: false })).toBeTruthy();
   expect(screen.getByRole("link", { name: en["platform.none.see"] }).getAttribute("href")).toBe("/console/not-managed");
@@ -129,7 +134,7 @@ test("the instance stopped: said so, and who uses it shows offline, which is no 
   service(everything(cloudWith([instance({ status: "stopped", said: "STOPPED", fields: { engine: "POSTGRES_16", on: false, size: "db-f1-micro" } })])));
   open();
   await ready();
-  expect(state()).toBe(en["platform.instance.stopped"] + text("environment.said", { said: "STOPPED" }));
+  expect(state()).toBe(en["platform.instance.stopped"] + en["platform.instance.waits"] + " · " + text("environment.said", { said: "STOPPED" }));
   const users = part(en["platform.users"]);
   await users.findByRole("table");
   expect(cells(users, 2)[2]).toBe(en["platform.users.offline"]);
@@ -140,14 +145,14 @@ test("an instance the vendor says is turned off is stopped, whatever its status 
   service(everything(cloudWith([instance({ fields: { on: false } })])));
   open();
   await ready();
-  expect(state()).toBe(en["platform.instance.stopped"] + text("environment.said", { said: "RUNNABLE" }));
+  expect(state()).toBe(en["platform.instance.stopped"] + en["platform.instance.waits"] + " · " + text("environment.said", { said: "RUNNABLE" }));
 });
 
 test("an instance whose status is stopped is stopped, even when the vendor's switch was not read", async () => {
   service(everything(cloudWith([instance({ status: "stopped", said: "SUSPENDED", fields: { engine: "POSTGRES_16" } })])));
   open();
   await ready();
-  expect(state()).toBe(en["platform.instance.stopped"] + text("environment.said", { said: "SUSPENDED" }));
+  expect(state()).toBe(en["platform.instance.stopped"] + en["platform.instance.waits"] + " · " + text("environment.said", { said: "SUSPENDED" }));
 });
 
 test("while the costs are being read the cost says so, and not that it was not read", async () => {
@@ -284,4 +289,93 @@ test("each column says where it goes in a narrow window, and no table scrolls si
   for (const tag of ["table", "thead", "tbody", "tr", "th", "td"]) {
     for (const e of document.querySelectorAll(`.platform-records ${tag}`)) expect(e.getAttribute("role"), tag).toBeTruthy();
   }
+});
+
+// The buttons of the instance (docs/layout.md, "Shared platform").
+const daily = resource("aleogr-shared-stop", "scheduled job", "fine", { fields: { when: "0 22 * * *", timeZone: "America/Sao_Paulo" } });
+const network = resource("aleogr-shared", "private network", "fine");
+const off = { status: "stopped", said: "STOPPED", fields: { engine: "POSTGRES_16", on: false, size: "db-f1-micro", address: "private" } };
+function acting(cloud: unknown, tasks: { status: number; body: unknown }, search = "") {
+  const sent: string[] = [];
+  const said = everything(cloud);
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      sent.push(init.body as string);
+      return Promise.resolve({ ok: tasks.status < 300, status: tasks.status, json: () => Promise.resolve(tasks.body) });
+    }
+    const { status = 200, body = {} } = said[url] ?? {};
+    return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
+  });
+  const leave = vi.fn();
+  render(
+    <I18nProvider>
+      <Platform search={search} leave={leave} />
+    </I18nProvider>,
+  );
+  return { sent, leave };
+}
+const stop = JSON.stringify({ kind: "shared instance", input: { on: false, hours: 0 } });
+
+test("the instance says its address, when it stops by itself, and that nothing turns it on", async () => {
+  service(everything(cloudWith([instance({ fields: { engine: "POSTGRES_16", on: true, size: "db-f1-micro", address: "private" } }), daily, network])));
+  open();
+  await ready();
+  const it = part(en["platform.instance"]);
+  expect(state()).toContain(text("platform.instance.stops", { time: "10:00 PM", zone: "America/Sao_Paulo" }));
+  expect(said(it, en["platform.address"]).textContent).toBe(en["platform.address.private"]);
+  expect(said(it, en["platform.shutdown"]).textContent).toBe(text("platform.shutdown.daily", { time: "10:00 PM" }) + "America/Sao_Paulo");
+  expect(said(it, en["platform.start"]).textContent).toBe(en["platform.start.off"]);
+  // The private network is a kind the screen knows.
+  expect(cells(part(en["platform.rest"]), 2)[0]).toContain(en["resource.kind.private network"]);
+});
+
+test("an address that is not only private is said, and a shutdown that is not there too", async () => {
+  service(everything(cloudWith([instance({ fields: { on: true, address: "public and private" } })])));
+  open();
+  await ready();
+  const it = part(en["platform.instance"]);
+  expect(said(it, en["platform.address"]).textContent).toBe(en["platform.address.public"]);
+  expect(said(it, en["platform.shutdown"]).textContent).toBe(en["platform.shutdown.none"]);
+});
+
+test("Stop asks in place, and only then starts the task that stops the instance", async () => {
+  const { sent, leave } = acting(cloudWith([instance(), daily]), { status: 201, body: { id: "t-3" } });
+  await ready();
+  expect(screen.queryByRole("link", { name: en["platform.turnOn"] })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: en["platform.stop"] }));
+  expect(sent).toEqual([]);
+  expect(screen.getByText(en["platform.stop.about"], { exact: false })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: en["automation.cancel"] }));
+  expect(screen.queryByText(en["platform.stop.about"], { exact: false })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: en["platform.stop"] }));
+  fireEvent.click(screen.getByRole("button", { name: en["platform.stop.yes"] }));
+  await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-3"));
+  expect(sent).toEqual([stop]);
+});
+
+test("Stop without the access to write raises it, and stops on the way back", async () => {
+  const first = acting(cloudWith([instance(), daily]), { status: 409, body: { error: "needs write" } });
+  await ready();
+  fireEvent.click(screen.getByRole("button", { name: en["platform.stop"] }));
+  fireEvent.click(screen.getByRole("button", { name: en["platform.stop.yes"] }));
+  await waitFor(() => expect(first.leave).toHaveBeenCalledWith(`/api/connections/gcp/raise?for=task&back=${encodeURIComponent("/console/platform")}`));
+  cleanup();
+  const back = acting(cloudWith([instance(), daily]), { status: 201, body: { id: "t-4" } }, "?gcp=raised");
+  await waitFor(() => expect(back.leave).toHaveBeenCalledWith("/console/tasks/t-4"));
+  expect(back.sent).toEqual([stop]);
+});
+
+test("an access that was not raised stops nothing and says so", async () => {
+  window.sessionStorage.setItem("aleogr.platform.turn", stop);
+  const { sent } = acting(cloudWith([instance(), daily]), { status: 201, body: { id: "t-5" } }, "?gcp=cancelled");
+  expect(await screen.findByText(text("starting.failed.cancelled", { vendor: en["connections.vendor.gcp"] }))).toBeTruthy();
+  expect(sent).toEqual([]);
+});
+
+test("a stopped instance offers Turn on, which leads to its own screen and starts nothing", async () => {
+  const { sent } = acting(cloudWith([instance(off), daily]), { status: 201, body: { id: "t-6" } });
+  await ready();
+  expect(screen.getByRole("link", { name: en["platform.turnOn"] }).getAttribute("href")).toBe("/console/platform/turn-on");
+  expect(screen.queryByRole("button", { name: en["platform.stop"] })).toBeNull();
+  expect(sent).toEqual([]);
 });

@@ -4,6 +4,7 @@ package cloud
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -19,6 +20,37 @@ const (
 // Managed tells whether labels carry the mark of the console.
 func Managed(labels map[string]string) bool { return labels[LabelManaged] == "true" }
 
+// Mark writes labels as one line of text, for the kinds of resource where
+// the vendor keeps no labels: the line goes in the description
+// (docs/families.md).
+//
+//	aleogr-managed project=shared
+func Mark(labels map[string]string) string {
+	text := LabelManaged
+	for _, key := range []string{LabelProject, LabelEnvironment, LabelComponent, LabelTenant} {
+		if v := labels[key]; v != "" {
+			text += " " + strings.TrimPrefix(key, "aleogr-") + "=" + v
+		}
+	}
+	return text
+}
+
+// Marked reads a description that may carry the mark. Any other text, or
+// none, answers nil: not managed.
+func Marked(text string) map[string]string {
+	words := strings.Fields(text)
+	if len(words) == 0 || words[0] != LabelManaged {
+		return nil
+	}
+	labels := map[string]string{LabelManaged: "true"}
+	for _, word := range words[1:] {
+		if key, value, ok := strings.Cut(word, "="); ok && key != "" {
+			labels["aleogr-"+key] = value
+		}
+	}
+	return labels
+}
+
 // The kinds of resource the contract names. Anything else is Other, shown
 // with the vendor's own kind.
 const (
@@ -30,6 +62,7 @@ const (
 	StorageBucket    = "storage bucket"
 	Secret           = "secret"
 	ImageRegistry    = "image registry"
+	PrivateNetwork   = "private network"
 	Other            = "other"
 )
 

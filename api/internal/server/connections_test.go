@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -63,6 +64,7 @@ func newHostedWith(t *testing.T, table string) *hosted {
 	h.vendors = Vendors{
 		Sealer: seal.New(key),
 		Now:    clock,
+		OwnBox: func(context.Context) (string, error) { return gcptest.BillingProject, nil },
 		GitHub: github.New(github.Config{ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret,
 			RedirectURL: h.srv.URL + GitHubCallbackPath, WebURL: h.vendor.Srv.URL, APIURL: h.vendor.Srv.URL, Now: clock}),
 		GitHubWrite: github.New(github.Config{ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret,

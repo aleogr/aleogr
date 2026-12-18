@@ -4,7 +4,7 @@ import type { Connection } from "./Connections";
 // What a task will do, shown before it starts (docs/layout.md, "Before it
 // starts"): each thing with where and its cost, and the access it needs.
 export type Line = { what: string; where: string; cost?: string };
-export type Plan = { name: string; before: Line[]; steps: string[]; needs: { vendor: string; write: boolean }[] };
+export type Plan = { name: string; before: Line[]; cost?: string; costNote?: string; steps: string[]; needs: { vendor: string; write: boolean }[] };
 
 export function Before({ plan, connections }: { plan: Plan; connections: Connection[] | null }) {
   const { t } = useI18n();
@@ -31,9 +31,12 @@ export function Before({ plan, connections }: { plan: Plan; connections: Connect
           </tbody>
           <tfoot>
             <tr>
-              <td>{t("new.total", { n: plan.steps.length })}</td>
+              <td>
+                {t("new.total", { n: plan.steps.length })}
+                {plan.costNote && <span className="new-note new-total-note">{plan.costNote}</span>}
+              </td>
               <td className="new-where" />
-              <td className="new-cost">{t("new.cost.none")}</td>
+              <td className="new-cost">{plan.cost || t("new.cost.none")}</td>
             </tr>
           </tfoot>
         </table>
@@ -57,7 +60,7 @@ export function Before({ plan, connections }: { plan: Plan; connections: Connect
                   <td>{t(`connections.vendor.${c.vendor}` as TextKey)}</td>
                   <td className="new-cost">{now}</td>
                   <td className="new-where">
-                    {!need ? t("new.access.notNeeded") : !need.write || c.access === "write" ? t("new.access.enough") : t("new.access.raised")}
+                    {!need ? t("new.access.notNeeded") : !need.write || c.access === "write" ? t("new.access.enough") : t(c.vendor === "gcp" ? "new.access.raised.gcp" : "new.access.raised")}
                   </td>
                 </tr>
               );

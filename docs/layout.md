@@ -68,7 +68,7 @@ New actions and parts inside the screens that exist:
 | Project | "Add environment"; "Promote" |
 | Environment | "Initialize" while it is not in the cloud; "Promote"; the part Guests, after Tenants; the dashed "Add tenant" |
 | Tenant | The guest list of the tenant |
-| Shared platform | Nothing on the screen itself. While it does not exist, what will be created and its cost show in "Before it starts" of the first environment that uses a database |
+| Shared platform | While it does not exist, the dashed "Create the shared platform" block, which leads to "Before it starts" with its cost (changed with the operator on 18 December 2026: it was born with the first environment that uses a database) |
 | Connections | Which access each connection holds (read or write), raising and lowering it; a block for the door |
 | Not managed | A part for doors the console does not manage |
 | The frame | Tasks in the navigation; a sign in the top bar while a task runs |
@@ -82,7 +82,7 @@ its own and shows on the Environment screen, as the address does.
 | Place | Where it fits |
 |---|---|
 | Change, launch, remove | Actions inside Project, Environment and Tenant |
-| Turn the instance on, schedule | Actions inside Shared platform |
+| The schedule that turns the instance on | An action inside Shared platform |
 
 ### Choices made in the map
 
@@ -165,8 +165,9 @@ Rules:
   says there is none.
 - Test projects have no dashed block of their own: being a test is a choice
   inside the creation of a project.
-- Pieces the console makes by itself (boxes, services, databases, doors) and
-  the shared platform have no dashed element: nobody creates them one by one.
+- Pieces the console makes by itself (boxes, services, databases, doors)
+  have no dashed element: nobody creates them one by one. The shared platform
+  has one, on its own screen, while it does not exist.
 
 ### Steps (a wizard)
 
@@ -215,10 +216,10 @@ Rules:
 
 - With a cost, "Start" stays off until the switch of the cost is on. Without
   one, part 3 is absent and "Start" is ready.
-- The first environment that uses a database creates the shared platform: it
-  shows here as a line of its own, with its cost, and a tip says that the next
-  environments only use it. This is how the Shared platform shows while it
-  does not exist; that screen gains no creation of its own.
+- An environment that uses the shared database needs the shared platform to
+  exist. While it does not, the page says so and links to Shared platform,
+  where it is created, and "Start" stays off (changed with the operator on 18
+  December 2026: before, the first environment created it).
 - An action of a single step and no cost (adding a guest) does not open the
   page: the sentence in place, beside its button, does the part of this piece.
 - Narrow: a line keeps what and cost side by side, with the place under.
@@ -622,9 +623,9 @@ In order:
 | # | Part | What it holds |
 |---|---|---|
 | 1 | Header | "Shared platform", the cloud, the name of its box and a link to the vendor's console. |
-| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped. Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, automatic start (on or off), automatic shutdown, the cost of the month, and that the cost is not split among projects. |
+| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped; on the same line, at the right, "Stop" or "Turn on". Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, address ("Private only"), automatic shutdown (when), automatic start (on or off), the cost of the month, and that the cost is not split among projects. |
 | 3 | Who uses it | A table with one row per environment that chose the instance: project, environment (a link), database name, region of the environment and status. |
-| 4 | The rest of the platform | A table with the other resources of the box: the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
+| 4 | The rest of the platform | A table with the other resources of the box: the private network (and how many boxes it is shared with), the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
 | 5 | Not managed, in this box | As on the Environment screen. Absent when there is nothing. |
 
 Rules:
@@ -642,12 +643,38 @@ Rules:
   the region and the status go to the line below them. In parts 4 and 5, the
   resource and its status stay side by side, and the kind and the details
   each take a line of their own below.
-- Not created yet: the screen says the platform is created with the first
-  project and what it will hold, and that a database instance that the console does
-  not manage is not the shared platform, with a link to Not managed.
-- Places kept for delivery 3: the "Turn on" button in part 2, the main action
-  of this screen, and the setting of the automatic start, with its cost shown
-  first.
+- Not created yet: the screen says what the platform will hold and shows the
+  dashed "Create the shared platform" block, which leads to "Before it
+  starts" with the monthly cost (agreed with the operator on 18 December
+  2026). It also says that a database instance that the console does not
+  manage is not the shared platform, with a link to Not managed.
+- "Turn on" and "Stop" in part 2, one at a time by the state of the
+  instance, are the main action of this screen (brought to delivery 2 with
+  the operator on 18 December 2026, roadmap step 2.5). Each is a task.
+  "Turn on" costs, so it opens "Before it starts" with the price by the hour,
+  the amount until the next automatic shutdown and the switch of the cost.
+  "Stop" costs nothing: it asks to confirm in place.
+- Creating (approved from a sketch on 18 December 2026): "Before it starts"
+  lists one row per thing created (the box, the private network, the
+  instance, its disk, the automatic shutdown, the backup bucket, the spending
+  alert) with where and the cost a month of each, and a total row with the
+  two ends: stopped and always on. Prices are the vendor's list, in its
+  currency, with the day they were read. Below: what it does not do, the
+  access, and the cost with its switch.
+- The role to share a network: when the operator's account lacks it, a
+  notice at the top of "Before it starts" says so, says that only the
+  operator can give it and links to how; "Start" stays off.
+- The instance is born on and stops at the first automatic shutdown: every
+  day at 10 PM, São Paulo time.
+- The spending alert: the amount a month is a field of "Before it starts",
+  in the currency of the bill, which is the only one the vendor warns in.
+  It comes filled in and the operator may change it.
+- "Stop" and "Turn on" raise the access at the vendor when it is read-only
+  and start on the way back, as every task does. For Google the access
+  stays raised until the operator lowers it on Connections; the access
+  table of "Before it starts" says so.
+- Place kept for delivery 3: the setting of the automatic start, with its
+  cost shown first.
 
 ### 9. Domain
 
