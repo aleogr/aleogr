@@ -856,6 +856,88 @@ screen and the task; the development container being built; a task of the
 wizard writing the automation of a new project; a narrow window and the dark
 theme on the hosted console.
 
+## What "Initialize environment" depends on (roadmap step 2.7)
+
+Read on the vendors' pages on 18 December 2026, by two helpers; each line
+names the page it came from. Nothing was created.
+
+### Where a box sits
+
+| Fact | What the page says | Source |
+|---|---|---|
+| The parent of a box | "A reference to a parent Resource. eg., organizations/123 or folders/876"; creating one asks `resourcemanager.projects.create` (Project Creator). That the role has to be held on the folder itself is not said | [projects](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects), [Creating projects](https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects) |
+| A shared network across folders | "Linked projects can be in the same or different folders, but if they are in different folders the admin must have Shared VPC Admin rights to both folders"; the role given at the organization holds "for all folders in the organization" | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc) |
+| Moving a box later | Possible, with Project Mover on where it leaves and where it goes. What it does to a shared network already attached is not said | [Moving projects](https://docs.cloud.google.com/resource-manager/docs/moving-projects-folders) |
+
+What a folder per project (decision 63) asks, read the same day:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Creating a folder | `folders.create` with a parent and a display name; it answers with an operation to follow. Scopes `cloud-platform` and the narrower `cloudplatformfolders`. At most 6 creations a minute | [folders.create](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/create), [Limits](https://docs.cloud.google.com/resource-manager/docs/limits) |
+| Who may | "To create folders, you must have the Folder Admin or Folder Creator role at the parent level". The administrator of the organization does not: "this role does not include the permission to perform other actions, such as creating folders or projects". The grant is one `gcloud organizations add-iam-policy-binding`, as for sharing a network | [Creating folders](https://docs.cloud.google.com/resource-manager/docs/creating-managing-folders), [Creating an organization](https://docs.cloud.google.com/resource-manager/docs/creating-managing-organization) |
+| What the creator gets | "when a person creates a folder, that person is automatically granted the Folder Editor role", which deletes it; another sentence of the same page adds Folder Admin | [Folder access control](https://docs.cloud.google.com/resource-manager/docs/access-control-folders) |
+| Creating a box inside | Project Creator, which everyone of the domain has at the organization by default, and which a folder inherits | same, [Default access](https://docs.cloud.google.com/resource-manager/docs/default-access-control) |
+| The name | Unique among the folders of the same parent; letters, digits, spaces, hyphens and underscores, up to 30 characters; the guide says at least 3, which is the shortest project name | [folders](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders) |
+| The mark | "Labels apply to projects only. Folders and organization resources don't support labels". A folder has no description. Tags exist, are free, ask one more role, and giving them at creation is in preview. So a folder is recognized by its name and its parent, and by the labelled boxes inside it | [Labels](https://docs.cloud.google.com/resource-manager/docs/creating-managing-labels), [folders](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders) |
+| Finding one | `folders.list` by parent is "strongly consistent" and accepts the reading scope `cloud-platform.read-only`; `folders.search` is "eventually consistent" | [folders.list](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/list), [folders.search](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/search) |
+| Removing one | Only when it holds no folder or box "in the ACTIVE state"; it stays 30 days marked for deletion and may be brought back. Folder Editor or Folder Admin | [folders.delete](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/delete), [Managing folders](https://docs.cloud.google.com/resource-manager/docs/manage-folders) |
+| Limits and price | 300 folders under one parent; "All use of the Cloud Resource Manager API ... free of charge" | [Limits](https://docs.cloud.google.com/resource-manager/docs/limits), [Pricing](https://cloud.google.com/resource-manager/pricing) |
+
+Seen live on 18 December 2026, when the operator removed the four folders
+the previous project left: `gcloud resource-manager folders delete` answered
+at once with the folder in `DELETE_REQUESTED`; a folder whose only children
+were folders already marked for deletion was accepted as empty; the creator
+of the folders could delete them with no role given for it.
+
+Not said on the pages: whether the name of a folder marked for deletion is
+free at once; whether `testIamPermissions` on the organization answers for
+`resourcemanager.folders.create`. Both are settled by the first folder.
+
+### The version put to run by the project's automation, with no key
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Who signs the token of a workflow | Issuer `https://token.actions.githubusercontent.com`; Google's side is a workload identity pool with one provider, as the door's (step 2.1) | [Deployment pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines), [OIDC reference](https://docs.github.com/en/actions/reference/security/oidc) |
+| Which repository is let in | A condition on the provider is required. Names can be taken by someone else: "use the numeric *_id fields instead, which are unique and can't be reused" (`repository_id`, `repository_owner_id`). In a called workflow these describe the caller, the project's repository | same, [Security considerations](https://github.com/google-github-actions/auth/blob/main/docs/SECURITY_CONSIDERATIONS.md) |
+| The subject of the token | Repositories created, renamed or transferred after 15 July 2026 carry the owner's and the repository's numbers in it (`repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main`); older ones keep the names. A condition written on the old form would not match | [OIDC reference](https://docs.github.com/en/actions/reference/security/oidc) |
+| Which workflow is let in | `job_workflow_ref` is "the ref path to the reusable workflow", and "job_workflow_sha" its commit; GitHub says Google Cloud supports conditions on it. Google's page says only "any of the claims" | [OIDC with reusable workflows](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows) |
+| Where the permission to ask for a token goes | "For reusable workflows outside your enterprise or organization, set the permissions setting for id-token to write explicitly at the caller workflow or job level"; the called workflow can only lower what it receives. A private repository may call a public reusable workflow | [OIDC reference](https://docs.github.com/en/actions/reference/security/oidc), [Reusing workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) |
+| Acting directly, or as a service account | "Cloud Run doesn't support Workload Identity Federation direct resource access. To allow access, use service account impersonation." Artifact Registry has "No known limitations", but every documented way to log Docker in uses an access token, which asks for a service account. So the workflow acts as a service account of the environment's box; no key exists | [Supported services](https://docs.cloud.google.com/iam/docs/federated-identity-supported-services), [auth](https://github.com/google-github-actions/auth) |
+| What that account needs | Workload Identity User for the pool on it; Artifact Registry Writer on the one repository; on each service or job, Cloud Run Developer; Artifact Registry Reader on the repository; Service Account User on the identity the service runs as. Roles "can be granted ... on individual Cloud Run resources" | [Pushing and pulling](https://docs.cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling), [Cloud Run roles](https://docs.cloud.google.com/run/docs/reference/iam/roles), [Create jobs](https://docs.cloud.google.com/run/docs/create-jobs) |
+| Who pulls the image | The vendor's own Cloud Run agent of the box, which has the role by default; an identity made for the service needs none for a registry of the same box. The agent "might not exist yet" before the first service | [Cloud Run roles](https://docs.cloud.google.com/run/docs/reference/iam/roles), [Deploying](https://docs.cloud.google.com/run/docs/deploying) |
+| A service before the project has an image | The vendor's own sample is the example of its pages: `us-docker.pkg.dev/cloudrun/container/hello` for a service, `.../job` for a job. No page promises it stays there | [Deploying](https://docs.cloud.google.com/run/docs/deploying), [Create jobs](https://docs.cloud.google.com/run/docs/create-jobs) |
+| Name of a service | "49 characters or less", "must begin with letter, and cannot end with hyphen". The allowed characters are still not said | same, [services.create](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/create) |
+| Price | "All use of Identity and Access Management API is free of charge". Image registry: 0.5 GiB free, then $0.10 a GiB a month, counted over the whole billing account, not per box. A rule may keep only the newest versions; whether the rule costs is not said | [IAM pricing](https://cloud.google.com/iam/pricing), [Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing), [Cleanup policies](https://docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy) |
+
+### The database of an environment in the shared instance
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Creating the database and its user | `databases.insert` takes a name and no owner; `users.insert` takes a name, a password and `databaseRoles`. A built-in user "is granted the cloudsqlsuperuser role automatically" (it may create roles and databases), unless roles are named at creation, and those "must exist in the database". Keeping a user to one database is done by statements inside the database, not by the interface | [databases](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/databases), [users](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/users), [Users](https://docs.cloud.google.com/sql/docs/postgres/create-manage-users) |
+| A user with no password | The identity a service runs as may be the database user (`CLOUD_IAM_SERVICE_ACCOUNT`, with the flag `cloudsql.iam_authentication` on the instance); it "is granted no privileges on any databases, by default". Signing in is done by the vendor's connector inside the program, or by passing a one-hour token as the password, always encrypted | [IAM authentication](https://docs.cloud.google.com/sql/docs/postgres/iam-authentication), [IAM users](https://docs.cloud.google.com/sql/docs/postgres/add-manage-iam-users) |
+| A service of another box reaching the instance | The Cloud Run agent of that box needs Compute Network User on the box of the network (or on the subnet); the subnet is the network's own, in the region of the service; the service names it in `vpcAccess.networkInterfaces`, and only private addresses go that way by default. "Network costs scale to zero just like the service itself" | [Shared VPC with Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc), [VpcAccess](https://docs.cloud.google.com/run/docs/reference/rest/v2/VpcAccess), [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc) |
+| A secret | Carries labels. Free each month, over the whole billing account: 6 active versions and 10,000 readings; then about $0.06 a version a month | [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing), [secrets](https://docs.cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets) |
+
+### Copies of a database sent to the bucket
+
+| Fact | What the page says | Source |
+|---|---|---|
+| The call | `instances.export` with the file type, the address in the bucket and the database. "If the file already exists, the request succeeds, but the operation fails": each copy needs its own name; a name ending in `.gz` is compressed. Scopes `cloudsql` and `cloud-platform` | [instances.export](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/export), [Export SQL](https://docs.cloud.google.com/sql/docs/postgres/import-export/import-export-sql) |
+| Who writes to the bucket | The instance's own service account, which needs to create objects there | same |
+| One at a time | "You can perform only one import or export operation at a time for each instance, and a long-running import or export blocks other operations, such as daily automated backups" | [Import and export](https://docs.cloud.google.com/sql/docs/postgres/import-export) |
+| A schedule | "Cloud SQL doesn't provide a built-in way to automate database exports". The vendor's example puts a topic and a function between a schedule and the call; a schedule that calls it directly is not shown anywhere | same |
+| The instance's own backups | Of the whole instance, taken "while your instance is running". Restoring "overwrites all data on the target instance": one database alone is brought back only by restoring to a new instance, which is charged | [Backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/backups), [Restore](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/restore) |
+| Price | The serverless kind is $0.01 a GiB of the disk. No line for the ordinary kind | [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+
+Not confirmed on the pages read: whether one ordinary export takes more than
+one database; whether it works with the instance stopped (expected not) and
+on an instance with a private address only; whether the "no direct access" of
+Cloud Run covers the calls that put a version to run; whether a role given on
+one service is enough to follow the operation of a deploy; how many pools a
+box may have; whether signing in with the identity of the service is offered
+for PostgreSQL 16 by name. Each is settled by the first free creation of its
+part.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

@@ -27,7 +27,7 @@ Each project keeps its configuration in its own repository, at
 | `version` | `1` | Version of the file format |
 | `name` | short name | Project name used in resources. Never changes |
 | `displayName` | text | Name shown on screens |
-| `test` | boolean | `true` for a test project; shown apart and created in the test area |
+| `test` | boolean | `true` for a test project; shown apart on the screens |
 | `repo` | object | The repository family |
 | `cloud` | object | The cloud family: `provider`. One cloud for all environments; the region is per environment |
 | `database` | object or `null` | The database family: `provider`. `null` when the project has no database |

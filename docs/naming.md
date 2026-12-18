@@ -37,6 +37,7 @@ when it has an open environment on its own domain.
 
 | What | Pattern | Example |
 |---|---|---|
+| Folder of a project (decision 63) | `<project>` | `loja` |
 | Environment box | `aleogr-<environment>-<project>-<suffix>` | `aleogr-uat-loja-a4d2` |
 | Shared platform box (one per cloud) | `aleogr-shared-<suffix>` | `aleogr-shared-k7m2` |
 | Resource of a component | `<project>-<component>` | `loja-api` |

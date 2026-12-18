@@ -163,7 +163,7 @@ operator sees the checked amount and says yes.
 | E. Acceptance | 2.15, 2.16 | None |
 
 What is created in the cloud for the checks belongs to a test project
-(`test: true`), in the test area, and is removed at the end with a stop before
+(`test: true`), and is removed at the end with a stop before
 each removal, or kept if the operator wants it.
 
 ### 2.A Preparation
@@ -190,7 +190,20 @@ each removal, or kept if the operator wants it.
 | 2.6 | The wizard: create a project from scratch (repository, project file, components) | A test project is created by the wizard; its file passes the schema and shows on the Overview | Done |
 | 2.8 | The automation of a project: reusable workflows here, and the first files and the tests in the repository of each project (decision 61; composite actions and devcontainer features of our own wait until needed) | The repository the wizard created builds and tests itself on a pull request | Done |
 | 2.5 | The shared platform, created by the operator on its own screen (decisions 26 and 62): the box, the private network, the instance with no public address, its automatic shutdown, the backup bucket, the spending alert, and the buttons that turn the instance on and off; after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Doing |
-| 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | To do |
+| 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | Doing |
+
+Step 2.7 is built in five parts, approved by the operator on 18 December
+2026, each ending in a pull request and a live check on the test project.
+Started beside step 2.5, which waits only for the first automatic shutdown to
+be seen.
+
+| Part | What it brings | Expected cost |
+|---|---|---|
+| A. On paper | The decisions still open (where boxes sit, who puts the newest version to run, how many doors an environment has, what sends the copies of a database to the bucket) and the facts behind them, read on the vendors' pages | None |
+| B. The box of the environment | "Initialize" creates the box with its labels, switches the vendor's services on, and creates the image registry and each service, closed, with a placeholder image | None |
+| C. The real version | The automation of the project publishes the image and puts it to run, with no stored key | None |
+| D. The address | The door: the address of the environment, closed with a guest list, leading to the service | None; it asks for a second Cloudflare token, made by the operator |
+| E. Database, jobs and sites | The database of the environment in the shared instance, the copies to the bucket, scheduled jobs and a static site | None beyond the shared instance while it is on |
 
 ### 2.D Use
 
@@ -204,7 +217,7 @@ each removal, or kept if the operator wants it.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left | To do |
+| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | To do |
 | 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | To do |
 
 ## Phase 3: delivery 3, Change and remove
@@ -239,4 +252,4 @@ Each has its place in the design and is built when a real project needs it.
 
 | Task | Note |
 |---|---|
-| What the previous project left in the cloud | Done on 16 December 2026, with a stop before each removal: the boxes, the pilot's DNS records and, last, the old shared box. Four empty folders stay until step 2.7 decides where boxes sit |
+| What the previous project left in the cloud | Done on 16 December 2026, with a stop before each removal: the boxes, the pilot's DNS records and, last, the old shared box. The four empty folders were removed by the operator on 18 December 2026, one at a time and from the inside out, after decision 63 |

@@ -390,8 +390,11 @@ there, which is why they are a declared ability.
   instance on by itself.
 - **Copies of the databases.** The instance keeps its own daily backups. The
   backup bucket of decision 26 is created with the platform, with the rule
-  that erases after 30 days; what sends copies to it comes with the first
-  database (roadmap step 2.7), because the vendor has no schedule for it.
+  that erases after 30 days. A copy of each database is sent to it every
+  night, shortly before the automatic shutdown, by a small piece of the
+  platform, because the vendor has no schedule for it (decision 66); it is
+  built with the first database (roadmap step 2.7, part E), after its way
+  and cost are checked.
 - **Names taken for 30 days (`gcp`)**: a removed box, pool or provider keeps
   its name for 30 days. Boxes already carry a random suffix (decision 21);
   pools and providers are named after the box, so they inherit it.
@@ -461,9 +464,8 @@ Representative built first: `cloudflare`.
 - **Door (`cloudflare`)**: a Worker with the address as its custom domain,
   which also makes the DNS record and the certificate; an Access application
   for the address and a policy with the guests' e-mails. A Worker may have
-  many addresses and an application up to 50, so one door can serve a whole
-  environment; how many doors an environment has is decided on paper before
-  the first one is built (step 2.7).
+  many addresses and an application up to 50, so one door serves a whole
+  environment (decision 65).
 - **Managed (`cloudflare`)**: the Worker and the application each carry a tag.
   Tags of an application take only letters and digits, up to 35; the exact
   tags and how the owner is written are settled by the first free creation.
