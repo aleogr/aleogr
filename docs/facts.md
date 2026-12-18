@@ -955,6 +955,12 @@ environment (no identifier is written here):
   project ... before or it is disabled ... If you enabled this API recently,
   wait a few minutes for the action to propagate". The task stopped there.
   Fixed: the steps that follow now wait for it, for up to ten minutes.
+- Continued some minutes later, the same task went on from that step: the
+  registry took 15 seconds and the service, with its identity, 14. The
+  registry accepted a name of lowercase letters only. Read back with the
+  reading access, both showed as managed.
+- Neither Cloud Run nor Artifact Registry asked for anything to be switched
+  on in the console's own box.
 
 ### Copies of a database sent to the bucket
 

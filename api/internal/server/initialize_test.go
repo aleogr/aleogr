@@ -42,7 +42,7 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
 		t.Fatalf("plan: %d %s", code, body)
 	}
-	if plan.Name != "Initialize dev" || plan.Project != "padaria" || plan.Environment != "dev" || plan.Cost != "No cost" {
+	if plan.Name != "Initialize" || plan.Project != "padaria" || plan.Environment != "dev" || plan.Cost != "No cost" {
 		t.Fatalf("plan = %+v", plan)
 	}
 	// The folder, the box, the registry and one line per service, sorted.

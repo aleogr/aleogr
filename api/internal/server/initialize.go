@@ -136,7 +136,8 @@ func (c *connections) initializeTask() task.Kind {
 		where := "Google Cloud · " + in.Region
 		link := "/console/projects/" + in.Project + "/" + in.Environment
 
-		plan := task.Plan{Name: "Initialize " + in.Environment, Project: in.Project, Environment: in.Environment}
+		// The screens write the environment and the project beside the name.
+		plan := task.Plan{Name: "Initialize", Project: in.Project, Environment: in.Environment}
 		plan.Before = []task.Line{
 			{What: "Folder " + in.Project + ": holds the boxes of this project. Created only if it is not there yet", Where: "Google Cloud"},
 			{What: "Box " + box + ": holds everything of this environment", Where: "Google Cloud"},
