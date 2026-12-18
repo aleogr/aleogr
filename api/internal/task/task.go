@@ -162,7 +162,11 @@ type Plan struct {
 	// Before is what the task will create or change, for the operator to
 	// see before it starts.
 	Before []Line
-	Steps  []StepDef
+	// Cost is what all of it costs, when it costs: shown under the lines.
+	// CostNote says where the prices came from.
+	Cost     string
+	CostNote string
+	Steps    []StepDef
 }
 
 // Kind is a kind of task: what it needs and how it is laid out. Plan must

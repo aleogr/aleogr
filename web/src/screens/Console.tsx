@@ -9,6 +9,7 @@ import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
 import { PLATFORM_PATH, Platform } from "./Platform";
+import { CreatePlatform, PLATFORM_CREATE_PATH, PLATFORM_TURN_ON_PATH, TurnOn } from "./PlatformTasks";
 import { Project, projectAsked } from "./Project";
 import { Frame, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
@@ -144,7 +145,13 @@ function Inside({
     screen = <NotManaged turn={turn} />;
   } else if (path === PLATFORM_PATH) {
     steps = [{ text: t("place.platform") }];
-    screen = <Platform turn={turn} />;
+    screen = <Platform turn={turn} search={search} />;
+  } else if (path === PLATFORM_CREATE_PATH) {
+    steps = [{ text: t("place.platform"), path: PLATFORM_PATH }, { text: t("platform.place.create") }];
+    screen = <CreatePlatform connections={reading.list} search={search} turn={turn} />;
+  } else if (path === PLATFORM_TURN_ON_PATH) {
+    steps = [{ text: t("place.platform"), path: PLATFORM_PATH }, { text: t("platform.place.turnOn") }];
+    screen = <TurnOn connections={reading.list} search={search} turn={turn} />;
   } else if (path === DOMAIN_PATH) {
     steps = [{ text: t("place.domain") }];
     screen = <Domain turn={turn} />;

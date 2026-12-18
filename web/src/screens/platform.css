@@ -77,3 +77,51 @@
 .platform-far {
   color: var(--md-error);
 }
+
+/* The state of the instance and, at its right, the button that changes it. */
+.platform-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.platform-confirm {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  background: var(--md-surface-container-low);
+}
+
+.platform-confirm p {
+  margin: 0;
+}
+
+.platform-confirm .automation-actions {
+  margin-top: 12px;
+}
+
+/* The dashed block that creates the platform. */
+.platform-create {
+  margin-top: 16px;
+  padding: 12px 16px;
+  height: auto;
+}
+
+.platform-create-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.new-total-note {
+  display: block;
+  font-weight: 400;
+}
+
+.new-table .new-cost {
+  min-width: 72px;
+}

@@ -665,8 +665,14 @@ Rules:
   notice at the top of "Before it starts" says so, says that only the
   operator can give it and links to how; "Start" stays off.
 - The instance is born on and stops at the first automatic shutdown: every
-  day at 10 PM, São Paulo time. The spending alert warns at 15 US dollars a
-  month.
+  day at 10 PM, São Paulo time.
+- The spending alert: the amount a month is a field of "Before it starts",
+  in the currency of the bill, which is the only one the vendor warns in.
+  It comes filled in and the operator may change it.
+- "Stop" and "Turn on" raise the access at the vendor when it is read-only
+  and start on the way back, as every task does. For Google the access
+  stays raised until the operator lowers it on Connections; the access
+  table of "Before it starts" says so.
 - Place kept for delivery 3: the setting of the automatic start, with its
   cost shown first.
 

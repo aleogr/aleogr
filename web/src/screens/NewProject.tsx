@@ -240,7 +240,7 @@ function Tip({ text }: { text: string }) {
 
 // A choice between yes and no: its name and a short explanation on the
 // left, the switch at the right end.
-function Switch({
+export function Switch({
   name,
   about,
   on,
@@ -299,7 +299,7 @@ function Options<T extends string>({
 // A field: its label on the left, with a tip beside it; the field and the
 // note under it on the right. The tip stays outside the label, so the
 // label names only the field.
-function Field({ label, tip, children, note }: { label: string; tip?: string; children: ReactElement<{ id?: string }>; note?: ReactNode }) {
+export function Field({ label, tip, children, note }: { label: string; tip?: string; children: ReactElement<{ id?: string }>; note?: ReactNode }) {
   const id = useId();
   return (
     <div className="new-row">

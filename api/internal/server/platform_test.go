@@ -55,6 +55,7 @@ func TestThePlanOfThePlatformShowsEachThingAndItsCost(t *testing.T) {
 	var plan struct {
 		Name   string
 		Before []struct{ What, Where, Cost string }
+		Cost   string
 		Steps  []string
 		Needs  []struct {
 			Vendor string
@@ -64,16 +65,16 @@ func TestThePlanOfThePlatformShowsEachThingAndItsCost(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
 		t.Fatalf("plan: %d %s", code, body)
 	}
-	if plan.Name != "Create the shared platform" || len(plan.Before) != 8 || len(plan.Steps) != 11 {
+	if plan.Name != "Create the shared platform" || len(plan.Before) != 7 || len(plan.Steps) != 11 {
 		t.Fatalf("plan = %+v", plan)
 	}
 	if len(plan.Needs) != 1 || plan.Needs[0].Vendor != "gcp" || !plan.Needs[0].Write {
 		t.Fatalf("needs = %+v", plan.Needs)
 	}
-	instance, disk, total := plan.Before[2], plan.Before[3], plan.Before[7]
+	instance, disk := plan.Before[2], plan.Before[3]
 	if !strings.Contains(instance.What, "no public address") || !strings.HasPrefix(instance.Cost, "US$7.67 a month while on") ||
-		disk.Cost != "US$1.70 a month, always" || total.Cost != "US$1.70 to US$9.37 a month" {
-		t.Fatalf("costs: %+v | %+v | %+v", instance, disk, total)
+		disk.Cost != "US$1.70 a month, always" || plan.Cost != "US$1.70 a month stopped, US$9.37 always on" {
+		t.Fatalf("costs: %+v | %+v | %+v", instance, disk, plan.Cost)
 	}
 	if len(h.cloud.Writes) != 0 {
 		t.Fatal("laying the task out touched the vendor")

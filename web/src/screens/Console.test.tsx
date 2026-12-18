@@ -346,7 +346,7 @@ test("Shared platform opens its own screen, and its resources sit under it in th
   service(signedIn);
   open("/console/platform");
   expect(await screen.findByRole("heading", { name: en["place.platform"], level: 1 })).toBeTruthy();
-  expect(await screen.findByText(en["platform.none.when"])).toBeTruthy();
+  expect(await screen.findByText(en["platform.none.holds"])).toBeTruthy();
 });
 
 test("the path of a resource of the platform leads back to Shared platform", async () => {

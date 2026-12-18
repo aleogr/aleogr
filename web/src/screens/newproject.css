@@ -570,6 +570,19 @@
   white-space: normal;
 }
 
+/* A cost that says more than an amount breaks into lines; a place does not
+   break inside a word. */
+.new-table .new-line-cost .new-cost,
+.new-table tfoot .new-cost,
+.new-total-note {
+  white-space: normal;
+}
+
+.new-table .new-where {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .new-line-cost .new-cost {
   color: var(--md-on-warning-container);
   font-weight: 500;
@@ -645,7 +658,7 @@
 
   .new-table tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(45%);
     gap: 2px 12px;
     padding: 10px 16px;
     border-top: 1px solid var(--md-outline-variant);

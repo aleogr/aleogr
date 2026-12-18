@@ -843,6 +843,8 @@ theme on the hosted console.
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Read at the start of step 2.5: yes on paper, by a shared network. Whether the smallest machine accepts it is settled by the first creation of step 2.5, after the operator sees the cost |
+| The shape of each call that creates the shared platform (box, services, network, range and connection for the databases, shared network, instance, account and role of the shutdown, schedule, bucket, budget) | Written from the vendor's reference and from memory, and tried only against the console's own fake vendor. Settled in the live creation of step 2.5: each step of the task is one of them, and a call the vendor refuses stops the task with its words |
+| Whether the budget of the spending alert takes an amount with no currency and reads it in the currency of the billing account | The live creation of step 2.5 |
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |

@@ -148,9 +148,9 @@ func (c *connections) platformTask() task.Kind {
 			{What: "Automatic shutdown " + platformStop + ": stops the instance every day at 10:00 PM, São Paulo time", Where: platformRegion},
 			{What: "Backup bucket " + bucket + ": erases what is older than " + strconv.Itoa(platformKeepDays) + " days", Where: platformRegion},
 			{What: "Spending alert: warns at " + strconv.Itoa(in.Alert) + " a month, in the currency of the bill; it does not cut the spending", Where: "Billing account"},
-			{What: "Total: " + dollars(priceDiskMonth) + " a month stopped, " + dollars(on+priceDiskMonth) + " always on. Prices of the vendor's list, read on " + pricesReadOn + "; the bill comes in its own currency",
-				Where: "Google Cloud", Cost: dollars(priceDiskMonth) + " to " + dollars(on+priceDiskMonth) + " a month"},
 		}
+		plan.Cost = dollars(priceDiskMonth) + " a month stopped, " + dollars(on+priceDiskMonth) + " always on"
+		plan.CostNote = "Prices of the vendor's list, read on " + pricesReadOn + ". The bill comes in the currency of who pays."
 		plan.Steps = []task.StepDef{
 			c.cloudStep("Read where the console's box sits and who pays for it", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
@@ -300,6 +300,10 @@ func (c *connections) turnTask() task.Kind {
 				dollars(int64(float64(priceInstanceHour)*in.Hours)))
 		}
 		plan.Before = []task.Line{line}
+		if in.On {
+			plan.Cost = fmt.Sprintf("US$%.4f an hour", float64(priceInstanceHour)/1e6)
+			plan.CostNote = "Price of the vendor's list, read on " + pricesReadOn + ". The bill comes in the currency of who pays."
+		}
 		plan.Steps = []task.StepDef{
 			c.cloudStep("Find the shared platform", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {

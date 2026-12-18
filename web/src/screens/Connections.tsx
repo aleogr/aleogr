@@ -7,7 +7,7 @@ export const CONNECTIONS_API = "/api/connections";
 
 // The order on screen (layout, screen 12). A new vendor is one more name.
 const VENDORS = ["github", "gcp", "cloudflare"] as const;
-type Vendor = (typeof VENDORS)[number];
+export type Vendor = (typeof VENDORS)[number];
 type Status = "connected" | "expired" | "unknown" | "not connected" | "not configured";
 
 export type Connection = {
