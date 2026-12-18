@@ -415,7 +415,32 @@ network of the shared platform's box, shared with each environment's box
 only its disk. Every other way costs, per month, as much as the public address
 or more.
 
-Not confirmed on the pages read: that the smallest machine (`db-f1-micro`)
+What the shared network asks, read on 2026-12-18:
+
+| Fact | Value | Source |
+|---|---|---|
+| Who may share a network between boxes | "Shared VPC Admins have the Compute Shared VPC Admin (compute.xpnAdmin) and Project IAM Admin (resourcemanager.projectIamAdmin) roles for the organization or one or more folders". The grant is made by an organization administrator, at the organization or at a folder, never at a box. The owner role does not carry the two permissions that share (`compute.organizations.enableXpnHost`, `enableXpnResource`): the role has to be given explicitly | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc), [Provisioning Shared VPC](https://docs.cloud.google.com/vpc/docs/provisioning-shared-vpc), [Compute roles](https://docs.cloud.google.com/iam/docs/roles-permissions/compute) |
+| The calls | `projects.enableXpnHost` on the box that holds the network; `projects.enableXpnResource` there, naming each box that uses it; `getXpnResources` lists them. "A service project can only attach to one host project". "The Compute Engine API must be enabled" in both | [Provisioning Shared VPC](https://docs.cloud.google.com/vpc/docs/provisioning-shared-vpc) |
+| A lock on the box that holds the network | "a special lock—called a lien—is placed upon it", removed when the box no longer shares: it matters when the platform is removed | same |
+| What a service or job of another box needs | The Cloud Run service agent of that box needs "Compute Network User (roles/compute.networkUser) on the Shared VPC host project", or the viewer role there and the user role on the subnet alone. The agent "is automatically created when you deploy or execute a Cloud Run resource in your project", so it may not exist yet | [Direct VPC egress with Shared VPC](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc) |
+| The subnet | The region of the service "must match the region of your subnet"; "/26 or larger"; addresses are taken "in blocks of 16", about twice the number of running instances, kept "for up to 20 minutes" after scaling down; a job's task keeps one for its run "plus 7 minutes". "You might experience connection establishment delays of a minute or more on instance startup". A subnet in use cannot be deleted for "1-2 hours" after its last user leaves | same, [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc) |
+| The private address of the instance | Two steps in the box that holds the network: set a range aside (`globalAddresses.insert`, purpose `VPC_PEERING`), then one connection (`services.connections.create` of Service Networking). "The minimum size for such blocks is 256 addresses (prefix length /24)"; Service Networking and Compute Engine have to be switched on in that box. On a shared network the private address is given at creation: "You can't assign a private IP address for an existing Cloud SQL instance in a Shared VPC network" | [Configure private services access](https://docs.cloud.google.com/sql/docs/postgres/configure-private-services-access), [About private services access](https://docs.cloud.google.com/sql/docs/postgres/about-private-services-access) |
+| Creating the instance | `settings.ipConfiguration` with `ipv4Enabled: false`, `privateNetwork` and `allocatedIpRange`; `sslMode: ENCRYPTED_ONLY` refuses a connection that is not encrypted. "Connections to a Cloud SQL instance using a private IP address are automatically authorized for RFC 1918 address ranges" | [instances](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances), same |
+| What the vendor recommends | "Private Service Connect is recommended over private services access"; private services access stays supported. It is not followed here because each endpoint has an hourly price | [Private IP](https://docs.cloud.google.com/sql/docs/postgres/private-ip) |
+| Access for the calls | Networks, subnets, ranges and sharing accept `compute`; the connection and switching a service on accept `service.management`; the instance `sqlservice.admin`; a box `cloudplatformprojects`; who pays and the spending alert `cloud-billing`. For a bucket the method page lists none; the scopes page lists `devstorage.read_write` and `devstorage.full_control` | The reference page of each method |
+
+**How AWS would fit**, read on its pages the same day: the owner account
+"shares one or more subnets with other accounts (participants) that belong to
+the same organization"; a database "has a private IP address for traffic
+inside the VPC" and the public one is an option. The same shape. Prices were
+not on the pages read.
+
+Not confirmed on the pages read: whether the line "IPv4 addresses while idle"
+of the price list charges only a public address (the private one is IPv4 too;
+the page does not say); whether one subnet serves services of several boxes
+(the page says only "place multiple resources on the same subnet"); whether
+jobs with Direct VPC egress are past the preview stage (an example still
+carries `launch-stage: BETA`); that the smallest machine (`db-f1-micro`)
 accepts a private address (no page says yes or no); that a network, a subnet
 and the range set aside for the vendor are free (no price line exists, and no
 sentence says so); what sharing a network asks of the operator's account in
