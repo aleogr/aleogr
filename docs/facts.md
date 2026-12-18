@@ -918,6 +918,31 @@ free at once; whether `testIamPermissions` on the organization answers for
 | A service of another box reaching the instance | The Cloud Run agent of that box needs Compute Network User on the box of the network (or on the subnet); the subnet is the network's own, in the region of the service; the service names it in `vpcAccess.networkInterfaces`, and only private addresses go that way by default. "Network costs scale to zero just like the service itself" | [Shared VPC with Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc), [VpcAccess](https://docs.cloud.google.com/run/docs/reference/rest/v2/VpcAccess), [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc) |
 | A secret | Carries labels. Free each month, over the whole billing account: 6 active versions and 10,000 readings; then about $0.06 a version a month | [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing), [secrets](https://docs.cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets) |
 
+### The box of an environment: registry, identity and service (part B)
+
+Read on 18 December 2026. Nothing here was tested against the vendor yet.
+
+| Question | What the vendor says | Source |
+|---|---|---|
+| Creating a service | `services.create` of the Cloud Run Admin API v2, with the name in `serviceId` (fewer than 50 characters); it answers with an operation. Labels in the namespaces `run.googleapis.com`, `cloud.googleapis.com`, `serving.knative.dev` and `autoscaling.knative.dev` are rejected | [services.create](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/create), [Service](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services) |
+| When a service is ready | "Once reconciliation is over (and this field is false) ... This state can be found in `terminalCondition.state`": ready is `reconciling` false and the state `CONDITION_SUCCEEDED` | same |
+| Labels and the bill | "Cloud Billing and Cloud Logging only receive labels that are specified in the spec.template.metadata.labels attribute": the labels go on the service and on its template | [Labels](https://docs.cloud.google.com/run/docs/configuring/services/labels) |
+| Closed by default | "Cloud Run enforces this check by default"; a service is public only if the check is turned off or the invoker role is given to `allUsers`. Owners and editors of the box can call it too | [Managing access](https://docs.cloud.google.com/run/docs/securing/managing-access) |
+| Who a service runs as | Without one named, "the project's default service account", which the vendor recommends not using, and which may not exist: the troubleshooting page has the error for "the default Compute Engine service account doesn't exist in the project". So each service is given an identity of its own | [Service identity](https://docs.cloud.google.com/run/docs/securing/service-identity), [Troubleshooting](https://docs.cloud.google.com/run/docs/troubleshooting) |
+| Attaching an identity | Asks `iam.serviceAccounts.actAs` on it; the owner of the box has it | [Service identity](https://docs.cloud.google.com/run/docs/configuring/services/service-identity), [IAM permissions](https://docs.cloud.google.com/iam/docs/roles-permissions/iam) |
+| Creating an identity | `serviceAccounts.create`; the name has 6 to 30 characters, the description up to 256 bytes. "You might need to wait for 60 seconds or more before you use the service account": a call that fails right after is made again. Free; how many a box may hold "varies depending on the project" | [Create service accounts](https://docs.cloud.google.com/iam/docs/service-accounts-create), [IAM quotas](https://docs.cloud.google.com/iam/quotas), [IAM pricing](https://cloud.google.com/iam/pricing) |
+| The placeholder | `us-docker.pkg.dev/cloudrun/container/hello` is the image the vendor's own pages deploy as an example | [Deploying](https://docs.cloud.google.com/run/docs/deploying) |
+| Creating a registry | `repositories.create` with `repositoryId`, the format `DOCKER` and labels; it answers with an operation. Only the scope `cloud-platform`. Empty, it costs nothing: storage is free up to 0.5 GiB, counted across the whole billing account | [repositories.create](https://docs.cloud.google.com/artifact-registry/docs/reference/rest/v1/projects.locations.repositories/create), [Pricing](https://cloud.google.com/artifact-registry/pricing) |
+| The boxes inside a folder | `projects.list` by parent "provides a strongly consistent view"; only active boxes come unless asked otherwise; it accepts the reading scope | [projects.list](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/list) |
+| Asking whether the account may | `organizations.testIamPermissions`: "There are no permissions required for making this API call" | [testIamPermissions](https://docs.cloud.google.com/resource-manager/reference/rest/v3/organizations/testIamPermissions) |
+| How many boxes | "The number of projects any user or service account can create is limited"; no number is published, and boxes waiting to be erased count | [Creating projects](https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects) |
+
+Not confirmed on the pages read, settled by the first creation: the characters
+and the length a registry name accepts; whether `testIamPermissions` answers
+for `resourcemanager.folders.create`; and whether Cloud Run and Artifact
+Registry, called with the operator's access, have to be switched on in the
+console's own box too (both already are, since the console runs there).
+
 ### Copies of a database sent to the bucket
 
 | Fact | What the page says | Source |

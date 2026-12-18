@@ -25,6 +25,8 @@ var one = []*regexp.Regexp{
 	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/(serviceAccounts|roles)/[^/]+$`),
 	regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs/[^/]+$`),
 	regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b/[^/]+$`),
+	regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories/[^/]+$`),
+	regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/services/[^/]+$`),
 }
 
 func isOne(path string) bool {
@@ -59,6 +61,8 @@ var lists = []struct {
 	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances$`), "items"},
 	{regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/networks$`), "items"},
 	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
+	{regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories$`), "repositories"},
+	{regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/services$`), "services"},
 }
 
 // listed answers a list out of what was made. It says whether it answered.
@@ -80,6 +84,19 @@ func (v *Vendor) listed(w http.ResponseWriter, path string) bool {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"projects": found})
 		return true
+	}
+	// The folders right under a place, and the boxes right inside one.
+	for _, kind := range []string{"folders", "projects"} {
+		all := "/cloudresourcemanager.googleapis.com/v3/" + kind
+		if parent, ok := strings.CutPrefix(path, all+"?parent="); ok {
+			for at, thing := range v.Things {
+				if strings.HasPrefix(at, all+"/") && !strings.Contains(at[len(all)+1:], "/") && thing["parent"] == parent {
+					found = append(found, thing)
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{kind: found})
+			return true
+		}
 	}
 	for _, l := range lists {
 		if l.re.MatchString(path) && !strings.Contains(path, "/locations/-/") {
@@ -176,14 +193,29 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(path, ":testIamPermissions"):
 		granted := []string{}
-		if !v.NoShare {
-			granted, _ = toStrings(body["permissions"])
+		asked, _ := toStrings(body["permissions"])
+		for _, p := range asked {
+			if (v.NoShare && strings.HasPrefix(p, "compute.")) || (v.NoFolders && strings.Contains(p, ".folders.")) {
+				continue
+			}
+			granted = append(granted, p)
 		}
 		json.NewEncoder(w).Encode(map[string]any{"permissions": granted})
 	case path == "/cloudresourcemanager.googleapis.com/v3/projects":
 		v.next++
 		body["name"], body["state"] = "projects/"+strconv.Itoa(700000+v.next), "ACTIVE"
 		make(path+"/"+name("projectId"), body)
+	case path == "/cloudresourcemanager.googleapis.com/v3/folders":
+		v.next++
+		id := strconv.Itoa(800000 + v.next)
+		body["name"], body["state"] = "folders/"+id, "ACTIVE"
+		make(path+"/"+id, body)
+	case strings.HasSuffix(path, "/repositories") && strings.HasPrefix(path, "/artifactregistry."),
+		strings.HasSuffix(path, "/services") && strings.HasPrefix(path, "/run."):
+		id := r.URL.Query().Get("repositoryId") + r.URL.Query().Get("serviceId")
+		body["name"] = strings.SplitN(path, "/", 4)[3] + "/" + id
+		body["terminalCondition"] = map[string]any{"state": "CONDITION_SUCCEEDED"}
+		make(path+"/"+id, body)
 	case strings.HasSuffix(path, "/billingInfo") && r.Method == http.MethodPut:
 		body["billingEnabled"] = true
 		v.Things[path] = body

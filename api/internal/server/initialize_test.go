@@ -1,0 +1,188 @@
+package server
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/aleogr/aleogr/api/internal/cloud"
+	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
+)
+
+const (
+	padariaBox     = "aleogr-dev-padaria-a4d2"
+	padariaRun     = "/run.googleapis.com/v2/projects/" + padariaBox + "/locations/us-central1/services/"
+	initializeBody = `{"kind":"initialize environment","input":{"owner":"operator","name":"padaria","project":"padaria",` +
+		`"environment":"dev","region":"us-central1","suffix":"a4d2","services":["web","api","worker"]}}`
+)
+
+// initializer is a console with the project padaria in its repository and
+// a cloud that answers the calls that change something.
+func initializer(t *testing.T) *hosted {
+	h := cloudWriter(t)
+	h.writer.Writes, h.writer.Mirror = true, h.vendor
+	h.connect()
+	h.raiseForTask()
+	if done := h.startNew(newProjectBody(t, "padaria", "padaria", nil)); done.State != "done" {
+		t.Fatalf("the wizard: %+v", done)
+	}
+	return h
+}
+
+func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
+	h := newHosted(t)
+	code, body := h.send("POST", TasksPath+"/plan", initializeBody)
+	var plan struct {
+		Name, Project, Environment, Cost string
+		Before                           []struct{ What, Where, Cost string }
+		Steps                            []string
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
+		t.Fatalf("plan: %d %s", code, body)
+	}
+	if plan.Name != "Initialize dev" || plan.Project != "padaria" || plan.Environment != "dev" || plan.Cost != "No cost" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	// The folder, the box, the registry and one line per service, sorted.
+	if len(plan.Before) != 6 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 10 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	for _, line := range plan.Before {
+		if line.Cost != "" {
+			t.Errorf("a line with a cost: %+v", line)
+		}
+	}
+	if len(h.cloud.Writes) != 0 {
+		t.Fatal("laying the task out touched the vendor")
+	}
+	for _, bad := range []string{
+		strings.Replace(initializeBody, `"a4d2"`, `"A4D2"`, 1),
+		strings.Replace(initializeBody, `"dev"`, `"dev-2"`, 1),
+		strings.Replace(initializeBody, `"us-central1"`, `"us central"`, 1),
+		strings.Replace(initializeBody, `"worker"`, `"api"`, 1),
+	} {
+		if code, body := h.send("POST", TasksPath+"/plan", bad); code == 200 {
+			t.Errorf("accepted %s: %s", bad, body)
+		}
+	}
+}
+
+func TestAnEnvironmentIsInitializedAndReadBack(t *testing.T) {
+	h := initializer(t)
+	h.cloud.Slow = 1
+	done := h.startTask(initializeBody)
+	if done.State != "done" || done.Project != "padaria" {
+		t.Fatalf("the task: %+v", done)
+	}
+	// The folder sits right under the organization, named after the project.
+	var folder string
+	for at, thing := range h.cloud.Things {
+		if strings.HasPrefix(at, crmPath+"folders/") {
+			if thing["parent"] != "organizations/1" || thing["displayName"] != "padaria" || folder != "" {
+				t.Fatalf("the folder: %v", thing)
+			}
+			folder = thing["name"].(string)
+		}
+	}
+	box := h.cloud.Made(crmPath + "projects/" + padariaBox)
+	if folder == "" || box == nil || box["parent"] != folder {
+		t.Fatalf("the box sits in the folder of the project: %v in %q", box, folder)
+	}
+	labels := box["labels"].(map[string]any)
+	if labels[cloud.LabelManaged] != "true" || labels[cloud.LabelProject] != "padaria" || labels[cloud.LabelEnvironment] != "dev" {
+		t.Fatalf("the labels of the box: %v", labels)
+	}
+	if paid := h.cloud.Made("/cloudbilling.googleapis.com/v1/projects/" + padariaBox + "/billingInfo"); paid["billingAccountName"] != "billingAccounts/000000-AAAAAA-111111" {
+		t.Fatalf("who pays: %v", paid)
+	}
+	if h.cloud.Made("/artifactregistry.googleapis.com/v1/projects/" + padariaBox + "/locations/us-central1/repositories/padaria")["format"] != "DOCKER" {
+		t.Fatal("the image registry was not made")
+	}
+	for _, name := range []string{"web", "api", "worker"} {
+		service := h.cloud.Made(padariaRun + "padaria-" + name)
+		if service == nil {
+			t.Fatalf("the service %s was not made", name)
+		}
+		template := service["template"].(map[string]any)
+		image := template["containers"].([]any)[0].(map[string]any)["image"]
+		if image != gcp.Placeholder || template["serviceAccount"] != "padaria-"+name+"@"+padariaBox+".iam.gserviceaccount.com" {
+			t.Errorf("the service %s: %v", name, template)
+		}
+		// Closed: nothing turns the check of who calls off, and nobody was let in.
+		if service["invokerIamDisabled"] != nil || h.cloud.Made(padariaRun+"padaria-"+name+":policy") != nil {
+			t.Errorf("the service %s is not closed: %v", name, service)
+		}
+		if service["labels"].(map[string]any)[cloud.LabelComponent] != name {
+			t.Errorf("the labels of %s: %v", name, service["labels"])
+		}
+	}
+	last := done.Steps[len(done.Steps)-1]
+	if len(last.Made) != 1 || last.Made[0].Link != "/console/projects/padaria/dev" {
+		t.Fatalf("the last step: %+v", last)
+	}
+
+	// A second environment of the project lands in the same folder.
+	uat := strings.NewReplacer(`"dev"`, `"uat"`, `"a4d2"`, `"b5e3"`).Replace(initializeBody)
+	if again := h.startTask(uat); again.State != "done" {
+		t.Fatalf("the second environment: %+v", again)
+	}
+	folders := 0
+	for at := range h.cloud.Things {
+		if strings.HasPrefix(at, crmPath+"folders/") {
+			folders++
+		}
+	}
+	if second := h.cloud.Made(crmPath + "projects/aleogr-uat-padaria-b5e3"); folders != 1 || second == nil || second["parent"] != folder {
+		t.Fatalf("%d folders; the second box: %v", folders, second)
+	}
+
+	// The same environment again, under another name, is refused before anything is made.
+	before := len(h.cloud.Writes)
+	twice := h.startTask(strings.Replace(initializeBody, `"a4d2"`, `"zzzz"`, 1))
+	if twice.State != "stopped" || !strings.Contains(twice.Steps[1].Detail, "already in the cloud") {
+		t.Fatalf("the same environment twice: %+v", twice)
+	}
+	if len(h.cloud.Writes) != before {
+		t.Errorf("the refused task changed something: %v", h.cloud.Writes[before:])
+	}
+}
+
+func TestWithoutTheRoleNoFolderIsCreatedAndTheTaskSaysHow(t *testing.T) {
+	h := initializer(t)
+	h.cloud.NoFolders = true
+	before := len(h.cloud.Writes)
+	done := h.startTask(initializeBody)
+	if done.State != "stopped" || !strings.Contains(done.Steps[1].Detail, `"Folder Creator"`) {
+		t.Fatalf("the task: %+v", done)
+	}
+	for _, w := range h.cloud.Writes[before:] {
+		if !strings.HasSuffix(w, ":testIamPermissions") {
+			t.Errorf("something was changed: %s", w)
+		}
+	}
+}
+
+func TestAFolderWithABoxMadeOutsideStopsTheTask(t *testing.T) {
+	h := initializer(t)
+	h.cloud.Put(crmPath+"folders/77", map[string]any{"name": "folders/77", "displayName": "padaria", "parent": "organizations/1", "state": "ACTIVE"})
+	h.cloud.Put(crmPath+"projects/someone-else", map[string]any{"projectId": "someone-else", "name": "projects/9", "parent": "folders/77", "state": "ACTIVE"})
+	done := h.startTask(initializeBody)
+	if done.State != "stopped" || !strings.Contains(done.Steps[1].Detail, "someone-else") {
+		t.Fatalf("the task: %+v", done)
+	}
+	if h.cloud.Made(crmPath+"projects/"+padariaBox) != nil {
+		t.Fatal("a box was made in a folder that is not the console's")
+	}
+}
+
+func TestAProjectFileThatChangedStopsBeforeAnythingIsMade(t *testing.T) {
+	h := initializer(t)
+	before := len(h.cloud.Writes)
+	done := h.startTask(strings.Replace(initializeBody, `,"worker"`, ``, 1))
+	if done.State != "stopped" || !strings.Contains(done.Steps[0].Detail, "changed since this was shown") {
+		t.Fatalf("the task: %+v", done)
+	}
+	if len(h.cloud.Writes) != before {
+		t.Errorf("something was changed: %v", h.cloud.Writes[before:])
+	}
+}

@@ -336,6 +336,7 @@ there, which is why they are a declared ability.
 
 | Asked | Needs | Comes back |
 |---|---|---|
+| Create the place of a project | The project, and where in the hierarchy its place sits | The place: where the boxes of the environments of that project are created (decision 63) |
 | Create a box | Its name, its labels, where it sits in the hierarchy, and who pays | The box, ready to receive the kinds of resource the task will make |
 | Create or change a service | Box, name, region, labels, the image and its version, variables, references to secrets, whether it is open or closed, and the private network it plugs into, if any | The service |
 | Create or change a job | The same, without address | The job |
@@ -354,6 +355,24 @@ there, which is why they are a declared ability.
 | Create a database and its user in an instance | Instance, names | The database; the password goes straight into a secret of the environment's box |
 | Create a spending alert | Box, amount | The alert |
 
+- **The place of a project (`gcp`)** is a folder right under the
+  organization, named after the project. The vendor keeps neither labels nor
+  a description on a folder ([facts.md](facts.md)): it is recognized by its
+  name, by where it sits and by the labelled boxes inside it. A folder of
+  that name holding a box the console did not make for that project was made
+  outside, and stops the task. Creating a folder needs a role the owner of
+  the organization does not have by default: as for sharing a network, the
+  operator gives it by hand, once, and a task that needs it says so before
+  it creates anything. In AWS the place is an organizational unit.
+- **A service runs as an identity of its own (`gcp`)**, named after the
+  service and created with it, which may do nothing until a part of the
+  environment gives it something (a secret, the database). The vendor's
+  default identity, shared by every service of a box, is never used. The
+  identity carries the mark in its description.
+- **A placeholder first (`gcp`)**: a service is created running the vendor's
+  own sample image, closed, until the project publishes its first version
+  (decision 64). A service that is already there is left running what it
+  runs: putting a version to run is another call.
 - **A static site** (decision 57) is asked as a static site. `gcp` has no free
   place of its own for one, so its representative makes a small service that
   only hands out the files, and answers "service" with the vendor's kind
