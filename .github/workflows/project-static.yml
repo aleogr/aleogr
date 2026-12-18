@@ -1,0 +1,48 @@
+name: Project component that is a static site
+
+# Called by the repository of a project, once per component that is a static
+# site (docs/automation.md). The site is the files under public/, handed out
+# by a small server in an image (decision 61). It publishes nothing and holds
+# no secret.
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: The folder of the component, from the root of the repository.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DIR: ${{ inputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The site has a first page
+        run: |
+          case "$DIR" in
+            ""|/*|*..*) echo "::error::The folder of a component is a path inside the repository."; exit 1 ;;
+          esac
+          test -f "$DIR/public/index.html" || { echo "::error::No public/index.html in $DIR."; exit 1; }
+          test -f "$DIR/Dockerfile" || { echo "::error::No Dockerfile in $DIR."; exit 1; }
+      - name: Build the image
+        run: |
+          docker build -t component "$DIR"
+          user="$(docker inspect -f '{{.Config.User}}' component)"
+          test -n "$user" && test "$user" != "root" && test "$user" != "0" || { echo "::error::The image runs as root."; exit 1; }
+      - name: The site answers
+        run: |
+          docker run -d --name component -p 8080:8080 component
+          for i in $(seq 1 20); do
+            curl -fsS -o /dev/null http://localhost:8080/ && exit 0
+            sleep 1
+          done
+          echo "::error::The site did not answer."
+          docker logs component
+          exit 1

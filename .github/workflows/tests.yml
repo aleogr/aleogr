@@ -95,3 +95,25 @@ jobs:
       - name: Show the service log on failure
         if: failure()
         run: docker logs console
+
+  # The pieces the projects use (docs/automation.md), run on the example
+  # components of .github/testdata, which are the files a new component
+  # starts with.
+  project-service:
+    name: project pieces (service)
+    uses: ./.github/workflows/project-go.yml
+    with:
+      path: .github/testdata/service
+
+  project-job:
+    name: project pieces (job)
+    uses: ./.github/workflows/project-go.yml
+    with:
+      path: .github/testdata/job
+      kind: job
+
+  project-static:
+    name: project pieces (static site)
+    uses: ./.github/workflows/project-static.yml
+    with:
+      path: .github/testdata/static
