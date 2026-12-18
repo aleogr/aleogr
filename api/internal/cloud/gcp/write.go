@@ -3,6 +3,7 @@ package gcp
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -23,16 +24,20 @@ import (
 // ready: when it is not, the same call is made again later.
 
 const (
-	hostBilling     = "cloudbilling.googleapis.com"
-	hostServices    = "serviceusage.googleapis.com"
-	hostCompute     = "compute.googleapis.com"
-	hostNetworking  = "servicenetworking.googleapis.com"
-	hostIAM         = "iam.googleapis.com"
-	hostBudgets     = "billingbudgets.googleapis.com"
-	peeringService  = "services/servicenetworking.googleapis.com"
-	stopRole        = "aleogrSharedStop"
-	stopScope       = scopePrefix + "sqlservice.admin"
-	sharePermission = "compute.organizations.enableXpnHost"
+	hostBilling      = "cloudbilling.googleapis.com"
+	hostServices     = "serviceusage.googleapis.com"
+	hostCompute      = "compute.googleapis.com"
+	hostNetworking   = "servicenetworking.googleapis.com"
+	hostIAM          = "iam.googleapis.com"
+	hostBudgets      = "billingbudgets.googleapis.com"
+	peeringService   = "services/servicenetworking.googleapis.com"
+	stopRole         = "aleogrSharedStop"
+	stopScope        = scopePrefix + "sqlservice.admin"
+	sharePermission  = "compute.organizations.enableXpnHost"
+	folderPermission = "resourcemanager.folders.create"
+	// Placeholder is the vendor's own sample image: what a service runs
+	// until the project publishes its first version (docs/facts.md).
+	Placeholder = "us-docker.pkg.dev/cloudrun/container/hello"
 )
 
 // Place is where a box sits at the vendor and who pays for it.
@@ -99,20 +104,80 @@ func (g *GCP) Place(ctx context.Context, access family.Access, box string) (Plac
 // the organization. The owner of an organization may not by default
 // (docs/facts.md): the role is given by hand.
 func (g *GCP) MayShare(ctx context.Context, access family.Access, organization string) (bool, error) {
+	return g.may(ctx, access, organization, sharePermission)
+}
+
+// MayMakeFolders tells whether the access may create a folder right under
+// the organization. Its owner may not by default either (docs/facts.md).
+func (g *GCP) MayMakeFolders(ctx context.Context, access family.Access, organization string) (bool, error) {
+	return g.may(ctx, access, organization, folderPermission)
+}
+
+func (g *GCP) may(ctx context.Context, access family.Access, organization, permission string) (bool, error) {
 	var answer struct {
 		Permissions []string `json:"permissions"`
 	}
 	_, err := g.call(ctx, access.Token, http.MethodPost, g.at(hostProjects)+"/v3/"+organization+":testIamPermissions",
-		map[string]any{"permissions": []string{sharePermission}}, &answer)
+		map[string]any{"permissions": []string{permission}}, &answer)
 	if err != nil {
 		return false, err
 	}
 	for _, p := range answer.Permissions {
-		if p == sharePermission {
+		if p == permission {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// Folder finds the folder of a project (decision 63) right under parent:
+// "folders/2", or nothing when there is none. The vendor keeps neither
+// labels nor a description on a folder: it is known by its name, where it
+// sits and the boxes inside it. One that holds a box the console did not
+// make for that project was made outside.
+func (g *GCP) Folder(ctx context.Context, access family.Access, parent, project string) (string, error) {
+	folders, _, err := g.list(ctx, access.Token, g.at(hostProjects)+"/v3/folders", "folders", "parent", parent)
+	if err != nil {
+		return "", err
+	}
+	for _, raw := range folders {
+		var f struct {
+			Name    string `json:"name"`
+			Display string `json:"displayName"`
+			State   string `json:"state"`
+		}
+		if json.Unmarshal(raw, &f) != nil || f.Display != project || f.State != "ACTIVE" {
+			continue
+		}
+		boxes, _, err := g.list(ctx, access.Token, g.at(hostProjects)+"/v3/projects", "projects", "parent", f.Name)
+		if err != nil {
+			return "", err
+		}
+		for _, raw := range boxes {
+			var b struct {
+				ID     string            `json:"projectId"`
+				State  string            `json:"state"`
+				Labels map[string]string `json:"labels"`
+			}
+			if json.Unmarshal(raw, &b) == nil && b.State == "ACTIVE" && (!cloud.Managed(b.Labels) || b.Labels[cloud.LabelProject] != project) {
+				return "", &family.Error{Kind: family.MadeOutside,
+					Detail: "the folder " + project + " already exists and holds the box " + b.ID + ", which the console did not make for this project"}
+			}
+		}
+		return f.Name, nil
+	}
+	return "", nil
+}
+
+// EnsureFolder creates the folder of a project right under parent and
+// answers it once it is there. asked: this task already asked for it.
+func (g *GCP) EnsureFolder(ctx context.Context, access family.Access, parent, project string, asked bool) (folder string, askedNow bool, err error) {
+	if folder, err = g.Folder(ctx, access, parent, project); err != nil || folder != "" || asked {
+		return folder, false, err
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, g.at(hostProjects)+"/v3/folders",
+		map[string]any{"parent": parent, "displayName": project}, nil)
+	return "", err == nil, err
 }
 
 // NewBox is a box to create.
@@ -543,10 +608,104 @@ func (g *GCP) EnsureAlert(ctx context.Context, access family.Access, a Alert) (b
 	return false, err
 }
 
+// Registry is where the images of an environment are kept.
+type Registry struct {
+	Box, Name string
+	Region    string
+	Labels    map[string]string
+}
+
+// EnsureRegistry creates the image registry.
+func (g *GCP) EnsureRegistry(ctx context.Context, access family.Access, r Registry) (bool, error) {
+	all := g.at(hostRegistry) + "/v1/projects/" + url.PathEscape(r.Box) + "/locations/" + url.PathEscape(r.Region) + "/repositories"
+	var said struct {
+		Labels map[string]string `json:"labels"`
+	}
+	_, err := g.get(ctx, access.Token, all+"/"+url.PathEscape(r.Name), &said)
+	switch {
+	case err == nil && cloud.Managed(said.Labels):
+		return true, nil
+	case err == nil:
+		return false, madeOutside("the image registry " + r.Name)
+	case !missing(err):
+		return false, err
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?repositoryId="+url.QueryEscape(r.Name), map[string]any{
+		"format": "DOCKER", "labels": r.Labels, "description": "The images of this environment"}, nil)
+	return false, waiting(err)
+}
+
+// Program is a service to create: closed, never kept awake, running as an
+// identity of its own that may do nothing yet.
+type Program struct {
+	Box, Name string
+	Region    string
+	Image     string
+	Labels    map[string]string
+}
+
+// EnsureService creates the identity a service runs as, then the service,
+// closed. One that is there with the mark is left as it is, whatever
+// version it runs: putting a version to run is another call.
+func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program) (bool, error) {
+	mark := cloud.Mark(p.Labels)
+	email := p.Name + "@" + p.Box + ".iam.gserviceaccount.com"
+	accounts := g.at(hostIAM) + "/v1/projects/" + url.PathEscape(p.Box) + "/serviceAccounts"
+	there, err := g.described(ctx, access.Token, accounts+"/"+url.PathEscape(email), mark, "the account "+email)
+	if err != nil {
+		return false, err
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, accounts, map[string]any{"accountId": p.Name,
+			"serviceAccount": map[string]any{"displayName": "Runs the service " + p.Name, "description": mark}}, nil)
+		return false, waiting(err)
+	}
+	all := g.at(hostRun) + "/v2/projects/" + url.PathEscape(p.Box) + "/locations/" + url.PathEscape(p.Region) + "/services"
+	var said struct {
+		Labels   map[string]string `json:"labels"`
+		Terminal condition         `json:"terminalCondition"`
+	}
+	_, err = g.get(ctx, access.Token, all+"/"+url.PathEscape(p.Name), &said)
+	switch {
+	case err == nil && !cloud.Managed(said.Labels):
+		return false, madeOutside("the service " + p.Name)
+	case err == nil && said.Terminal.State == "CONDITION_FAILED":
+		return false, &family.Error{Kind: family.Refused, Detail: "the service " + p.Name + " did not come up: " + said.Terminal.Message}
+	case err == nil:
+		return said.Terminal.State == "CONDITION_SUCCEEDED", nil
+	case !missing(err):
+		return false, err
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?serviceId="+url.QueryEscape(p.Name), map[string]any{
+		"labels": p.Labels, "ingress": "INGRESS_TRAFFIC_ALL",
+		"template": map[string]any{"serviceAccount": email, "containers": []any{map[string]any{"image": p.Image}}},
+	}, nil)
+	return false, justMade(err)
+}
+
+// justMade turns the vendor not knowing yet an account that was created a
+// moment ago into no error: the call is made again later.
+func justMade(err error) error {
+	var said *family.Error
+	if errors.As(err, &said) && strings.Contains(said.Detail, "gserviceaccount.com") &&
+		(strings.Contains(said.Detail, "does not exist") || strings.Contains(said.Detail, "not found")) {
+		return nil
+	}
+	return waiting(err)
+}
+
 // Services names, sorted, the services of the vendor the shared platform
 // needs switched on in its box.
 func Services() []string {
 	all := []string{hostCompute, hostNetworking, hostSQL, hostScheduler, hostStorage, hostIAM, hostBudgets, hostBilling}
+	sort.Strings(all)
+	return all
+}
+
+// EnvironmentServices names, sorted, the services of the vendor the box
+// of an environment needs switched on to hold its registry and services.
+func EnvironmentServices() []string {
+	all := []string{hostRun, hostRegistry, hostIAM}
 	sort.Strings(all)
 	return all
 }

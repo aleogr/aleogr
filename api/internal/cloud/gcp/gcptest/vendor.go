@@ -76,15 +76,16 @@ type Vendor struct {
 
 	// The writing side (write.go). CanWrite: calls that change something
 	// are answered instead of failing the test.
-	CanWrite bool
-	Things   map[string]map[string]any // what was made, by the path it is read at
-	pending  map[string]int
-	Slow     int             // how many readings a new thing is "being made" for
-	Writes   []string        // every call that changed something: "POST /path"
-	Refuse   map[string]int  // "POST /path" -> the status it is refused with
-	Enabled  map[string]bool // "box service" -> switched on
-	Hosts    map[string]bool // boxes whose networks may be shared
-	NoShare  bool            // the account may not share a network
+	CanWrite  bool
+	Things    map[string]map[string]any // what was made, by the path it is read at
+	pending   map[string]int
+	Slow      int             // how many readings a new thing is "being made" for
+	Writes    []string        // every call that changed something: "POST /path"
+	Refuse    map[string]int  // "POST /path" -> the status it is refused with
+	Enabled   map[string]bool // "box service" -> switched on
+	Hosts     map[string]bool // boxes whose networks may be shared
+	NoShare   bool            // the account may not share a network
+	NoFolders bool            // the account may not create a folder
 }
 
 // BillingProject and BillingTable are where the fake's export is.
@@ -279,6 +280,9 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 		at := path
 		if n := r.URL.Query().Get("network"); n != "" {
 			at += "?network=" + n
+		}
+		if p := r.URL.Query().Get("parent"); p != "" && strings.HasPrefix(path, "/cloudresourcemanager.") {
+			at += "?parent=" + p
 		}
 		if v.readThing(w, at) {
 			return
