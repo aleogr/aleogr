@@ -169,3 +169,24 @@
 .environment-named {
   border-top: 1px solid var(--md-outline-variant);
 }
+
+/* What "Initialize" creates, with its button, on an environment that is
+   not in the cloud. */
+.environment-initialize {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 20px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  margin: 4px 0 20px;
+}
+
+.environment-initialize p {
+  margin: 0;
+  flex: 1 1 320px;
+  font-size: 14px;
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -280,4 +281,36 @@ func (c *connections) initializeTask() task.Kind {
 			}))
 		return plan, nil
 	}}
+}
+
+// InitializeReadyPath tells, before an environment is initialized, what
+// only the operator can settle: whether the account may create the folder
+// of the project, when it is not there yet.
+const InitializeReadyPath = "/api/initialize/ready"
+
+// initializeReady only reads. When the vendor does not say, the answer is
+// "unknown" and the task finds out in its second step, before it makes
+// anything.
+func (c *connections) initializeReady(w http.ResponseWriter, r *http.Request) {
+	access, err := c.gcp.use(w, r)
+	if err != nil {
+		c.gcp.refuse(w, r, err)
+		return
+	}
+	answer := map[string]any{"folder": "unknown", "readAt": c.Now().UTC()}
+	project := r.URL.Query().Get("project")
+	if c.OwnBox != nil && shortName.MatchString(project) {
+		if own, err := c.OwnBox(r.Context()); err == nil {
+			if place, err := c.GCP.Above(r.Context(), access, own); err == nil && place.Organization != "" {
+				if folder, err := c.GCP.Folder(r.Context(), access, place.Organization, project); err == nil && folder != "" {
+					answer["folder"] = "yes"
+				} else if err == nil {
+					if may, err := c.GCP.MayMakeFolders(r.Context(), access, place.Organization); err == nil {
+						answer["folder"] = map[bool]string{true: "yes", false: "no"}[may]
+					}
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }

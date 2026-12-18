@@ -15,10 +15,12 @@ import {
   type ProjectsAnswer,
 } from "./Overview";
 import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
+import { initializePath } from "./Initialize";
 import { resourcePath } from "./Resource";
 import { saidOf } from "./said";
 import "./signs.css";
 import "./environment.css";
+import "./automation.css";
 
 const PLATFORM = "shared";
 const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
@@ -319,7 +321,19 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
         </section>
       )}
 
-      {cloud.state === "read" && !inCloud && <p className="environment-note">{t("environment.absent")}</p>}
+      {cloud.state === "read" && !inCloud && (
+        <>
+          <p className="environment-note">{t("environment.absent")}</p>
+          {said && project !== PLATFORM && (
+            <div className="environment-initialize">
+              <p>{t("environment.initialize.about")}</p>
+              <a className="automation-button" href={initializePath(project, environment)}>
+                {t("environment.initialize")}
+              </a>
+            </div>
+          )}
+        </>
+      )}
 
       {inCloud && (
         <>
