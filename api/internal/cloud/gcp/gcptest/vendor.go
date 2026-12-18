@@ -73,6 +73,18 @@ type Vendor struct {
 	CostsSlow bool
 	// Questions holds every question asked of the export, as it came.
 	Questions []map[string]any
+
+	// The writing side (write.go). CanWrite: calls that change something
+	// are answered instead of failing the test.
+	CanWrite bool
+	Things   map[string]map[string]any // what was made, by the path it is read at
+	pending  map[string]int
+	Slow     int             // how many readings a new thing is "being made" for
+	Writes   []string        // every call that changed something: "POST /path"
+	Refuse   map[string]int  // "POST /path" -> the status it is refused with
+	Enabled  map[string]bool // "box service" -> switched on
+	Hosts    map[string]bool // boxes whose networks may be shared
+	NoShare  bool            // the account may not share a network
 }
 
 // BillingProject and BillingTable are where the fake's export is.
@@ -94,7 +106,8 @@ type Usage struct {
 func New(t *testing.T) *Vendor {
 	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{}, scopeOf: map[string]string{},
 		Wildcard: map[string]bool{}, Regions: []string{"us-central1", "southamerica-east1"},
-		Data: map[string]any{}, Off: map[string]bool{}, Denied: map[string]bool{}, Calls: map[string]int{}}
+		Data: map[string]any{}, Off: map[string]bool{}, Denied: map[string]bool{}, Calls: map[string]int{},
+		Things: map[string]map[string]any{}, pending: map[string]int{}, Refuse: map[string]int{}, Enabled: map[string]bool{}, Hosts: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /accounts.google.com/o/oauth2/v2/auth", v.authorize)
 	mux.HandleFunc("POST /oauth2.googleapis.com/token", v.token)
@@ -226,7 +239,7 @@ func refuse(w http.ResponseWriter, status int, message, reason string) {
 func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && !v.CanWrite {
 		v.T.Errorf("the console may only read: it called %s %s", r.Method, r.URL.Path)
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
@@ -258,6 +271,19 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		v.write(w, r)
+		return
+	}
+	if v.CanWrite {
+		at := path
+		if n := r.URL.Query().Get("network"); n != "" {
+			at += "?network=" + n
+		}
+		if v.readThing(w, at) {
+			return
+		}
+	}
 	key := path
 	if page := r.URL.Query().Get("pageToken"); page != "" {
 		key += "?pageToken=" + page
