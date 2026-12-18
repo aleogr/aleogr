@@ -1,0 +1,542 @@
+package gcp
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/aleogr/aleogr/api/internal/cloud"
+	"github.com/aleogr/aleogr/api/internal/family"
+)
+
+// What creates and changes (docs/families.md, "Cloud family, writing").
+//
+// Every function here is safe to repeat. Each one looks first: what is
+// there with the mark of the console is left as it is, what is there
+// without it stops the call (made outside), and what is missing is asked
+// for. The vendor takes its time, so each answers whether the thing is
+// ready: when it is not, the same call is made again later.
+
+const (
+	hostBilling     = "cloudbilling.googleapis.com"
+	hostServices    = "serviceusage.googleapis.com"
+	hostCompute     = "compute.googleapis.com"
+	hostNetworking  = "servicenetworking.googleapis.com"
+	hostIAM         = "iam.googleapis.com"
+	hostBudgets     = "billingbudgets.googleapis.com"
+	peeringService  = "services/servicenetworking.googleapis.com"
+	stopRole        = "aleogrSharedStop"
+	stopScope       = scopePrefix + "sqlservice.admin"
+	sharePermission = "compute.organizations.enableXpnHost"
+)
+
+// Place is where a box sits at the vendor and who pays for it.
+type Place struct {
+	Parent       string // "organizations/1" or "folders/2"
+	Organization string // "organizations/1"; empty when the box has none above it
+	Payer        string // "billingAccounts/…"; empty when nobody pays
+	Number       string // the vendor's number of the box
+}
+
+func madeOutside(what string) error {
+	return &family.Error{Kind: family.MadeOutside, Detail: what + " already exists and does not carry the mark of the console"}
+}
+
+func missing(err error) bool { return family.KindOf(err) == family.NotFound }
+
+// Place reads where a box sits and who pays for it.
+func (g *GCP) Place(ctx context.Context, access family.Access, box string) (Place, error) {
+	var p struct {
+		Name   string `json:"name"`
+		Parent string `json:"parent"`
+	}
+	if _, err := g.get(ctx, access.Token, g.at(hostProjects)+"/v3/projects/"+url.PathEscape(box), &p); err != nil {
+		return Place{}, err
+	}
+	place := Place{Parent: p.Parent, Number: strings.TrimPrefix(p.Name, "projects/")}
+	above := p.Parent
+	for n := 0; n < 12 && strings.HasPrefix(above, "folders/"); n++ {
+		var f struct {
+			Parent string `json:"parent"`
+		}
+		if _, err := g.get(ctx, access.Token, g.at(hostProjects)+"/v3/"+above, &f); err != nil {
+			return Place{}, err
+		}
+		above = f.Parent
+	}
+	if strings.HasPrefix(above, "organizations/") {
+		place.Organization = above
+	}
+	var b struct {
+		Account string `json:"billingAccountName"`
+		Enabled bool   `json:"billingEnabled"`
+	}
+	if _, err := g.get(ctx, access.Token, g.at(hostBilling)+"/v1/projects/"+url.PathEscape(box)+"/billingInfo", &b); err != nil {
+		return Place{}, err
+	}
+	if b.Enabled {
+		place.Payer = b.Account
+	}
+	return place, nil
+}
+
+// MayShare tells whether the access may share a network between boxes of
+// the organization. The owner of an organization may not by default
+// (docs/facts.md): the role is given by hand.
+func (g *GCP) MayShare(ctx context.Context, access family.Access, organization string) (bool, error) {
+	var answer struct {
+		Permissions []string `json:"permissions"`
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPost, g.at(hostProjects)+"/v3/"+organization+":testIamPermissions",
+		map[string]any{"permissions": []string{sharePermission}}, &answer)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range answer.Permissions {
+		if p == sharePermission {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// NewBox is a box to create.
+type NewBox struct {
+	ID, Name string
+	Parent   string // where it sits
+	Payer    string // who pays
+	Labels   map[string]string
+}
+
+// EnsureBox creates a box and ties it to who pays. It answers the
+// vendor's number of the box once it is there. asked: this task already
+// asked for it, and the vendor may still be making it. The answer says
+// whether it was asked for now.
+func (g *GCP) EnsureBox(ctx context.Context, access family.Access, b NewBox, asked bool) (number string, ready, askedNow bool, err error) {
+	address := g.at(hostProjects) + "/v3/projects/" + url.PathEscape(b.ID)
+	var p struct {
+		Name   string            `json:"name"`
+		State  string            `json:"state"`
+		Labels map[string]string `json:"labels"`
+	}
+	_, err = g.get(ctx, access.Token, address, &p)
+	// The vendor answers "refused" for a box that does not exist, too.
+	if missing(err) || family.KindOf(err) == family.Refused {
+		if asked {
+			return "", false, false, nil
+		}
+		status, err := g.call(ctx, access.Token, http.MethodPost, g.at(hostProjects)+"/v3/projects",
+			map[string]any{"projectId": b.ID, "displayName": b.Name, "parent": b.Parent, "labels": b.Labels}, nil)
+		if status == http.StatusConflict {
+			return "", false, false, &family.Error{Kind: family.MadeOutside,
+				Detail: "the name " + b.ID + " is taken at the vendor by a box the access does not see"}
+		}
+		return "", false, err == nil, err
+	}
+	if err != nil {
+		return "", false, false, err
+	}
+	switch {
+	case !cloud.Managed(p.Labels) || p.Labels[cloud.LabelProject] != b.Labels[cloud.LabelProject]:
+		return "", false, false, madeOutside("the box " + b.ID)
+	case p.State != "ACTIVE":
+		return "", false, false, &family.Error{Kind: family.Refused, Detail: "the box " + b.ID + " is " + p.State + " at the vendor"}
+	}
+	billing := g.at(hostBilling) + "/v1/projects/" + url.PathEscape(b.ID) + "/billingInfo"
+	var paid struct {
+		Account string `json:"billingAccountName"`
+		Enabled bool   `json:"billingEnabled"`
+	}
+	if _, err := g.get(ctx, access.Token, billing, &paid); err != nil {
+		return "", false, false, err
+	}
+	if !paid.Enabled || paid.Account != b.Payer {
+		if _, err := g.call(ctx, access.Token, http.MethodPut, billing, map[string]any{"billingAccountName": b.Payer}, nil); err != nil {
+			return "", false, false, err
+		}
+	}
+	return strings.TrimPrefix(p.Name, "projects/"), true, false, nil
+}
+
+// EnsureServices switches on, in a box, the services of the vendor a task
+// is about to use.
+func (g *GCP) EnsureServices(ctx context.Context, access family.Access, box string, services []string) (bool, error) {
+	base := g.at(hostServices) + "/v1/projects/" + url.PathEscape(box) + "/services"
+	var off []string
+	for _, name := range services {
+		var s struct {
+			State string `json:"state"`
+		}
+		if _, err := g.get(ctx, access.Token, base+"/"+name, &s); err != nil {
+			return false, err
+		}
+		if s.State != "ENABLED" {
+			off = append(off, name)
+		}
+	}
+	if len(off) == 0 {
+		return true, nil
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPost, base+":batchEnable", map[string]any{"serviceIds": off}, nil)
+	return false, err
+}
+
+// Network is a private network with one place where programs plug in.
+type Network struct {
+	Box, Name string
+	Region    string
+	Range     string // of the place where programs plug in, as "10.8.0.0/24"
+	Mark      string // goes in the description: the vendor keeps no labels here
+}
+
+func (g *GCP) compute(box string) string {
+	return g.at(hostCompute) + "/compute/v1/projects/" + url.PathEscape(box)
+}
+
+// described reads the description of something at address. It answers
+// whether it is there.
+func (g *GCP) described(ctx context.Context, token, address, mark, what string) (bool, error) {
+	var d struct {
+		Description string `json:"description"`
+	}
+	if _, err := g.get(ctx, token, address, &d); err != nil {
+		if missing(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	if !strings.HasPrefix(d.Description, mark) {
+		return false, madeOutside(what)
+	}
+	return true, nil
+}
+
+// EnsureNetwork creates the network and its place in one region.
+func (g *GCP) EnsureNetwork(ctx context.Context, access family.Access, n Network) (bool, error) {
+	network := g.compute(n.Box) + "/global/networks/" + url.PathEscape(n.Name)
+	there, err := g.described(ctx, access.Token, network, n.Mark, "the network "+n.Name)
+	if err != nil {
+		return false, err
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, g.compute(n.Box)+"/global/networks", map[string]any{
+			"name": n.Name, "description": n.Mark, "autoCreateSubnetworks": false,
+			"routingConfig": map[string]any{"routingMode": "REGIONAL"}}, nil)
+		return false, waiting(err)
+	}
+	subnet := g.compute(n.Box) + "/regions/" + url.PathEscape(n.Region) + "/subnetworks/" + url.PathEscape(n.Name)
+	there, err = g.described(ctx, access.Token, subnet, n.Mark, "the subnet "+n.Name)
+	if err != nil || there {
+		return there, err
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, g.compute(n.Box)+"/regions/"+url.PathEscape(n.Region)+"/subnetworks", map[string]any{
+		"name": n.Name, "description": n.Mark, "ipCidrRange": n.Range, "privateIpGoogleAccess": true,
+		"network": "projects/" + n.Box + "/global/networks/" + n.Name}, nil)
+	return false, waiting(err)
+}
+
+// waiting turns the vendor's "not now, something is still being made" into
+// no error: the call is simply made again later.
+func waiting(err error) error {
+	var said *family.Error
+	if errors.As(err, &said) && (strings.Contains(said.Detail, "answered 409") ||
+		strings.Contains(said.Detail, "is not ready") || strings.Contains(said.Detail, "operation is in progress")) {
+		return nil
+	}
+	return err
+}
+
+// EnsureDatabaseReach sets a range of the network aside for the vendor's
+// managed databases and connects the two, so that an instance may have a
+// private address there.
+func (g *GCP) EnsureDatabaseReach(ctx context.Context, access family.Access, n Network, number string) (bool, error) {
+	name := n.Name + "-databases"
+	there, err := g.described(ctx, access.Token, g.compute(n.Box)+"/global/addresses/"+url.PathEscape(name), n.Mark, "the range "+name)
+	if err != nil {
+		return false, err
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, g.compute(n.Box)+"/global/addresses", map[string]any{
+			"name": name, "description": n.Mark, "purpose": "VPC_PEERING", "addressType": "INTERNAL", "prefixLength": 24,
+			"network": "projects/" + n.Box + "/global/networks/" + n.Name}, nil)
+		return false, waiting(err)
+	}
+	network := "projects/" + number + "/global/networks/" + n.Name
+	var list struct {
+		Connections []struct {
+			Network string   `json:"network"`
+			Ranges  []string `json:"reservedPeeringRanges"`
+		} `json:"connections"`
+	}
+	connections := g.at(hostNetworking) + "/v1/" + peeringService + "/connections"
+	if _, err := g.get(ctx, access.Token, connections+"?network="+url.QueryEscape(network), &list); err != nil {
+		return false, err
+	}
+	for _, c := range list.Connections {
+		for _, r := range c.Ranges {
+			if r == name {
+				return true, nil
+			}
+		}
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, connections,
+		map[string]any{"network": network, "reservedPeeringRanges": []string{name}}, nil)
+	return false, waiting(err)
+}
+
+// EnsureShared makes the networks of a box shareable with other boxes of
+// the organization.
+func (g *GCP) EnsureShared(ctx context.Context, access family.Access, box string) (bool, error) {
+	var p struct {
+		Status string `json:"xpnProjectStatus"`
+	}
+	if _, err := g.get(ctx, access.Token, g.compute(box), &p); err != nil {
+		return false, err
+	}
+	if p.Status == "HOST" {
+		return true, nil
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPost, g.compute(box)+"/enableXpnHost", nil, nil)
+	return false, waiting(err)
+}
+
+// Instance is a database instance with no public address.
+type Instance struct {
+	Box, Name string
+	Region    string
+	Engine    string // "POSTGRES_16"
+	Size      string // "db-f1-micro"
+	DiskGB    int
+	Network   string // the private network it sits in
+	Labels    map[string]string
+}
+
+func (g *GCP) instance(box, name string) string {
+	return g.at(hostSQL) + "/v1/projects/" + url.PathEscape(box) + "/instances/" + url.PathEscape(name)
+}
+
+type instanceSaid struct {
+	State    string `json:"state"`
+	Settings struct {
+		Policy string            `json:"activationPolicy"`
+		Labels map[string]string `json:"userLabels"`
+		IP     struct {
+			Public bool `json:"ipv4Enabled"`
+		} `json:"ipConfiguration"`
+	} `json:"settings"`
+}
+
+// EnsureInstance creates the instance. It is born on.
+func (g *GCP) EnsureInstance(ctx context.Context, access family.Access, i Instance) (bool, error) {
+	var said instanceSaid
+	_, err := g.get(ctx, access.Token, g.instance(i.Box, i.Name), &said)
+	if missing(err) {
+		_, err := g.call(ctx, access.Token, http.MethodPost, g.at(hostSQL)+"/v1/projects/"+url.PathEscape(i.Box)+"/instances", map[string]any{
+			"name": i.Name, "region": i.Region, "databaseVersion": i.Engine,
+			"settings": map[string]any{
+				"tier": i.Size, "edition": "ENTERPRISE", "availabilityType": "ZONAL", "activationPolicy": "ALWAYS",
+				"dataDiskType": "PD_SSD", "dataDiskSizeGb": strconv.Itoa(i.DiskGB), "userLabels": i.Labels,
+				"backupConfiguration": map[string]any{"enabled": true},
+				"ipConfiguration": map[string]any{
+					"ipv4Enabled": false, "sslMode": "ENCRYPTED_ONLY",
+					"privateNetwork":   "projects/" + i.Box + "/global/networks/" + i.Network,
+					"allocatedIpRange": i.Network + "-databases",
+				},
+			}}, nil)
+		return false, waiting(err)
+	}
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case !cloud.Managed(said.Settings.Labels):
+		return false, madeOutside("the database instance " + i.Name)
+	case said.Settings.IP.Public:
+		return false, &family.Error{Kind: family.Refused, Detail: "the database instance " + i.Name + " has a public address; the console does not create it so"}
+	case said.State == "FAILED" || said.State == "SUSPENDED":
+		return false, &family.Error{Kind: family.Refused, Detail: "the vendor says the database instance " + i.Name + " is " + said.State}
+	}
+	return said.State == "RUNNABLE", nil
+}
+
+// Turn turns a database instance on or off. Only one the console manages.
+func (g *GCP) Turn(ctx context.Context, access family.Access, box, name string, on bool) (bool, error) {
+	var said instanceSaid
+	if _, err := g.get(ctx, access.Token, g.instance(box, name), &said); err != nil {
+		return false, err
+	}
+	if !cloud.Managed(said.Settings.Labels) {
+		return false, madeOutside("the database instance " + name)
+	}
+	want := "NEVER"
+	if on {
+		want = "ALWAYS"
+	}
+	if said.Settings.Policy == want {
+		return said.State == "RUNNABLE", nil
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPatch, g.instance(box, name),
+		map[string]any{"settings": map[string]any{"activationPolicy": want}}, nil)
+	return false, waiting(err)
+}
+
+// Shutdown is the schedule that stops an instance by itself.
+type Shutdown struct {
+	Box, Region string
+	Name        string // of the schedule and of the account it acts as
+	Instance    string
+	When, Zone  string // five cron fields and a time zone
+	Mark        string
+}
+
+// EnsureShutdown creates the schedule that stops the instance, and the
+// account it acts as, which can do nothing else: a role of its own, with
+// only what stopping asks.
+func (g *GCP) EnsureShutdown(ctx context.Context, access family.Access, s Shutdown) (bool, error) {
+	project := "projects/" + s.Box
+	email := s.Name + "@" + s.Box + ".iam.gserviceaccount.com"
+	iam := g.at(hostIAM) + "/v1/" + project
+	there, err := g.described(ctx, access.Token, iam+"/serviceAccounts/"+url.PathEscape(email), s.Mark, "the account "+email)
+	if err != nil {
+		return false, err
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, iam+"/serviceAccounts", map[string]any{"accountId": s.Name,
+			"serviceAccount": map[string]any{"displayName": "Stops the shared database instance", "description": s.Mark}}, nil)
+		return false, waiting(err)
+	}
+	role := project + "/roles/" + stopRole
+	there, err = g.described(ctx, access.Token, g.at(hostIAM)+"/v1/"+role, s.Mark, "the role "+stopRole)
+	if err != nil {
+		return false, err
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, iam+"/roles", map[string]any{"roleId": stopRole, "role": map[string]any{
+			"title": "Stop the shared database instance", "description": s.Mark, "stage": "GA",
+			"includedPermissions": []string{"cloudsql.instances.get", "cloudsql.instances.list", "cloudsql.instances.update"}}}, nil)
+		return false, waiting(err)
+	}
+	// Who may do what in the box: read, add the one line, write back.
+	type binding struct {
+		Role    string   `json:"role"`
+		Members []string `json:"members"`
+	}
+	var policy struct {
+		Version  int       `json:"version,omitempty"`
+		Etag     string    `json:"etag,omitempty"`
+		Bindings []binding `json:"bindings"`
+	}
+	box := g.at(hostProjects) + "/v3/" + project
+	if _, err := g.call(ctx, access.Token, http.MethodPost, box+":getIamPolicy", map[string]any{}, &policy); err != nil {
+		return false, err
+	}
+	member, bound := "serviceAccount:"+email, false
+	for _, b := range policy.Bindings {
+		if b.Role == role {
+			for _, m := range b.Members {
+				bound = bound || m == member
+			}
+		}
+	}
+	if !bound {
+		policy.Bindings = append(policy.Bindings, binding{Role: role, Members: []string{member}})
+		_, err := g.call(ctx, access.Token, http.MethodPost, box+":setIamPolicy", map[string]any{"policy": policy}, nil)
+		return false, waiting(err)
+	}
+	jobs := g.at(hostScheduler) + "/v1/" + project + "/locations/" + url.PathEscape(s.Region) + "/jobs"
+	there, err = g.described(ctx, access.Token, jobs+"/"+url.PathEscape(s.Name), s.Mark, "the schedule "+s.Name)
+	if err != nil || there {
+		return there, err
+	}
+	// The call the vendor makes is always to the vendor itself, whatever
+	// stands in for it in a test.
+	stop := "https://" + hostSQL + "/v1/" + project + "/instances/" + s.Instance
+	_, err = g.call(ctx, access.Token, http.MethodPost, jobs, map[string]any{
+		"name": project + "/locations/" + s.Region + "/jobs/" + s.Name, "description": s.Mark,
+		"schedule": s.When, "timeZone": s.Zone, "retryConfig": map[string]any{"retryCount": 3},
+		"httpTarget": map[string]any{"uri": stop, "httpMethod": "PATCH",
+			"headers":    map[string]string{"Content-Type": "application/json"},
+			"body":       base64.StdEncoding.EncodeToString([]byte(`{"settings":{"activationPolicy":"NEVER"}}`)),
+			"oauthToken": map[string]string{"serviceAccountEmail": email, "scope": stopScope}}}, nil)
+	return false, waiting(err)
+}
+
+// Bucket is a storage bucket that erases what is older than Days.
+type Bucket struct {
+	Box, Name string
+	Region    string
+	Days      int
+	Labels    map[string]string
+}
+
+// EnsureBucket creates the bucket, closed to the public.
+func (g *GCP) EnsureBucket(ctx context.Context, access family.Access, b Bucket) (bool, error) {
+	var said struct {
+		Labels map[string]string `json:"labels"`
+	}
+	_, err := g.get(ctx, access.Token, g.at(hostStorage)+"/storage/v1/b/"+url.PathEscape(b.Name), &said)
+	switch {
+	case err == nil && cloud.Managed(said.Labels):
+		return true, nil
+	case err == nil, family.KindOf(err) == family.Refused:
+		// The names of buckets are one list for every customer of the vendor.
+		return false, madeOutside("the bucket " + b.Name)
+	case !missing(err):
+		return false, err
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, g.at(hostStorage)+"/storage/v1/b?project="+url.QueryEscape(b.Box), map[string]any{
+		"name": b.Name, "location": strings.ToUpper(b.Region), "labels": b.Labels,
+		"iamConfiguration": map[string]any{"publicAccessPrevention": "enforced", "uniformBucketLevelAccess": map[string]any{"enabled": true}},
+		"lifecycle":        map[string]any{"rule": []any{map[string]any{"action": map[string]any{"type": "Delete"}, "condition": map[string]any{"age": b.Days}}}},
+	}, nil)
+	return false, waiting(err)
+}
+
+// Alert is a spending alert on one box. It warns; it does not cut.
+type Alert struct {
+	Payer  string // "billingAccounts/…"
+	Box    string // whose calls to the vendor are counted
+	Number string // the vendor's number of the box
+	Name   string
+	Amount int // a month, in the currency of the bill
+}
+
+// EnsureAlert creates the alert. The vendor keeps neither labels nor a
+// description on it: it is known by its name.
+func (g *GCP) EnsureAlert(ctx context.Context, access family.Access, a Alert) (bool, error) {
+	budgets := g.at(hostBudgets) + "/v1/" + a.Payer + "/budgets"
+	quota := []string{"X-Goog-User-Project", a.Box}
+	var list struct {
+		Budgets []struct {
+			Name string `json:"displayName"`
+		} `json:"budgets"`
+	}
+	if _, err := g.call(ctx, access.Token, http.MethodGet, budgets, nil, &list, quota...); err != nil {
+		return false, err
+	}
+	for _, b := range list.Budgets {
+		if b.Name == a.Name {
+			return true, nil
+		}
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPost, budgets, map[string]any{
+		"displayName":    a.Name,
+		"budgetFilter":   map[string]any{"projects": []string{"projects/" + a.Number}},
+		"amount":         map[string]any{"specifiedAmount": map[string]any{"units": strconv.Itoa(a.Amount)}},
+		"thresholdRules": []any{map[string]any{"thresholdPercent": 0.5}, map[string]any{"thresholdPercent": 1.0}},
+	}, nil, quota...)
+	return false, err
+}
+
+// Services names, sorted, the services of the vendor the shared platform
+// needs switched on in its box.
+func Services() []string {
+	all := []string{hostCompute, hostNetworking, hostSQL, hostScheduler, hostStorage, hostIAM, hostBudgets, hostBilling}
+	sort.Strings(all)
+	return all
+}
