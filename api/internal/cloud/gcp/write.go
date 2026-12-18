@@ -662,13 +662,16 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 	}
 	all := g.at(hostRun) + "/v2/projects/" + url.PathEscape(p.Box) + "/locations/" + url.PathEscape(p.Region) + "/services"
 	var said struct {
-		Labels   map[string]string `json:"labels"`
-		Terminal condition         `json:"terminalCondition"`
+		Labels      map[string]string `json:"labels"`
+		Reconciling bool              `json:"reconciling"`
+		Terminal    condition         `json:"terminalCondition"`
 	}
 	_, err = g.get(ctx, access.Token, all+"/"+url.PathEscape(p.Name), &said)
 	switch {
 	case err == nil && !cloud.Managed(said.Labels):
 		return false, madeOutside("the service " + p.Name)
+	case err == nil && said.Reconciling:
+		return false, nil
 	case err == nil && said.Terminal.State == "CONDITION_FAILED":
 		return false, &family.Error{Kind: family.Refused, Detail: "the service " + p.Name + " did not come up: " + said.Terminal.Message}
 	case err == nil:
@@ -678,7 +681,8 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 	}
 	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?serviceId="+url.QueryEscape(p.Name), map[string]any{
 		"labels": p.Labels, "ingress": "INGRESS_TRAFFIC_ALL",
-		"template": map[string]any{"serviceAccount": email, "containers": []any{map[string]any{"image": p.Image}}},
+		// The bill only receives the labels of the template (docs/facts.md).
+		"template": map[string]any{"labels": p.Labels, "serviceAccount": email, "containers": []any{map[string]any{"image": p.Image}}},
 	}, nil)
 	return false, justMade(err)
 }
