@@ -1,0 +1,185 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/aleogr/aleogr/api/internal/cloud"
+	"github.com/aleogr/aleogr/api/internal/cloud/gcp/gcptest"
+)
+
+const (
+	sharedBox    = "aleogr-shared-k7m2"
+	crmPath      = "/cloudresourcemanager.googleapis.com/v3/"
+	sharedSQL    = "/sqladmin.googleapis.com/v1/projects/" + sharedBox + "/instances/aleogr-shared-us-central1"
+	platformBody = `{"kind":"shared platform","input":{"suffix":"k7m2","alert":80}}`
+)
+
+// cloudWriter is a console connected to a cloud that answers the calls
+// that change something, with the access raised to write and the
+// console's own box in an organization, paid by someone.
+func cloudWriter(t *testing.T) *hosted {
+	h := newHosted(t)
+	h.cloud.CanWrite = true
+	h.cloud.Put(crmPath+"projects/"+gcptest.BillingProject, map[string]any{"projectId": gcptest.BillingProject,
+		"name": "projects/42", "parent": "organizations/1", "state": "ACTIVE"})
+	h.cloud.Put("/cloudbilling.googleapis.com/v1/projects/"+gcptest.BillingProject+"/billingInfo",
+		map[string]any{"billingAccountName": "billingAccounts/000000-AAAAAA-111111", "billingEnabled": true})
+	h.connectCloud()
+	if _, _, at := h.call("GET", gcpRaisePath); at != "/console/connections?gcp=raised" {
+		t.Fatalf("after raising the browser is at %s", at)
+	}
+	return h
+}
+
+func (h *hosted) startTask(body string) madeTask {
+	h.t.Helper()
+	code, answer := h.send("POST", TasksPath, body)
+	var m madeTask
+	if code != http.StatusCreated || json.Unmarshal([]byte(answer), &m) != nil {
+		h.t.Fatalf("starting: %d %s", code, answer)
+	}
+	h.run()
+	code, answer, _ = h.call("GET", TasksPath+"/"+m.ID)
+	if code != 200 || json.Unmarshal([]byte(answer), &m) != nil {
+		h.t.Fatalf("the task: %d %s", code, answer)
+	}
+	return m
+}
+
+func TestThePlanOfThePlatformShowsEachThingAndItsCost(t *testing.T) {
+	h := newHosted(t)
+	code, body := h.send("POST", TasksPath+"/plan", platformBody)
+	var plan struct {
+		Name   string
+		Before []struct{ What, Where, Cost string }
+		Steps  []string
+		Needs  []struct {
+			Vendor string
+			Write  bool
+		}
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
+		t.Fatalf("plan: %d %s", code, body)
+	}
+	if plan.Name != "Create the shared platform" || len(plan.Before) != 8 || len(plan.Steps) != 11 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	if len(plan.Needs) != 1 || plan.Needs[0].Vendor != "gcp" || !plan.Needs[0].Write {
+		t.Fatalf("needs = %+v", plan.Needs)
+	}
+	instance, disk, total := plan.Before[2], plan.Before[3], plan.Before[7]
+	if !strings.Contains(instance.What, "no public address") || !strings.HasPrefix(instance.Cost, "US$7.67 a month while on") ||
+		disk.Cost != "US$1.70 a month, always" || total.Cost != "US$1.70 to US$9.37 a month" {
+		t.Fatalf("costs: %+v | %+v | %+v", instance, disk, total)
+	}
+	if len(h.cloud.Writes) != 0 {
+		t.Fatal("laying the task out touched the vendor")
+	}
+	for _, bad := range []string{`{"kind":"shared platform","input":{"suffix":"K7M2","alert":80}}`, `{"kind":"shared platform","input":{"suffix":"k7m2"}}`} {
+		if code, _ := h.send("POST", TasksPath+"/plan", bad); code != http.StatusBadRequest {
+			t.Fatalf("%s was accepted: %d", bad, code)
+		}
+	}
+}
+
+func TestThePlatformIsCreatedAndReadBack(t *testing.T) {
+	h := cloudWriter(t)
+	h.cloud.Slow = 1
+	done := h.startTask(platformBody)
+	if done.State != "done" || done.Project != "shared" {
+		t.Fatalf("the task: %+v", done)
+	}
+	box := h.cloud.Made(crmPath + "projects/" + sharedBox)
+	if box == nil || box["parent"] != "organizations/1" || box["displayName"] != "shared" {
+		t.Fatalf("the box sits where the console's does: %v", box)
+	}
+	if paid := h.cloud.Made("/cloudbilling.googleapis.com/v1/projects/" + sharedBox + "/billingInfo"); paid["billingAccountName"] != "billingAccounts/000000-AAAAAA-111111" {
+		t.Fatalf("who pays: %v", paid)
+	}
+	ip := h.cloud.Made(sharedSQL)["settings"].(map[string]any)["ipConfiguration"].(map[string]any)
+	if ip["ipv4Enabled"] != false {
+		t.Fatalf("the instance: %v", ip)
+	}
+	if !h.cloud.Hosts[sharedBox] {
+		t.Fatal("the network is not shareable")
+	}
+	last := done.Steps[len(done.Steps)-1]
+	if len(last.Made) != 1 || last.Made[0].Link != "/console/platform" {
+		t.Fatalf("the last step: %+v", last)
+	}
+
+	// The reading shows it as the platform, everything managed.
+	got := h.readCloud()
+	if len(got.Projects) != 1 || got.Projects[0].Name != "shared" {
+		t.Fatalf("read: %+v", got)
+	}
+	kinds := map[string]bool{}
+	for _, res := range got.Projects[0].Environments[0].Shared {
+		kinds[res.Kind] = true
+	}
+	for _, kind := range []string{cloud.DatabaseInstance, cloud.ScheduledJob, cloud.PrivateNetwork} {
+		if !kinds[kind] {
+			t.Errorf("the reading does not show the %s as managed: %v", kind, kinds)
+		}
+	}
+
+	// A second platform is refused before anything is made.
+	before := len(h.cloud.Writes)
+	again := h.startTask(`{"kind":"shared platform","input":{"suffix":"zzzz","alert":80}}`)
+	if again.State != "stopped" || !strings.Contains(again.Steps[0].Detail, "already exists") {
+		t.Fatalf("a second platform: %+v", again)
+	}
+	if len(h.cloud.Writes) != before {
+		t.Errorf("the refused task changed something: %v", h.cloud.Writes[before:])
+	}
+}
+
+func TestWithoutTheRoleNothingIsCreatedAndTheTaskSaysHow(t *testing.T) {
+	h := cloudWriter(t)
+	h.cloud.NoShare = true
+	stopped := h.startTask(platformBody)
+	if stopped.State != "stopped" || !strings.Contains(stopped.Steps[0].Detail, "Compute Shared VPC Admin") {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	if h.cloud.Made(crmPath+"projects/"+sharedBox) != nil {
+		t.Fatal("the box was created without the role")
+	}
+	// With the role given, it is continued from where it stopped.
+	h.cloud.NoShare = false
+	if code, body := h.send("POST", TasksPath+"/"+stopped.ID+"/continue", ""); code != 200 {
+		t.Fatalf("continue: %d %s", code, body)
+	}
+	h.run()
+	if h.cloud.Made(sharedSQL) == nil {
+		t.Fatal("after continuing the instance was not created")
+	}
+}
+
+func TestTheInstanceIsStoppedAndTurnedOn(t *testing.T) {
+	h := cloudWriter(t)
+	if done := h.startTask(platformBody); done.State != "done" {
+		t.Fatalf("creating: %+v", done)
+	}
+	policy := func() any { return h.cloud.Made(sharedSQL)["settings"].(map[string]any)["activationPolicy"] }
+	if done := h.startTask(`{"kind":"shared instance","input":{"on":false}}`); done.State != "done" || done.Name != "Stop the shared instance" || policy() != "NEVER" {
+		t.Fatalf("stopping: %+v, policy %v", done, policy())
+	}
+	code, body := h.send("POST", TasksPath+"/plan", `{"kind":"shared instance","input":{"on":true,"hours":5}}`)
+	if code != 200 || !strings.Contains(body, "US$0.0105 an hour while it is on: about US$0.05 until it stops") {
+		t.Fatalf("the plan of turning on: %d %s", code, body)
+	}
+	if done := h.startTask(`{"kind":"shared instance","input":{"on":true,"hours":5}}`); done.State != "done" || policy() != "ALWAYS" {
+		t.Fatalf("turning on: %+v, policy %v", done, policy())
+	}
+}
+
+func TestTurningWithoutAPlatformSaysSo(t *testing.T) {
+	h := cloudWriter(t)
+	stopped := h.startTask(`{"kind":"shared instance","input":{"on":true,"hours":1}}`)
+	if stopped.State != "stopped" || !strings.Contains(stopped.Steps[0].Detail, "not created yet") || len(h.cloud.Writes) != 0 {
+		t.Fatalf("the task: %+v, writes %v", stopped, h.cloud.Writes)
+	}
+}

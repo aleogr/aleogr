@@ -50,8 +50,52 @@ func (v *Vendor) Put(path string, thing map[string]any) {
 	v.Things[path] = thing
 }
 
+// lists names, for the paths that list a kind, the key the vendor puts the
+// list under.
+var lists = []struct {
+	re  *regexp.Regexp
+	key string
+}{
+	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances$`), "items"},
+	{regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/networks$`), "items"},
+	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
+}
+
+// listed answers a list out of what was made. It says whether it answered.
+func (v *Vendor) listed(w http.ResponseWriter, path string) bool {
+	if _, set := v.Data[path]; set {
+		return false
+	}
+	var found []any
+	add := func(prefix string) {
+		for at, thing := range v.Things {
+			if strings.HasPrefix(at, prefix) && !strings.Contains(at[len(prefix):], "/") && !strings.Contains(at[len(prefix):], ":") {
+				found = append(found, thing)
+			}
+		}
+	}
+	if path == "/cloudresourcemanager.googleapis.com/v3/projects:search" {
+		if add("/cloudresourcemanager.googleapis.com/v3/projects/"); len(found) == 0 {
+			return false
+		}
+		json.NewEncoder(w).Encode(map[string]any{"projects": found})
+		return true
+	}
+	for _, l := range lists {
+		if l.re.MatchString(path) && !strings.Contains(path, "/locations/-/") {
+			add(path + "/")
+			json.NewEncoder(w).Encode(map[string]any{l.key: found})
+			return true
+		}
+	}
+	return false
+}
+
 // readThing answers the reading of one thing. It says whether it answered.
 func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
+	if v.listed(w, path) {
+		return true
+	}
 	thing, there := v.Things[path]
 	if strings.HasSuffix(path, "/billingInfo") && !there {
 		json.NewEncoder(w).Encode(map[string]any{})

@@ -83,7 +83,11 @@ type Vendors struct {
 	Notebook task.Store
 	// Queue wakes the service for each step of a task. nil: the service
 	// wakes itself, which works only while it is awake.
-	Queue  task.Waker
+	Queue task.Waker
+	// OwnBox answers the box the console itself runs in: a box the console
+	// creates sits where that one sits and is paid by who pays for it.
+	// nil: the console does not know, and creates no box.
+	OwnBox func(ctx context.Context) (string, error)
 	Secure bool             // the console answers on https
 	Now    func() time.Time // nil: time.Now
 }
