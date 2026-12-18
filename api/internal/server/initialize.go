@@ -24,6 +24,28 @@ import (
 // address, the database, jobs and static sites come with the next parts.
 const initializeKind = "initialize environment"
 
+// How many times in a row a step of "Initialize" may find its thing not
+// ready: ten minutes of waitShort. A service the vendor has just switched
+// on answers "not switched on" for a while; one that never comes stops the
+// task with the reason, and "Continue" tries again.
+const initializeRounds = 120
+
+// patient counts the rounds a step was not ready, and gives up after
+// initializeRounds.
+func patient(run *task.Run, what string, ready bool, err error) (bool, error) {
+	if err != nil || ready {
+		run.SetNote("rounds "+what, "")
+		return ready, err
+	}
+	rounds := len(run.Note("rounds "+what)) + 1
+	if rounds > initializeRounds {
+		run.SetNote("rounds "+what, "")
+		return false, errors.New(what + " is still not ready at the vendor after ten minutes; nothing was undone")
+	}
+	run.SetNote("rounds "+what, strings.Repeat(".", rounds))
+	return false, nil
+}
+
 // How many services one environment may bring.
 const initializeServices = 30
 
@@ -239,6 +261,7 @@ func (c *connections) initializeTask() task.Kind {
 			c.cloudStep("Create the image registry "+in.Project, waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureRegistry(ctx, write, gcp.Registry{Box: box, Name: in.Project, Region: in.Region, Labels: labels})
+					ready, err = patient(run, "the image registry "+in.Project, ready, err)
 					return ready, []task.Item{{Name: in.Project, Kind: cloud.ImageRegistry}}, err
 				}),
 		}
@@ -250,6 +273,7 @@ func (c *connections) initializeTask() task.Kind {
 			plan.Steps = append(plan.Steps, c.cloudStep("Create the service "+name+", closed", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureService(ctx, write, gcp.Program{Box: box, Name: name, Region: in.Region, Image: gcp.Placeholder, Labels: of})
+					ready, err = patient(run, "the service "+name, ready, err)
 					return ready, []task.Item{{Name: name, Kind: cloud.Service}}, err
 				}))
 		}

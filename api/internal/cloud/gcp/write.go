@@ -628,11 +628,11 @@ func (g *GCP) EnsureRegistry(ctx context.Context, access family.Access, r Regist
 	case err == nil:
 		return false, madeOutside("the image registry " + r.Name)
 	case !missing(err):
-		return false, err
+		return false, settling(err)
 	}
 	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?repositoryId="+url.QueryEscape(r.Name), map[string]any{
 		"format": "DOCKER", "labels": r.Labels, "description": "The images of this environment"}, nil)
-	return false, waiting(err)
+	return false, settling(waiting(err))
 }
 
 // Program is a service to create: closed, never kept awake, running as an
@@ -653,12 +653,12 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 	accounts := g.at(hostIAM) + "/v1/projects/" + url.PathEscape(p.Box) + "/serviceAccounts"
 	there, err := g.described(ctx, access.Token, accounts+"/"+url.PathEscape(email), mark, "the account "+email)
 	if err != nil {
-		return false, err
+		return false, settling(err)
 	}
 	if !there {
 		_, err := g.call(ctx, access.Token, http.MethodPost, accounts, map[string]any{"accountId": p.Name,
 			"serviceAccount": map[string]any{"displayName": "Runs the service " + p.Name, "description": mark}}, nil)
-		return false, waiting(err)
+		return false, settling(waiting(err))
 	}
 	all := g.at(hostRun) + "/v2/projects/" + url.PathEscape(p.Box) + "/locations/" + url.PathEscape(p.Region) + "/services"
 	var said struct {
@@ -677,14 +677,26 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 	case err == nil:
 		return said.Terminal.State == "CONDITION_SUCCEEDED", nil
 	case !missing(err):
-		return false, err
+		return false, settling(err)
 	}
 	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?serviceId="+url.QueryEscape(p.Name), map[string]any{
 		"labels": p.Labels, "ingress": "INGRESS_TRAFFIC_ALL",
 		// The bill only receives the labels of the template (docs/facts.md).
 		"template": map[string]any{"labels": p.Labels, "serviceAccount": email, "containers": []any{map[string]any{"image": p.Image}}},
 	}, nil)
-	return false, justMade(err)
+	return false, settling(justMade(err))
+}
+
+// settling turns the vendor's "this service is not switched on" into no
+// error: a service that was switched on a moment ago still answers so for
+// a while (seen live, docs/facts.md). Only for what comes right after the
+// step that switched it on; whoever calls bounds how long it waits.
+func settling(err error) error {
+	var off *turnedOff
+	if errors.As(err, &off) {
+		return nil
+	}
+	return err
 }
 
 // justMade turns the vendor not knowing yet an account that was created a

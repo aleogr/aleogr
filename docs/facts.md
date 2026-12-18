@@ -943,6 +943,19 @@ for `resourcemanager.folders.create`; and whether Cloud Run and Artifact
 Registry, called with the operator's access, have to be switched on in the
 console's own box too (both already are, since the console runs there).
 
+Seen live on 18 December 2026, at the first "Initialize" of a test
+environment (no identifier is written here):
+
+- `testIamPermissions` answers for `resourcemanager.folders.create`: with the
+  role "Folder Creator" given by hand, the page offered "Start".
+- The folder was created in 5 seconds and the box in 8; switching the
+  vendor's services on took 7.
+- Right after a service of the vendor is switched on, and already shown as
+  on, its first call was refused: "Artifact Registry API has not been used in
+  project ... before or it is disabled ... If you enabled this API recently,
+  wait a few minutes for the action to propagate". The task stopped there.
+  Fixed: the steps that follow now wait for it, for up to ten minutes.
+
 ### Copies of a database sent to the bucket
 
 | Fact | What the page says | Source |
