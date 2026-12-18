@@ -184,7 +184,7 @@ func (v *Vendor) revoke(w http.ResponseWriter, r *http.Request) {
 func (v *Vendor) repo(full string) map[string]any {
 	owner, name, _ := strings.Cut(full, "/")
 	repo := map[string]any{
-		"id": crc32.ChecksumIEEE([]byte(full)), "name": name, "full_name": full, "owner": map[string]any{"login": owner},
+		"id": crc32.ChecksumIEEE([]byte(full)), "name": name, "full_name": full, "owner": map[string]any{"login": owner, "id": 7},
 		"private": true, "visibility": "private", "html_url": "https://github.example/" + full,
 		"pushed_at": "2026-12-01T10:00:00Z", "default_branch": "main", "archived": false,
 	}

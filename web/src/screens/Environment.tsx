@@ -432,6 +432,12 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           {table(t("environment.notManaged"), inCloud.notManaged ?? [])}
         </section>
       )}
+
+      {inCloud && said && project !== PLATFORM && (
+        <p className="environment-note environment-again">
+          {t("environment.initialize.again")} <a href={initializePath(project, environment)}>{t("environment.initialize.again.link")}</a>
+        </p>
+      )}
     </main>
   );
 }

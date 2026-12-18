@@ -30,6 +30,8 @@ const (
 	hostNetworking   = "servicenetworking.googleapis.com"
 	hostIAM          = "iam.googleapis.com"
 	hostBudgets      = "billingbudgets.googleapis.com"
+	hostCredentials  = "iamcredentials.googleapis.com"
+	hostTokens       = "sts.googleapis.com"
 	peeringService   = "services/servicenetworking.googleapis.com"
 	stopRole         = "aleogrSharedStop"
 	stopScope        = scopePrefix + "sqlservice.admin"
@@ -687,6 +689,156 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 	return false, settling(justMade(err))
 }
 
+// Trust lets the workflows of one repository in, with no stored key: the
+// vendor of the repository signs who the workflow is, and this box accepts
+// that signature only under Condition (decision 64, docs/facts.md).
+type Trust struct {
+	Box            string
+	Pool, Provider string
+	Issuer         string
+	Mapping        map[string]string
+	Condition      string
+	Mark           string
+}
+
+// EnsureTrust creates the pool and its one provider. Ready, it answers
+// the vendor's full name of the pool, which names who comes through it.
+func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (pool string, ready bool, err error) {
+	pools := g.at(hostIAM) + "/v1/projects/" + url.PathEscape(t.Box) + "/locations/global/workloadIdentityPools"
+	var said struct {
+		Name        string `json:"name"`
+		State       string `json:"state"`
+		Description string `json:"description"`
+		Condition   string `json:"attributeCondition"`
+		OIDC        struct {
+			Issuer string `json:"issuerUri"`
+		} `json:"oidc"`
+	}
+	_, err = g.get(ctx, access.Token, pools+"/"+url.PathEscape(t.Pool), &said)
+	switch {
+	case missing(err):
+		_, err := g.call(ctx, access.Token, http.MethodPost, pools+"?workloadIdentityPoolId="+url.QueryEscape(t.Pool),
+			map[string]any{"displayName": "The repository of the project", "description": t.Mark}, nil)
+		return "", false, settling(waiting(err))
+	case err != nil:
+		return "", false, settling(err)
+	case !strings.HasPrefix(said.Description, t.Mark):
+		return "", false, madeOutside("the trust " + t.Pool)
+	case said.State == "DELETED":
+		return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool +
+			" was removed at the vendor, which keeps its name for 30 days; restore it there, then continue"}
+	case said.State != "ACTIVE":
+		return "", false, nil
+	}
+	pool = said.Name
+	providers := pools + "/" + url.PathEscape(t.Pool) + "/providers"
+	said.State, said.Description = "", ""
+	_, err = g.get(ctx, access.Token, providers+"/"+url.PathEscape(t.Provider), &said)
+	switch {
+	case missing(err):
+		_, err := g.call(ctx, access.Token, http.MethodPost, providers+"?workloadIdentityPoolProviderId="+url.QueryEscape(t.Provider), map[string]any{
+			"displayName": "The repository of the project", "description": t.Mark,
+			"attributeMapping": t.Mapping, "attributeCondition": t.Condition,
+			"oidc": map[string]any{"issuerUri": t.Issuer}}, nil)
+		return "", false, waiting(err)
+	case err != nil:
+		return "", false, err
+	case !strings.HasPrefix(said.Description, t.Mark):
+		return "", false, madeOutside("the trust " + t.Pool + "/" + t.Provider)
+	case said.State == "DELETED":
+		return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider +
+			" was removed at the vendor, which keeps its name for 30 days; restore it there, then continue"}
+	case said.Condition != t.Condition || said.OIDC.Issuer != t.Issuer:
+		// It lets in something else than what was shown: never widened here.
+		return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider +
+			" lets in another repository or another line than this one; the console does not change who is let in"}
+	}
+	return pool, said.State == "ACTIVE", nil
+}
+
+// Publisher is the account the automation of a project acts as. It may
+// write to one registry and change the version of the named services,
+// and nothing else.
+type Publisher struct {
+	Box, Name string
+	Region    string
+	Member    string // who may act as it: those the trust lets in
+	Registry  string
+	Services  []string // each runs as an account of its own name
+	Mark      string
+}
+
+// EnsurePublisher creates the account and gives it each permission on
+// the one thing it is for, never on the box.
+func (g *GCP) EnsurePublisher(ctx context.Context, access family.Access, p Publisher) (bool, error) {
+	project := "projects/" + url.PathEscape(p.Box)
+	email := p.Name + "@" + p.Box + ".iam.gserviceaccount.com"
+	accounts := g.at(hostIAM) + "/v1/" + project + "/serviceAccounts"
+	there, err := g.described(ctx, access.Token, accounts+"/"+url.PathEscape(email), p.Mark, "the account "+email)
+	if err != nil {
+		return false, settling(err)
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, accounts, map[string]any{"accountId": p.Name,
+			"serviceAccount": map[string]any{"displayName": "Publishes the versions of this environment", "description": p.Mark}}, nil)
+		return false, settling(waiting(err))
+	}
+	self := "serviceAccount:" + email
+	place := project + "/locations/" + url.PathEscape(p.Region)
+	grants := []struct{ read, on, role, member string }{
+		{http.MethodPost, accounts + "/" + url.PathEscape(email), "roles/iam.workloadIdentityUser", p.Member},
+		{http.MethodGet, g.at(hostRegistry) + "/v1/" + place + "/repositories/" + url.PathEscape(p.Registry), "roles/artifactregistry.writer", self},
+	}
+	for _, s := range p.Services {
+		grants = append(grants,
+			struct{ read, on, role, member string }{http.MethodGet, g.at(hostRun) + "/v2/" + place + "/services/" + url.PathEscape(s), "roles/run.developer", self},
+			struct{ read, on, role, member string }{http.MethodPost, accounts + "/" + url.PathEscape(s+"@"+p.Box+".iam.gserviceaccount.com"), "roles/iam.serviceAccountUser", self})
+	}
+	for _, grant := range grants {
+		if err := g.grant(ctx, access.Token, grant.read, grant.on, grant.role, grant.member); err != nil {
+			// The account was made a moment ago: the vendor may not know it yet.
+			if err = justMade(err); err == nil {
+				return false, nil
+			}
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// grant adds one line to who may do what on one thing: read, add, write
+// back. What is there stays; a line already there is not written again.
+func (g *GCP) grant(ctx context.Context, token, read, on, role, member string) error {
+	var policy map[string]any
+	// Read by GET or by POST, as each service of the vendor asks; the body
+	// is empty either way (docs/facts.md).
+	if _, err := g.call(ctx, token, read, on+":getIamPolicy", nil, &policy); err != nil {
+		return err
+	}
+	if policy == nil {
+		policy = map[string]any{}
+	}
+	bindings, _ := policy["bindings"].([]any)
+	for _, b := range bindings {
+		line, _ := b.(map[string]any)
+		if line["role"] != role || line["condition"] != nil {
+			continue
+		}
+		members, _ := line["members"].([]any)
+		for _, m := range members {
+			if m == member {
+				return nil
+			}
+		}
+		line["members"] = append(members, member)
+		_, err := g.call(ctx, token, http.MethodPost, on+":setIamPolicy", map[string]any{"policy": policy}, nil)
+		return err
+	}
+	policy["bindings"] = append(bindings, map[string]any{"role": role, "members": []any{member}})
+	_, err := g.call(ctx, token, http.MethodPost, on+":setIamPolicy", map[string]any{"policy": policy}, nil)
+	return err
+}
+
 // settling turns the vendor's "this service is not switched on" into no
 // error: a service that was switched on a moment ago still answers so for
 // a while (seen live, docs/facts.md). Only for what comes right after the
@@ -719,9 +871,10 @@ func Services() []string {
 }
 
 // EnvironmentServices names, sorted, the services of the vendor the box
-// of an environment needs switched on to hold its registry and services.
+// of an environment needs switched on to hold its registry and services,
+// and to let the automation of the project in with no key.
 func EnvironmentServices() []string {
-	all := []string{hostRun, hostRegistry, hostIAM}
+	all := []string{hostRun, hostRegistry, hostIAM, hostCredentials, hostTokens}
 	sort.Strings(all)
 	return all
 }

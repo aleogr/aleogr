@@ -43,6 +43,8 @@ when it has an open environment on its own domain.
 | Resource of a component | `<project>-<component>` | `loja-api` |
 | Identity a service runs as | the same as the service | `loja-api` |
 | Image registry of an environment | `<project>` | `loja` |
+| Trust in the repository of the project (decision 64), in the environment box | pool `github`, provider `repository` | `github`, `repository` |
+| Account the automation of the project acts as, in the environment box | `aleogr-publisher` | `aleogr-publisher` |
 | Shared database instance (one per cloud now; one per region reserved) | `aleogr-shared-<region>` | `aleogr-shared-us-central1` |
 | Database on the shared instance | `<project>_<environment>_<suffix>` | `loja_uat_a4d2` |
 | Dedicated service of a tenant (reserved) | `<project>-<tenant>-<component>` | `loja-acme-api` |

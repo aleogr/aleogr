@@ -519,6 +519,10 @@ sketch):
   cloud, the short explanation that takes the place of parts 3 to 6 says what
   "Initialize" creates and carries the button, once; the header has no second
   button.
+  On an environment that is already in the cloud, a quiet line at the end of
+  the screen asks whether something is missing and links to the same page
+  ("Initialize again: it creates only what is not there"). There, the page
+  names the box and says that nothing that exists is changed.
 - **Tenants** gains the dashed line "Add tenant" after the last tenant (see
   "Creating"). Chosen, it becomes a small form, in place: the name, the only
   field typed, checked as free in the environment; the address, made from the

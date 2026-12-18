@@ -8,7 +8,9 @@ import { usePlan, useStart } from "./starting";
 
 // "Initialize" (docs/layout.md, "Environment"): the page that shows what
 // giving an environment its box in the cloud creates, before the task
-// starts. It costs nothing, so "Start" waits for no switch.
+// starts. It costs nothing, so "Start" waits for no switch. Opened for an
+// environment that is already in the cloud, it completes it: the task
+// creates only what is missing.
 export const INITIALIZE_READY_API = "/api/initialize/ready";
 const INITIALIZE_KEY = "aleogr.initialize";
 // The vendor's page that tells how the role is given.
@@ -72,8 +74,11 @@ export function Initialize({
       ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment)
       : undefined;
 
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: end, services };
-  const sent = before ?? (found && said && cloud.state === "read" && !inCloud ? JSON.stringify({ kind: "initialize environment", input }) : "");
+  // Already in the cloud: the same box, so that only what is missing is
+  // created. A box with another shape of name is not one to complete.
+  const boxEnd = inCloud ? (new RegExp(`^aleogr-${environment}-${project}-([a-z0-9]{4})$`).exec(inCloud.box.id)?.[1] ?? "") : end;
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services };
+  const sent = before ?? (found && said && cloud.state === "read" && boxEnd ? JSON.stringify({ kind: "initialize environment", input }) : "");
   const planned = usePlan(sent);
 
   const unread = (state: "failed" | Stopped, vendor: "github" | "gcp") => ({
@@ -86,7 +91,7 @@ export function Initialize({
   else if (projects.state !== "read") note = unread(projects.state as "failed" | Stopped, "github");
   else if (cloud.state !== "read") note = unread(cloud.state as "failed" | Stopped, "gcp");
   else if (!found || !said) note = { text: t("initialize.none"), alert: true };
-  else if (inCloud) note = { text: t("initialize.exists", { box: inCloud.box.id }) };
+  else if (inCloud && !boxEnd) note = { text: t("initialize.exists", { box: inCloud.box.id }) };
   const noRole = ready.state === "read" && ready.answer.folder === "no";
 
   const displayName = word(content.displayName) || project;
@@ -94,7 +99,7 @@ export function Initialize({
     <Screen
       title={t("initialize.title", { environment })}
       under={[displayName, t("connections.vendor.gcp"), region].filter(Boolean).join(" · ")}
-      about={t("initialize.about")}
+      about={inCloud && boxEnd ? t("initialize.again", { box: inCloud.box.id }) : t("initialize.about")}
       note={note}
       planned={planned}
       connections={connections}

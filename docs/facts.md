@@ -909,6 +909,21 @@ free at once; whether `testIamPermissions` on the organization answers for
 | Name of a service | "49 characters or less", "must begin with letter, and cannot end with hyphen". The allowed characters are still not said | same, [services.create](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/create) |
 | Price | "All use of Identity and Access Management API is free of charge". Image registry: 0.5 GiB free, then $0.10 a GiB a month, counted over the whole billing account, not per box. A rule may keep only the newest versions; whether the rule costs is not said | [IAM pricing](https://cloud.google.com/iam/pricing), [Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing), [Cleanup policies](https://docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy) |
 
+Read again on 18 December 2026, before part C was built:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Creating the pool and the provider | `POST .../locations/global/workloadIdentityPools?workloadIdentityPoolId=` and `.../providers?workloadIdentityPoolProviderId=`; identifiers of 4 to 32 characters of `[a-z0-9-]`, `gcp-` reserved; both answer an operation. A provider of a vendor with many customers, such as GitHub, "requires" a condition | [Pools](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools/create), [Providers](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools.providers) |
+| A pool or provider that was removed | Kept about 30 days as `DELETED`; "You cannot reuse the ID of a soft-deleted pool until it is permanently deleted". It can be restored | same |
+| Who comes through a pool | `principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL_ID/attribute.NAME/VALUE`: "You must use the project number, not the project ID" | [Deployment pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) |
+| Services of the vendor to switch on | IAM, Service Account Credentials (`iamcredentials.googleapis.com`) and Security Token Service (`sts.googleapis.com`) | same |
+| Reading who may do what on one thing | A service account: `POST ...:getIamPolicy`. An image repository and a Cloud Run service: `GET ...:getIamPolicy`. "The request body must be empty" in the three. Writing is `POST ...:setIamPolicy` with the whole policy | [Service accounts](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts/getIamPolicy), [Repositories](https://docs.cloud.google.com/artifact-registry/docs/reference/rest/v1/projects.locations.repositories/getIamPolicy), [Services](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/getIamPolicy) |
+| What the workflows of a private repository cost | A personal account on the free plan has an included amount each month, said in money, not in minutes: 12 US dollars of compute, which at 0.006 a minute of the standard Linux runner is about 2,000 minutes (our arithmetic), and 500 MB of artifacts. "If your account does not have a valid payment method on file, usage is blocked once you consume the included compute usage"; with one, a budget limits the spending. Standard runners in public repositories are free | [Billing of GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
+
+Not verified, to see at the first live run of part C: that the roles named
+above are enough for the workflow to publish and put a version to run, and
+that giving a role to an account made a moment ago is accepted at once.
+
 ### The database of an environment in the shared instance
 
 | Fact | What the page says | Source |
