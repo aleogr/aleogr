@@ -82,7 +82,7 @@ its own and shows on the Environment screen, as the address does.
 | Place | Where it fits |
 |---|---|
 | Change, launch, remove | Actions inside Project, Environment and Tenant |
-| Turn the instance on, schedule | Actions inside Shared platform |
+| The schedule that turns the instance on | An action inside Shared platform |
 
 ### Choices made in the map
 
@@ -648,9 +648,11 @@ Rules:
   starts" with the monthly cost (agreed with the operator on 18 December
   2026). It also says that a database instance that the console does not
   manage is not the shared platform, with a link to Not managed.
-- Places kept for delivery 3: the "Turn on" button in part 2, the main action
-  of this screen, and the setting of the automatic start, with its cost shown
-  first.
+- "Turn on" and "Stop" in part 2, one at a time by the state of the
+  instance, are the main action of this screen (brought to delivery 2 with
+  the operator on 18 December 2026, roadmap step 2.5). Each is a task.
+- Place kept for delivery 3: the setting of the automatic start, with its
+  cost shown first.
 
 ### 9. Domain
 

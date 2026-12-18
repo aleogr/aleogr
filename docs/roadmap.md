@@ -216,7 +216,7 @@ Detailed when delivery 2 is accepted.
 | 3.1 | Plan of delivery 3 | To do |
 | 3.2 | Change a project: components, environments, properties, by pull request to the project file | To do |
 | 3.3 | Launch a project: environment on its own domain, costs shown before | To do |
-| 3.4 | Shared instance: button to turn on, optional schedule | To do |
+| 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | To do |
 | 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal | To do |
 
 ## Reserved
