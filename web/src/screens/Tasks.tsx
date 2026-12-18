@@ -34,6 +34,8 @@ export type Task = {
   continued: number;
   // What was shown before it started, and the accesses raised for it.
   before?: { what: string; where: string; cost?: string }[];
+  cost?: string;
+  costNote?: string;
   giveBack?: string[];
 };
 export type TasksAnswer = { tasks?: Task[]; running?: number; needYou?: number; kept?: string; more?: boolean };
@@ -506,7 +508,7 @@ export function TaskScreen({
           </span>
           {task.continued > 0 && <span className="tasks-when">{t(task.continued === 1 ? "tasks.continued.one" : "tasks.continued", { n: task.continued })}</span>}
           {task.before && (
-            <span className="tasks-when">{t("tasks.cost", { cost: task.before.map((l) => l.cost).filter(Boolean).join(" + ") || t("tasks.cost.none") })}</span>
+            <span className="tasks-when">{t("tasks.cost", { cost: task.cost || task.before.map((l) => l.cost).filter(Boolean).join(" + ") || t("tasks.cost.none") })}</span>
           )}
           {task.state === "done" && place && (
             <a href={place}>{t("tasks.open", { place: task.environment ?? task.project ?? "" })}</a>
@@ -578,6 +580,18 @@ export function TaskScreen({
                 </tr>
               ))}
             </tbody>
+            {task.cost && (
+              <tfoot>
+                <tr>
+                  <td>
+                    {t("new.total", { n: task.steps.length })}
+                    {task.costNote && <span className="new-note new-total-note">{task.costNote}</span>}
+                  </td>
+                  <td className="new-where" />
+                  <td className="new-cost">{task.cost}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
           {(task.giveBack ?? []).length > 0 && (
             <p className="resource-note">

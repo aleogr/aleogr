@@ -52,9 +52,12 @@ const (
 )
 
 // The scopes asked of the operator, each with what it means in plain words.
-// Tested against the vendor on 15 December 2026 (docs/facts.md).
+// Tested against the vendor on 15 December 2026; the one for networks was
+// seen refused and then read in the vendor's page on 18 December 2026
+// (docs/facts.md).
 var scopes = []struct{ name, plain string }{
 	{"cloud-platform.read-only", "Google Cloud: read (projects, storage, image registries)"},
+	{"compute.readonly", "Compute Engine: read (private networks)"},
 	{"run.readonly", "Cloud Run: read"},
 	{"sqlservice.admin", "Cloud SQL: administer. The vendor has no read-only access for it; the console only reads"},
 	{"cloud-scheduler", "Cloud Scheduler: control. The vendor has no read-only access for it; the console only reads"},
@@ -333,7 +336,7 @@ func (g *GCP) parts() []part {
 		{"Cloud Storage buckets", "cloud-platform.read-only", g.global(func(box string) string {
 			return g.at(hostStorage) + "/storage/v1/b?project=" + url.QueryEscape(box)
 		}, g.bucket)},
-		{"VPC networks", "cloud-platform.read-only", g.global(func(box string) string {
+		{"VPC networks", "compute.readonly", g.global(func(box string) string {
 			return g.compute(box) + "/global/networks"
 		}, g.network)},
 	}

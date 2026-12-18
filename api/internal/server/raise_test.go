@@ -161,7 +161,7 @@ func TestRaisingGoogleAsksForTheFullAccessAndLoweringEndsEverything(t *testing.T
 	if gcp.Access != "write" || gcp.Write == nil || len(gcp.Write.Reach.Can) != 1 || !strings.HasPrefix(gcp.Write.Reach.Can[0], "Google Cloud: full access") {
 		t.Fatalf("after raising: %+v", gcp)
 	}
-	if len(gcp.Reach.Can) != 4 {
+	if len(gcp.Reach.Can) != 5 {
 		t.Fatalf("the reading changed: %v", gcp.Reach.Can)
 	}
 

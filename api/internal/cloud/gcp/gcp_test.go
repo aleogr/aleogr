@@ -338,7 +338,7 @@ func TestAPartThatWasNotGrantedIsNotAsked(t *testing.T) {
 	if v.Calls[sql] != 0 || v.Calls[scheduler+"-/jobs"] != 0 {
 		t.Errorf("a part that was not granted was asked: %v", v.Calls)
 	}
-	if len(r.Resources) != 6 || len(r.NotRead) != 3 {
+	if len(r.Resources) != 6 || len(r.NotRead) != 4 {
 		t.Errorf("got %d resources and %+v", len(r.Resources), r.NotRead)
 	}
 	reach, _ := client(v).Reach(ctx, access)
@@ -385,7 +385,7 @@ func TestTheAccessIsExchangedRenewedAndTakenBack(t *testing.T) {
 		t.Fatalf("a wrong verifier: %v", err)
 	}
 	access, err := g.Exchange(ctx, "the-code", "the-verifier")
-	if err != nil || access.Token == "" || access.Renewal == "" || len(access.Granted) != 4 ||
+	if err != nil || access.Token == "" || access.Renewal == "" || len(access.Granted) != 5 ||
 		time.Until(access.TokenEnds) < 50*time.Minute || time.Until(access.TokenEnds) > time.Hour {
 		t.Fatalf("got %+v, %v", access, err)
 	}

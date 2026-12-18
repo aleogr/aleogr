@@ -301,6 +301,25 @@ test("the task screen shows the cost approved and what was shown before it start
   expect(screen.getByText(text("tasks.before.raised", { vendors: en["connections.vendor.github"] }))).toBeTruthy();
 });
 
+test("a task whose kind gave a total shows it as the cost approved and under what was shown", async () => {
+  const made = task("t-plat", "done", {
+    name: "Create the shared platform",
+    environment: undefined,
+    before: [
+      { what: "Create the instance", where: "Google Cloud · us-central1", cost: "US$7.67 a month while it is on" },
+      { what: "Create the disk", where: "Google Cloud · us-central1", cost: "US$1.70 a month" },
+    ],
+    cost: "US$1.70 a month stopped, US$9.37 always on",
+    costNote: "Prices of the vendor's list.",
+  });
+  service({ [`${TASKS_API}/t-plat`]: () => ({ body: made }) });
+  openOne("t-plat");
+  expect(await screen.findByText(text("tasks.cost", { cost: "US$1.70 a month stopped, US$9.37 always on" }))).toBeTruthy();
+  const foot = document.querySelector(".tasks-before tfoot");
+  expect(foot?.textContent).toContain("US$1.70 a month stopped, US$9.37 always on");
+  expect(foot?.textContent).toContain("Prices of the vendor's list.");
+});
+
 test("continuing without the access to write offers to raise it for the task, and continues on the way back", async () => {
   let raised = false;
   const answers = {
