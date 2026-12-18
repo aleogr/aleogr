@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/aleogr/aleogr/api/internal/automation"
 	"github.com/aleogr/aleogr/api/internal/family"
 	"github.com/aleogr/aleogr/api/internal/project"
 	"github.com/aleogr/aleogr/api/internal/repository"
@@ -147,6 +148,9 @@ func (c *connections) newProject() task.Kind {
 		if err != nil {
 			return task.Plan{}, err
 		}
+		if _, err := automation.Lay(file, nil, nil); err != nil {
+			return task.Plan{}, err
+		}
 		full := a.Repo.Owner + "/" + a.Repo.Name
 		tokens := func(run *task.Run) (string, string, error) {
 			if c.GitHub == nil || c.GitHubWrite == nil {
@@ -165,6 +169,7 @@ func (c *connections) newProject() task.Kind {
 			{What: "Create the repository, " + a.Repo.Visibility + " and with nothing in it", Where: where},
 			{What: "Write the project file, " + repository.ProjectFilePath, Where: where + ", main line"},
 			{What: "Write a README.md with the name and the description", Where: where + ", main line"},
+			{What: "Write the tests, the development container and the first files of each component", Where: where + ", main line"},
 		}
 		plan.Steps = []task.StepDef{
 			{Name: "Check that the names are free", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
@@ -249,6 +254,38 @@ func (c *connections) newProject() task.Kind {
 					{Path: repository.ProjectFilePath, Content: file, Message: "Add the project file"},
 					{Path: "README.md", Content: readme(a), Message: "Add the README"},
 				})
+				var result task.Result
+				for _, path := range done.Paths {
+					result.Made = append(result.Made, task.Item{Name: path, Kind: "file"})
+				}
+				return result, err
+			}},
+			{Name: "Write the tests, the development container and the first files", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+				_, write, err := tokens(run)
+				if err != nil {
+					return task.Result{}, err
+				}
+				tree, err := c.GitHubWrite.Tree(ctx, write, a.Repo.Owner, a.Repo.Name, "")
+				if err != nil {
+					return task.Result{}, err
+				}
+				if tree == nil || !tree.Whole {
+					return task.Result{}, errors.New("the files of " + full + " could not be listed")
+				}
+				laid, err := automation.Lay(file, tree.Files, nil)
+				if err != nil {
+					return task.Result{}, err
+				}
+				// Only what is not there: a file of a repository that
+				// already had history is never written over on the main
+				// line. Tests that are behind go by a pull request.
+				var files []repository.File
+				for _, f := range laid.Write {
+					if _, there := tree.Files[f.Path]; !there {
+						files = append(files, repository.File{Path: f.Path, Content: f.Content})
+					}
+				}
+				done, err := c.GitHubWrite.Commit(ctx, write, a.Repo.Owner, a.Repo.Name, "", "Add the automation and the first files", files)
 				var result task.Result
 				for _, path := range done.Paths {
 					result.Made = append(result.Made, task.Item{Name: path, Kind: "file"})

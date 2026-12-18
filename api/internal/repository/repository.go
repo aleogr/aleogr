@@ -4,7 +4,10 @@
 package repository
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
+	"strconv"
 	"time"
 )
 
@@ -63,4 +66,36 @@ type File struct {
 type Written struct {
 	Paths  []string // the files this call wrote; the ones already there are not here
 	Commit string   // the newest point of the main line afterwards
+}
+
+// Tree is the files of a repository at one point of its history.
+type Tree struct {
+	Commit string
+	// Files gives, for each path, the identifier git has for its content.
+	Files map[string]string
+	// Whole is false when the vendor cut the list short.
+	Whole bool
+}
+
+// Proposal is a change offered to the main line: the operator merges it,
+// never the console.
+type Proposal struct {
+	Branch string
+	Title  string
+	Text   string
+}
+
+// Proposed is a proposal as the vendor has it.
+type Proposed struct {
+	Number int
+	Link   string // its page at the vendor
+}
+
+// BlobID is the identifier git gives to a file with this content: the
+// same content has the same identifier in every repository.
+func BlobID(content []byte) string {
+	h := sha1.New()
+	h.Write([]byte("blob " + strconv.Itoa(len(content)) + "\x00"))
+	h.Write(content)
+	return hex.EncodeToString(h.Sum(nil))
 }
