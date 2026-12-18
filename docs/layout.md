@@ -408,7 +408,8 @@ In order:
 | 1 | Header | Display name, short name, phase, the "Test project" mark, the repository (owner, name, visibility, with a link) and whether the project file is valid. |
 | 2 | Needs attention | As on the Overview, only for this project. Absent when there is nothing. |
 | 3 | Environments and components | One single table; see below. |
-| 4 | Configuration | The rest of the project file as name and value pairs: the vendor of each family, the format version and the repository settings; a link to the file in the repository and a way to see the whole file as written. |
+| 4 | Automation | One table, one row per piece: the tests, the development container and the first files of each component, each with its place in the repository and whether it is there. Under the table, one sentence and at most one action; see below. Absent when the project file is not valid. |
+| 5 | Configuration | The rest of the project file as name and value pairs: the vendor of each family, the format version and the repository settings; a link to the file in the repository and a way to see the whole file as written. |
 
 The single table:
 
@@ -429,6 +430,25 @@ The single table:
 So a column tells everything about one environment and a row tells everything
 about one component. There are no separate Versions, Environments or
 Components tables.
+
+The Automation part (approved by the operator as a part of its own, not a
+line in "Needs attention"; see [automation.md](automation.md)):
+
+- A piece is "Missing", "Present" (written once, the project's since) or, for
+  the tests, "Up to date" or "Behind", with the point of the common pieces the
+  file points to and the one the console writes today.
+- Something missing or behind: the sentence says how many pieces need a
+  proposal, and the action is "Propose in a pull request" ("Propose the
+  update" when only the tests are behind). It opens "Before it starts" for
+  that task, at an address of its own, `/console/automation/<project>`: under
+  `/console/projects/<project>/` the next name is an environment.
+- A proposal already waits: the sentence says when it was proposed and links
+  the pull request at the vendor; the action is "See the task". While the
+  notebook no longer has that task, the sentence names the branch.
+- Everything there and up to date: the part stays, with one sentence and no
+  action.
+- A project the automation has no piece for (a language without one) says why
+  in one sentence, with no table.
 
 Rules:
 

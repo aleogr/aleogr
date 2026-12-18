@@ -279,12 +279,27 @@ change needs to replace (an old version of a secret is disabled, not deleted).
 |---|---|---|
 | Create a repository | Owner, name, visibility, description, topics, settings; optionally a template | The repository |
 | Write files to the main line | Only on a repository with no history yet: the project file and the first files | The point in history written |
-| Propose a change | Files to add or change, a title and a text | A pull request; the operator merges it, never the console |
+| Make a branch | A name; it starts at the newest point of the main line. One already there is left as it is | Nothing |
+| Write files to a branch | The files and one sentence; one point of history. A file already there with that content is left out; never forced, so a branch that moved meanwhile refuses | The files written and the newest point |
+| Propose a change | A branch, a title and a text | A pull request; the operator merges it, never the console. One already open from that branch is answered as it is |
 | Set a variable for the automation (a declared ability) | Name and value | The name |
 | Set a secret for the automation (a declared ability) | Name and value; never read back | The name |
 
+The reading part gained what the proposal needs: every file of a branch with
+the identifier git has for its content (so a file is compared without being
+read), one file at a point of history, and the branches that start with a
+prefix. A list the vendor cuts short is said, and nothing is proposed from it.
+
+- **A proposal is three calls** of the contract, each safe to repeat: the
+  branch, the files, the pull request. The branch of a proposal of the console
+  is `aleogr/automation-<task>`: one per task, so no proposal writes over
+  another.
 - **Managed** stays "has a project file": a repository is the console's from
   the commit that brings the file.
+- **The first files** are the project file and the README, one point of
+  history each (the vendor writes to a repository with nothing in it only file
+  by file), then the automation and the first files of each component, in one
+  point; only files that are not there are written to the main line.
 - **After the first files**, every change to the project file or to the
   workflows goes by a pull request (decision 33 keeps versions out of the
   file, so promoting does not need one).

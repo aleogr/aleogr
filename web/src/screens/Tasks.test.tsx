@@ -213,7 +213,7 @@ test("the screen of a task shows its state, each step and what it made", async (
   expect(within(steps[0]).getByText(en["connections.vendor.gcp"])).toBeTruthy();
   expect(within(steps[0]).getByRole("link", { name: "aleogr-loja-uat" }).getAttribute("href")).toBe("/console/resources?x=1");
   expect(within(steps[0]).getByText(text("tasks.took.seconds", { s: 7 }))).toBeTruthy();
-  expect(names).toEqual(["Initialize · uat · loja"]);
+  await waitFor(() => expect(names).toEqual(["Initialize · uat · loja"]));
 });
 
 test("the step where a task stopped says what was answered and what Continue does", async () => {
