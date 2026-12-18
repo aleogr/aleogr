@@ -186,3 +186,36 @@ func TestAProjectFileThatChangedStopsBeforeAnythingIsMade(t *testing.T) {
 		t.Errorf("something was changed: %v", h.cloud.Writes[before:])
 	}
 }
+
+func TestTheScreenLearnsBeforeStartingWhetherAFolderMayBeMade(t *testing.T) {
+	h := cloudWriter(t)
+	ready := func() string {
+		code, body, _ := h.call("GET", InitializeReadyPath+"?project=padaria")
+		var a struct{ Folder string }
+		if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
+			t.Fatalf("ready: %d %s", code, body)
+		}
+		return a.Folder
+	}
+	if got := ready(); got != "yes" {
+		t.Fatalf("with the role: %s", got)
+	}
+	h.cloud.NoFolders = true
+	if got := ready(); got != "no" {
+		t.Fatalf("without the role: %s", got)
+	}
+	// With the folder there, the role is not needed.
+	h.cloud.Put(crmPath+"folders/77", map[string]any{"name": "folders/77", "displayName": "padaria", "parent": "organizations/1", "state": "ACTIVE"})
+	if got := ready(); got != "yes" {
+		t.Fatalf("with the folder there: %s", got)
+	}
+	// Only the question was asked, and not once the folder was there.
+	if len(h.cloud.Writes) != 2 {
+		t.Fatalf("calls: %v", h.cloud.Writes)
+	}
+	for _, w := range h.cloud.Writes {
+		if !strings.HasSuffix(w, ":testIamPermissions") {
+			t.Errorf("asking changed something: %s", w)
+		}
+	}
+}

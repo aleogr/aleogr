@@ -1,0 +1,156 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { I18nProvider } from "../i18n/I18nProvider";
+import en from "../i18n/en.json";
+import { type Connection } from "./Connections";
+import { INITIALIZE_READY_API, Initialize, initializeAsked, initializePath } from "./Initialize";
+import { CLOUD_API, PROJECTS_API } from "./Overview";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.sessionStorage.clear();
+});
+
+const text = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
+  en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+
+const connections = [
+  { vendor: "github", status: "connected", access: "read" },
+  { vendor: "gcp", status: "connected", access: "read" },
+] as Connection[];
+const file = {
+  version: 1,
+  name: "loja",
+  displayName: "Loja do Bairro",
+  components: [
+    { name: "web", kind: "service" },
+    { name: "cleanup", kind: "job" },
+    { name: "api", kind: "service" },
+    { name: "help", kind: "static" },
+  ],
+  environments: [
+    { name: "dev", region: "us-central1" },
+    { name: "uat", region: "us-central1" },
+  ],
+};
+const projects = { projects: [{ repository: { name: "loja-repo", owner: "example-org", link: "" }, file: { found: true, valid: true, content: file } }] };
+// uat is in the cloud; dev is not.
+const cloud = { projects: [{ name: "loja", environments: [{ name: "uat", box: { id: "aleogr-uat-loja-b5e3" } }] }] };
+const planned = {
+  name: "Initialize dev",
+  before: [
+    { what: "Folder loja: holds the boxes of this project", where: "Google Cloud" },
+    { what: "Box aleogr-dev-loja-a4d2: holds everything of this environment", where: "Google Cloud" },
+    { what: "Service loja-api: closed", where: "Google Cloud · us-central1" },
+  ],
+  cost: "No cost",
+  costNote: "A folder, a box and an identity cost nothing.",
+  steps: ["one", "two", "three"],
+  needs: [
+    { vendor: "github", write: false },
+    { vendor: "gcp", write: true },
+  ],
+};
+const ready = `${INITIALIZE_READY_API}?project=loja`;
+
+type Call = { url: string; method: string; body?: string };
+type Answers = Record<string, (call: Call) => { status?: number; body?: unknown }>;
+function service(answers: Answers) {
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const call = { url, method: init?.method ?? "GET", body: init?.body as string | undefined };
+    calls.push(call);
+    const { status = 200, body = {} } = (answers[`${call.method} ${url}`] ?? answers[url] ?? (() => ({ status: 404 })))(call);
+    return Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
+  });
+  return calls;
+}
+const everything: Answers = {
+  [PROJECTS_API]: () => ({ body: projects }),
+  [CLOUD_API]: () => ({ body: cloud }),
+  [ready]: () => ({ body: { folder: "yes" } }),
+  "POST /api/tasks/plan": () => ({ body: planned }),
+};
+function open(more: Answers = {}, environment = "dev", search = "") {
+  const calls = service({ ...everything, ...more });
+  const leave = vi.fn();
+  render(
+    <I18nProvider>
+      <Initialize project="loja" environment={environment} connections={connections} search={search} suffix="a4d2" leave={leave} />
+    </I18nProvider>,
+  );
+  return { calls, leave };
+}
+const start = () => screen.getByRole("button", { name: en["automation.start"] }) as HTMLButtonElement;
+// What the file says of dev, as the task takes it: only the services, sorted.
+const wanted = JSON.stringify({
+  kind: "initialize environment",
+  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web"] },
+});
+
+test("the page is asked for under the environment", () => {
+  expect(initializePath("loja", "dev")).toBe("/console/projects/loja/dev/initialize");
+  expect(initializeAsked("/console/projects/loja/dev/initialize")).toEqual({ project: "loja", environment: "dev" });
+  expect(initializeAsked("/console/projects/loja/dev")).toBeNull();
+});
+
+test("initializing shows each thing, that it costs nothing, and starts with one button", async () => {
+  const { calls, leave } = open({ "POST /api/tasks": () => ({ status: 201, body: { id: "t-1" } }) });
+  expect(await screen.findByText("Service loja-api: closed")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: text("initialize.title", { environment: "dev" }), level: 1 })).toBeTruthy();
+  expect(screen.getByText("Loja do Bairro · Google Cloud · us-central1")).toBeTruthy();
+  expect(screen.getByText("No cost")).toBeTruthy();
+  expect(screen.getByText(planned.costNote)).toBeTruthy();
+  expect(screen.getByText(en["initialize.not"])).toBeTruthy();
+  expect(calls.find((c) => c.url === "/api/tasks/plan")!.body).toBe(wanted);
+  // Nothing costs, so no switch stands before Start.
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(start().disabled).toBe(false);
+  expect(calls.some((c) => c.url === "/api/tasks")).toBe(false);
+  fireEvent.click(start());
+  await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-1"));
+  expect(calls.find((c) => c.url === "/api/tasks")!.body).toBe(wanted);
+  expect(screen.getByRole("link", { name: en["automation.cancel"] }).getAttribute("href")).toBe("/console/projects/loja/dev");
+});
+
+test("without the role to create a folder the page says what is missing and Start stays off", async () => {
+  open({ [ready]: () => ({ body: { folder: "no" } }) });
+  expect(await screen.findByText(en["initialize.role.about"])).toBeTruthy();
+  expect(screen.getByRole("link", { name: en["platform.create.role.how"] }).getAttribute("href")).toMatch(/^https:\/\/cloud\.google\.com\//);
+  expect(await screen.findByText("Service loja-api: closed")).toBeTruthy();
+  expect(start().disabled).toBe(true);
+});
+
+test("an environment already in the cloud is not initialized again", async () => {
+  const { calls } = open({}, "uat");
+  expect(await screen.findByText(text("initialize.exists", { box: "aleogr-uat-loja-b5e3" }))).toBeTruthy();
+  expect(screen.queryByRole("button", { name: en["automation.start"] })).toBeNull();
+  expect(screen.getByRole("link", { name: en["initialize.back"] }).getAttribute("href")).toBe("/console/projects/loja/uat");
+  expect(calls.some((c) => c.url.startsWith("/api/tasks"))).toBe(false);
+});
+
+test("an environment the project file does not have starts nothing", async () => {
+  const { calls } = open({}, "prd");
+  expect(await screen.findByText(en["initialize.none"])).toBeTruthy();
+  expect(calls.some((c) => c.url.startsWith("/api/tasks"))).toBe(false);
+});
+
+test("without the access to write, Start raises it at Google and the same environment starts on the way back", async () => {
+  const first = open({ "POST /api/tasks": () => ({ status: 409, body: { error: "needs write" } }) });
+  await screen.findByText("Service loja-api: closed");
+  fireEvent.click(start());
+  await waitFor(() =>
+    expect(first.leave).toHaveBeenCalledWith(`/api/connections/gcp/raise?for=task&back=${encodeURIComponent("/console/projects/loja/dev/initialize")}`),
+  );
+  cleanup();
+  const leave = vi.fn();
+  const calls = service({ ...everything, "POST /api/tasks": () => ({ status: 201, body: { id: "t-2" } }) });
+  render(
+    <I18nProvider>
+      {/* Another suffix would be drawn now: what starts is what was shown. */}
+      <Initialize project="loja" environment="dev" connections={connections} search="?gcp=raised" suffix="zzzz" leave={leave} />
+    </I18nProvider>,
+  );
+  await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-2"));
+  expect(calls.find((c) => c.url === "/api/tasks")!.body).toBe(wanted);
+});

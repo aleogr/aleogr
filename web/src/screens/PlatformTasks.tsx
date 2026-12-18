@@ -26,7 +26,7 @@ const ROLE_HELP = "https://cloud.google.com/vpc/docs/provisioning-shared-vpc";
 const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 // The four characters that end the name of the box (decision 21).
-function drawn(): string {
+export function drawn(): string {
   const numbers = new Uint32Array(4);
   crypto.getRandomValues(numbers);
   return Array.from(numbers, (n) => LETTERS[n % LETTERS.length]).join("");
@@ -66,7 +66,7 @@ export function shutdownOf(list: Resource[]): Resource | undefined {
   return list.find((r) => r.kind === "scheduled job" && word(r.fields?.when) !== "");
 }
 
-function Screen({
+export function Screen({
   title,
   under,
   about,
@@ -80,6 +80,8 @@ function Screen({
   ready,
   busy,
   onStart,
+  back = PLATFORM_PATH,
+  backText = "platform.back",
 }: {
   title: string;
   under: string;
@@ -95,6 +97,9 @@ function Screen({
   ready: boolean;
   busy: boolean;
   onStart: () => void;
+  // Where "Cancel" leads, and what the link says when there is no plan.
+  back?: string;
+  backText?: TextKey;
 }) {
   const { t } = useI18n();
   const plan = !note && planned.state === "read" ? planned.plan : null;
@@ -145,8 +150,8 @@ function Screen({
               {t("automation.start")}
             </button>
           )}
-          <a className="automation-button automation-tonal" href={PLATFORM_PATH}>
-            {t(plan ? "automation.cancel" : "platform.back")}
+          <a className="automation-button automation-tonal" href={back}>
+            {t(plan ? "automation.cancel" : backText)}
           </a>
         </div>
       </section>

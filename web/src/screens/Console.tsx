@@ -5,6 +5,7 @@ import { COSTS_PATH, Costs } from "./Costs";
 import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
 import { ProposeAutomation, automationAsked } from "./Automation";
+import { Initialize, initializeAsked } from "./Initialize";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
@@ -108,6 +109,7 @@ function Inside({
   const readAt = onTasks && tasksRead && (!reading.readAt || tasksRead > reading.readAt) ? tasksRead : reading.readAt;
 
   const asked = environmentAsked(path);
+  const initialize = initializeAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
   const resource = resourceAsked(path, search);
@@ -137,6 +139,14 @@ function Inside({
   } else if (path === OVERVIEW_PATH) {
     steps = [{ text: t("place.overview") }];
     screen = <Overview connections={reading.list} turn={turn} />;
+  } else if (initialize) {
+    steps = [
+      overview,
+      { text: initialize.project, path: projectPath(initialize.project) },
+      { text: initialize.environment, path: environmentPath(initialize.project, initialize.environment) },
+      { text: t("initialize.place") },
+    ];
+    screen = <Initialize project={initialize.project} environment={initialize.environment} connections={reading.list} search={search} turn={turn} />;
   } else if (asked) {
     steps = [overview, { text: asked.project, path: projectPath(asked.project) }, { text: asked.environment }];
     screen = <Environment project={asked.project} environment={asked.environment} turn={turn} />;
