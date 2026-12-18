@@ -49,8 +49,9 @@ func madeOutside(what string) error {
 
 func missing(err error) bool { return family.KindOf(err) == family.NotFound }
 
-// Place reads where a box sits and who pays for it.
-func (g *GCP) Place(ctx context.Context, access family.Access, box string) (Place, error) {
+// Above reads where a box sits: what is right above it, the organization
+// at the top, and the vendor's number of the box.
+func (g *GCP) Above(ctx context.Context, access family.Access, box string) (Place, error) {
 	var p struct {
 		Name   string `json:"name"`
 		Parent string `json:"parent"`
@@ -71,6 +72,15 @@ func (g *GCP) Place(ctx context.Context, access family.Access, box string) (Plac
 	}
 	if strings.HasPrefix(above, "organizations/") {
 		place.Organization = above
+	}
+	return place, nil
+}
+
+// Place reads where a box sits and who pays for it.
+func (g *GCP) Place(ctx context.Context, access family.Access, box string) (Place, error) {
+	place, err := g.Above(ctx, access, box)
+	if err != nil {
+		return Place{}, err
 	}
 	var b struct {
 		Account string `json:"billingAccountName"`

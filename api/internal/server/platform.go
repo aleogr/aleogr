@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"time"
@@ -334,4 +335,33 @@ func (c *connections) turnTask() task.Kind {
 		}
 		return plan, nil
 	}}
+}
+
+// PlatformReadyPath tells, before the platform is created, what only the
+// operator can settle: whether the account may share a network.
+const PlatformReadyPath = "/api/platform/ready"
+
+// platformReady only reads. When the vendor does not say, the answer is
+// "unknown" and the task finds out in its first step, before it makes
+// anything.
+func (c *connections) platformReady(w http.ResponseWriter, r *http.Request) {
+	access, err := c.gcp.use(w, r)
+	if err != nil {
+		c.gcp.refuse(w, r, err)
+		return
+	}
+	answer := map[string]any{"share": "unknown", "exists": false, "readAt": c.Now().UTC()}
+	if box, err := c.platformBox(r.Context(), access); err == nil && box != nil {
+		answer["exists"] = true
+	}
+	if c.OwnBox != nil {
+		if own, err := c.OwnBox(r.Context()); err == nil {
+			if place, err := c.GCP.Above(r.Context(), access, own); err == nil && place.Organization != "" {
+				if may, err := c.GCP.MayShare(r.Context(), access, place.Organization); err == nil {
+					answer["share"] = map[bool]string{true: "yes", false: "no"}[may]
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }

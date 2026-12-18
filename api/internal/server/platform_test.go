@@ -183,3 +183,29 @@ func TestTurningWithoutAPlatformSaysSo(t *testing.T) {
 		t.Fatalf("the task: %+v, writes %v", stopped, h.cloud.Writes)
 	}
 }
+
+func TestTheScreenLearnsBeforeStartingWhetherTheRoleIsMissing(t *testing.T) {
+	h := cloudWriter(t)
+	ready := func() string {
+		code, body, _ := h.call("GET", PlatformReadyPath)
+		var a struct {
+			Share  string
+			Exists bool
+		}
+		if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
+			t.Fatalf("ready: %d %s", code, body)
+		}
+		return a.Share + " " + map[bool]string{true: "exists", false: "none"}[a.Exists]
+	}
+	if got := ready(); got != "yes none" {
+		t.Fatalf("with the role: %s", got)
+	}
+	h.cloud.NoShare = true
+	if got := ready(); got != "no none" {
+		t.Fatalf("without the role: %s", got)
+	}
+	h.cloud.Refuse["POST /cloudresourcemanager.googleapis.com/v3/organizations/1:testIamPermissions"] = http.StatusForbidden
+	if got := ready(); got != "unknown none" {
+		t.Fatalf("when the vendor does not say: %s", got)
+	}
+}
