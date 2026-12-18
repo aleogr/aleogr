@@ -515,9 +515,8 @@ inactive.
 | Cloud Scheduler job | No labels; the only free text is `description` | [Jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs) |
 | A service that only serves files | Two documented ways: a ready-made base with Nginx ("The Static runtime only serves static files"), deployed with a `beta` command; or the public `nginx` image with a bucket mounted, where "each file read by Cloud Run translates to a Cloud Storage API call" and the mount "can slightly increase" the cold start | [Static runtime](https://docs.cloud.google.com/docs/buildpacks/static), [Cloud Storage volume mounts](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts) |
 
-Which of the two ways the small service of decision 57 uses, or an image of
-our own with the files inside, is chosen in step 2.8, with the workflows that
-build a project.
+Chosen in step 2.8 (decision 61): an image of our own with the files inside,
+handed out by a small server.
 
 ### GitHub: creating a repository
 
@@ -715,6 +714,22 @@ typed came back after leaving the wizard. Two are left: the steps of a task
 show their own time and not the wait between them, and the sentence about the
 access raised for a task stays in the present after the task ended.
 
+## The automation of a project (roadmap step 2.8)
+
+Read on 18 December 2026, on the vendors' pages.
+
+| Fact | What the page says | Source |
+|---|---|---|
+| A private repository calling a reusable workflow of a public one | Allowed: "The called workflow is stored in a public repository, and your organization allows you to use public reusable workflows". The page speaks of an organization; for a personal account nothing is said | [Reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) |
+| Which point of history | "the {ref} can be a SHA, a release tag, or a branch name"; "Using the commit SHA is the safest option for stability and security"; "a tag can be moved or deleted if a bad actor gains access to the repository storing the action" | [Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [Secure use](https://docs.github.com/en/actions/reference/security/secure-use) |
+| Limits of a called workflow | Ten levels; 50 called from one file; its `GITHUB_TOKEN` permissions "can only be the same or more restrictive"; the `env` of the caller is not passed | first source |
+| `secrets: inherit` | "across repositories within the same organization, or across organizations within the same enterprise"; a personal account is not named. Not used | second source |
+| Tests in a private repository, free plan | "$12 USD" of use included a month, "expressed as a monetary amount, not a fixed number of minutes"; a standard Linux runner is 0.006 US dollars a minute, so about 2,000 minutes (our arithmetic). "If your account does not have a valid payment method on file, usage is blocked once you consume the included compute usage" | [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing) |
+| Requiring a check before a merge | Protected branches and rulesets are "available in public repositories with GitHub Free", and in private ones only from GitHub Pro: in a private repository on the free plan the tests cannot block | [About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches), [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) |
+| The actions used | `actions/checkout` and `actions/setup-go` are at v7 (tags read from the repositories); `go-version-file` takes `go.mod`; the cache is on unless turned off | [checkout](https://github.com/actions/checkout), [setup-go](https://github.com/actions/setup-go) |
+| A devcontainer feature of our own | Distributed from an image registry; "By default, GHCR packages are marked as private. To stay within the free tier, Features need to be marked as public", by hand, once per feature, and "you cannot make it private again". A feature by a local path must sit under `.devcontainer/` of the same repository. Public packages are free | [Features distribution](https://containers.dev/implementors/features-distribution/), [Author a feature](https://containers.dev/guide/author-a-feature), [Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages) |
+| Building in the cloud from the source, with no Dockerfile | Uses Cloud Build, with "2,500 free build-minutes per month" per billing account. Not used: the image is built by the tests and, later, by the publication, in the runner | [Deploying from source](https://docs.cloud.google.com/run/docs/deploying-source-code), [Cloud Build pricing](https://cloud.google.com/build/pricing) |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -726,6 +741,7 @@ access raised for a task stays in the present after the task ended.
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
+| Whether a private repository of a personal account may call a reusable workflow of a public repository | The first pull request of step 2.8 in a project's repository, at no cost |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |

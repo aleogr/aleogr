@@ -12,6 +12,7 @@ changing and removing them.
 | [facts.md](facts.md) | Facts checked against the vendors' documentation, each with its source |
 | [families.md](families.md) | The contract of each family: what the console asks of a vendor |
 | [hosting.md](hosting.md) | Where the console itself runs, and how a version is published |
+| [automation.md](automation.md) | What makes the repository of a project build and test itself |
 | [naming.md](naming.md) | Name patterns, addresses and labels |
 | [project-config.md](project-config.md) | The project file `.aleogr/project.json`, field by field |
 | [project.schema.json](project.schema.json) | JSON Schema of the project file |
