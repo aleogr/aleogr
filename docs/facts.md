@@ -869,6 +869,24 @@ names the page it came from. Nothing was created.
 | A shared network across folders | "Linked projects can be in the same or different folders, but if they are in different folders the admin must have Shared VPC Admin rights to both folders"; the role given at the organization holds "for all folders in the organization" | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc) |
 | Moving a box later | Possible, with Project Mover on where it leaves and where it goes. What it does to a shared network already attached is not said | [Moving projects](https://docs.cloud.google.com/resource-manager/docs/moving-projects-folders) |
 
+What a folder per project (decision 63) asks, read the same day:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Creating a folder | `folders.create` with a parent and a display name; it answers with an operation to follow. Scopes `cloud-platform` and the narrower `cloudplatformfolders`. At most 6 creations a minute | [folders.create](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/create), [Limits](https://docs.cloud.google.com/resource-manager/docs/limits) |
+| Who may | "To create folders, you must have the Folder Admin or Folder Creator role at the parent level". The administrator of the organization does not: "this role does not include the permission to perform other actions, such as creating folders or projects". The grant is one `gcloud organizations add-iam-policy-binding`, as for sharing a network | [Creating folders](https://docs.cloud.google.com/resource-manager/docs/creating-managing-folders), [Creating an organization](https://docs.cloud.google.com/resource-manager/docs/creating-managing-organization) |
+| What the creator gets | "when a person creates a folder, that person is automatically granted the Folder Editor role", which deletes it; another sentence of the same page adds Folder Admin | [Folder access control](https://docs.cloud.google.com/resource-manager/docs/access-control-folders) |
+| Creating a box inside | Project Creator, which everyone of the domain has at the organization by default, and which a folder inherits | same, [Default access](https://docs.cloud.google.com/resource-manager/docs/default-access-control) |
+| The name | Unique among the folders of the same parent; letters, digits, spaces, hyphens and underscores, up to 30 characters; the guide says at least 3, which is the shortest project name | [folders](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders) |
+| The mark | "Labels apply to projects only. Folders and organization resources don't support labels". A folder has no description. Tags exist, are free, ask one more role, and giving them at creation is in preview. So a folder is recognized by its name and its parent, and by the labelled boxes inside it | [Labels](https://docs.cloud.google.com/resource-manager/docs/creating-managing-labels), [folders](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders) |
+| Finding one | `folders.list` by parent is "strongly consistent" and accepts the reading scope `cloud-platform.read-only`; `folders.search` is "eventually consistent" | [folders.list](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/list), [folders.search](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/search) |
+| Removing one | Only when it holds no folder or box "in the ACTIVE state"; it stays 30 days marked for deletion and may be brought back. Folder Editor or Folder Admin | [folders.delete](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/delete), [Managing folders](https://docs.cloud.google.com/resource-manager/docs/manage-folders) |
+| Limits and price | 300 folders under one parent; "All use of the Cloud Resource Manager API ... free of charge" | [Limits](https://docs.cloud.google.com/resource-manager/docs/limits), [Pricing](https://cloud.google.com/resource-manager/pricing) |
+
+Not said on the pages: whether the name of a folder marked for deletion is
+free at once; whether `testIamPermissions` on the organization answers for
+`resourcemanager.folders.create`. Both are settled by the first folder.
+
 ### The version put to run by the project's automation, with no key
 
 | Fact | What the page says | Source |
