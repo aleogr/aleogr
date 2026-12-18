@@ -51,6 +51,13 @@ type Vendor struct {
 	Created  map[string]map[string]any    // "owner/name" -> what it was created with
 	Written  map[string]map[string]string // "owner/name" -> path -> content
 	Commits  map[string][]string          // "owner/name" -> the sentence of each point of history
+
+	Branches map[string]map[string]map[string]string // "owner/name" -> branch -> path -> content
+	Heads    map[string]map[string]string            // "owner/name" -> branch -> its newest point
+	Pulls    map[string][]Pull
+	pending  map[string]*pending
+	// NoWorkflows: the app may not write under .github/workflows.
+	NoWorkflows bool
 }
 
 type Install struct {
@@ -68,7 +75,9 @@ const (
 func New(t *testing.T) *Vendor {
 	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{},
 		Files: map[string]string{}, Empty: map[string]bool{},
-		Created: map[string]map[string]any{}, Written: map[string]map[string]string{}, Commits: map[string][]string{}}
+		Created: map[string]map[string]any{}, Written: map[string]map[string]string{}, Commits: map[string][]string{},
+		Branches: map[string]map[string]map[string]string{}, Heads: map[string]map[string]string{},
+		Pulls: map[string][]Pull{}, pending: map[string]*pending{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login/oauth/authorize", v.authorize)
 	mux.HandleFunc("POST /login/oauth/access_token", v.token)
@@ -263,7 +272,7 @@ func (v *Vendor) change(w http.ResponseWriter, r *http.Request, parts []string) 
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(map[string]any{"content": map[string]any{"path": path}, "commit": map[string]any{"sha": "c0ffee"}})
 	default:
-		return false
+		return v.gitChange(w, r, parts, body)
 	}
 	return true
 }
@@ -358,6 +367,8 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		case rest == "":
 			json.NewEncoder(w).Encode(v.repo(full))
+		case rest == "commits/heads/main" && v.headOf(full, "main") != "c0ffee":
+			w.Write([]byte(v.headOf(full, "main")))
 		case rest == "commits/heads/main":
 			if v.Empty[full] {
 				w.WriteHeader(http.StatusConflict)
@@ -369,12 +380,13 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 			}
 			w.Write([]byte("c0ffee"))
 		case rest == "contents/.aleogr/project.json" && has && !v.Empty[full]:
-			if ref := r.URL.Query().Get("ref"); ref != "" && ref != "c0ffee" {
+			if ref := r.URL.Query().Get("ref"); ref != "" && ref != v.headOf(full, "main") {
 				v.T.Errorf("read from %q", ref)
 			}
 			json.NewEncoder(w).Encode(map[string]any{"type": "file", "encoding": "base64", "sha": "b10b",
 				"content":  base64.StdEncoding.EncodeToString([]byte(content))[:4] + "\n" + base64.StdEncoding.EncodeToString([]byte(content))[4:],
 				"html_url": "https://github.example/" + full + "/blob/main/.aleogr/project.json"})
+		case v.gitRead(w, r, full, rest):
 		case strings.HasPrefix(rest, "contents/") && !v.Empty[full]:
 			content, has := v.Written[full][strings.TrimPrefix(rest, "contents/")]
 			if !has {

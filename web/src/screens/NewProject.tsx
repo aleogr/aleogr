@@ -1,6 +1,7 @@
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom, type Connection } from "./Connections";
+import { Before, type Plan } from "./Before";
 import "./resource.css";
 import "./tasks.css";
 import "./newproject.css";
@@ -223,8 +224,6 @@ function useFree(query: string, wait: number): Checked {
   return checked;
 }
 
-type Line = { what: string; where: string; cost?: string };
-type Plan = { name: string; before: Line[]; steps: string[]; needs: { vendor: string; write: boolean }[] };
 type Planned = { state: "asking" | "unread" } | { state: "refused"; detail: string } | { state: "read"; plan: Plan };
 
 function Tip({ text }: { text: string }) {
@@ -843,61 +842,7 @@ export function NewProject({
         )}
         {plan && (
           <>
-            <section aria-labelledby="new-will">
-              <h3 id="new-will">{t("new.will")}</h3>
-              <table className="new-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("new.column.what")}</th>
-                    <th scope="col">{t("new.column.where")}</th>
-                    <th scope="col">{t("new.column.cost")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {plan.before.map((line, n) => (
-                    <tr key={n} className={line.cost ? "new-line-cost" : undefined}>
-                      <td>{line.what}</td>
-                      <td className="new-where">{line.where}</td>
-                      <td className="new-cost">{line.cost || t("new.cost.none")}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td>{t("new.total", { n: plan.steps.length })}</td>
-                    <td className="new-where" />
-                    <td className="new-cost">{t("new.cost.none")}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </section>
-            <section aria-labelledby="new-access">
-              <h3 id="new-access">{t("new.access")}</h3>
-              <table className="new-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("new.column.connection")}</th>
-                    <th scope="col">{t("new.column.now")}</th>
-                    <th scope="col">{t("new.column.task")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(connections ?? []).map((c) => {
-                    const need = plan.needs.find((n) => n.vendor === c.vendor);
-                    const now = c.status !== "connected" ? t("new.access.none") : t(c.access === "write" ? "new.access.write" : "new.access.read");
-                    return (
-                      <tr key={c.vendor}>
-                        <td>{t(`connections.vendor.${c.vendor}` as TextKey)}</td>
-                        <td className="new-cost">{now}</td>
-                        <td className="new-where">
-                          {!need ? t("new.access.notNeeded") : !need.write || c.access === "write" ? t("new.access.enough") : t("new.access.raised")}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
+            <Before plan={plan} connections={connections} />
             <p className="new-not">
               <strong>{t("new.not")}</strong> {t("new.not.about")}
             </p>

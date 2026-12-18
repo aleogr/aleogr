@@ -730,6 +730,17 @@ Read on 18 December 2026, on the vendors' pages.
 | A devcontainer feature of our own | Distributed from an image registry; "By default, GHCR packages are marked as private. To stay within the free tier, Features need to be marked as public", by hand, once per feature, and "you cannot make it private again". A feature by a local path must sit under `.devcontainer/` of the same repository. Public packages are free | [Features distribution](https://containers.dev/implementors/features-distribution/), [Author a feature](https://containers.dev/guide/author-a-feature), [Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages) |
 | Building in the cloud from the source, with no Dockerfile | Uses Cloud Build, with "2,500 free build-minutes per month" per billing account. Not used: the image is built by the tests and, later, by the publication, in the runner | [Deploying from source](https://docs.cloud.google.com/run/docs/deploying-source-code), [Cloud Build pricing](https://cloud.google.com/build/pricing) |
 
+Read on 18 December 2026, for the proposal by pull request:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Files in one point of history | "Create a tree" takes `base_tree` ("an existing Git tree object which will be used as the base for the new tree") and, per file, `path`, `mode`, `type` and either `sha` or `content`: "GitHub will write this blob out and use that SHA for this entry"; entries "will overwrite items from `base_tree` with the same `path`". "Create a commit" takes `message`, `tree` and `parents`. Both answer 201 | [Git trees](https://docs.github.com/en/rest/git/trees), [Git commits](https://docs.github.com/en/rest/git/commits) |
+| A branch | "Create a reference" takes `ref` ("the fully qualified reference (ie: `refs/heads/master`)") and `sha`, and answers 201. "Update a reference" takes `sha` and `force`: "Leaving this out or setting it to `false` will make sure you're not overwriting work" | [Git references](https://docs.github.com/en/rest/git/refs) |
+| Branches by the start of their name | "List matching references": "If the `:ref` doesn't exist in the repository, but existing refs start with `:ref`, they will be returned as an array" | same |
+| A pull request | "Create a pull request" takes `title`, `head`, `base` and `body`, answers 201 with `number` and `html_url`; 422 is "Validation failed". "List pull requests" filters by `head` "in the format of `user:ref-name`" and by `state` | [Pulls](https://docs.github.com/en/rest/pulls/pulls) |
+| Every file of a point of history | From memory, not read this time: `GET /git/trees/{sha}?recursive=1` lists every path with the identifier of its content, and says `truncated` when the list is cut short | [Git trees](https://docs.github.com/en/rest/git/trees) |
+| The development container | From memory, not read this time: the image `mcr.microsoft.com/devcontainers/base:ubuntu` and the feature `ghcr.io/devcontainers/features/go:1` with a `version` option. Nothing checks it: the tests do not build the development container | [Dev container features](https://containers.dev/features) |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -742,6 +753,7 @@ Read on 18 December 2026, on the vendors' pages.
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | The first pull request of step 2.8 in a project's repository, at no cost |
+| Which permission each call of the proposal asks of an app: listing the files and the branches with "Contents" at reading; the tree, the commit and the branch with "Contents" at writing, and "Workflows" for a file under `.github/workflows` written this way; the pull request with "Pull requests". The pages read do not say it per call | The first proposal of step 2.8 in a project's repository, at no cost |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |

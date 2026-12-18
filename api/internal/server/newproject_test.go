@@ -89,7 +89,7 @@ func TestTheWizardCreatesTheRepositoryAndWritesTheProject(t *testing.T) {
 	h := wizard(t)
 	h.raiseForTask()
 	done := h.startNew(newProjectBody(t, "padaria", "padaria", nil))
-	if done.State != "done" || done.Name != "New project" || done.Project != "padaria" || len(done.Steps) != 4 {
+	if done.State != "done" || done.Name != "New project" || done.Project != "padaria" || len(done.Steps) != 5 {
 		t.Fatalf("the task: %+v", done)
 	}
 	with := h.writer.Created["operator/padaria"]
@@ -104,7 +104,7 @@ func TestTheWizardCreatesTheRepositoryAndWritesTheProject(t *testing.T) {
 	if got := h.writer.Written["operator/padaria"]["README.md"]; got != "# Padaria da Esquina\n\nBread every morning\n" {
 		t.Fatalf("the README: %q", got)
 	}
-	if got := strings.Join(h.writer.Commits["operator/padaria"], " | "); got != "Add the project file | Add the README" {
+	if got := strings.Join(h.writer.Commits["operator/padaria"], " | "); got != "Add the project file | Add the README | Add the automation and the first files" {
 		t.Fatalf("history: %s", got)
 	}
 	var made []string
@@ -113,7 +113,8 @@ func TestTheWizardCreatesTheRepositoryAndWritesTheProject(t *testing.T) {
 			made = append(made, m.Kind+" "+m.Name)
 		}
 	}
-	if got := strings.Join(made, ", "); got != "repository operator/padaria, file .aleogr/project.json, file README.md, project Padaria da Esquina" {
+	if got := strings.Join(made, ", "); !strings.HasPrefix(got, "repository operator/padaria, file .aleogr/project.json, file README.md, file .devcontainer/devcontainer.json, file .github/workflows/tests.yml, file api/Dockerfile, ") ||
+		!strings.HasSuffix(got, ", file worker/main_test.go, project Padaria da Esquina") {
 		t.Fatalf("made: %s", got)
 	}
 
@@ -335,7 +336,7 @@ func TestATaskIsLaidOutBeforeItStartsAndNothingIsTouched(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &p) != nil {
 		t.Fatalf("%d %s", code, body)
 	}
-	if p.Name != "New project" || p.Project != "padaria" || len(p.Steps) != 4 || len(p.Before) != 3 ||
+	if p.Name != "New project" || p.Project != "padaria" || len(p.Steps) != 5 || len(p.Before) != 4 ||
 		p.Before[0].Where != "GitHub · operator/padaria" || p.Before[0].Cost != "" {
 		t.Fatalf("%+v", p)
 	}

@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { AutomationPart } from "./Automation";
 import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
 import {
@@ -346,6 +347,10 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
           </div>
         )}
       </section>
+
+      {block.repository && block.file?.valid && (
+        <AutomationPart project={block.name} owner={block.repository.owner} name={block.repository.name} turn={turn} />
+      )}
 
       {block.file && (
         <section aria-labelledby="project-configuration">

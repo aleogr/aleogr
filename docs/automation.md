@@ -31,7 +31,7 @@ worth sharing.
 | `.github/workflows/tests.yml` | One job per component, each calling a piece above, and a last job, `tests`, that says whether all passed. Written by the console from the project file; changed only by the console, by a pull request |
 | `<folder>/` of a service or job | `go.mod`, `main.go`, `main_test.go`, `Dockerfile` |
 | `<folder>/` of a static site | `public/index.html`, `Dockerfile` |
-| `.devcontainer/devcontainer.json` | The development container, from the official Go image; no feature of ours yet (decision 61) |
+| `.devcontainer/devcontainer.json` | The development container: the official base image and, with a component in Go, the official Go feature at the newest version the components ask for; no feature of ours yet (decision 61) |
 
 The files of a component are a start: the console writes them once and never
 again, and the project changes them as it likes. What the pieces ask of a
@@ -60,12 +60,46 @@ Moving a project to a newer point is the same task that wrote the tests: it
 writes the file again and proposes a pull request, which the operator merges.
 Nothing else moves it.
 
+The point the console writes is one line of the service
+(`api/internal/automation`, `Commit`). A commit cannot name itself, so a
+change to a piece reaches the projects in two moves: the piece is merged here,
+then that line is moved to the merged point, in a pull request of its own.
+Until the second move every project stays on the old piece and the Project
+screen says "Up to date".
+
 ## How it reaches a project
 
-- **A new project**: the task of the wizard writes these files with the first
-  files, on the main line.
-- **A project that exists**: a task proposes a pull request with what is
-  missing or out of date. That pull request is the first to run the tests.
+- **A new project**: the task of the wizard writes these files after the
+  project file and the README, on the main line, in one point of history.
+  Nothing runs then: the tests run on a pull request.
+- **A project that exists**: the task "Propose the automation", started from
+  the Automation part of the Project screen, proposes a pull request with
+  what is missing or behind. That pull request is the first to run the tests.
+
+## How the console tells what is missing
+
+It reads the project file and the list of files of the main line, and lays
+one against the other:
+
+| Piece | In the repository | What a proposal does |
+|---|---|---|
+| The tests | "Up to date" when the file is, byte by byte, what the console writes today; "Behind" when it is anything else; "Missing" | Writes the file again, whole |
+| The development container | "Present" when the file is there, whatever it holds | Writes it only when missing |
+| The first files of a component | "Present" when the folder of the component has a `Dockerfile` | Writes, of the files a component starts with, only the ones that are not there; never over a file of the project |
+
+The task writes the files that were shown before it started and no other: if
+the repository changed meanwhile and the list is no longer the same, it stops
+before writing and says so. It needs the access to write only for the branch,
+the files and the pull request; it reads with the access that reads.
+
+A proposal that waits is told by its branch (`aleogr/automation-<task>`) still
+being there with every file that is missing; the pull request and its address
+come from the task in the notebook. The app that reads has no access to pull
+requests, and needs none.
+
+A component in a language that has no piece yet (today only Go has one, and a
+static site) leaves the whole project without automation, and the screen says
+which component.
 
 ## Rules for the pieces
 

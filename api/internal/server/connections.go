@@ -229,6 +229,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+TasksPath+"/{id}/continue", c.taskContinue)
 	mux.HandleFunc("GET "+RepositoriesPath, c.repositories)
 	mux.HandleFunc("GET "+RepositoriesPath+"/{owner}/{name}/project", c.projectFile)
+	mux.HandleFunc("GET "+RepositoriesPath+"/{owner}/{name}/automation", c.automationRead)
 	mux.HandleFunc("GET "+ProjectsPath, c.projects)
 	mux.HandleFunc("GET "+ProjectsCheckPath, c.projectsCheck)
 	mux.HandleFunc("GET "+DNSPath, c.dns)

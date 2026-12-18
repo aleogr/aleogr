@@ -4,6 +4,7 @@ import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./C
 import { COSTS_PATH, Costs } from "./Costs";
 import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
+import { ProposeAutomation, automationAsked } from "./Automation";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
@@ -107,6 +108,7 @@ function Inside({
 
   const asked = environmentAsked(path);
   const project = projectAsked(path);
+  const proposal = automationAsked(path);
   const resource = resourceAsked(path, search);
   const dnsRecord = recordAsked(path, search);
   const task = taskAsked(path);
@@ -164,6 +166,9 @@ function Inside({
         ]
       : [{ text: t("place.notManaged"), path: NOT_MANAGED_PATH }, { text: shortName(resource.id) }];
     screen = <Resource box={resource.box} id={resource.id} turn={turn} />;
+  } else if (proposal !== null) {
+    steps = [overview, { text: proposal, path: projectPath(proposal) }, { text: t("automation.title") }];
+    screen = <ProposeAutomation project={proposal} connections={reading.list} search={search} turn={turn} />;
   } else if (project !== null) {
     steps = [overview, { text: project }];
     screen = <Project project={project} turn={turn} />;

@@ -533,7 +533,15 @@ export function TaskScreen({
                 {(step.made ?? []).length > 0 && (
                   <ul className="tasks-made">
                     {(step.made ?? []).map((item, n) => (
-                      <li key={n}>{item.link ? <a href={item.link}>{item.name}</a> : item.name}</li>
+                      <li key={n}>
+                        {item.link ? (
+                          <a href={item.link} {...(/^https?:/.test(item.link) ? { target: "_blank", rel: "noreferrer" } : {})}>
+                            {item.name}
+                          </a>
+                        ) : (
+                          item.name
+                        )}
+                      </li>
                     ))}
                   </ul>
                 )}
