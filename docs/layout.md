@@ -68,7 +68,7 @@ New actions and parts inside the screens that exist:
 | Project | "Add environment"; "Promote" |
 | Environment | "Initialize" while it is not in the cloud; "Promote"; the part Guests, after Tenants; the dashed "Add tenant" |
 | Tenant | The guest list of the tenant |
-| Shared platform | Nothing on the screen itself. While it does not exist, what will be created and its cost show in "Before it starts" of the first environment that uses a database |
+| Shared platform | While it does not exist, the dashed "Create the shared platform" block, which leads to "Before it starts" with its cost (changed with the operator on 18 December 2026: it was born with the first environment that uses a database) |
 | Connections | Which access each connection holds (read or write), raising and lowering it; a block for the door |
 | Not managed | A part for doors the console does not manage |
 | The frame | Tasks in the navigation; a sign in the top bar while a task runs |
@@ -165,8 +165,9 @@ Rules:
   says there is none.
 - Test projects have no dashed block of their own: being a test is a choice
   inside the creation of a project.
-- Pieces the console makes by itself (boxes, services, databases, doors) and
-  the shared platform have no dashed element: nobody creates them one by one.
+- Pieces the console makes by itself (boxes, services, databases, doors)
+  have no dashed element: nobody creates them one by one. The shared platform
+  has one, on its own screen, while it does not exist.
 
 ### Steps (a wizard)
 
@@ -215,10 +216,10 @@ Rules:
 
 - With a cost, "Start" stays off until the switch of the cost is on. Without
   one, part 3 is absent and "Start" is ready.
-- The first environment that uses a database creates the shared platform: it
-  shows here as a line of its own, with its cost, and a tip says that the next
-  environments only use it. This is how the Shared platform shows while it
-  does not exist; that screen gains no creation of its own.
+- An environment that uses the shared database needs the shared platform to
+  exist. While it does not, the page says so and links to Shared platform,
+  where it is created, and "Start" stays off (changed with the operator on 18
+  December 2026: before, the first environment created it).
 - An action of a single step and no cost (adding a guest) does not open the
   page: the sentence in place, beside its button, does the part of this piece.
 - Narrow: a line keeps what and cost side by side, with the place under.
@@ -642,9 +643,11 @@ Rules:
   the region and the status go to the line below them. In parts 4 and 5, the
   resource and its status stay side by side, and the kind and the details
   each take a line of their own below.
-- Not created yet: the screen says the platform is created with the first
-  project and what it will hold, and that a database instance that the console does
-  not manage is not the shared platform, with a link to Not managed.
+- Not created yet: the screen says what the platform will hold and shows the
+  dashed "Create the shared platform" block, which leads to "Before it
+  starts" with the monthly cost (agreed with the operator on 18 December
+  2026). It also says that a database instance that the console does not
+  manage is not the shared platform, with a link to Not managed.
 - Places kept for delivery 3: the "Turn on" button in part 2, the main action
   of this screen, and the setting of the automatic start, with its cost shown
   first.
