@@ -115,7 +115,7 @@ func TestConnectingTheCloudBorrowsOnlyWhatWasAgreed(t *testing.T) {
 	h.connectCloud()
 	_, a := h.status()
 	hub, c := a.Connections[0], a.Connections[1]
-	if c.Status != "connected" || c.Until != "with the session" || c.Since == nil || c.Reach == nil || len(c.Reach.Can) != 4 || c.LastError != nil {
+	if c.Status != "connected" || c.Until != "with the session" || c.Since == nil || c.Reach == nil || len(c.Reach.Can) != 5 || c.LastError != nil {
 		t.Fatalf("got %+v", c)
 	}
 	if hub.Status != "not connected" {

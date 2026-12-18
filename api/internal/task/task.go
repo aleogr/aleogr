@@ -74,6 +74,10 @@ type Task struct {
 	Continued int        `json:"continued"`
 	// Before is what was shown before it started.
 	Before []Line `json:"before,omitempty"`
+	// Cost is the total that was shown with it, and CostNote where the
+	// prices came from. Empty: the kind gave none.
+	Cost     string `json:"cost,omitempty"`
+	CostNote string `json:"costNote,omitempty"`
 	// GiveBack names the accesses that were raised for this task: they are
 	// given back at the vendor when it ends or stops.
 	GiveBack []string `json:"giveBack,omitempty"`

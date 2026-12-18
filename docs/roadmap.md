@@ -218,6 +218,7 @@ Detailed when delivery 2 is accepted.
 | 3.3 | Launch a project: environment on its own domain, costs shown before | To do |
 | 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | To do |
 | 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal | To do |
+| 3.6 | The shared platform no longer tied to one cloud: one per cloud on its screen (decision 26), the place, the role that is missing and the way to give it said by the representative, and its tasks written against the cloud contract instead of calling Google's representative. Before the first second cloud (reserved, decision 10) | To do |
 
 ## Reserved
 

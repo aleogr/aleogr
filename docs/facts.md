@@ -465,6 +465,28 @@ sentence says so); what sharing a network asks of the operator's account in
 the organization; whether an instance on a shared network stops and starts as
 any other.
 
+### Seen live (step 2.5)
+
+On 18 December 2026 the operator created the shared platform from the
+console, after seeing the cost, then stopped the instance and turned it on.
+
+| Asked | Seen |
+|---|---|
+| Whether the operator may share a network | `testIamPermissions` on the organization answers with the reading access: no, then yes about a minute after the role was given |
+| The role, given by hand | Compute Shared VPC Admin (`roles/compute.xpnAdmin`) at the organization, by one `gcloud organizations add-iam-policy-binding`, was enough: the owner of the organization already administers the roles of a box |
+| The first start | Stopped at its first step: "Cloud Billing API has not been used in project ... or it is disabled". A call made with the operator's access is counted in the box of the OAuth client, the console's own, whichever box it changes; the APIs were switched on there ([hosting.md](hosting.md)) and "Continue" went on |
+| The creating calls | Each one, written from the reference and from memory, was accepted at the first try |
+| The smallest machine with no public address | `db-f1-micro` was created with a private address only, and read back so |
+| The budget | Accepted an amount with no currency |
+| How long each step took | Box 7 s; services 1 min 1 s; network 20 s; reach of the databases 1 min 3 s; sharing 5 s; instance 9 min 20 s; shutdown schedule 27 s; bucket 5 s; alert 5 s. The whole task: 16 min 52 s |
+| Stop | 32 s for the task, 20 s of it the vendor's. Stopped, the vendor says `RUNNABLE` with activation policy `NEVER` |
+| Turn on | 28 s for the task, 19 s of it the vendor's; an instance on a shared network stops and starts as any other |
+| Reading the networks of a box | Refused with the reading access: "Request had insufficient authentication scopes". `networks.list` accepts `compute.readonly`, `compute` and `cloud-platform`, not `cloud-platform.read-only` ([networks.list](https://docs.cloud.google.com/compute/docs/reference/rest/v1/networks/list)); the connection asks for `compute.readonly` since |
+
+Not seen yet: the first bill (whether a private address is charged while the
+instance is stopped); what the vendor answers when a stopped instance is
+asked to stop again.
+
 ### Scheduled jobs, test revisions and the notebook
 
 | Fact | Value | Source |
@@ -842,9 +864,9 @@ theme on the hosted console.
 | Whether the service answers behind a Worker; whether a Worker Custom Domain is offered on the Free plan | Settled in step 1.25: yes to both |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
-| Whether a database instance without a public address can be reached by the services at no fixed cost | Read at the start of step 2.5: yes on paper, by a shared network. Whether the smallest machine accepts it is settled by the first creation of step 2.5, after the operator sees the cost |
-| The shape of each call that creates the shared platform (box, services, network, range and connection for the databases, shared network, instance, account and role of the shutdown, schedule, bucket, budget) | Written from the vendor's reference and from memory, and tried only against the console's own fake vendor. Settled in the live creation of step 2.5: each step of the task is one of them, and a call the vendor refuses stops the task with its words |
-| Whether the budget of the spending alert takes an amount with no currency and reads it in the currency of the billing account | The live creation of step 2.5 |
+| Whether a database instance without a public address can be reached by the services at no fixed cost | Read at the start of step 2.5: yes on paper, by a shared network. Settled in step 2.5: the smallest machine accepts it |
+| The shape of each call that creates the shared platform (box, services, network, range and connection for the databases, shared network, instance, account and role of the shutdown, schedule, bucket, budget) | Settled in step 2.5: each was accepted at the first try |
+| Whether the budget of the spending alert takes an amount with no currency and reads it in the currency of the billing account | Settled in step 2.5: the amount was accepted; the currency shows in the first alert or in the vendor's console |
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |

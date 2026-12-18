@@ -24,7 +24,7 @@ const (
 )
 
 // Asked is what the console is expected to ask for.
-var Asked = []string{"cloud-platform.read-only", "run.readonly", "sqlservice.admin", "cloud-scheduler"}
+var Asked = []string{"cloud-platform.read-only", "compute.readonly", "run.readonly", "sqlservice.admin", "cloud-scheduler"}
 
 // Vendor is the fake. Its fields may be changed between calls.
 type Vendor struct {

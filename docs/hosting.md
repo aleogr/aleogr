@@ -252,11 +252,13 @@ and its secret, already in the vault, so nothing new is stored.
    `/api/connections/gcp/callback`.
 
 2. In "Google Auth Platform", "Data access", "Add or remove scopes", add the
-   four scopes the connection asks for:
+   scopes the connection asks for (the one of Compute Engine came with step
+   2.5; the operator connects again once for it to be asked):
 
    | Scope | Why |
    |---|---|
    | `https://www.googleapis.com/auth/cloud-platform.read-only` | Projects, storage, image registries |
+   | `https://www.googleapis.com/auth/compute.readonly` | Private networks |
    | `https://www.googleapis.com/auth/run.readonly` | Cloud Run services and jobs |
    | `https://www.googleapis.com/auth/sqlservice.admin` | Cloud SQL; the vendor has no read-only one |
    | `https://www.googleapis.com/auth/cloud-scheduler` | Cloud Scheduler; the vendor has no read-only one |
@@ -271,6 +273,17 @@ and its secret, already in the vault, so nothing new is stored.
    gcloud services enable cloudresourcemanager.googleapis.com \
      sqladmin.googleapis.com cloudscheduler.googleapis.com \
      storage.googleapis.com --project="$P"
+   ```
+
+   The calls that write are counted there too, whichever box they change:
+   a task stops with the vendor's words when the API it calls is off in the
+   console's own project (seen live in step 2.5). The shared platform asks
+   for these, at no cost:
+
+   ```bash
+   gcloud services enable cloudbilling.googleapis.com \
+     serviceusage.googleapis.com compute.googleapis.com \
+     servicenetworking.googleapis.com iam.googleapis.com --project="$P"
    ```
 
 5. Put the settings on the service, pointing at the same client and secret:
