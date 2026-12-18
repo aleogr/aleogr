@@ -390,8 +390,11 @@ there, which is why they are a declared ability.
   instance on by itself.
 - **Copies of the databases.** The instance keeps its own daily backups. The
   backup bucket of decision 26 is created with the platform, with the rule
-  that erases after 30 days; what sends copies to it comes with the first
-  database (roadmap step 2.7), because the vendor has no schedule for it.
+  that erases after 30 days. A copy of each database is sent to it every
+  night, shortly before the automatic shutdown, by a small piece of the
+  platform, because the vendor has no schedule for it (decision 66); it is
+  built with the first database (roadmap step 2.7, part E), after its way
+  and cost are checked.
 - **Names taken for 30 days (`gcp`)**: a removed box, pool or provider keeps
   its name for 30 days. Boxes already carry a random suffix (decision 21);
   pools and providers are named after the box, so they inherit it.
