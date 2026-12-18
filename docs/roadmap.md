@@ -163,7 +163,7 @@ operator sees the checked amount and says yes.
 | E. Acceptance | 2.15, 2.16 | None |
 
 What is created in the cloud for the checks belongs to a test project
-(`test: true`), in the test area, and is removed at the end with a stop before
+(`test: true`), and is removed at the end with a stop before
 each removal, or kept if the operator wants it.
 
 ### 2.A Preparation
