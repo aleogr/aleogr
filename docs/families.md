@@ -461,9 +461,8 @@ Representative built first: `cloudflare`.
 - **Door (`cloudflare`)**: a Worker with the address as its custom domain,
   which also makes the DNS record and the certificate; an Access application
   for the address and a policy with the guests' e-mails. A Worker may have
-  many addresses and an application up to 50, so one door can serve a whole
-  environment; how many doors an environment has is decided on paper before
-  the first one is built (step 2.7).
+  many addresses and an application up to 50, so one door serves a whole
+  environment (decision 65).
 - **Managed (`cloudflare`)**: the Worker and the application each carry a tag.
   Tags of an application take only letters and digits, up to 35; the exact
   tags and how the owner is written are settled by the first free creation.
