@@ -883,6 +883,12 @@ What a folder per project (decision 63) asks, read the same day:
 | Removing one | Only when it holds no folder or box "in the ACTIVE state"; it stays 30 days marked for deletion and may be brought back. Folder Editor or Folder Admin | [folders.delete](https://docs.cloud.google.com/resource-manager/reference/rest/v3/folders/delete), [Managing folders](https://docs.cloud.google.com/resource-manager/docs/manage-folders) |
 | Limits and price | 300 folders under one parent; "All use of the Cloud Resource Manager API ... free of charge" | [Limits](https://docs.cloud.google.com/resource-manager/docs/limits), [Pricing](https://cloud.google.com/resource-manager/pricing) |
 
+Seen live on 18 December 2026, when the operator removed the four folders
+the previous project left: `gcloud resource-manager folders delete` answered
+at once with the folder in `DELETE_REQUESTED`; a folder whose only children
+were folders already marked for deletion was accepted as empty; the creator
+of the folders could delete them with no role given for it.
+
 Not said on the pages: whether the name of a folder marked for deletion is
 free at once; whether `testIamPermissions` on the organization answers for
 `resourcemanager.folders.create`. Both are settled by the first folder.

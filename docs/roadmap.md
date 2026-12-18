@@ -252,4 +252,4 @@ Each has its place in the design and is built when a real project needs it.
 
 | Task | Note |
 |---|---|
-| What the previous project left in the cloud | Done on 16 December 2026, with a stop before each removal: the boxes, the pilot's DNS records and, last, the old shared box. Four empty folders stay until step 2.7 decides where boxes sit |
+| What the previous project left in the cloud | Done on 16 December 2026, with a stop before each removal: the boxes, the pilot's DNS records and, last, the old shared box. The four empty folders were removed by the operator on 18 December 2026, one at a time and from the inside out, after decision 63 |

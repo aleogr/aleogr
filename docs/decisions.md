@@ -182,8 +182,8 @@ Stated from memory or not yet proven. Check each one before building on it.
 
 1. *Closed.* Which pieces of automation come first: decision 61.
 2. *Closed.* What the previous project left in the cloud was removed, with a
-   stop before each removal. Four empty folders stay until the
-   operator removes them; where boxes sit is decision 63.
+   stop before each removal. The four empty folders were removed on 18
+   December 2026; where boxes sit is decision 63.
 3. The console's own box was assembled by hand and carries no labels, so the
    console shows it as not managed. Whether and how it is marked as the
    console's own (decision 58).
