@@ -741,6 +741,26 @@ Read on 18 December 2026, for the proposal by pull request:
 | Every file of a point of history | From memory, not read this time: `GET /git/trees/{sha}?recursive=1` lists every path with the identifier of its content, and says `truncated` when the list is cut short | [Git trees](https://docs.github.com/en/rest/git/trees) |
 | The development container | From memory, not read this time: the image `mcr.microsoft.com/devcontainers/base:ubuntu` and the feature `ghcr.io/devcontainers/features/go:1` with a `version` option. Nothing checks it: the tests do not build the development container | [Dev container features](https://containers.dev/features) |
 
+Seen live on 18 December 2026, on the hosted console, with the test project
+the wizard had created the day before (a private repository of a personal
+account, on the free plan, with one service in Go), at no cost:
+
+| Fact | What was seen |
+|---|---|
+| The reading | The app that reads, with "Contents" and "Metadata" at reading, listed every file of the main line and the branches of the proposals. Before the proposal the three pieces showed "Missing" |
+| The proposal | The task ended in five steps and 11 seconds: a branch named after the task, one point of history with the six files that had been shown (107 lines), and the pull request, opened in the name of the operator "with" the app that writes. The vendor asked the operator to authorize that app again, as when creating the project |
+| The permissions of the app that writes | Enough as registered (decision 59): the branch, the tree with a file under `.github/workflows`, the commit and the pull request were all accepted |
+| A private repository of a personal account calling the pieces of this public repository | It works: the two checks of the pull request, the component and the last job, ran and passed |
+| The point of history written by the app | The vendor marks it "Unverified": it is not signed. Nothing depends on it |
+| While the proposal waited | The Project screen said when it was proposed, linked the pull request and offered only "See the task" |
+| After the operator merged, at the vendor | Read again, the tests showed "Up to date" with the point of the common pieces, the other pieces "Present", and no action |
+
+Not seen live: tests that are behind and the update proposed; a project with
+a job or a static site; a proposal on a repository that changed between the
+screen and the task; the development container being built; a task of the
+wizard writing the automation of a new project; a narrow window and the dark
+theme on the hosted console.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -752,8 +772,8 @@ Read on 18 December 2026, for the proposal by pull request:
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
-| Whether a private repository of a personal account may call a reusable workflow of a public repository | The first pull request of step 2.8 in a project's repository, at no cost |
-| Which permission each call of the proposal asks of an app: listing the files and the branches with "Contents" at reading; the tree, the commit and the branch with "Contents" at writing, and "Workflows" for a file under `.github/workflows` written this way; the pull request with "Pull requests". The pages read do not say it per call | The first proposal of step 2.8 in a project's repository, at no cost |
+| Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |
+| Which permission each call of the proposal asks of an app | Settled in step 2.8: the permissions the two apps already have are enough. Which call asks for which is still not written on the pages read |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
