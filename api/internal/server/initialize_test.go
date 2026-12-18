@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
@@ -40,7 +42,7 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
 		t.Fatalf("plan: %d %s", code, body)
 	}
-	if plan.Name != "Initialize dev" || plan.Project != "padaria" || plan.Environment != "dev" || plan.Cost != "No cost" {
+	if plan.Name != "Initialize" || plan.Project != "padaria" || plan.Environment != "dev" || plan.Cost != "No cost" {
 		t.Fatalf("plan = %+v", plan)
 	}
 	// The folder, the box, the registry and one line per service, sorted.
@@ -217,5 +219,31 @@ func TestTheScreenLearnsBeforeStartingWhetherAFolderMayBeMade(t *testing.T) {
 		if !strings.HasSuffix(w, ":testIamPermissions") {
 			t.Errorf("asking changed something: %s", w)
 		}
+	}
+}
+
+func TestAServiceOfTheVendorJustSwitchedOnIsWaitedFor(t *testing.T) {
+	h := initializer(t)
+	// The vendor says "not switched on" for the registry, as it does for a
+	// while after switching it on.
+	off := "/artifactregistry.googleapis.com/v1/projects/" + padariaBox
+	h.cloud.Off[off] = true
+	code, answer := h.send("POST", TasksPath, initializeBody)
+	var m madeTask
+	if code != http.StatusCreated || json.Unmarshal([]byte(answer), &m) != nil {
+		t.Fatalf("starting: %d %s", code, answer)
+	}
+	for n := 0; n < 15; n++ {
+		h.queue()
+		h.now = h.now.Add(time.Minute)
+	}
+	code, answer, _ = h.call("GET", TasksPath+"/"+m.ID)
+	if code != 200 || json.Unmarshal([]byte(answer), &m) != nil || m.State != "running" {
+		t.Fatalf("while the vendor settles the task waits: %d %s", code, answer)
+	}
+	delete(h.cloud.Off, off)
+	h.run()
+	if done := h.finish(m.ID); done.State != "done" {
+		t.Fatalf("once it answers the task ends: %+v", done)
 	}
 }

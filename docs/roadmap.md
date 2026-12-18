@@ -205,6 +205,9 @@ be seen.
 | D. The address | The door: the address of the environment, closed with a guest list, leading to the service | None; it asks for a second Cloudflare token, made by the operator |
 | E. Database, jobs and sites | The database of the environment in the shared instance, the copies to the bucket, scheduled jobs and a static site | None beyond the shared instance while it is on |
 
+Parts A and B are done: part B was checked live on the test project on 18
+December 2026 (see `docs/facts.md`).
+
 ### 2.D Use
 
 | # | Step | Done when | Status |
