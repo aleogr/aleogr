@@ -367,8 +367,10 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 1.4;
-  background: var(--md-inverse-surface, var(--md-on-surface));
-  color: var(--md-inverse-on-surface, var(--md-surface));
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.14);
 }
 
 .tasks-tip:hover [role="tooltip"],

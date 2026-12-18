@@ -363,8 +363,10 @@
   border-radius: 8px;
   font-size: 13px;
   line-height: 1.4;
-  background: var(--md-inverse-surface, var(--md-on-surface));
-  color: var(--md-inverse-on-surface, var(--md-surface));
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.14);
 }
 
 .new-option:hover [role="tooltip"],
