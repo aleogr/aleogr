@@ -278,3 +278,14 @@ test("opening the wizard again starts it empty; reading the page again keeps wha
   open({ resumed: true });
   expect(field(en["new.displayName"]).value).toBe(small.displayName);
 });
+
+test("each way to merge explains itself", () => {
+  service({});
+  at(1);
+  open();
+  for (const way of ["squash", "mergeCommit", "rebase"] as const) {
+    const option = screen.getByRole("radio", { name: en[`new.merge.${way}`] });
+    expect(option.getAttribute("aria-description")).toBe(en[`new.merge.${way}.tip`]);
+    expect(option.parentElement?.querySelector("[role=tooltip]")?.textContent).toBe(en[`new.merge.${way}.tip`]);
+  }
+});

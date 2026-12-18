@@ -270,14 +270,28 @@ function Switch({
   );
 }
 
-// A choice among named options: a row, one of them marked.
-function Options<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: { value: T; text: string }[]; onChange: (v: T) => void }) {
+// A choice among named options: a row, one of them marked. An option may
+// explain itself in a card that shows with the cursor or the keyboard on it.
+function Options<T extends string>({
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  name: string;
+  value: T;
+  options: { value: T; text: string; tip?: string }[];
+  onChange: (v: T) => void;
+}) {
   return (
     <div className="new-options" role="radiogroup" aria-label={name}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}>
-          {o.text}
-        </button>
+        <span key={o.value} className="new-option">
+          <button type="button" role="radio" aria-checked={o.value === value} aria-description={o.tip} onClick={() => onChange(o.value)}>
+            {o.text}
+          </button>
+          {o.tip && <span role="tooltip">{o.tip}</span>}
+        </span>
       ))}
     </div>
   );
@@ -547,9 +561,9 @@ export function NewProject({
             value={d.merge}
             onChange={(merge) => set({ merge })}
             options={[
-              { value: "squash", text: t("new.merge.squash") },
-              { value: "mergeCommit", text: t("new.merge.mergeCommit") },
-              { value: "rebase", text: t("new.merge.rebase") },
+              { value: "squash", text: t("new.merge.squash"), tip: t("new.merge.squash.tip") },
+              { value: "mergeCommit", text: t("new.merge.mergeCommit"), tip: t("new.merge.mergeCommit.tip") },
+              { value: "rebase", text: t("new.merge.rebase"), tip: t("new.merge.rebase.tip") },
             ]}
           />
           <div className="new-switches">
