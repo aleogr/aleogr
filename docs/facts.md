@@ -961,6 +961,10 @@ environment (no identifier is written here):
   reading access, both showed as managed.
 - Neither Cloud Run nor Artifact Registry asked for anything to be switched
   on in the console's own box.
+- The Environment screen then showed the box, the registry as "Fine" and the
+  service as "Fine" with the placeholder image, "Running, 2 of 2". A request
+  to the service's own address from outside, with no identity, got 403: the
+  service is closed.
 
 ### Copies of a database sent to the bucket
 
