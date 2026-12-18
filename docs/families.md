@@ -383,6 +383,15 @@ there, which is why they are a declared ability.
   for scheduled jobs. Stated from memory; checked at the first creation.
 - **The automatic shutdown** is a resource of the shared platform's box, with
   the mark, and shows on the Shared platform screen (decisions 26 and 27).
+  For `gcp` it is one scheduled call, every night, to the vendor's own
+  "stop", made in the name of a service account of that box that can do
+  nothing else; no program of ours sits in between ([facts.md](facts.md)).
+  One call a night also keeps the weekend, because nothing turns the
+  instance on by itself.
+- **Copies of the databases.** The instance keeps its own daily backups. The
+  backup bucket of decision 26 is created with the platform, with the rule
+  that erases after 30 days; what sends copies to it comes with the first
+  database (roadmap step 2.7), because the vendor has no schedule for it.
 - **Names taken for 30 days (`gcp`)**: a removed box, pool or provider keeps
   its name for 30 days. Boxes already carry a random suffix (decision 21);
   pools and providers are named after the box, so they inherit it.

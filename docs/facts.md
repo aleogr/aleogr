@@ -383,7 +383,7 @@ us-central1.
 | A public IPv4 address while the instance is stopped | "IPv4 addresses while idle: $0.01 / 1 hour" (about $7.30 for a whole month stopped, our arithmetic) | [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
 | Backups | $0.000109589 per GiB-hour (about $0.08 per GiB per month); on by default, can be turned off | same, [gcloud sql instances create](https://docs.cloud.google.com/sdk/gcloud/reference/sql/instances/create) |
 | Free amount | None that lasts; only a trial instance for 30 days, one per project | [Free trial instance](https://docs.cloud.google.com/sql/docs/postgres/free-trial-instance) |
-| Stopping and starting on a schedule | No setting of the instance was found. The vendor's tutorial uses Cloud Scheduler, a message topic and a function that calls the administration API | [Scheduling tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-compute-engine-instances-on-a-schedule) |
+| Stopping and starting on a schedule | No setting of the instance was found. The vendor's tutorial uses Cloud Scheduler, a message topic and a function that calls the administration API; read again in step 2.5 (below): the schedule may call that API itself | [Scheduling tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-compute-engine-instances-on-a-schedule) |
 
 **What this changes.** With a public address, the smallest instance costs about
 $7.67 a month always on and about $7.30 a month always stopped, plus the disk
@@ -434,6 +434,24 @@ What the shared network asks, read on 2026-12-18:
 the same organization"; a database "has a private IP address for traffic
 inside the VPC" and the public one is an option. The same shape. Prices were
 not on the pages read.
+
+What the automatic shutdown, the copies and the spending alert ask, read on
+2026-12-18:
+
+| Fact | Value | Source |
+|---|---|---|
+| A schedule that stops the instance with nothing in between | A Cloud Scheduler job may call the vendor's own interface: "Cloud Scheduler accepts OAuth tokens only for target URLs hosted on *.googleapis.com". Its target accepts `PATCH`, a body and "Content-Type ... application/json". The stop is `PATCH .../instances/<name>` with `{"settings": {"activationPolicy": "NEVER"}}`. No page of the vendor shows the two together; its tutorial puts a topic and a function between them | [HTTP target authentication](https://docs.cloud.google.com/scheduler/docs/http-target-auth), [Jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs), [Start, stop and restart](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance), [Tutorial](https://docs.cloud.google.com/scheduler/docs/start-and-stop-sql-server-instances-on-a-schedule) |
+| Who the schedule acts as | A service account "within the same project as the job"; who creates the job needs `iam.serviceAccounts.actAs` on it. The narrowest ready-made role that changes an instance is Cloud SQL Editor; "you can define your own custom roles" | same, [Cloud SQL roles](https://docs.cloud.google.com/sql/docs/postgres/iam-roles) |
+| The schedule itself | "$0.10/job/31 days", not per run; "Each Google billing account gets 3 jobs per month free"; five cron fields and a `timeZone` "from the tz database"; no labels, a `description` of at most 500 characters; scope `cloud-scheduler`; no App Engine app needed for this kind of target | [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing), [Jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs), [Setup](https://docs.cloud.google.com/scheduler/docs/setup) |
+| While the instance is stopped | It "does not respond to application connections, until you start it again"; automatic backups are taken "while your instance is running"; a maintenance update is skipped and applied at the next start. The vendor itself stops an instance "nearly out of storage capacity" | [Start, stop and restart](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance), [Backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/backups), [Maintenance](https://docs.cloud.google.com/sql/docs/postgres/maintenance) |
+| The instance's own backups | Daily; "The default value for the number of retained backups is 7 but you can change it to any value in the range of 1 to 365" | [Instance settings](https://docs.cloud.google.com/sql/docs/postgres/instance-settings) |
+| Copies sent to a bucket | "Cloud SQL does not provide a way to automate exports"; the call is `instances.export`, and it needs the instance running. The serverless kind "costs extra" ($0.01 per GiB of the disk) | [Import and export](https://docs.cloud.google.com/sql/docs/postgres/import-export), [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| The bucket | A rule deletes by age: `lifecycle.rule` with action `Delete` and condition `age` in days. Always free: "5 GB-months of regional storage (US regions only)", us-central1 included | [Buckets](https://docs.cloud.google.com/storage/docs/json_api/v1/buckets), [Free features](https://docs.cloud.google.com/free/docs/free-cloud-features) |
+| The spending alert | A budget may count "usage from only this set of projects". It "doesn't automatically cap ... usage or spending". Creating one by the interface asks `billing.budgets.create` on the billing account (Billing Account Costs Manager or Administrator) | [Budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets), [budgets.create](https://docs.cloud.google.com/billing/docs/reference/budget/rest/v1/billingAccounts.budgets/create) |
+
+Not confirmed on the pages read: what the vendor answers when an instance
+already stopped is asked to stop again; how long a stop and a start take;
+that a new instance has its backups on by default; that a budget is free.
 
 Not confirmed on the pages read: whether the line "IPv4 addresses while idle"
 of the price list charges only a public address (the private one is IPv4 too;
