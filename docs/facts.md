@@ -389,8 +389,38 @@ us-central1.
 $7.67 a month always on and about $7.30 a month always stopped, plus the disk
 (about $1.70 for 10 GB) either way: the automatic shutdown of decision 14 saves
 close to nothing. It saves only if the instance has no public address. How the
-services reach an instance without one, and what that costs, is not checked
-yet; it is settled before step 2.5, with the operator, before any yes.
+services reach an instance without one, and what that costs, was read at the
+start of step 2.5 (below).
+
+### Reaching the shared instance without a public address
+
+Read on the vendor's pages on 2026-12-18, region us-central1. Nothing was
+created.
+
+| Fact | Value | Source |
+|---|---|---|
+| An instance with no public address | "To disable public IP, use the --no-assign-ip flag"; the public address can be removed and enabled again later ("you receive a different IPv4 address"); the private one, "After it's activated, it can't be deactivated" | [Configure private IP](https://docs.cloud.google.com/sql/docs/postgres/configure-private-ip), [Instance settings](https://docs.cloud.google.com/sql/docs/postgres/instance-settings) |
+| What the private address costs | "When you create a private services access connection, there are no hourly or data charges for the connection itself"; "There is no charge for static or ephemeral internal IP addresses". The Cloud SQL pricing page lists no line for a private address | [VPC pricing](https://cloud.google.com/vpc/pricing), [Cloud SQL pricing](https://cloud.google.com/sql/pricing) |
+| How a service or a job reaches it | Direct VPC egress, to "the same VPC network as your Cloud SQL instance", then "your instance's private IP address and port 5432". "Cost: You only pay for network traffic charges, which scale to zero just like the service itself"; "There is no charge for data transfer to Google Cloud resources in the same region". The subnet "must be /26 or larger"; jobs "that run for more than 1 hour might experience connection breaks" | [Connect from Cloud Run](https://docs.cloud.google.com/sql/docs/postgres/connect-run), [Connecting to a VPC](https://docs.cloud.google.com/run/docs/configuring/connecting-vpc), [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc), [Cloud Run pricing](https://cloud.google.com/run/pricing) |
+| From another project: a shared network | "Shared VPC connects projects within the same organization"; Direct VPC egress sends traffic "to a Shared VPC network without a Serverless VPC Access connector"; "You can connect to your instance using a Shared VPC between projects" | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc), [Direct VPC egress with Shared VPC](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc), [Private IP](https://docs.cloud.google.com/sql/docs/postgres/private-ip) |
+| From another project: peering two networks | Does not reach the instance: "because VPC Network Peering isn't transitive, a private connection isn't available to peered VPC networks" | [Private services access](https://docs.cloud.google.com/vpc/docs/private-services-access) |
+| From another project: Private Service Connect | One endpoint "in each VPC network that needs to connect"; "Private Service Connect endpoint (forwarding rule) $0.01 / 1 hour" (about $7.30 a month each, our arithmetic) and $0.01 per GiB: the price of the idle public address, once per project | [About Private Service Connect](https://docs.cloud.google.com/sql/docs/postgres/about-private-service-connect), [VPC pricing](https://cloud.google.com/vpc/pricing) |
+| The older connector (Serverless VPC Access) | At least 2 machines, always on, that "don't scale down": about $12.23 a month with the default `e2-micro` (our arithmetic) | [VPC connectors](https://docs.cloud.google.com/run/docs/configuring/vpc-connectors), [Compute pricing](https://cloud.google.com/products/compute/pricing/general-purpose) |
+| The built-in connection of Cloud Run (`/cloudsql`) | Described under "Public IP (default)": "Make sure that the instance has a public IP address". "For private IP paths, your application connects directly ... without using the Cloud SQL Auth Proxy" | [Connect from Cloud Run](https://docs.cloud.google.com/sql/docs/postgres/connect-run), [Quickstart](https://docs.cloud.google.com/sql/docs/postgres/connect-instance-cloud-run) |
+| Signing in to the database with the service's identity | "can only be performed over an SSL connection"; the automatic form "requires the use of a Cloud SQL connector" (there is one for Go) | [IAM authentication](https://docs.cloud.google.com/sql/docs/postgres/iam-authentication) |
+
+**What this changes.** One way has no fixed cost: a private address in a
+network of the shared platform's box, shared with each environment's box
+(Shared VPC), reached by Direct VPC egress. With it a stopped instance costs
+only its disk. Every other way costs, per month, as much as the public address
+or more.
+
+Not confirmed on the pages read: that the smallest machine (`db-f1-micro`)
+accepts a private address (no page says yes or no); that a network, a subnet
+and the range set aside for the vendor are free (no price line exists, and no
+sentence says so); what sharing a network asks of the operator's account in
+the organization; whether an instance on a shared network stops and starts as
+any other.
 
 ### Scheduled jobs, test revisions and the notebook
 
@@ -769,7 +799,7 @@ theme on the hosted console.
 | Whether the service answers behind a Worker; whether a Worker Custom Domain is offered on the Free plan | Settled in step 1.25: yes to both |
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
-| Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
+| Whether a database instance without a public address can be reached by the services at no fixed cost | Read at the start of step 2.5: yes on paper, by a shared network. Whether the smallest machine accepts it is settled by the first creation of step 2.5, after the operator sees the cost |
 | Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
 | Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |

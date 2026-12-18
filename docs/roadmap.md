@@ -189,7 +189,7 @@ each removal, or kept if the operator wants it.
 |---|---|---|---|
 | 2.6 | The wizard: create a project from scratch (repository, project file, components) | A test project is created by the wizard; its file passes the schema and shows on the Overview | Done |
 | 2.8 | The automation of a project: reusable workflows here, and the first files and the tests in the repository of each project (decision 61; composite actions and devcontainer features of our own wait until needed) | The repository the wizard created builds and tests itself on a pull request | Done |
-| 2.5 | The shared platform, created with the first project that uses it, after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | To do |
+| 2.5 | The shared platform, created with the first project that uses it, after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Doing |
 | 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | To do |
 
 ### 2.D Use
