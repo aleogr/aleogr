@@ -158,7 +158,7 @@ operator sees the checked amount and says yes.
 |---|---|---|
 | A. Preparation | 2.2, 2.12, 2.1, 2.4, 2.13 | None. The test of step 2.1 uses one small service that sleeps when unused and one free rule |
 | B. Ground for writing | 2.14, 2.3 | None: the notebook uses free storage (decision 8) |
-| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; checked in step 2.12: about 9 US dollars a month always on (instance and 10 GB of disk); the automatic shutdown saves close to nothing while the instance has a public address, which is settled before step 2.5. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
+| C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; checked in step 2.12: about 9 US dollars a month always on (instance and 10 GB of disk); the automatic shutdown saves close to nothing while the instance has a public address, so it has none (decision 62, read at the start of step 2.5): stopped, it is expected to cost only its disk, about 1.70 US dollars a month, which the first bill confirms. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
 | D. Use | 2.10, 2.9, 2.11 | None beyond block C |
 | E. Acceptance | 2.15, 2.16 | None |
 
@@ -189,7 +189,7 @@ each removal, or kept if the operator wants it.
 |---|---|---|---|
 | 2.6 | The wizard: create a project from scratch (repository, project file, components) | A test project is created by the wizard; its file passes the schema and shows on the Overview | Done |
 | 2.8 | The automation of a project: reusable workflows here, and the first files and the tests in the repository of each project (decision 61; composite actions and devcontainer features of our own wait until needed) | The repository the wizard created builds and tests itself on a pull request | Done |
-| 2.5 | The shared platform, created by the operator on its own screen (decisions 26 and 62), after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Doing |
+| 2.5 | The shared platform, created by the operator on its own screen (decisions 26 and 62): the box, the private network, the instance with no public address, its automatic shutdown, the backup bucket, the spending alert, and the buttons that turn the instance on and off; after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Doing |
 | 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | To do |
 
 ### 2.D Use

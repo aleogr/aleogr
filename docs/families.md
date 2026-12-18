@@ -337,7 +337,7 @@ there, which is why they are a declared ability.
 | Asked | Needs | Comes back |
 |---|---|---|
 | Create a box | Its name, its labels, where it sits in the hierarchy, and who pays | The box, ready to receive the kinds of resource the task will make |
-| Create or change a service | Box, name, region, labels, the image and its version, variables, references to secrets, whether it is open or closed | The service |
+| Create or change a service | Box, name, region, labels, the image and its version, variables, references to secrets, whether it is open or closed, and the private network it plugs into, if any | The service |
 | Create or change a job | The same, without address | The job |
 | Create or change the schedule of a job | The job, when, the time zone | The scheduled job |
 | Put a version to run | A service or job, and the version | The service or job, with the version running |
@@ -346,8 +346,11 @@ there, which is why they are a declared ability.
 | Create an image registry | Box, name, region, labels | The registry |
 | Create a storage bucket | Box, name, region, labels, how long objects are kept | The bucket |
 | Let one door into a closed service | The service, and what the door shows to prove itself (who signs it and for whom) | What the door must present to get in |
-| Create a database instance | Box, name, region, size, labels | The instance; always with its cost approved before |
+| Create a private network | Box, name, the regions it serves, and whether it reaches the vendor's managed databases | The network, with one place per region where programs plug in |
+| Share a network with a box | The network, and the box whose services and jobs will use it | The box, attached; its services and jobs may plug into the network |
+| Create a database instance | Box, name, region, size, labels, and the private network it sits in (no public address) or that it has a public address | The instance; always with its cost approved before |
 | Start or stop a database instance | The instance | The instance |
+| Create or change the automatic shutdown of a database instance | The instance, when, the time zone | The shutdown |
 | Create a database and its user in an instance | Instance, names | The database; the password goes straight into a secret of the environment's box |
 | Create a spending alert | Box, amount | The alert |
 
@@ -366,6 +369,20 @@ there, which is why they are a declared ability.
   carry the mark in their description.
 - **Scheduled jobs (`gcp`)** carry no labels either: the mark goes in the
   description. This settles what the reading part left open.
+- **A private network (decision 62)** belongs to the shared platform and
+  exists so that the shared database instance has no public address. A
+  service or job plugs into it only when its environment uses that instance.
+  Sharing is asked once per box, when the environment is initialized, and is
+  safe to repeat.
+- **Sharing a network (`gcp`)** needs a role that the owner of the
+  organization does not have by default ([facts.md](facts.md)). The console
+  never changes who may do what in the organization: the operator gives the
+  role by hand, once, with guidance, and a task that needs it says so before
+  it starts.
+- **Networks (`gcp`)** carry no labels: the mark goes in the description, as
+  for scheduled jobs. Stated from memory; checked at the first creation.
+- **The automatic shutdown** is a resource of the shared platform's box, with
+  the mark, and shows on the Shared platform screen (decisions 26 and 27).
 - **Names taken for 30 days (`gcp`)**: a removed box, pool or provider keeps
   its name for 30 days. Boxes already carry a random suffix (decision 21);
   pools and providers are named after the box, so they inherit it.
@@ -384,7 +401,10 @@ create-a-box; it is slower and closing one takes 90 days, so the suffix and
 product; the representative picks and says which. "Let one door in" fits as a
 role the door assumes with its signed token, the same shape as here. A
 database instance, a bucket, a secret and a spending alert all exist under
-other names. Tags can be given at creation for most kinds, not all: that is
+other names. A private network shared with other boxes fits: the account that
+owns it shares its subnets with accounts of the same organization, and a
+database there has a private address by default ([facts.md](facts.md)). The
+automatic shutdown fits as a schedule that calls the vendor's own "stop". Tags can be given at creation for most kinds, not all: that is
 why "marked at birth" allows the next step.
 
 ### DNS family, writing
