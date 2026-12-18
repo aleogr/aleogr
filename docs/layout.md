@@ -623,9 +623,9 @@ In order:
 | # | Part | What it holds |
 |---|---|---|
 | 1 | Header | "Shared platform", the cloud, the name of its box and a link to the vendor's console. |
-| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped. Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, automatic start (on or off), automatic shutdown, the cost of the month, and that the cost is not split among projects. |
+| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped; on the same line, at the right, "Stop" or "Turn on". Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, address ("Private only"), automatic shutdown (when), automatic start (on or off), the cost of the month, and that the cost is not split among projects. |
 | 3 | Who uses it | A table with one row per environment that chose the instance: project, environment (a link), database name, region of the environment and status. |
-| 4 | The rest of the platform | A table with the other resources of the box: the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
+| 4 | The rest of the platform | A table with the other resources of the box: the private network (and how many boxes it is shared with), the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
 | 5 | Not managed, in this box | As on the Environment screen. Absent when there is nothing. |
 
 Rules:
@@ -651,6 +651,22 @@ Rules:
 - "Turn on" and "Stop" in part 2, one at a time by the state of the
   instance, are the main action of this screen (brought to delivery 2 with
   the operator on 18 December 2026, roadmap step 2.5). Each is a task.
+  "Turn on" costs, so it opens "Before it starts" with the price by the hour,
+  the amount until the next automatic shutdown and the switch of the cost.
+  "Stop" costs nothing: it asks to confirm in place.
+- Creating (approved from a sketch on 18 December 2026): "Before it starts"
+  lists one row per thing created (the box, the private network, the
+  instance, its disk, the automatic shutdown, the backup bucket, the spending
+  alert) with where and the cost a month of each, and a total row with the
+  two ends: stopped and always on. Prices are the vendor's list, in its
+  currency, with the day they were read. Below: what it does not do, the
+  access, and the cost with its switch.
+- The role to share a network: when the operator's account lacks it, a
+  notice at the top of "Before it starts" says so, says that only the
+  operator can give it and links to how; "Start" stays off.
+- The instance is born on and stops at the first automatic shutdown: every
+  day at 10 PM, São Paulo time. The spending alert warns at 15 US dollars a
+  month.
 - Place kept for delivery 3: the setting of the automatic start, with its
   cost shown first.
 
