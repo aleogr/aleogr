@@ -444,7 +444,7 @@ on Cloudflare the files of a site live outside the project's cloud.
 | Variables and secrets of a repository | "Variables" (write), "Secrets" (write) | same |
 | Branch protection, rulesets, creating an environment | "Administration" (write); "Environments" covers only an environment's variables and secrets | same |
 | A permission added to the app later | The owner approves it; until then the old ones stay | [Modifying a registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration) |
-| Whether the app reaches a repository it has just created when it is not installed on all repositories | **Not confirmed**; the first repository created in step 2.6 shows it. The operator installed both apps on all repositories, so the console does not depend on it | — |
+| Whether the app reaches a repository it has just created when it is not installed on all repositories | **Not confirmed**, and not shown by step 2.6: both apps are installed on all repositories, and with that the app reached the repository it had just created (seen live). The console does not depend on the other case | — |
 
 **Google Cloud** (scopes each method accepts, from its reference page):
 
@@ -694,6 +694,27 @@ Read on 17 December 2026, on the vendor's pages, for the task of the wizard.
 | Topics | Setting them is another call, which asks for "Administration"; the app does not have it, so the task refuses a project file with extra topics and sets none. The schema speaks of topics "the console always sets": none is set in delivery 2 | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), from memory; settled with the main line's protection |
 | Creating in an organization | Another address (`POST /orgs/{org}/repos`), not built: the task creates only in the account that lent the access, and says so otherwise | — |
 
+### Seen live
+
+On 2026-12-17, on the hosted console: the operator created a test project by
+the wizard, private, with one service and one environment, at no cost.
+
+| Fact | Value |
+|---|---|
+| Writing the first file of a repository with nothing in it | Worked: `PUT /contents/{path}` wrote the project file to a repository created with `auto_init` off, and the README after it |
+| The app reaching the repository it had just created | Worked at once, with both apps installed on all repositories: the writing app wrote to it and the reading app read the project back in the same task |
+| The whole task | Four steps done in 11 seconds, most of it the wait between one step and the next; each step by itself took under a second |
+| Raising the access for the task | The vendor asked for the authorization of the writing app again, since the access had been given back before; the browser came back to the wizard and the task started by itself |
+| Giving the access back | After the task ended the Connections screen said "0 can write now" and GitHub was at reading. That the token was ended at the vendor was not read apart |
+| What the Overview shows | The project under "Test projects", its file valid, its environment as not in the cloud and one line under "Needs attention" saying so |
+| Not seen live | A public repository and its own yes; a name that is taken; a task that stops and continues with the access raised again; the wizard on a narrow window and in the dark theme; a project with a database, a job or a static site |
+
+Two things were found on the way and corrected the same day: a short name
+that did not follow the rule left "Next" off without a word, and what was
+typed came back after leaving the wizard. Two are left: the steps of a task
+show their own time and not the wait between them, and the sentence about the
+access raised for a task stays in the present after the task ended.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -703,8 +724,8 @@ Read on 17 December 2026, on the vendor's pages, for the task of the wizard.
 | Whether Cloud Run and Cloud SQL accept the read-only scope | A free test in step 1.13 |
 | Allowed characters of a Cloud Run service name | The first free creation of step 2.7 |
 | Whether a database instance without a public address can be reached by the services at no fixed cost | Before step 2.5, with the operator |
-| Whether a GitHub App reaches a repository it has just created | The first repository created in step 2.6; nothing creates one before |
-| Whether GitHub writes a file to a repository with nothing in it | The first repository created in step 2.6 |
+| Whether a GitHub App reaches a repository it has just created | Settled in step 2.6: yes, with the app installed on all repositories. With the app installed on chosen repositories only: not needed, the console does not depend on it |
+| Whether GitHub writes a file to a repository with nothing in it | Settled in step 2.6: yes |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
