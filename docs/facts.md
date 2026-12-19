@@ -1096,6 +1096,31 @@ copy takes several databases (the body takes a list); whether the connector
 waits for a copy to end, and for how long; whether a copy works on an
 instance with a private address only.
 
+Seen live on 19 December 2026, on the test project's `dev` environment,
+with a job and a static site at a path added to its project file:
+
+- "Initialize again" made the static site in 15 seconds and the job in 10,
+  and left alone what was there (folder, box, registry, the service with
+  its version, the trust and the accounts: 0 seconds each). It ran over an
+  address that was already there with no error. The sample image of a job
+  and the shape of the call that makes it are settled: both were accepted.
+- The Environment screen showed the three components, the two new ones
+  with "No version" and the vendor's samples.
+- "Propose the automation" opened a pull request with the first files of
+  the job and of the site, the tests and the publication at the new pin;
+  its four checks passed.
+- Merged, the publication put a version in the service, in the job (not
+  started) and in the static site, each in under two minutes, with no
+  stored key.
+- The address at the path of the site answered "404 Not Found", from the
+  small server of the site: the door led to the right component and
+  handed it the whole path, which the site does not hold. The door now
+  takes the path of the component off ([families.md](families.md), Door
+  family).
+
+Not seen yet: the page of the site at its path after the door changed; the
+job started; the screens of the environment with the published versions.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

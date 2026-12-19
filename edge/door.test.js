@@ -62,9 +62,32 @@ test("a guest's visit reaches the service with the door's pass", async () => {
   assert.ok(asked[1].url.includes(encodeURIComponent(env.ACCOUNT) + ":generateIdToken"));
   assert.equal(asked[1].headers.get("authorization"), "Bearer federated");
   assert.equal(JSON.parse(asked[1].body).audience, "https://loja-api-1.a.run.app");
-  assert.equal(asked[2].url, "https://loja-api-1.a.run.app/api/orders?page=2");
+  assert.equal(asked[2].url, "https://loja-api-1.a.run.app/orders?page=2");
   assert.equal(asked[2].headers.get("x-serverless-authorization"), "Bearer pass-of-the-door");
   assert.equal(asked[2].headers.get("x-forwarded-host"), "loja-dev.example.org");
+});
+
+test("the path that leads to a component is taken off before it is handed on", async () => {
+  const asked = world();
+  await visit("https://loja-dev.example.org/api/orders?page=2");
+  await visit("https://loja-dev.example.org/api/");
+  await visit("https://loja-dev.example.org/about", { "cf-access-jwt-assertion": "guest-token", "x-forwarded-prefix": "/made-up" });
+  const handed = asked.filter((a) => a.url.includes("run.app"));
+  assert.equal(handed[0].url, "https://loja-api-1.a.run.app/orders?page=2");
+  assert.equal(handed[0].headers.get("x-forwarded-prefix"), "/api");
+  assert.equal(handed[1].url, "https://loja-api-1.a.run.app/");
+  assert.equal(handed[2].url, "https://loja-web-1.a.run.app/about");
+  assert.equal(handed[2].headers.get("x-forwarded-prefix"), null);
+});
+
+test("a component at a path is a folder: its bare path is sent to the one with the slash", async () => {
+  const asked = world();
+  const answer = await visit("https://loja-dev.example.org/api?page=2");
+  assert.equal(answer.status, 308);
+  assert.equal(answer.headers.get("location"), "https://loja-dev.example.org/api/?page=2");
+  assert.equal(asked.length, 0);
+  // Not for someone who did not come through the list.
+  assert.equal((await visit("https://loja-dev.example.org/api", {})).status, 403);
 });
 
 test("the pass is kept for the next visit of the same guest, and not for another", async () => {
