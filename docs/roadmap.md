@@ -205,16 +205,14 @@ automatic shutdown was seen.
 | D. The address | The door: the address of the environment, closed with a guest list, leading to the service | None; it asks for a second Cloudflare token, made by the operator |
 | E. Database, jobs and sites | The database of the environment in the shared instance, the copies to the bucket, scheduled jobs and a static site | None beyond the shared instance while it is on |
 
-Parts A, B and C are done: part B was checked live on the test project on 18
-December 2026 and part C on 19 December 2026 (see `docs/facts.md`).
-Part D is being built: "Initialize" makes the address of a closed
+Parts A, B, C and D are done: part B was checked live on the test project on
+18 December 2026, and parts C and D on 19 December 2026 (see
+`docs/facts.md`). In part D, "Initialize" makes the address of a closed
 environment under the console's domain, and puts on its guest list the first
-guest the operator names on the page, or nobody. Checked live on the test
-project on 19 December 2026: the guest signed in with a code and saw the
-page, and from outside the address refused (see `docs/facts.md`). The screens
-are built and wait to be seen live: the Environment screen and the Overview
-show the address as a link once its door stands, and the Domain screen shows
-its record as managed by the console.
+guest the operator names on the page, or nobody: the guest signed in with a
+code and saw the page, and from outside the address refused. The Environment
+screen and the Overview show the address as a link once its door stands, and
+the Domain screen shows its record as managed by the console. Part E is next.
 
 ### 2.D Use
 

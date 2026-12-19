@@ -638,12 +638,20 @@ again" with an address and a first guest (15 steps, 37 seconds, no cost):
 | Google's token exchange takes the guest's token, whose `aud` is a list | The page of the closed service came through the door |
 | The service's own address still refuses whoever comes from outside | `403` |
 
-Not seen: a second "Initialize again" on an address that is there (whether
-the tags of a Worker come back in the list, which is how the console knows
-the door is its own: the vendor's API reference, read on 19 December 2026,
-lists `tags` among the fields of each Worker, and the list of custom domains
-takes the zone as a filter); someone who is not on the list asking for a code; a
-second guest; the end of the 24 hours of a session.
+Seen live on the same day, on the screens, after the console learned to read
+its doors:
+
+| What | Seen |
+|---|---|
+| The list of Workers returns their tags: the door is known as the console's own | Yes |
+| Domain: the record the vendor made for the address shows as managed, with its project and its environment, and the header counts it | 1 managed of 19 |
+| Domain: the record of the console's own address, a Worker made by hand, stays not managed | Yes |
+| Environment: the address is a link in the header and the first row of "Whole environment", fine, with its door and "Closed" | Yes |
+| Overview: the address is a link on the card of the environment that has a door, and plain text on one that is not in the cloud | Yes |
+
+Not seen: a second "Initialize again" on an address that is there; someone
+who is not on the list asking for a code; a second guest; the end of the 24
+hours of a session; the screens of the address on a phone.
 
 ### Google Cloud: what carries a label and what does not
 
