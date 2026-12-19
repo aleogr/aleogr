@@ -40,6 +40,7 @@ worth sharing.
 | File | What it is |
 |---|---|
 | `.github/workflows/tests.yml` | One job per component, each calling a piece above, and a last job, `tests`, that says whether all passed. Written by the console from the project file; changed only by the console, by a pull request |
+| `.github/workflows/publish-<environment>.yml` | One per environment that always takes the newest version and is in the cloud: one job per service, each calling the publication piece with where the version goes (the box, the region, the registry, the trust, the publisher). It runs when a pull request is merged. Written and changed only by the console, by a pull request. It holds no secret: the names in it let nobody in |
 | `<folder>/` of a service or job | `go.mod`, `main.go`, `main_test.go`, `Dockerfile` |
 | `<folder>/` of a static site | `public/index.html`, `Dockerfile` |
 | `.devcontainer/devcontainer.json` | The development container: the official base image and, with a component in Go, the official Go feature at the newest version the components ask for; no feature of ours yet (decision 61) |
@@ -95,6 +96,7 @@ one against the other:
 | Piece | In the repository | What a proposal does |
 |---|---|---|
 | The tests | "Up to date" when the file is, byte by byte, what the console writes today; "Behind" when it is anything else; "Missing" | Writes the file again, whole |
+| The publication of an environment | The same three states as the tests, byte by byte. The row exists only when the environment takes the newest version, has a service and is in the cloud, which the console reads from the cloud; with the cloud not connected the rows are left out and the screen says so | Writes the file again, whole |
 | The development container | "Present" when the file is there, whatever it holds | Writes it only when missing |
 | The first files of a component | "Present" when the folder of the component has a `Dockerfile` | Writes, of the files a component starts with, only the ones that are not there; never over a file of the project |
 
@@ -102,6 +104,17 @@ The task writes the files that were shown before it started and no other: if
 the repository changed meanwhile and the list is no longer the same, it stops
 before writing and says so. It needs the access to write only for the branch,
 the files and the pull request; it reads with the access that reads.
+
+A proposal that brings a file that publishes reads the cloud too, only to
+know which environments are there; it changes nothing in it. Merging that
+proposal is what publishes, and both the lines shown before the task starts
+and the pull request say so.
+
+The path to the first version of an environment: "Initialize" (which creates
+the trust and the publisher), then "Propose the automation", then the merge.
+An environment initialized before the trust existed runs "Initialize" again
+first; without the trust the publication fails at its first step and changes
+nothing.
 
 A proposal that waits is told by its branch (`aleogr/automation-<task>`) still
 being there with every file that is missing; the pull request and its address

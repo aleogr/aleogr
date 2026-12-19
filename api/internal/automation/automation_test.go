@@ -17,7 +17,7 @@ const loja = `{"displayName":"Loja","repo":{"owner":"example-org","name":"loja"}
 // The files a component starts with are the ones this repository tests at
 // every pull request (.github/testdata), byte by byte.
 func TestTheFirstFilesAreTheTestedOnes(t *testing.T) {
-	laid, err := Lay([]byte(loja), map[string]string{}, nil)
+	laid, err := Lay([]byte(loja), map[string]string{}, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestTheFirstFilesAreTheTestedOnes(t *testing.T) {
 }
 
 func TestTheTestsCallEachPieceAtTheExactPoint(t *testing.T) {
-	laid, _ := Lay([]byte(loja), map[string]string{}, nil)
+	laid, _ := Lay([]byte(loja), map[string]string{}, nil, "", nil)
 	var tests string
 	for _, f := range laid.Write {
 		if f.Path == TestsPath {
@@ -74,12 +74,12 @@ func TestTheTestsCallEachPieceAtTheExactPoint(t *testing.T) {
 }
 
 func TestWhatIsThereIsNeverWrittenOver(t *testing.T) {
-	whole, _ := Lay([]byte(loja), map[string]string{}, nil)
+	whole, _ := Lay([]byte(loja), map[string]string{}, nil, "", nil)
 	tree := map[string]string{}
 	for _, f := range whole.Write {
 		tree[f.Path] = repository.BlobID(f.Content)
 	}
-	laid, _ := Lay([]byte(loja), tree, nil)
+	laid, _ := Lay([]byte(loja), tree, nil, "", nil)
 	if len(laid.Write) != 0 {
 		t.Errorf("everything is there and yet: %v", laid.Paths())
 	}
@@ -96,7 +96,7 @@ func TestWhatIsThereIsNeverWrittenOver(t *testing.T) {
 	tree[ContainerPath] = "anything"
 	delete(tree, "api/Dockerfile")
 	tree["api/main.go"] = "the project's own"
-	laid, _ = Lay([]byte(loja), tree, old)
+	laid, _ = Lay([]byte(loja), tree, old, "", nil)
 	if got := strings.Join(laid.Paths(), " "); got != ".github/workflows/tests.yml api/Dockerfile" {
 		t.Errorf("proposed %q", got)
 	}
@@ -111,7 +111,7 @@ func TestWhatIsThereIsNeverWrittenOver(t *testing.T) {
 func TestTheContainerAndTheRoot(t *testing.T) {
 	laid, err := Lay([]byte(`{"displayName":"Acme","repo":{"owner":"example-org","name":"acme"},"components":[
 	 {"name":"tests","kind":"service","path":".","stack":"go","version":"1.24"},
-	 {"name":"job","kind":"job","stack":"go","version":"1.25.1"}]}`), map[string]string{}, nil)
+	 {"name":"job","kind":"job","stack":"go","version":"1.25.1"}]}`), map[string]string{}, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,8 +138,104 @@ func TestWhatHasNoPieceIsSaid(t *testing.T) {
 		`{"components":[{"name":"api","kind":"static","path":"../x"}]}`,
 		`{"components":[{"name":"api","kind":"app"}]}`,
 	} {
-		if _, err := Lay([]byte(file), nil, nil); err == nil {
+		if _, err := Lay([]byte(file), nil, nil, "", nil); err == nil {
 			t.Errorf("accepted %s", file)
 		}
+	}
+}
+
+const padaria = `{"name":"padaria","displayName":"Padaria","repo":{"owner":"example-org","name":"padaria"},"components":[
+ {"name":"api","kind":"service","path":"api","stack":"go","version":"1.24"},
+ {"name":"web","kind":"service","path":"web","stack":"go","version":"1.24"},
+ {"name":"fechamento","kind":"job","path":"fechamento","stack":"go","version":"1.24"}],
+ "environments":[{"name":"dev","region":"us-central1","versions":{"source":"latest"}},
+  {"name":"uat","region":"us-central1","versions":{"source":"promoted","from":"dev","confirm":false}}]}`
+
+func TestAnEnvironmentThatTakesTheNewestAndIsInTheCloudGetsTheFileThatPublishes(t *testing.T) {
+	places := []Place{{Environment: "dev", Box: "aleogr-dev-padaria-a4d2", Number: "700001"}, {Environment: "uat", Box: "aleogr-uat-padaria-b5e3", Number: "700002"}}
+	laid, err := Lay([]byte(padaria), map[string]string{}, nil, "main", places)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file string
+	for _, f := range laid.Write {
+		if strings.HasPrefix(f.Path, ".github/workflows/publish-") {
+			if f.Path != PublishPath("dev") || file != "" {
+				t.Fatalf("published: %s", f.Path)
+			}
+			file = string(f.Content)
+		}
+	}
+	// One job per service, none for the job; the promoted environment has no file.
+	want := `# Written by the console. Do not edit: the console writes this file again,
+# by a pull request, when the services or the common pieces change.
+name: Publish dev
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  api:
+    uses: aleogr/aleogr/.github/workflows/project-publish.yml@` + Commit + `
+    with:
+      path: "api"
+      service: padaria-api
+      box: aleogr-dev-padaria-a4d2
+      region: us-central1
+      registry: padaria
+      provider: projects/700001/locations/global/workloadIdentityPools/github/providers/repository
+      account: aleogr-publisher@aleogr-dev-padaria-a4d2.iam.gserviceaccount.com
+
+  web:
+    uses: aleogr/aleogr/.github/workflows/project-publish.yml@` + Commit + `
+    with:
+      path: "web"
+      service: padaria-web
+      box: aleogr-dev-padaria-a4d2
+      region: us-central1
+      registry: padaria
+      provider: projects/700001/locations/global/workloadIdentityPools/github/providers/repository
+      account: aleogr-publisher@aleogr-dev-padaria-a4d2.iam.gserviceaccount.com
+`
+	if file != want {
+		t.Fatalf("the file that publishes:\n%s", file)
+	}
+	// The piece this repository holds is the one the file calls.
+	if _, err := os.Stat(filepath.Join("..", "..", "..", ".github", "workflows", "project-publish.yml")); err != nil {
+		t.Fatal(err)
+	}
+
+	// In the repository as written: up to date. Changed: behind, written again.
+	tree := map[string]string{PublishPath("dev"): repository.BlobID([]byte(want))}
+	state := func(tree map[string]string, places []Place, main string) string {
+		laid, _ := Lay([]byte(padaria), tree, nil, main, places)
+		for _, p := range laid.Pieces {
+			if p.Key == "publish" {
+				return p.Environment + " " + p.State
+			}
+		}
+		return ""
+	}
+	if got := state(tree, places, "main"); got != "dev current" {
+		t.Errorf("as written: %q", got)
+	}
+	if got := state(map[string]string{PublishPath("dev"): "0000"}, places, "main"); got != "dev behind" {
+		t.Errorf("changed: %q", got)
+	}
+	// Not in the cloud, or the cloud not read: no piece at all.
+	if got := state(tree, nil, "main"); got != "" {
+		t.Errorf("not in the cloud: %q", got)
+	}
+	// Names that could not be written safely in the file leave it out.
+	if got := state(tree, []Place{{Environment: "dev", Box: "x\n  y: z", Number: "1"}}, "main"); got != "" {
+		t.Errorf("a box with a strange name: %q", got)
+	}
+	if got := state(tree, places, "ma\"in"); got != "" {
+		t.Errorf("a line with a strange name: %q", got)
 	}
 }

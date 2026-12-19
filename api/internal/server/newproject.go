@@ -148,7 +148,7 @@ func (c *connections) newProject() task.Kind {
 		if err != nil {
 			return task.Plan{}, err
 		}
-		if _, err := automation.Lay(file, nil, nil); err != nil {
+		if _, err := automation.Lay(file, nil, nil, "", nil); err != nil {
 			return task.Plan{}, err
 		}
 		full := a.Repo.Owner + "/" + a.Repo.Name
@@ -272,7 +272,7 @@ func (c *connections) newProject() task.Kind {
 				if tree == nil || !tree.Whole {
 					return task.Result{}, errors.New("the files of " + full + " could not be listed")
 				}
-				laid, err := automation.Lay(file, tree.Files, nil)
+				laid, err := automation.Lay(file, tree.Files, nil, "", nil)
 				if err != nil {
 					return task.Result{}, err
 				}

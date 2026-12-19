@@ -22,13 +22,35 @@ const Pieces = "aleogr/aleogr"
 // points to. A commit cannot name itself, so a change to a piece reaches
 // the projects in two moves: the piece is merged, then this line is moved
 // to that point, in a pull request of its own.
-const Commit = "cce406c109381bebe39ac0b11fa49104f85b364e"
+const Commit = "c982dfd099ff1af28f081cd4909cd3db6a02e5c8"
 
 // Where the two files the console keeps are.
 const (
 	TestsPath     = ".github/workflows/tests.yml"
 	ContainerPath = ".devcontainer/devcontainer.json"
 )
+
+// What lets the automation of a project publish with no key (decision 64,
+// docs/naming.md). "Initialize" creates them with these names in the box
+// of an environment, and the file that publishes points to them.
+const (
+	TrustPool     = "github"
+	TrustProvider = "repository"
+	Publisher     = "aleogr-publisher"
+)
+
+// Place is an environment of the project that is in the cloud: where its
+// newest version is published.
+type Place struct {
+	Environment string
+	Box         string // its box
+	Number      string // the vendor's number of the box
+}
+
+// PublishPath is the file that publishes one environment.
+func PublishPath(environment string) string {
+	return ".github/workflows/publish-" + environment + ".yml"
+}
 
 // The states of a piece.
 const (
@@ -50,8 +72,10 @@ type File struct {
 // Piece is one part of the automation of a project and how it is in the
 // repository.
 type Piece struct {
-	// Key is "tests", "container" or "component".
+	// Key is "tests", "container", "component" or "publish".
 	Key string `json:"key"`
+	// Environment is the one a "publish" piece publishes.
+	Environment string `json:"environment,omitempty"`
 	// Component, Kind and Stack are of a component; empty for the others.
 	Component string `json:"component,omitempty"`
 	Kind      string `json:"kind,omitempty"`
@@ -74,8 +98,16 @@ type Laid struct {
 
 // described is what the automation reads from a project file.
 type described struct {
-	DisplayName string `json:"displayName"`
-	Repo        struct {
+	Name         string `json:"name"`
+	DisplayName  string `json:"displayName"`
+	Environments []struct {
+		Name     string `json:"name"`
+		Region   string `json:"region"`
+		Versions struct {
+			Source string `json:"source"`
+		} `json:"versions"`
+	} `json:"environments"`
+	Repo struct {
 		Owner string `json:"owner"`
 		Name  string `json:"name"`
 	} `json:"repo"`
@@ -175,6 +207,38 @@ func tests(d described, commit string) []byte {
 	return []byte(b.String())
 }
 
+var (
+	placeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,40}[a-z0-9]$`)
+	number    = regexp.MustCompile(`^[0-9]{1,20}$`)
+	lineName  = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
+)
+
+// publish is the file that publishes one environment when a pull request
+// is merged: one job per service, each calling the common piece at the
+// exact point, with where the version goes. It holds no secret: the names
+// in it let nobody in (docs/automation.md).
+func publish(d described, p Place, region, main, commit string) []byte {
+	var b strings.Builder
+	b.WriteString("# Written by the console. Do not edit: the console writes this file again,\n" +
+		"# by a pull request, when the services or the common pieces change.\n" +
+		"name: Publish " + p.Environment + "\n\non:\n  push:\n    branches: [" + strconv.Quote(main) + "]\n\n" +
+		"permissions:\n  contents: read\n  id-token: write\n\njobs:\n")
+	for _, c := range d.Components {
+		if c.Kind != "service" {
+			continue
+		}
+		b.WriteString("  " + c.Name + ":\n    uses: " + Pieces + "/.github/workflows/project-publish.yml@" + commit +
+			"\n    with:\n      path: " + strconv.Quote(c.Path) +
+			"\n      service: " + d.Name + "-" + c.Name +
+			"\n      box: " + p.Box +
+			"\n      region: " + region +
+			"\n      registry: " + d.Name +
+			"\n      provider: projects/" + p.Number + "/locations/global/workloadIdentityPools/" + TrustPool + "/providers/" + TrustProvider +
+			"\n      account: " + Publisher + "@" + p.Box + ".iam.gserviceaccount.com\n\n")
+	}
+	return []byte(strings.TrimSuffix(b.String(), "\n"))
+}
+
 // container is the development container of a project: the official base
 // image and, with a component in Go, the official Go feature at the newest
 // version the components ask for.
@@ -245,7 +309,12 @@ func first(d described, c component) []File {
 // files of a component are a start: written once, when they are not there,
 // and never over a file of the project. A component has its first files
 // when its folder has a Dockerfile.
-func Lay(projectFile []byte, tree map[string]string, testsNow []byte) (Laid, error) {
+//
+// The file that publishes an environment is the console's too, like the
+// tests. It exists for an environment that always takes the newest
+// version, is in the cloud (places) and has a service; main is the line
+// versions are published from.
+func Lay(projectFile []byte, tree map[string]string, testsNow []byte, main string, places []Place) (Laid, error) {
 	d, err := read(projectFile)
 	if err != nil {
 		return Laid{}, err
@@ -290,6 +359,32 @@ func Lay(projectFile []byte, tree map[string]string, testsNow []byte) (Laid, err
 			}
 		}
 		laid.Pieces = append(laid.Pieces, piece)
+	}
+	services := false
+	for _, c := range d.Components {
+		services = services || c.Kind == "service"
+	}
+	for _, e := range d.Environments {
+		if e.Versions.Source != "latest" || !services || !lineName.MatchString(main) {
+			continue
+		}
+		for _, p := range places {
+			if p.Environment != e.Name || !placeName.MatchString(p.Box) || !number.MatchString(p.Number) {
+				continue
+			}
+			wanted := File{Path: PublishPath(e.Name), Content: publish(d, p, e.Region, main, Commit)}
+			piece := Piece{Key: "publish", Environment: e.Name, Path: wanted.Path, State: Current}
+			switch id, has := tree[wanted.Path]; {
+			case !has:
+				piece.State = Missing
+				write(wanted)
+			case id != repository.BlobID(wanted.Content):
+				piece.State = Behind
+				write(wanted)
+			}
+			laid.Pieces = append(laid.Pieces, piece)
+			break
+		}
 	}
 	sortFiles(laid.Write)
 	return laid, nil

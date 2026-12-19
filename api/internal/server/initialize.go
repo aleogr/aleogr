@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/aleogr/aleogr/api/internal/automation"
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
 	"github.com/aleogr/aleogr/api/internal/family"
@@ -54,9 +55,9 @@ func patient(run *task.Run, what string, ready bool, err error) (bool, error) {
 // What lets the automation of the project in with no key (decision 64,
 // docs/naming.md): the pool and its provider, and the account it acts as.
 const (
-	trustPool     = "github"
-	trustProvider = "repository"
-	publisherName = "aleogr-publisher"
+	trustPool     = automation.TrustPool
+	trustProvider = automation.TrustProvider
+	publisherName = automation.Publisher
 	githubIssuer  = "https://token.actions.githubusercontent.com"
 )
 

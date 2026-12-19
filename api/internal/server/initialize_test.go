@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aleogr/aleogr/api/internal/automation"
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
 )
@@ -352,5 +354,49 @@ func TestAServiceOfTheVendorJustSwitchedOnIsWaitedFor(t *testing.T) {
 	h.run()
 	if done := h.finish(m.ID); done.State != "done" {
 		t.Fatalf("once it answers the task ends: %+v", done)
+	}
+}
+
+func TestAnInitializedEnvironmentGetsTheFileThatPublishesItProposed(t *testing.T) {
+	h := initializer(t)
+	// Before the environment is in the cloud, there is nothing to publish to.
+	for _, p := range h.automation().Pieces {
+		if p.Key == "publish" {
+			t.Fatalf("a file that publishes with no environment in the cloud: %+v", p)
+		}
+	}
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	got := h.automation()
+	path := automation.PublishPath("dev")
+	last := got.Pieces[len(got.Pieces)-1]
+	if !got.Cloud || last.Key != "publish" || last.Environment != "dev" || last.State != "missing" || !slices.Contains(got.Paths, path) {
+		t.Fatalf("the automation: %+v", got)
+	}
+	code, body := h.send("POST", TasksPath+"/plan", automationBody(got.Paths...))
+	if code != 200 || !strings.Contains(body, "Merged, it publishes") || !strings.Contains(body, `{"vendor":"gcp","write":false}`) {
+		t.Fatalf("the plan: %d %s", code, body)
+	}
+	h.raiseForTask()
+	done := h.startNew(automationBody(got.Paths...))
+	if done.State != "done" {
+		t.Fatalf("the proposal: %+v", done)
+	}
+	file := h.writer.Branches["operator/padaria"][automationBranch+done.ID][path]
+	for _, want := range []string{
+		"name: Publish dev", `branches: ["main"]`, "id-token: write",
+		"uses: aleogr/aleogr/.github/workflows/project-publish.yml@" + automation.Commit,
+		"service: padaria-api", "box: " + padariaBox, "registry: padaria",
+		"provider: projects/7", "/locations/global/workloadIdentityPools/github/providers/repository",
+		"account: " + padariaPublisher,
+	} {
+		if !strings.Contains(file, want) {
+			t.Errorf("the file that publishes lacks %q:\n%s", want, file)
+		}
+	}
+	pulls := h.writer.Pulls["operator/padaria"]
+	if len(pulls) == 0 || !strings.Contains(pulls[len(pulls)-1].Body, "**Merging this publishes.**") {
+		t.Fatalf("the pull request does not say that merging publishes: %+v", pulls)
 	}
 }

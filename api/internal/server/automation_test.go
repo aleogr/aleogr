@@ -11,7 +11,8 @@ import (
 const automationOfPadaria = RepositoriesPath + "/operator/padaria/automation"
 
 type automationGot struct {
-	Pieces []struct{ Key, Component, Kind, Stack, Path, State, Pinned string }
+	Pieces []struct{ Key, Environment, Component, Kind, Stack, Path, State, Pinned string }
+	Cloud  bool
 	Commit string
 	Paths  []string
 	// Proposed is nil when nothing waits.
