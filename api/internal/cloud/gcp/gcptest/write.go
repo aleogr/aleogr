@@ -236,6 +236,9 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("repositoryId") + r.URL.Query().Get("serviceId")
 		body["name"] = strings.SplitN(path, "/", 4)[3] + "/" + id
 		body["terminalCondition"] = map[string]any{"state": "CONDITION_SUCCEEDED"}
+		if strings.HasPrefix(path, "/run.") {
+			body["uri"] = "https://" + id + "-700000.example.run.app"
+		}
 		make(path+"/"+id, body)
 	case strings.HasSuffix(path, "/workloadIdentityPools"), strings.HasSuffix(path, "/providers") && strings.Contains(path, "/workloadIdentityPools/"):
 		id := r.URL.Query().Get("workloadIdentityPoolId") + r.URL.Query().Get("workloadIdentityPoolProviderId")

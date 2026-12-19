@@ -1,0 +1,286 @@
+// Package cloudflaretest is a fake of what the door family calls at
+// Cloudflare: the zone, the guest lists, the Workers and their addresses.
+package cloudflaretest
+
+import (
+	"encoding/json"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// The fictitious places the fake answers for.
+const (
+	Zone      = "0123456789abcdef0123456789abcdef"
+	Account   = "fedcba9876543210fedcba9876543210"
+	Domain    = "example.dev"
+	Team      = "example-team.cloudflareaccess.com"
+	ReadToken = "read-token"
+	Token     = "write-token"
+)
+
+// Script is a Worker as it was uploaded.
+type Script struct {
+	Tags      []string
+	Bindings  map[string]string
+	Module    string
+	Subdomain bool // the vendor's own address: on until it is switched off
+}
+
+type Vendor struct {
+	T      *testing.T
+	Server *httptest.Server
+
+	mu       sync.Mutex
+	next     int
+	Apps     []map[string]any
+	Policies []map[string]any
+	Tags     []string
+	Scripts  map[string]*Script
+	Domains  map[string]string // address → the Worker that holds it
+	Calls    []string          // every call that was not a reading
+	// Refuse answers 403 to the calls whose path has this in it.
+	Refuse string
+}
+
+func New(t *testing.T) *Vendor {
+	v := &Vendor{T: t, Scripts: map[string]*Script{}, Domains: map[string]string{}}
+	v.Server = httptest.NewServer(http.HandlerFunc(v.serve))
+	t.Cleanup(v.Server.Close)
+	return v
+}
+
+func answer(w http.ResponseWriter, result any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"success": true, "errors": []any{}, "result": result})
+}
+
+func refuse(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []any{map[string]any{"code": 10000, "message": message}}})
+}
+
+func (v *Vendor) id() string {
+	v.next++
+	return "id-" + strconv.Itoa(v.next)
+}
+
+func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	path := r.URL.Path
+	if r.Method != http.MethodGet {
+		v.Calls = append(v.Calls, r.Method+" "+path)
+	}
+	if v.Refuse != "" && strings.Contains(path, v.Refuse) {
+		refuse(w, http.StatusForbidden, "Authentication error")
+		return
+	}
+	if path == "/zones/"+Zone {
+		if token != ReadToken || r.Method != http.MethodGet {
+			refuse(w, http.StatusForbidden, "Authentication error")
+			return
+		}
+		answer(w, map[string]any{"id": Zone, "name": Domain, "account": map[string]any{"id": Account}})
+		return
+	}
+	rest, ok := strings.CutPrefix(path, "/accounts/"+Account)
+	if !ok || token != Token {
+		refuse(w, http.StatusForbidden, "Authentication error")
+		return
+	}
+	var body map[string]any
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		raw, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(raw, &body); err != nil {
+			refuse(w, http.StatusBadRequest, "not json")
+			return
+		}
+	}
+	switch {
+	case rest == "/access/organizations" && r.Method == http.MethodGet:
+		answer(w, map[string]any{"auth_domain": Team, "name": "example"})
+	case rest == "/access/tags" && r.Method == http.MethodGet:
+		tags := []any{}
+		for _, t := range v.Tags {
+			tags = append(tags, map[string]any{"name": t})
+		}
+		answer(w, tags)
+	case rest == "/access/tags" && r.Method == http.MethodPost:
+		name, _ := body["name"].(string)
+		v.Tags = append(v.Tags, name)
+		answer(w, map[string]any{"name": name})
+	case rest == "/access/apps" && r.Method == http.MethodGet:
+		if r.URL.Query().Get("page") != "1" {
+			answer(w, []any{})
+			return
+		}
+		answer(w, v.Apps)
+	case rest == "/access/apps" && r.Method == http.MethodPost:
+		for _, t := range tagsOf(body) {
+			if !contains(v.Tags, t) {
+				refuse(w, http.StatusBadRequest, "tag does not exist")
+				return
+			}
+		}
+		body["id"], body["aud"] = v.id(), "aud-"+strconv.Itoa(v.next)
+		v.Apps = append(v.Apps, body)
+		answer(w, body)
+	case strings.HasPrefix(rest, "/access/apps/") && r.Method == http.MethodPut:
+		for i, a := range v.Apps {
+			if a["id"] == strings.TrimPrefix(rest, "/access/apps/") {
+				body["id"], body["aud"] = a["id"], a["aud"]
+				v.Apps[i] = body
+				answer(w, body)
+				return
+			}
+		}
+		refuse(w, http.StatusNotFound, "no such application")
+	case rest == "/access/policies" && r.Method == http.MethodGet:
+		answer(w, v.Policies)
+	case rest == "/access/policies" && r.Method == http.MethodPost:
+		body["id"] = v.id()
+		v.Policies = append(v.Policies, body)
+		answer(w, body)
+	case strings.HasPrefix(rest, "/access/policies/") && r.Method == http.MethodPut:
+		for i, p := range v.Policies {
+			if p["id"] == strings.TrimPrefix(rest, "/access/policies/") {
+				body["id"] = p["id"]
+				v.Policies[i] = body
+				answer(w, body)
+				return
+			}
+		}
+		refuse(w, http.StatusNotFound, "no such policy")
+	case rest == "/workers/scripts" && r.Method == http.MethodGet:
+		list := []any{}
+		for name, s := range v.Scripts {
+			list = append(list, map[string]any{"id": name, "tags": s.Tags})
+		}
+		answer(w, list)
+	case strings.HasSuffix(rest, "/subdomain") && r.Method == http.MethodPost:
+		s := v.Scripts[strings.TrimSuffix(strings.TrimPrefix(rest, "/workers/scripts/"), "/subdomain")]
+		if s == nil {
+			refuse(w, http.StatusNotFound, "no such script")
+			return
+		}
+		s.Subdomain, _ = body["enabled"].(bool)
+		answer(w, body)
+	case strings.HasPrefix(rest, "/workers/scripts/") && r.Method == http.MethodPut:
+		v.upload(w, r, strings.TrimPrefix(rest, "/workers/scripts/"))
+	case rest == "/workers/domains" && r.Method == http.MethodGet:
+		list := []any{}
+		if holder, held := v.Domains[r.URL.Query().Get("hostname")]; held {
+			list = append(list, map[string]any{"hostname": r.URL.Query().Get("hostname"), "service": holder})
+		}
+		answer(w, list)
+	case rest == "/workers/domains" && r.Method == http.MethodPut:
+		address, _ := body["hostname"].(string)
+		service, _ := body["service"].(string)
+		if holder, held := v.Domains[address]; held && holder != service {
+			refuse(w, http.StatusConflict, "hostname already has a Worker")
+			return
+		}
+		if body["zone_id"] != Zone || v.Scripts[service] == nil {
+			refuse(w, http.StatusBadRequest, "not a zone and a script of this account")
+			return
+		}
+		v.Domains[address] = service
+		answer(w, body)
+	default:
+		v.T.Errorf("the fake does not know %s %s", r.Method, path)
+		w.WriteHeader(http.StatusNotImplemented)
+	}
+}
+
+func (v *Vendor) upload(w http.ResponseWriter, r *http.Request, name string) {
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || params["boundary"] == "" {
+		refuse(w, http.StatusBadRequest, "not a form")
+		return
+	}
+	s := &Script{Bindings: map[string]string{}, Subdomain: true}
+	var metadata struct {
+		Main     string   `json:"main_module"`
+		Tags     []string `json:"tags"`
+		Bindings []struct {
+			Type, Name, Text string
+		} `json:"bindings"`
+	}
+	form := multipart.NewReader(r.Body, params["boundary"])
+	for {
+		part, err := form.NextPart()
+		if err != nil {
+			break
+		}
+		raw, _ := io.ReadAll(part)
+		switch {
+		case part.FormName() == "metadata":
+			if json.Unmarshal(raw, &metadata) != nil {
+				refuse(w, http.StatusBadRequest, "metadata is not json")
+				return
+			}
+		case part.Header.Get("Content-Type") == "application/javascript+module":
+			if part.FormName() == metadata.Main || metadata.Main == "" {
+				s.Module = string(raw)
+			}
+		}
+	}
+	if metadata.Main == "" || s.Module == "" {
+		refuse(w, http.StatusBadRequest, "no main module")
+		return
+	}
+	s.Tags = metadata.Tags
+	for _, b := range metadata.Bindings {
+		if b.Type == "plain_text" {
+			s.Bindings[b.Name] = b.Text
+		}
+	}
+	if old := v.Scripts[name]; old != nil {
+		s.Subdomain = old.Subdomain
+	}
+	v.Scripts[name] = s
+	answer(w, map[string]any{"id": name})
+}
+
+func tagsOf(body map[string]any) []string {
+	list, _ := body["tags"].([]any)
+	var out []string
+	for _, t := range list {
+		if s, ok := t.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, l := range list {
+		if l == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Wrote tells how many calls that were not readings there were.
+func (v *Vendor) Wrote() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return len(v.Calls)
+}
+
+// See runs look with the fake held still.
+func (v *Vendor) See(look func()) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	look()
+}

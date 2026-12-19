@@ -494,15 +494,22 @@ Representative built first: `cloudflare`.
   for the address and a policy with the guests' e-mails. A Worker may have
   many addresses and an application up to 50, so one door serves a whole
   environment (decision 65).
-- **Managed (`cloudflare`)**: the Worker and the application each carry a tag.
-  Tags of an application take only letters and digits, up to 35; the exact
-  tags and how the owner is written are settled by the first free creation.
+- **Managed (`cloudflare`)**: the Worker and the application each carry the
+  tag `aleogrmanaged` (tags of an application take only letters and digits,
+  up to 35), and both are named after the environment, `aleogr-<environment>-<project>`:
+  the name says the owner. One of that name without the tag was made outside
+  and is never touched.
 - **Limits (`cloudflare`, free plans)**: 50 guests in all, 100 Workers, 100
   custom domains per domain, 500 applications and 500 policies.
 - **Access (`cloudflare`)**: a token made by the operator, kept in the secret
-  store: "Workers Scripts Write", "Access: Apps and Policies Write" and
-  "Access: Users Write". Whether these three are enough is checked by the
+  store: "Workers Scripts Write", "Access: Apps and Policies Write" and the
+  reading of the Zero Trust organization (where the guests sign in, which
+  the closed services are told to trust). "Access: Users Write" waits for
+  the guest lists of step 2.9. Whether these are enough is checked by the
   first free creation.
+- **Born closed**: "Initialize" makes the guest list with nobody on it, so
+  nobody enters until a guest is added. The Worker's own address at the
+  vendor is switched off: it would go around the list.
 
 **How AWS would fit.** A distribution in front of the service with a function
 at the edge is the door; the guest list would live in a user directory of its

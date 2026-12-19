@@ -12,6 +12,7 @@ import (
 	"github.com/aleogr/aleogr/api/internal/automation"
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp"
+	doortest "github.com/aleogr/aleogr/api/internal/door/cloudflare/cloudflaretest"
 )
 
 const (
@@ -398,5 +399,167 @@ func TestAnInitializedEnvironmentGetsTheFileThatPublishesItProposed(t *testing.T
 	pulls := h.writer.Pulls["operator/padaria"]
 	if len(pulls) == 0 || !strings.Contains(pulls[len(pulls)-1].Body, "**Merging this publishes.**") {
 		t.Fatalf("the pull request does not say that merging publishes: %+v", pulls)
+	}
+}
+
+// With the address: what the project file says of how each service is
+// reached at it.
+var initializeWithDoor = strings.Replace(initializeBody, `"services":`, `"door":{"web":"main","api":"path"},"services":`, 1)
+
+const (
+	padariaDoor    = "aleogr-door@" + padariaBox + ".iam.gserviceaccount.com"
+	padariaAddress = "padaria-dev." + doortest.Domain
+)
+
+func TestThePlanOfInitializeShowsTheAddressWhenTheFileAsksForOne(t *testing.T) {
+	h := newHosted(t)
+	code, body := h.send("POST", TasksPath+"/plan", initializeWithDoor)
+	var plan struct {
+		Cost   string
+		Before []struct{ What, Where string }
+		Steps  []string
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
+		t.Fatalf("plan: %d %s", code, body)
+	}
+	if len(plan.Before) != 12 || len(plan.Steps) != 16 || plan.Cost != "No cost" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	if got := plan.Before[9]; got.Where != "Cloudflare" || !strings.Contains(got.What, "leads / to padaria-web, /api to padaria-api") {
+		t.Errorf("the door: %+v", got)
+	}
+	if !strings.HasPrefix(plan.Before[8].What, "Address padaria-dev,") || !strings.Contains(plan.Before[11].What, "aleogr-door") {
+		t.Errorf("plan = %+v", plan.Before[8:])
+	}
+	if h.door.Wrote() != 0 || len(h.cloud.Writes) != 0 {
+		t.Fatal("laying the task out touched a vendor")
+	}
+	for _, bad := range []string{
+		strings.Replace(initializeWithDoor, `"api":"path"`, `"api":"main"`, 1),
+		strings.Replace(initializeWithDoor, `"api":"path"`, `"api":"host"`, 1),
+		strings.Replace(initializeWithDoor, `"api":"path"`, `"shop":"path"`, 1),
+		strings.Replace(initializeWithDoor, `{"web":"main","api":"path"}`, `{}`, 1),
+	} {
+		if code, body := h.send("POST", TasksPath+"/plan", bad); code == 200 {
+			t.Errorf("accepted %s: %s", bad, body)
+		}
+	}
+}
+
+func TestAnEnvironmentIsInitializedWithItsAddressClosed(t *testing.T) {
+	h := initializer(t)
+	done := h.startTask(initializeWithDoor)
+	if done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	iam := "/iam.googleapis.com/v1/projects/" + padariaBox
+	provider := h.cloud.Made(iam + "/locations/global/workloadIdentityPools/door/providers/access")
+	if provider == nil {
+		t.Fatal("the trust in the guest list was not made")
+	}
+	// Only who the guest list of this address let in.
+	if got := said(t, provider["oidc"]); got != `{"allowedAudiences":["aud-1"],"issuerUri":"https://`+doortest.Team+`"}` {
+		t.Errorf("the trust lets in: %s", got)
+	}
+	if provider["attributeCondition"] != nil || !strings.HasPrefix(provider["description"].(string), "aleogr-managed") {
+		t.Errorf("the trust: %v", provider)
+	}
+	if h.cloud.Made(iam+"/serviceAccounts/"+padariaDoor) == nil {
+		t.Fatal("the account of the door was not made")
+	}
+	if policy := said(t, h.cloud.Made(iam+"/serviceAccounts/"+padariaDoor+":policy")); !strings.Contains(policy,
+		`"members":["principalSet://iam.googleapis.com/projects/700000/locations/global/workloadIdentityPools/door/*"],"role":"roles/iam.workloadIdentityUser"`) {
+		t.Errorf("who may act as the door: %s", policy)
+	}
+	// It may call the services the address leads to, and no other.
+	for name, called := range map[string]bool{"web": true, "api": true, "worker": false} {
+		policy := said(t, h.cloud.Made(padariaRun+"padaria-"+name+":policy"))
+		if strings.Contains(policy, `{"members":["serviceAccount:`+padariaDoor+`"],"role":"roles/run.invoker"}`) != called {
+			t.Errorf("the service %s: %s", name, policy)
+		}
+		if strings.Contains(policy, "allUsers") || h.cloud.Made(padariaRun + "padaria-" + name)["invokerIamDisabled"] != nil {
+			t.Errorf("the service %s was opened: %s", name, policy)
+		}
+	}
+	h.door.See(func() {
+		if len(h.door.Apps) != 1 || h.door.Apps[0]["domain"] != padariaAddress || h.door.Apps[0]["name"] != "aleogr-dev-padaria" {
+			t.Fatalf("the guest list: %v", h.door.Apps)
+		}
+		if on, _ := h.door.Apps[0]["policies"].([]any); len(on) != 0 || len(h.door.Policies) != 0 {
+			t.Errorf("the list was not born empty: %v", on)
+		}
+		script := h.door.Scripts["aleogr-dev-padaria"]
+		if script == nil || script.Subdomain || h.door.Domains[padariaAddress] != "aleogr-dev-padaria" {
+			t.Fatalf("the door: %+v, %v", script, h.door.Domains)
+		}
+		if script.Bindings["ROUTES"] != `{"`+padariaAddress+`":[{"path":"/","origin":"https://padaria-web-700000.example.run.app"},{"path":"/api","origin":"https://padaria-api-700000.example.run.app"}]}` {
+			t.Errorf("where the door leads: %s", script.Bindings["ROUTES"])
+		}
+		if script.Bindings["PROVIDER"] != "//iam.googleapis.com/projects/700000/locations/global/workloadIdentityPools/door/providers/access" ||
+			script.Bindings["ACCOUNT"] != padariaDoor {
+			t.Errorf("who the door acts as: %v", script.Bindings)
+		}
+	})
+	// Nothing of the guest list is kept in the notebook.
+	if raw := said(t, done); strings.Contains(raw, "aud-1") || strings.Contains(raw, doortest.Team) {
+		t.Errorf("the task keeps what the guest list signs for: %s", raw)
+	}
+
+	// Again: one more guest list is not made, the address is not asked again.
+	wrote := h.door.Wrote()
+	if again := h.startTask(initializeWithDoor); again.State != "done" {
+		t.Fatalf("again: %+v", again)
+	}
+	h.door.See(func() {
+		if len(h.door.Apps) != 1 {
+			t.Errorf("guest lists = %d", len(h.door.Apps))
+		}
+		for _, call := range h.door.Calls[wrote:] {
+			if strings.Contains(call, "/access/") || strings.HasSuffix(call, "/workers/domains") {
+				t.Errorf("again wrote %s", call)
+			}
+		}
+	})
+}
+
+func TestAnAddressTheFileNoLongerAsksForIsNotMade(t *testing.T) {
+	h := initializer(t)
+	other := strings.Replace(initializeWithDoor, `"web":"main","api":"path"`, `"web":"main"`, 1)
+	failed := h.startTask(other)
+	if failed.State != "stopped" || !strings.Contains(said(t, failed), "no longer leads to the same services") {
+		t.Fatalf("the task: %+v", failed)
+	}
+	if h.door.Wrote() != 0 {
+		t.Errorf("wrote at Cloudflare: %v", h.door.Calls)
+	}
+}
+
+func TestAGuestListMadeOutsideStopsTheDoor(t *testing.T) {
+	h := initializer(t)
+	h.door.Apps = []map[string]any{{"id": "x", "aud": "a", "name": "by hand", "domain": padariaAddress, "tags": []any{}}}
+	failed := h.startTask(initializeWithDoor)
+	if failed.State != "stopped" || !strings.Contains(said(t, failed), "was not made by the console") {
+		t.Fatalf("the task: %+v", failed)
+	}
+	if h.door.Wrote() != 0 || len(h.door.Scripts) != 0 {
+		t.Errorf("wrote at Cloudflare: %v", h.door.Calls)
+	}
+}
+
+func TestATrustInAnotherGuestListIsNotChanged(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeWithDoor); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	// The guest list was removed by hand and is made again: it signs for
+	// something else now, and the trust is not moved to it without a word.
+	h.door.See(func() { h.door.Apps = nil })
+	stopped := h.startTask(initializeWithDoor)
+	if stopped.State != "stopped" || !strings.Contains(said(t, stopped), "the guests of another list") {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	at := "/iam.googleapis.com/v1/projects/" + padariaBox + "/locations/global/workloadIdentityPools/door/providers/access"
+	if got := said(t, h.cloud.Made(at)["oidc"]); !strings.Contains(got, `"aud-1"`) {
+		t.Errorf("the trust was changed: %s", got)
 	}
 }

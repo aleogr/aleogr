@@ -315,10 +315,10 @@ test("the token in the secret store is not changed here: the button opens the st
 });
 
 test("with a second token in the store, the block is at writing and tells how to remove it", async () => {
-  service([github, gcp, { ...cloudflare, access: "write", raise: "store", write: { until: "no end", reach: { can: ["DNS: change the records of one domain"] } } }]);
+  service([github, gcp, { ...cloudflare, access: "write", raise: "store", write: { until: "no end", reach: { can: ["Make the address of an environment: its door (a Worker) and its guest list"] } } }]);
   open();
   const block = within(await screen.findByRole("region", { name: text("connections.vendor.cloudflare") }));
-  expect(block.getByText("DNS: change the records of one domain")).toBeTruthy();
+  expect(block.getByText("Make the address of an environment: its door (a Worker) and its guest list")).toBeTruthy();
   fireEvent.click(block.getByRole("button", { name: text("connections.token.remove") }));
   expect(block.getByText(text("connections.token.remove.2"))).toBeTruthy();
 });

@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/aleogr/aleogr/api/internal/door"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -61,6 +64,15 @@ const (
 	githubIssuer  = "https://token.actions.githubusercontent.com"
 )
 
+// What lets the door of an environment call its services (decisions 56
+// and 65, docs/naming.md): the pool and its provider, and the account the
+// door acts as.
+const (
+	doorPool     = "door"
+	doorProvider = "access"
+	doorAccount  = "aleogr-door"
+)
+
 // A branch name that may be written inside the condition of the trust.
 var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
 
@@ -86,6 +98,25 @@ type initializeInput struct {
 	Suffix string `json:"suffix"`
 	// Services are the names of the components of kind service.
 	Services []string `json:"services"`
+	// Door says how each service is reached at the address of the
+	// environment: "main" or "path". Absent: no address is made.
+	Door map[string]string `json:"door,omitempty"`
+}
+
+// leads lays out where the door of an environment leads: the service
+// reached as "main" at the root, each one reached as "path" under its
+// own name.
+func leads(reach map[string]string) []struct{ Service, Path string } {
+	var out []struct{ Service, Path string }
+	for service, how := range reach {
+		if how == "main" {
+			out = append(out, struct{ Service, Path string }{service, "/"})
+		} else {
+			out = append(out, struct{ Service, Path string }{service, "/" + service})
+		}
+	}
+	slices.SortFunc(out, func(a, b struct{ Service, Path string }) int { return strings.Compare(a.Path, b.Path) })
+	return out
 }
 
 // environmentBox is the name of the box of an environment (docs/naming.md).
@@ -94,31 +125,46 @@ func environmentBox(project, environment, suffix string) string {
 }
 
 // asInFile reads, from a valid project file, what "Initialize" builds on.
-func asInFile(content []byte, environment string) (name, region string, services []string, there bool) {
+// reach is how each service is reached at the address of the environment,
+// when the environment is closed and under the console's domain: only
+// then does "Initialize" make its door. Otherwise it is nil.
+func asInFile(content []byte, environment string) (name, region string, services []string, reach map[string]string, there bool) {
 	var file struct {
 		Name       string `json:"name"`
 		Components []struct {
-			Name string `json:"name"`
-			Kind string `json:"kind"`
+			Name    string `json:"name"`
+			Kind    string `json:"kind"`
+			Address string `json:"address"`
 		} `json:"components"`
 		Environments []struct {
-			Name   string `json:"name"`
-			Region string `json:"region"`
+			Name    string `json:"name"`
+			Region  string `json:"region"`
+			Access  string `json:"access"`
+			Address struct {
+				Kind string `json:"kind"`
+			} `json:"address"`
 		} `json:"environments"`
 	}
 	_ = json.Unmarshal(content, &file)
+	reached := map[string]string{}
 	for _, c := range file.Components {
 		if c.Kind == "service" {
 			services = append(services, c.Name)
+			if c.Address == "main" || c.Address == "path" {
+				reached[c.Name] = c.Address
+			}
 		}
 	}
 	slices.Sort(services)
 	for _, e := range file.Environments {
 		if e.Name == environment {
-			return file.Name, e.Region, services, true
+			if e.Access == "closed" && e.Address.Kind == "aleogr" && len(reached) > 0 {
+				reach = reached
+			}
+			return file.Name, e.Region, services, reach, true
 		}
 	}
-	return file.Name, "", services, false
+	return file.Name, "", services, nil, false
 }
 
 func (c *connections) initializeTask() task.Kind {
@@ -148,6 +194,23 @@ func (c *connections) initializeTask() task.Kind {
 				return task.Plan{}, errors.New("not the names of the services of a project")
 			}
 		}
+		mains := 0
+		for s, how := range in.Door {
+			if !slices.Contains(services, s) || (how != "main" && how != "path") {
+				return task.Plan{}, errors.New("the address leads only to services of the environment, as \"main\" or as \"path\"")
+			}
+			if how == "main" {
+				mains++
+			}
+		}
+		if mains > 1 || (in.Door != nil && len(in.Door) == 0) {
+			return task.Plan{}, errors.New("the address leads to at least one service, and to one alone as \"main\"")
+		}
+		// The door is made only where the console can make one: with the
+		// second token of Cloudflare in place.
+		withDoor := len(in.Door) > 0 && c.Door.Configured()
+		doorName := door.Name(in.Project, in.Environment)
+		short := in.Project + "-" + in.Environment
 		full := in.Owner + "/" + in.Name
 		box := environmentBox(in.Project, in.Environment, in.Suffix)
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
@@ -173,6 +236,18 @@ func (c *connections) initializeTask() task.Kind {
 		plan.Cost = "No cost"
 		plan.CostNote = "A folder, a box and an identity cost nothing. The registry is born empty, and the first 0.5 GB kept are free. " +
 			"A service that sleeps costs nothing; the sample page is called by nobody, since the service is closed."
+		if withDoor {
+			to := []string{}
+			for _, l := range leads(in.Door) {
+				to = append(to, l.Path+" to "+in.Project+"-"+l.Service)
+			}
+			plan.Before = append(plan.Before,
+				task.Line{What: "Address " + short + ", under the console's domain: closed, with a guest list born with nobody on it", Where: "Cloudflare"},
+				task.Line{What: "Door " + doorName + ": receives who the guest list lets in and leads " + strings.Join(to, ", "), Where: "Cloudflare"},
+				task.Line{What: "Trust in the guest list: lets in only who signed in at this address. No key is stored anywhere", Where: "Google Cloud"},
+				task.Line{What: "Account " + doorAccount + ": what the door acts as. It may only call the services of this environment", Where: "Google Cloud"})
+			plan.CostNote += " The address, its guest list and its door are within what Cloudflare gives for free."
+		}
 
 		plan.Steps = []task.StepDef{
 			{Name: "Read the project file again", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
@@ -193,7 +268,7 @@ func (c *connections) initializeTask() task.Kind {
 				case len(project.Check(got.Content)) > 0:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the project file is not valid; an environment is initialized from a valid one"}
 				}
-				name, region, has, there := asInFile(got.Content, in.Environment)
+				name, region, has, reach, there := asInFile(got.Content, in.Environment)
 				switch {
 				case name != in.Project:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: full + " is not the repository of the project " + in.Project}
@@ -202,6 +277,9 @@ func (c *connections) initializeTask() task.Kind {
 				case region != in.Region || !slices.Equal(has, services):
 					return task.Result{}, &family.Error{Kind: family.Refused,
 						Detail: "the project file changed since this was shown: the region or the services are no longer the same. Nothing was created; start again from the environment"}
+				case in.Door != nil && !maps.Equal(reach, in.Door):
+					return task.Result{}, &family.Error{Kind: family.Refused,
+						Detail: "the project file changed since this was shown: the address of the environment no longer leads to the same services. Nothing was created; start again from the environment"}
 				}
 				// Who the vendor of the repository says it is, by number: a name
 				// can be taken by someone else, a number cannot (docs/facts.md).
@@ -337,6 +415,93 @@ func (c *connections) initializeTask() task.Kind {
 					ready, err = patient(run, "the account "+publisherName, ready, err)
 					return ready, []task.Item{{Name: publisherName, Kind: "account"}}, err
 				}))
+		if withDoor {
+			// What the guest list signs its tokens for and where the guests
+			// sign in are read again by each step that uses them: they are
+			// kept nowhere.
+			closed := func(ctx context.Context) (address, audience, team string, made bool, err error) {
+				domain, err := c.Door.Domain(ctx)
+				if err != nil {
+					return "", "", "", false, err
+				}
+				address = short + "." + domain
+				list, err := c.Door.EnsureList(ctx, doorName, address)
+				if err != nil {
+					return "", "", "", false, err
+				}
+				team, err = c.Door.Team(ctx)
+				return address, list.Audience, team, list.Made, err
+			}
+			trust := func(audience, team string) gcp.Trust {
+				return gcp.Trust{Box: box, Pool: doorPool, Provider: doorProvider, Issuer: "https://" + team, Mark: mark,
+					Title: "The guest list of the address", Audiences: []string{audience},
+					Mapping: map[string]string{"google.subject": "assertion.sub"}}
+			}
+			plan.Steps = append(plan.Steps,
+				task.StepDef{Name: "Close the address " + short + ": a guest list with nobody on it", Vendor: "cloudflare",
+					Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+						address, _, _, _, err := closed(ctx)
+						if err != nil {
+							return task.Result{}, err
+						}
+						return task.Result{Made: []task.Item{{Name: address, Kind: "guest list"}}}, nil
+					}},
+				c.cloudStep("Let in who the guest list lets in, and nobody else", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						_, audience, team, _, err := closed(ctx)
+						if err != nil {
+							return false, nil, err
+						}
+						_, ready, err := g.EnsureTrust(ctx, write, trust(audience, team))
+						ready, err = patient(run, "the trust in the guest list", ready, err)
+						return ready, []task.Item{{Name: doorPool, Kind: "trust"}}, err
+					}),
+				c.cloudStep("Create the account "+doorAccount+", which may only call the services of this environment", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						_, audience, team, _, err := closed(ctx)
+						if err != nil {
+							return false, nil, err
+						}
+						pool, ready, err := g.EnsureTrust(ctx, write, trust(audience, team))
+						if err != nil || !ready {
+							return false, nil, err
+						}
+						calls := []string{}
+						for _, l := range leads(in.Door) {
+							calls = append(calls, in.Project+"-"+l.Service)
+						}
+						ready, err = g.EnsureCaller(ctx, write, gcp.Caller{Box: box, Name: doorAccount, Region: in.Region, Services: calls, Mark: mark,
+							Member: "principalSet://iam.googleapis.com/" + pool + "/*"})
+						ready, err = patient(run, "the account "+doorAccount, ready, err)
+						return ready, []task.Item{{Name: doorAccount, Kind: "account"}}, err
+					}),
+				c.cloudStep("Open the door "+doorName+" at the address", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						address, audience, team, _, err := closed(ctx)
+						if err != nil {
+							return false, nil, err
+						}
+						pool, ready, err := g.EnsureTrust(ctx, write, trust(audience, team))
+						if err != nil || !ready {
+							return false, nil, err
+						}
+						var routes []door.Route
+						for _, l := range leads(in.Door) {
+							origin, err := g.ServiceAddress(ctx, write, box, in.Region, in.Project+"-"+l.Service)
+							if err != nil {
+								return false, nil, err
+							}
+							routes = append(routes, door.Route{Path: l.Path, Origin: origin})
+						}
+						err = c.Door.EnsureDoor(ctx, doorcf.Door{Name: doorName, Routes: door.Routes{address: routes},
+							Provider: "//iam.googleapis.com/" + pool + "/providers/" + doorProvider,
+							Account:  doorAccount + "@" + box + ".iam.gserviceaccount.com"})
+						if err != nil {
+							return false, nil, err
+						}
+						return true, []task.Item{{Name: doorName, Kind: "door"}, {Name: address, Kind: "address"}}, nil
+					}))
+		}
 		plan.Steps = append(plan.Steps, c.cloudStep("Read the environment back, as its screen will", waitShort,
 			func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 				reading, err := c.GCP.Resources(ctx, read, box)

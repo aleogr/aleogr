@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
 	"log"
 	"net/http"
 	"net/url"
@@ -78,6 +79,9 @@ type Vendors struct {
 	// CloudflareWrite reads the second token, the one that can write.
 	// nil: the operator has not put one in the secret store.
 	CloudflareWrite *cloudflare.Cloudflare
+	// Door makes the doors of the environments, with that second token.
+	// nil: an environment is initialized with no address.
+	Door *doorcf.Cloudflare
 	// Notebook keeps the tasks (decision 60). nil: the service's memory,
 	// lost when it restarts.
 	Notebook task.Store

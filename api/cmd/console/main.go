@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/rand"
 	"errors"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
 	"io/fs"
 	"log"
 	"net/http"
@@ -117,6 +118,8 @@ func main() {
 		// the secret store.
 		if write := os.Getenv("CLOUDFLARE_WRITE_TOKEN"); write != "" {
 			vendors.CloudflareWrite = cloudflare.New(cloudflare.Config{Token: write, ZoneID: zone})
+			// With it the console makes the doors of the environments.
+			vendors.Door = doorcf.New(doorcf.Config{Token: write, ReadToken: token, ZoneID: zone})
 		}
 	} else {
 		log.Printf("the connection with Cloudflare is not configured (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID)")

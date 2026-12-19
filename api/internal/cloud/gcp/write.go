@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -699,6 +700,12 @@ type Trust struct {
 	Mapping        map[string]string
 	Condition      string
 	Mark           string
+	// Title is what the vendor shows as the name of the trust. Empty: the
+	// repository of the project.
+	Title string
+	// Audiences are what a signature must be signed for. Empty: the
+	// vendor's default, the trust itself.
+	Audiences []string
 }
 
 // EnsureTrust creates the pool and its one provider. Ready, it answers
@@ -711,14 +718,19 @@ func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (p
 		Description string `json:"description"`
 		Condition   string `json:"attributeCondition"`
 		OIDC        struct {
-			Issuer string `json:"issuerUri"`
+			Issuer    string   `json:"issuerUri"`
+			Audiences []string `json:"allowedAudiences"`
 		} `json:"oidc"`
+	}
+	title := t.Title
+	if title == "" {
+		title = "The repository of the project"
 	}
 	_, err = g.get(ctx, access.Token, pools+"/"+url.PathEscape(t.Pool), &said)
 	switch {
 	case missing(err):
 		_, err := g.call(ctx, access.Token, http.MethodPost, pools+"?workloadIdentityPoolId="+url.QueryEscape(t.Pool),
-			map[string]any{"displayName": "The repository of the project", "description": t.Mark}, nil)
+			map[string]any{"displayName": title, "description": t.Mark}, nil)
 		return "", false, settling(waiting(err))
 	case err != nil:
 		return "", false, settling(err)
@@ -736,10 +748,15 @@ func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (p
 	_, err = g.get(ctx, access.Token, providers+"/"+url.PathEscape(t.Provider), &said)
 	switch {
 	case missing(err):
-		_, err := g.call(ctx, access.Token, http.MethodPost, providers+"?workloadIdentityPoolProviderId="+url.QueryEscape(t.Provider), map[string]any{
-			"displayName": "The repository of the project", "description": t.Mark,
-			"attributeMapping": t.Mapping, "attributeCondition": t.Condition,
-			"oidc": map[string]any{"issuerUri": t.Issuer}}, nil)
+		oidc := map[string]any{"issuerUri": t.Issuer}
+		if len(t.Audiences) > 0 {
+			oidc["allowedAudiences"] = t.Audiences
+		}
+		provider := map[string]any{"displayName": title, "description": t.Mark, "attributeMapping": t.Mapping, "oidc": oidc}
+		if t.Condition != "" {
+			provider["attributeCondition"] = t.Condition
+		}
+		_, err := g.call(ctx, access.Token, http.MethodPost, providers+"?workloadIdentityPoolProviderId="+url.QueryEscape(t.Provider), provider, nil)
 		return "", false, waiting(err)
 	case err != nil:
 		return "", false, err
@@ -748,10 +765,14 @@ func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (p
 	case said.State == "DELETED":
 		return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider +
 			" was removed at the vendor, which keeps its name for 30 days; restore it there, then continue"}
-	case said.Condition != t.Condition || said.OIDC.Issuer != t.Issuer:
+	case said.Condition != t.Condition || said.OIDC.Issuer != t.Issuer || !slices.Equal(said.OIDC.Audiences, t.Audiences):
 		// It lets in something else than what was shown: never widened here.
+		other := "another repository or another line than this one"
+		if len(t.Audiences) > 0 {
+			other = "the guests of another list than this one"
+		}
 		return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider +
-			" lets in another repository or another line than this one; the console does not change who is let in"}
+			" lets in " + other + "; the console does not change who is let in"}
 	}
 	return pool, said.State == "ACTIVE", nil
 }
@@ -804,6 +825,67 @@ func (g *GCP) EnsurePublisher(ctx context.Context, access family.Access, p Publi
 		}
 	}
 	return true, nil
+}
+
+// Caller is the account a door acts as. It may call the named services,
+// and nothing else.
+type Caller struct {
+	Box, Name string
+	Region    string
+	Member    string // who may act as it: those the trust lets in
+	Services  []string
+	Mark      string
+}
+
+// EnsureCaller creates the account and lets it call each service, never
+// the box.
+func (g *GCP) EnsureCaller(ctx context.Context, access family.Access, c Caller) (bool, error) {
+	project := "projects/" + url.PathEscape(c.Box)
+	email := c.Name + "@" + c.Box + ".iam.gserviceaccount.com"
+	accounts := g.at(hostIAM) + "/v1/" + project + "/serviceAccounts"
+	there, err := g.described(ctx, access.Token, accounts+"/"+url.PathEscape(email), c.Mark, "the account "+email)
+	if err != nil {
+		return false, settling(err)
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, accounts, map[string]any{"accountId": c.Name,
+			"serviceAccount": map[string]any{"displayName": "Calls the services of this environment for its guests", "description": c.Mark}}, nil)
+		return false, settling(waiting(err))
+	}
+	grants := []struct{ read, on, role string }{{http.MethodPost, accounts + "/" + url.PathEscape(email), "roles/iam.workloadIdentityUser"}}
+	for _, s := range c.Services {
+		grants = append(grants, struct{ read, on, role string }{http.MethodGet,
+			g.at(hostRun) + "/v2/" + project + "/locations/" + url.PathEscape(c.Region) + "/services/" + url.PathEscape(s), "roles/run.invoker"})
+	}
+	for i, grant := range grants {
+		member := "serviceAccount:" + email
+		if i == 0 {
+			member = c.Member
+		}
+		if err := g.grant(ctx, access.Token, grant.read, grant.on, grant.role, member); err != nil {
+			// The account was made a moment ago: the vendor may not know it yet.
+			if err = justMade(err); err == nil {
+				return false, nil
+			}
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// ServiceAddress answers the address the vendor gave a service.
+func (g *GCP) ServiceAddress(ctx context.Context, access family.Access, box, region, name string) (string, error) {
+	var said struct {
+		URI string `json:"uri"`
+	}
+	_, err := g.get(ctx, access.Token, g.at(hostRun)+"/v2/projects/"+url.PathEscape(box)+"/locations/"+url.PathEscape(region)+"/services/"+url.PathEscape(name), &said)
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(said.URI, "https://") {
+		return "", &family.Error{Kind: family.Unavailable, Detail: "the vendor has not given " + name + " an address yet"}
+	}
+	return said.URI, nil
 }
 
 // grant adds one line to who may do what on one thing: read, add, write

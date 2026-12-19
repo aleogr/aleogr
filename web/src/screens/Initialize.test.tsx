@@ -23,14 +23,15 @@ const file = {
   name: "loja",
   displayName: "Loja do Bairro",
   components: [
-    { name: "web", kind: "service" },
+    { name: "web", kind: "service", address: "main" },
     { name: "cleanup", kind: "job" },
-    { name: "api", kind: "service" },
-    { name: "help", kind: "static" },
+    { name: "api", kind: "service", address: "path" },
+    { name: "worker", kind: "service", address: "none" },
+    { name: "help", kind: "static", address: "path" },
   ],
   environments: [
     { name: "dev", region: "us-central1" },
-    { name: "uat", region: "us-central1" },
+    { name: "uat", region: "us-central1", access: "closed", address: { kind: "aleogr" } },
   ],
 };
 const projects = { projects: [{ repository: { name: "loja-repo", owner: "example-org", link: "" }, file: { found: true, valid: true, content: file } }] };
@@ -85,7 +86,7 @@ const start = () => screen.getByRole("button", { name: en["automation.start"] })
 // What the file says of dev, as the task takes it: only the services, sorted.
 const wanted = JSON.stringify({
   kind: "initialize environment",
-  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web"] },
+  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"] },
 });
 
 test("the page is asked for under the environment", () => {
@@ -128,6 +129,9 @@ test("an environment already in the cloud is completed in the same box", async (
   // The box that is there, not a new one.
   const asked = calls.find((c) => c.url === "/api/tasks/plan");
   expect(JSON.parse(asked?.body ?? "{}").input.suffix).toBe("b5e3");
+  // Closed and under the console's domain: the address goes with it, with
+  // the services it leads to and no other component.
+  expect(JSON.parse(asked?.body ?? "{}").input.door).toEqual({ web: "main", api: "path" });
   expect(start().disabled).toBe(false);
 });
 

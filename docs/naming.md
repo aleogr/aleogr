@@ -45,6 +45,9 @@ when it has an open environment on its own domain.
 | Image registry of an environment | `<project>` | `loja` |
 | Trust in the repository of the project (decision 64), in the environment box | pool `github`, provider `repository` | `github`, `repository` |
 | Account the automation of the project acts as, in the environment box | `aleogr-publisher` | `aleogr-publisher` |
+| Door of an environment (decision 65): the Worker and its guest list, at Cloudflare | `aleogr-<environment>-<project>` | `aleogr-uat-loja` |
+| Trust in the guest list of the address (decision 56), in the environment box | pool `door`, provider `access` | `door`, `access` |
+| Account the door acts as, in the environment box | `aleogr-door` | `aleogr-door` |
 | Shared database instance (one per cloud now; one per region reserved) | `aleogr-shared-<region>` | `aleogr-shared-us-central1` |
 | Database on the shared instance | `<project>_<environment>_<suffix>` | `loja_uat_a4d2` |
 | Dedicated service of a tenant (reserved) | `<project>-<tenant>-<component>` | `loja-acme-api` |

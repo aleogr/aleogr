@@ -421,6 +421,39 @@ the secret, publish a revision, then delete the old token at the vendor and
 disable the old version. To end the connection: delete the token at the
 vendor.
 
+### The second token, the one that writes
+
+The console makes the address of an environment (its door and its guest
+list, [decisions 56 and 65](decisions.md)) with a second token, kept apart
+from the first so that reading never carries the power to write.
+
+1. At Cloudflare, "API tokens", "Create token", "Start from scratch", a
+   policy of the account. Tick three permissions and nothing else: "Workers
+   Scripts: Edit", "Access: Apps and Policies: Edit" and "Access:
+   Organizations, Identity Providers, and Groups: Read". No end date.
+
+2. Store it as a second secret, under a name of the operator's choice (`S`
+   below), typed into a prompt that does not show it, and let the service's
+   own account read that one secret, as with the first token:
+
+   ```bash
+   read -r -s -p "Token: " CF && echo && printf '%s' "$CF" | \
+     gcloud secrets create "$S" --project="$P" \
+       --replication-policy=automatic --data-file=- ; unset CF
+   ```
+
+3. Put it on the service. It is read when the service starts:
+
+   ```bash
+   gcloud run services update console --region=us-central1 --project="$P" \
+     --update-secrets="CLOUDFLARE_WRITE_TOKEN=$S:latest"
+   ```
+
+With it in place, Connections shows Cloudflare with write access, and
+"Initialize" shows the address among what it makes. Without it, an
+environment is initialized with no address. Done by the operator on 19
+December 2026; the first six active secret versions of an account are free.
+
 ### What the live check saw
 
 | Asked | Seen |

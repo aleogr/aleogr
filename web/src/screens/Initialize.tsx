@@ -69,6 +69,16 @@ export function Initialize({
     .filter((c) => word(c.kind) === "service")
     .map((c) => word(c.name))
     .sort();
+  // How each service is reached at the address of the environment, when
+  // it is closed and under the console's domain: then it gets its door.
+  const reached = Object.fromEntries(
+    list(content.components)
+      .map(record)
+      .filter((c) => word(c.kind) === "service" && (word(c.address) === "main" || word(c.address) === "path"))
+      .map((c) => [word(c.name), word(c.address)]),
+  );
+  const door =
+    word(said?.access) === "closed" && word(record(said?.address).kind) === "aleogr" && Object.keys(reached).length > 0 ? reached : undefined;
   const inCloud =
     cloud.state === "read" && project !== PLATFORM
       ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment)
@@ -77,7 +87,7 @@ export function Initialize({
   // Already in the cloud: the same box, so that only what is missing is
   // created. A box with another shape of name is not one to complete.
   const boxEnd = inCloud ? (new RegExp(`^aleogr-${environment}-${project}-([a-z0-9]{4})$`).exec(inCloud.box.id)?.[1] ?? "") : end;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services };
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, door };
   const sent = before ?? (found && said && cloud.state === "read" && boxEnd ? JSON.stringify({ kind: "initialize environment", input }) : "");
   const planned = usePlan(sent);
 
