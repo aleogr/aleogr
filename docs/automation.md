@@ -40,7 +40,7 @@ worth sharing.
 | File | What it is |
 |---|---|
 | `.github/workflows/tests.yml` | One job per component, each calling a piece above, and a last job, `tests`, that says whether all passed. Written by the console from the project file; changed only by the console, by a pull request |
-| `.github/workflows/publish-<environment>.yml` | One per environment that always takes the newest version and is in the cloud: one job per service and per static site, each calling the publication piece with where the version goes (the box, the region, the registry, the trust, the publisher). The entry of a job of the project comes when the projects point to the piece that publishes one. It runs when a pull request is merged. Written and changed only by the console, by a pull request. It holds no secret: the names in it let nobody in |
+| `.github/workflows/publish-<environment>.yml` | One per environment that always takes the newest version and is in the cloud: one entry per service, per static site and per job, each calling the publication piece with where the version goes (the box, the region, the registry, the trust, the publisher). It runs when a pull request is merged. Written and changed only by the console, by a pull request. It holds no secret: the names in it let nobody in |
 | `<folder>/` of a service or job | `go.mod`, `main.go`, `main_test.go`, `Dockerfile` |
 | `<folder>/` of a static site | `public/index.html`, `Dockerfile` |
 | `.devcontainer/devcontainer.json` | The development container: the official base image and, with a component in Go, the official Go feature at the newest version the components ask for; no feature of ours yet (decision 61) |
