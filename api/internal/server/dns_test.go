@@ -9,6 +9,8 @@ import (
 	"github.com/aleogr/aleogr/api/internal/auth"
 	"github.com/aleogr/aleogr/api/internal/dns"
 	"github.com/aleogr/aleogr/api/internal/dns/cloudflare/cloudflaretest"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
+	doortest "github.com/aleogr/aleogr/api/internal/door/cloudflare/cloudflaretest"
 )
 
 type dnsGot struct {
@@ -115,5 +117,65 @@ func TestWithoutSessionOrSettingsTheDomainIsNotRead(t *testing.T) {
 	}
 	if rec := w.do("GET", ConnectionsPath, session); !strings.Contains(rec.Body.String(), `"vendor":"cloudflare","status":"not configured"`) {
 		t.Fatalf("got %s", rec.Body)
+	}
+}
+
+func TestTheRecordOfADoorOfTheConsoleIsManaged(t *testing.T) {
+	h := newHosted(t)
+	address := "loja-dev." + doortest.Domain
+	h.dns.Record("AAAA", address, "100::", "")
+	h.dns.Record("AAAA", "acme-dev."+doortest.Domain, "100::", "")
+	h.dns.Record("TXT", address, "a text at the same name", "")
+	h.door.See(func() {
+		h.door.Scripts["aleogr-dev-loja"] = &doortest.Script{Tags: []string{doorcf.Tag}}
+		h.door.Domains[address] = "aleogr-dev-loja"
+		// The name of a door without the mark: made outside.
+		h.door.Scripts["aleogr-dev-acme"] = &doortest.Script{}
+		h.door.Domains["acme-dev."+doortest.Domain] = "aleogr-dev-acme"
+	})
+	code, body, _ := h.call("GET", DNSPath)
+	var got dnsGot
+	if code != 200 || json.Unmarshal([]byte(body), &got) != nil {
+		t.Fatalf("got %d %s", code, body)
+	}
+	if got.Count.Records != 3 || got.Count.Managed != 1 {
+		t.Errorf("count = %+v", got.Count)
+	}
+	for _, g := range got.Groups {
+		for _, r := range g.Records {
+			mine := r.Name == address && r.Type == "AAAA"
+			if r.Managed != mine {
+				t.Errorf("%s %s managed = %v", r.Type, r.Name, r.Managed)
+			}
+			if mine && (r.Labels["aleogr-project"] != "loja" || r.Labels["aleogr-environment"] != "dev") {
+				t.Errorf("labels = %v", r.Labels)
+			}
+		}
+	}
+	if !strings.Contains(body, `"doors":"read"`) {
+		t.Errorf("the reading of the doors is not said: %s", body)
+	}
+
+	// The doors as the screens of the environments read them.
+	code, body, _ = h.call("GET", DoorsPath)
+	var doors struct{ Doors []doorcf.Standing }
+	if code != 200 || json.Unmarshal([]byte(body), &doors) != nil {
+		t.Fatalf("got %d %s", code, body)
+	}
+	if len(doors.Doors) != 1 || doors.Doors[0] != (doorcf.Standing{Address: address, Name: "aleogr-dev-loja", Project: "loja", Environment: "dev"}) {
+		t.Errorf("doors = %+v", doors.Doors)
+	}
+	if strings.Contains(body, doortest.Token) || strings.Contains(body, doortest.Account) {
+		t.Error("the token or the account shows among the doors")
+	}
+
+	// The doors not read: the records are still read, and it is said.
+	h.door.See(func() { h.door.Refuse = "/workers/scripts" })
+	code, body, _ = h.call("GET", DNSPath)
+	if code != 200 || !strings.Contains(body, `"doors":"not read"`) || !strings.Contains(body, `"managed":0`) {
+		t.Errorf("got %d %s", code, body)
+	}
+	if code, _, _ := h.call("GET", DoorsPath); code == 200 {
+		t.Error("the doors were answered without being read")
 	}
 }

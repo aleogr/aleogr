@@ -238,3 +238,42 @@ func TestDoorRefusesWhatIsNotOne(t *testing.T) {
 		t.Errorf("wrote: %v", v.Calls)
 	}
 }
+
+func TestDoorsAreReadByNameAndMark(t *testing.T) {
+	c, v := client(t)
+	ctx := context.Background()
+	if doors, err := c.Doors(ctx); err != nil || len(doors) != 0 {
+		t.Fatalf("with nothing there: %v, %v", doors, err)
+	}
+	if _, err := c.EnsureList(ctx, name, address); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EnsureDoor(ctx, theDoor()); err != nil {
+		t.Fatal(err)
+	}
+	v.See(func() {
+		// Made outside: the name of a door without the mark, and a Worker
+		// of another name; and a door with the mark and no guest list.
+		v.Scripts["aleogr-uat-loja"] = &cloudflaretest.Script{}
+		v.Domains["loja-uat."+cloudflaretest.Domain] = "aleogr-uat-loja"
+		v.Scripts["other"] = &cloudflaretest.Script{Tags: []string{cloudflare.Tag}}
+		v.Domains["other."+cloudflaretest.Domain] = "other"
+		v.Scripts["aleogr-dev-acme"] = &cloudflaretest.Script{Tags: []string{cloudflare.Tag}}
+		v.Domains["acme-dev."+cloudflaretest.Domain] = "aleogr-dev-acme"
+	})
+	wrote := v.Wrote()
+	doors, err := c.Doors(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []cloudflare.Standing{
+		{Address: "acme-dev." + cloudflaretest.Domain, Name: "aleogr-dev-acme", Project: "acme", Environment: "dev"},
+		{Address: address, Name: name, Project: "loja", Environment: "dev", Closed: true},
+	}
+	if !slices.Equal(doors, want) {
+		t.Errorf("doors = %+v", doors)
+	}
+	if v.Wrote() != wrote {
+		t.Error("reading the doors wrote at the vendor")
+	}
+}

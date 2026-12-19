@@ -241,6 +241,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+ProjectsPath, c.projects)
 	mux.HandleFunc("GET "+ProjectsCheckPath, c.projectsCheck)
 	mux.HandleFunc("GET "+DNSPath, c.dns)
+	mux.HandleFunc("GET "+DoorsPath, c.doors)
 	mux.HandleFunc("GET "+PlatformReadyPath, c.platformReady)
 	mux.HandleFunc("GET "+InitializeReadyPath, c.initializeReady)
 	mux.HandleFunc("GET "+CloudPath, c.cloud)

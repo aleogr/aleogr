@@ -39,6 +39,9 @@ export type DnsAnswer = {
   vendor?: string;
   groups?: { purpose: string; records?: DnsRecord[] }[];
   count?: { records: number; managed: number; notManaged: number };
+  // How the reading of the doors of the console went: a record the vendor
+  // made for a door is managed because the door is.
+  doors?: string;
 };
 
 // The address of the screen of one record. The name is there only for the
@@ -266,6 +269,11 @@ export function Domain({ turn = 0 }: { turn?: number }) {
       <section aria-labelledby="domain-addresses">
         <h2 id="domain-addresses">{addressesTitle}</h2>
         <p className="resource-note">{t("domain.group.project address.about")}</p>
+        {dns.answer.doors === "not read" && (
+          <p className="resource-note" role="alert">
+            {t("domain.doors.unread")}
+          </p>
+        )}
         <label className="resource-filter">
           {t("domain.filter")}
           <select value={only} onChange={(e) => setOnly(e.target.value)}>

@@ -4,7 +4,9 @@ import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
 import {
   CLOUD_API,
+  DOORS_API,
   PROJECTS_API,
+  doorOf,
   list,
   projectName,
   record,
@@ -12,6 +14,7 @@ import {
   word,
   type CloudAnswer,
   type CloudEnvironment,
+  type DoorsAnswer,
   type ProjectsAnswer,
 } from "./Overview";
 import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
@@ -45,6 +48,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
   const costs = useRead<CostsAnswer>(COSTS_API, turn);
+  const doors = useRead<DoorsAnswer>(DOORS_API, turn);
 
   const vendor = (name: string) => t(`connections.vendor.${name}` as TextKey);
   const why = (state: "reading" | "failed" | Stopped, who: string) =>
@@ -112,6 +116,12 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
   const zero = (cost?.total ?? []).map((m) => ({ ...m, net: 0 }));
   const amounts = spent && spent.length > 0 ? spent : zero;
 
+  // The address under the console's domain is made by the console: its door
+  // is read at the vendor. An own domain comes with the launch.
+  const ours = word(record(said?.address).kind) === "aleogr" && says ? says.base : "";
+  const door = ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, ours) : undefined;
+  const closedInFile = word(said?.access) === "closed";
+
   // One version when every program runs the same; otherwise "Mixed".
   const versionSaid = (versions: string[]) =>
     versions.length === 0 ? t("version.none") : versions.length === 1 ? versions[0] : t("version.mixed", { count: versions.length });
@@ -123,7 +133,16 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
     properties.push([t("environment.region"), says.region]);
     properties.push([t("environment.access"), says.access]);
     properties.push([t("overview.column.database"), says.database]);
-    properties.push([t("overview.column.address"), says.address]);
+    properties.push([
+      t("overview.column.address"),
+      door ? (
+        <a href={`https://${door.address}`} target="_blank" rel="noreferrer">
+          {door.address}
+        </a>
+      ) : (
+        says.address
+      ),
+    ]);
     properties.push([t("environment.alias"), says.alias]);
   }
   if (cost) {
@@ -159,6 +178,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
       attention.push({ key: `resource ${r.id}`, text: t("environment.attention.resource", { name: r.name, said: r.said || t("status.needs attention") }) });
     }
   }
+  if (door && !door.closed && closedInFile) attention.push({ key: "open", text: t("environment.attention.open", { address: door.address }) });
   for (const n of inCloud?.notRead ?? []) {
     attention.push({ key: `unread ${n.what}`, text: unreadPart(t, n) });
   }
@@ -203,7 +223,55 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
       </span>
     ));
   };
-  const table = (label: string, resources: Resource[]) => (
+  // The address of the whole environment, as one more row: its door at the
+  // vendor, and whether a guest list stands in front of it.
+  const cloudflare = vendor("cloudflare");
+  const addressRow =
+    !ours || !inCloud ? null : (
+      <tr key="address">
+        <th scope="row">
+          {door ? (
+            <a href={`https://${ours}`} target="_blank" rel="noreferrer">
+              {ours}
+            </a>
+          ) : (
+            ours
+          )}
+        </th>
+        <td>
+          {t("overview.column.address")}
+          <span className="environment-small">{t("environment.address.vendorKind")}</span>
+        </td>
+        <td>
+          {doors.state !== "read" ? (
+            t("status.unknown")
+          ) : door ? (
+            <>
+              <Sign kind={door.closed || !closedInFile ? "fine" : "attention"} />
+              {t(door.closed || !closedInFile ? "status.fine" : "status.needs attention")}
+            </>
+          ) : (
+            <>
+              <Sign kind="absent" />
+              {t("status.absent")}
+            </>
+          )}
+        </td>
+        <td>
+          {(doors.state !== "read"
+            ? [`${t("environment.address.unread")} ${why(doors.state, cloudflare)}`]
+            : door
+              ? [t("environment.address.door", { name: door.name }), t(door.closed ? "environment.address.closed" : "environment.address.open")]
+              : [t("environment.address.absent")]
+          ).map((line) => (
+            <span key={line} className="environment-line">
+              {line}
+            </span>
+          ))}
+        </td>
+      </tr>
+    );
+  const table = (label: string, resources: Resource[], first: ReactNode = null) => (
     <div className="environment-scroll" role="group" aria-label={label} tabIndex={0}>
       <table>
         <thead>
@@ -215,6 +283,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           </tr>
         </thead>
         <tbody>
+          {first}
           {resources.map((r) => (
             <tr key={r.id}>
               <th scope="row">
@@ -345,7 +414,11 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           <section aria-labelledby="environment-whole">
             <h2 id="environment-whole">{t("environment.whole")}</h2>
             <p className="environment-note">{t("environment.whole.about")}</p>
-            {(inCloud.shared ?? []).length > 0 ? table(t("environment.whole"), inCloud.shared ?? []) : <p className="environment-note">{t("environment.whole.none")}</p>}
+            {(inCloud.shared ?? []).length > 0 || addressRow ? (
+              table(t("environment.whole"), inCloud.shared ?? [], addressRow)
+            ) : (
+              <p className="environment-note">{t("environment.whole.none")}</p>
+            )}
           </section>
 
           <section aria-labelledby="environment-components">

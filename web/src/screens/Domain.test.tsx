@@ -334,3 +334,14 @@ test("each column says what a narrow window does with it: only name, type, conte
     for (const e of document.querySelectorAll(`.domain-records ${tag}`)) expect(e.getAttribute("role"), tag).toBeTruthy();
   }
 });
+
+test("when the doors of the console were not read, the addresses say a record may show as not managed", async () => {
+  service();
+  const first = open();
+  await ready();
+  expect(screen.queryByText(en["domain.doors.unread"])).toBeNull();
+  first.unmount();
+  service({ ...everything, [DNS_API]: { body: { ...dns, doors: "not read" } } });
+  open();
+  expect(await screen.findByText(en["domain.doors.unread"])).toBeTruthy();
+});

@@ -178,8 +178,14 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		v.upload(w, r, strings.TrimPrefix(rest, "/workers/scripts/"))
 	case rest == "/workers/domains" && r.Method == http.MethodGet:
 		list := []any{}
-		if holder, held := v.Domains[r.URL.Query().Get("hostname")]; held {
-			list = append(list, map[string]any{"hostname": r.URL.Query().Get("hostname"), "service": holder})
+		if asked := r.URL.Query().Get("hostname"); asked != "" {
+			if holder, held := v.Domains[asked]; held {
+				list = append(list, map[string]any{"hostname": asked, "service": holder})
+			}
+		} else if r.URL.Query().Get("zone_id") == Zone {
+			for address, holder := range v.Domains {
+				list = append(list, map[string]any{"hostname": address, "service": holder})
+			}
 		}
 		answer(w, list)
 	case rest == "/workers/domains" && r.Method == http.MethodPut:

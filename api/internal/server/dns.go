@@ -2,11 +2,13 @@ package server
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/aleogr/aleogr/api/internal/dns"
 	"github.com/aleogr/aleogr/api/internal/dns/cloudflare"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
 	"github.com/aleogr/aleogr/api/internal/family"
 )
 
@@ -120,8 +122,15 @@ func (c *connections) dns(w http.ResponseWriter, r *http.Request) {
 	for i, purpose := range dns.Purposes {
 		groups[i], place[purpose] = recordGroup{Purpose: purpose, Records: []dns.Record{}}, i
 	}
+	// A record the vendor made for a door of the console carries no mark of
+	// its own: it is the console's because the door it leads to is.
+	doors, doorsRead := c.standing(r)
 	managed := 0
 	for _, record := range records {
+		if d, ok := doors[strings.ToLower(strings.TrimSuffix(record.Name, "."))]; ok && !record.Managed && isAddress(record.Type) {
+			record.Managed = true
+			record.Labels = map[string]string{"aleogr-project": d.Project, "aleogr-environment": d.Environment}
+		}
 		i := place[record.Purpose]
 		groups[i].Records = append(groups[i].Records, record)
 		if record.Managed {
@@ -129,8 +138,50 @@ func (c *connections) dns(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"domain": domain, "vendor": "cloudflare", "groups": groups,
-		"count":  map[string]int{"records": len(records), "managed": managed, "notManaged": len(records) - managed},
-		"readAt": c.Now().UTC()})
+		"count": map[string]int{"records": len(records), "managed": managed, "notManaged": len(records) - managed},
+		"doors": doorsRead, "readAt": c.Now().UTC()})
+}
+
+// DoorsPath reads the doors of the console: the addresses of the
+// environments as they stand at the vendor.
+const DoorsPath = "/api/doors"
+
+func isAddress(kind string) bool {
+	switch strings.ToUpper(kind) {
+	case "A", "AAAA", "CNAME":
+		return true
+	}
+	return false
+}
+
+// standing reads the doors of the console by their address, and says how
+// the reading went: "read", "not connected" or "not read".
+func (c *connections) standing(r *http.Request) (map[string]doorcf.Standing, string) {
+	if !c.Door.Configured() {
+		return nil, "not connected"
+	}
+	doors, err := c.Door.Doors(r.Context())
+	if err != nil {
+		return nil, "not read"
+	}
+	by := map[string]doorcf.Standing{}
+	for _, d := range doors {
+		by[d.Address] = d
+	}
+	return by, "read"
+}
+
+func (c *connections) doors(w http.ResponseWriter, r *http.Request) {
+	if !c.Door.Configured() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": string(family.NotConnected), "detail": string(family.NotConnected)})
+		return
+	}
+	doors, err := c.Door.Doors(r.Context())
+	if err != nil {
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"vendor": "cloudflare", "doors": doors, "readAt": c.Now().UTC()})
 }
 
 // statusOf is how an error in common words is answered to the screen.

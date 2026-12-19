@@ -640,7 +640,9 @@ again" with an address and a first guest (15 steps, 37 seconds, no cost):
 
 Not seen: a second "Initialize again" on an address that is there (whether
 the tags of a Worker come back in the list, which is how the console knows
-the door is its own); someone who is not on the list asking for a code; a
+the door is its own: the vendor's API reference, read on 19 December 2026,
+lists `tags` among the fields of each Worker, and the list of custom domains
+takes the zone as a filter); someone who is not on the list asking for a code; a
 second guest; the end of the 24 hours of a session.
 
 ### Google Cloud: what carries a label and what does not
