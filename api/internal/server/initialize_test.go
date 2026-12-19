@@ -563,3 +563,73 @@ func TestATrustInAnotherGuestListIsNotChanged(t *testing.T) {
 		t.Errorf("the trust was changed: %s", got)
 	}
 }
+
+// With a first guest: the input says only that there is one; who it is
+// comes beside the input.
+func withGuest(guest string) string {
+	body := strings.Replace(initializeWithDoor, `"door":`, `"guest":true,"door":`, 1)
+	return strings.Replace(body, `{"kind":`, `{"guest":"`+guest+`","kind":`, 1)
+}
+
+func TestTheFirstGuestGoesOnTheListAndIsKeptNowhere(t *testing.T) {
+	h := initializer(t)
+	const guest = "ana@example.com"
+	// Not an address, or none at all: nothing starts.
+	for _, bad := range []string{withGuest("ana"), strings.Replace(withGuest(guest), `{"guest":"`+guest+`",`, `{`, 1)} {
+		if code, body := h.send("POST", TasksPath, bad); code != 400 || strings.Contains(body, "ana@") {
+			t.Fatalf("started with %s: %d %s", bad, code, body)
+		}
+	}
+	// A guest with no address to enter by is refused when the task is laid out.
+	if code, _ := h.send("POST", TasksPath+"/plan", strings.Replace(initializeBody, `"services":`, `"guest":true,"services":`, 1)); code == 200 {
+		t.Fatal("a guest was accepted for an environment with no address")
+	}
+	code, body := h.send("POST", TasksPath+"/plan", withGuest(guest))
+	if code != 200 || !strings.Contains(body, "that has the guest named above on it") || !strings.Contains(body, `"Put the first guest on the list"`) ||
+		!strings.Contains(body, `{"vendor":"cloudflare","write":true}`) || strings.Contains(body, guest) {
+		t.Fatalf("plan: %d %s", code, body)
+	}
+
+	done := h.startTask(withGuest(guest))
+	if done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	h.door.See(func() {
+		if len(h.door.Policies) != 1 || said(t, h.door.Policies[0]["include"]) != `[{"email":{"email":"`+guest+`"}}]` {
+			t.Fatalf("the guest list: %v", h.door.Policies)
+		}
+		if on, _ := h.door.Apps[0]["policies"].([]any); len(on) != 1 {
+			t.Errorf("the policy is not on the list: %v", on)
+		}
+	})
+	// Not in the answer, not in the notebook, not in the queue.
+	if strings.Contains(said(t, done), "ana@") || strings.Contains(h.own.Raw(), "ana@") {
+		t.Fatal("the guest was kept by the console")
+	}
+}
+
+func TestATaskThatContinuesNoLongerKnowsTheGuest(t *testing.T) {
+	h := initializer(t)
+	h.door.Refuse = "/access/apps"
+	stopped := h.startTask(withGuest("ana@example.com"))
+	if stopped.State != "stopped" {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	if strings.Contains(h.own.Raw(), "ana@") {
+		t.Fatal("the guest stayed in the notebook after the task stopped")
+	}
+	h.door.See(func() { h.door.Refuse = "" })
+	if code, body := h.send("POST", TasksPath+"/"+stopped.ID+"/continue", ""); code != 200 {
+		t.Fatalf("continue: %d %s", code, body)
+	}
+	h.run()
+	_, body, _ := h.call("GET", TasksPath+"/"+stopped.ID)
+	if !strings.Contains(body, "name the guest there") || strings.Contains(body, "ana@") {
+		t.Fatalf("the task: %s", body)
+	}
+	h.door.See(func() {
+		if len(h.door.Policies) != 0 {
+			t.Errorf("a guest went on the list: %v", h.door.Policies)
+		}
+	})
+}

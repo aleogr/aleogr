@@ -169,3 +169,46 @@ test("without the access to write, Start raises it at Google and the same enviro
   await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-2"));
   expect(calls.find((c) => c.url === "/api/tasks")!.body).toBe(wanted);
 });
+
+test("an environment with no address of its own asks for no guest", async () => {
+  open();
+  expect(await screen.findByText("Service loja-api: closed")).toBeTruthy();
+  expect(screen.queryByLabelText(en["initialize.guest"])).toBeNull();
+});
+
+test("the first guest goes beside what the task takes, and is not laid out", async () => {
+  const { calls, leave } = open({ "POST /api/tasks": () => ({ status: 201, body: { id: "t-3" } }) }, "uat");
+  const field = (await screen.findByLabelText(en["initialize.guest"])) as HTMLInputElement;
+  expect(screen.getByText(en["initialize.guest.about"])).toBeTruthy();
+
+  // Not an address: said, and Start stays off.
+  fireEvent.change(field, { target: { value: "ana@example" } });
+  expect(await screen.findByText(en["initialize.guest.wrong"])).toBeTruthy();
+  expect(start().disabled).toBe(true);
+
+  fireEvent.change(field, { target: { value: " ana@example.com " } });
+  await waitFor(() => expect(screen.queryByText(en["initialize.guest.wrong"])).toBeNull());
+  await waitFor(() => expect(start().disabled).toBe(false));
+  // What is laid out says there is a guest, never who.
+  const plans = calls.filter((c) => c.url === "/api/tasks/plan");
+  expect(plans.every((c) => !c.body!.includes("ana@"))).toBe(true);
+  await waitFor(() => expect(JSON.parse(calls.filter((c) => c.url === "/api/tasks/plan").at(-1)!.body!).input.guest).toBe(true));
+
+  fireEvent.click(start());
+  await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-3"));
+  const sent = JSON.parse(calls.find((c) => c.url === "/api/tasks")!.body!);
+  expect(sent.guest).toBe("ana@example.com");
+  expect(sent.input.guest).toBe(true);
+  expect(JSON.stringify(sent.input)).not.toContain("ana@");
+});
+
+test("left empty, the task starts with no guest", async () => {
+  const { calls, leave } = open({ "POST /api/tasks": () => ({ status: 201, body: { id: "t-4" } }) }, "uat");
+  await screen.findByLabelText(en["initialize.guest"]);
+  await waitFor(() => expect(start().disabled).toBe(false));
+  fireEvent.click(start());
+  await waitFor(() => expect(leave).toHaveBeenCalled());
+  const sent = JSON.parse(calls.find((c) => c.url === "/api/tasks")!.body!);
+  expect(sent.guest).toBeUndefined();
+  expect(sent.input.guest).toBeUndefined();
+});
