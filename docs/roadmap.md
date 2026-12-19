@@ -207,6 +207,10 @@ automatic shutdown was seen.
 
 Parts A, B and C are done: part B was checked live on the test project on 18
 December 2026 and part C on 19 December 2026 (see `docs/facts.md`).
+Part D is being built: "Initialize" makes the address of a closed
+environment under the console's domain, with its guest list born empty. Not
+checked live yet; putting the first guest on the list and the screens come
+next.
 
 ### 2.D Use
 

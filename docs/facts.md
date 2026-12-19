@@ -623,6 +623,17 @@ page, to see at the first free creation: whether attaching an address needs a
 permission of the zone after all; the limits of the tags of a Worker; whether
 an application takes a tag that was not made first.
 
+Built on these in part D and not seen live yet (the tests answer from a fake
+of the vendors; the first "Initialize" with an address shows each):
+
+| What the door relies on | Where it shows if it is wrong |
+|---|---|
+| The reading of the domain with the first token names the account that holds it | The step that closes the address stops before it writes anything |
+| `GET /accounts/{account}/access/organizations` answers `auth_domain` with the token's reading of the organization | same |
+| The lists of applications, tags, policies, Workers and Worker addresses answer in the shapes the code reads; a Worker's tags come back in the list | The step that closes the address, or the one that opens the door |
+| `POST /accounts/{account}/workers/scripts/{name}/subdomain` with `enabled: false` switches off the address the vendor gives every Worker | The step that opens the door |
+| Google's token exchange takes the guest's token, whose `aud` is a list with the application's audience, when that audience is the one allowed in the provider; a provider for this issuer needs no condition | The step that lets the guest list in, or the first visit of a guest (refused) |
+
 ### Google Cloud: what carries a label and what does not
 
 | Fact | Value | Source |
