@@ -233,6 +233,7 @@
   "initialize.not": "Not created now: the database, jobs and static sites. Nothing is created before Start.",
   "initialize.guest": "First guest",
   "initialize.guest.about": "Optional. Who may open the address of this environment from the first day. The e-mail goes to the guest list at Cloudflare. The console carries it sealed while the task runs and forgets it when the task ends; it is in no repository. Left empty, the list is born with nobody on it and nobody enters until a guest is added.",
+  "initialize.guest.example": "name@example.com",
   "initialize.guest.wrong": "Not an e-mail address.",
   "initialize.none": "There is no environment with this name in a valid project file the GitHub connection sees.",
   "initialize.exists": "This environment is already in the cloud, in the box {box}, whose name is not one the console gives. There is nothing to initialize.",

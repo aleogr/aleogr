@@ -154,7 +154,7 @@ export function Initialize({
                 </>
               }
             >
-              <input type="text" inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@example.com" value={guest} onChange={(e) => setGuest(e.target.value)} />
+              <input type="text" inputMode="email" autoComplete="off" spellCheck={false} placeholder={t("initialize.guest.example")} value={guest} onChange={(e) => setGuest(e.target.value)} />
             </Field>
           )}
           {noRole && (
