@@ -101,6 +101,9 @@ type initializeInput struct {
 	// Door says how each service is reached at the address of the
 	// environment: "main" or "path". Absent: no address is made.
 	Door map[string]string `json:"door,omitempty"`
+	// Guest tells that the address of a first guest comes beside this
+	// input. It says only that there is one, never who.
+	Guest bool `json:"guest,omitempty"`
 }
 
 // leads lays out where the door of an environment leads: the service
@@ -209,6 +212,9 @@ func (c *connections) initializeTask() task.Kind {
 		// The door is made only where the console can make one: with the
 		// second token of Cloudflare in place.
 		withDoor := len(in.Door) > 0 && c.Door.Configured()
+		if in.Guest && !withDoor {
+			return task.Plan{}, errors.New("a first guest goes on the guest list of an address, and this environment gets none here")
+		}
 		doorName := door.Name(in.Project, in.Environment)
 		short := in.Project + "-" + in.Environment
 		full := in.Owner + "/" + in.Name
@@ -242,11 +248,14 @@ func (c *connections) initializeTask() task.Kind {
 				to = append(to, l.Path+" to "+in.Project+"-"+l.Service)
 			}
 			plan.Before = append(plan.Before,
-				task.Line{What: "Address " + short + ", under the console's domain: closed, with a guest list born with nobody on it", Where: "Cloudflare"},
+				task.Line{What: "Address " + short + ", under the console's domain: closed, with a guest list " +
+					map[bool]string{true: "that has the guest named above on it", false: "born with nobody on it"}[in.Guest], Where: "Cloudflare"},
 				task.Line{What: "Door " + doorName + ": receives who the guest list lets in and leads " + strings.Join(to, ", "), Where: "Cloudflare"},
 				task.Line{What: "Trust in the guest list: lets in only who signed in at this address. No key is stored anywhere", Where: "Google Cloud"},
 				task.Line{What: "Account " + doorAccount + ": what the door acts as. It may only call the services of this environment", Where: "Google Cloud"})
 			plan.CostNote += " The address, its guest list and its door are within what Cloudflare gives for free."
+			plan.Also = []task.Need{{Vendor: "cloudflare", Write: true}}
+			plan.Guest = in.Guest
 		}
 
 		plan.Steps = []task.StepDef{
@@ -446,6 +455,24 @@ func (c *connections) initializeTask() task.Kind {
 						}
 						return task.Result{Made: []task.Item{{Name: address, Kind: "guest list"}}}, nil
 					}},
+			)
+			if in.Guest {
+				plan.Steps = append(plan.Steps, task.StepDef{Name: "Put the first guest on the list", Vendor: "cloudflare",
+					Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+						guest, err := run.Access(task.TheGuest)
+						if err != nil || guest.Token == "" {
+							// It is forgotten when a task stops: one that
+							// continues no longer has it.
+							return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the guest named at the start was forgotten when the task stopped, " +
+								"as it should be. Use \"Initialize again\" on the environment and name the guest there: it creates only what is missing"}
+						}
+						if err := c.Door.EnsureGuest(ctx, doorName, guest.Token); err != nil {
+							return task.Result{}, err
+						}
+						return task.Result{Made: []task.Item{{Name: "one guest", Kind: "guest"}}}, nil
+					}})
+			}
+			plan.Steps = append(plan.Steps,
 				c.cloudStep("Let in who the guest list lets in, and nobody else", waitShort,
 					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 						_, audience, team, _, err := closed(ctx)

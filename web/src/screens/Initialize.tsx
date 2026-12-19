@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import type { Connection } from "./Connections";
+import { Field } from "./NewProject";
 import { CLOUD_API, PROJECTS_API, environmentPath, list, projectName, record, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 import { PLATFORM, Screen, drawn } from "./PlatformTasks";
 import { useRead, type Stopped } from "./readings";
@@ -30,6 +31,19 @@ export function initializeAsked(path: string): { project: string; environment: s
 }
 
 export type InitializeReady = { folder?: "yes" | "no" | "unknown" };
+
+// The shape of an e-mail address, as the service checks it.
+const MAIL = /^[^\s@<>"',;]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+
+function withoutGuest(body: string): string {
+  try {
+    const all = JSON.parse(body) as Record<string, unknown>;
+    delete all.guest;
+    return JSON.stringify(all);
+  } catch {
+    return body;
+  }
+}
 
 export function Initialize({
   project,
@@ -87,9 +101,19 @@ export function Initialize({
   // Already in the cloud: the same box, so that only what is missing is
   // created. A box with another shape of name is not one to complete.
   const boxEnd = inCloud ? (new RegExp(`^aleogr-${environment}-${project}-([a-z0-9]{4})$`).exec(inCloud.box.id)?.[1] ?? "") : end;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, door };
-  const sent = before ?? (found && said && cloud.state === "read" && boxEnd ? JSON.stringify({ kind: "initialize environment", input }) : "");
-  const planned = usePlan(sent);
+  // The first guest, when the environment gets its address. Who it is goes
+  // beside what the task takes, never inside it; what is laid out knows
+  // only whether there is one.
+  const [guest, setGuest] = useState("");
+  const named = door ? guest.trim() : "";
+  const wrong = named !== "" && !MAIL.test(named);
+  const has = named !== "" && !wrong ? true : undefined;
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, door, guest: has };
+  const asked = found && said && cloud.state === "read" && boxEnd ? { kind: "initialize environment", input } : null;
+  // Back from the vendor, what was kept starts as it was; it is laid out
+  // without the guest.
+  const sent = before ?? (asked ? JSON.stringify(has ? { ...asked, guest: named } : asked) : "");
+  const planned = usePlan(before ? withoutGuest(before) : asked ? JSON.stringify(asked) : "");
 
   const unread = (state: "failed" | Stopped, vendor: "github" | "gcp") => ({
     text: t(`overview.unread.${state}` as TextKey, { vendor: t(`connections.vendor.${vendor}`) }),
@@ -115,17 +139,36 @@ export function Initialize({
       connections={connections}
       not={t("initialize.not")}
       top={
-        noRole && (
-          <p className="new-refused" role="alert">
-            <strong>{t("platform.create.role")}</strong> {t("initialize.role.about")}{" "}
-            <a href={ROLE_HELP} target="_blank" rel="noreferrer">
-              {t("platform.create.role.how")}
-            </a>
-          </p>
-        )
+        <>
+          {door && !before && (
+            <Field
+              label={t("initialize.guest")}
+              note={
+                <>
+                  {wrong && (
+                    <span className="new-note new-wrong" role="alert">
+                      {t("initialize.guest.wrong")}
+                    </span>
+                  )}
+                  <span className="new-note">{t("initialize.guest.about")}</span>
+                </>
+              }
+            >
+              <input type="text" inputMode="email" autoComplete="off" spellCheck={false} placeholder={t("initialize.guest.example")} value={guest} onChange={(e) => setGuest(e.target.value)} />
+            </Field>
+          )}
+          {noRole && (
+            <p className="new-refused" role="alert">
+              <strong>{t("platform.create.role")}</strong> {t("initialize.role.about")}{" "}
+              <a href={ROLE_HELP} target="_blank" rel="noreferrer">
+                {t("platform.create.role.how")}
+              </a>
+            </p>
+          )}
+        </>
       }
       failed={failed}
-      ready={!noRole}
+      ready={!noRole && !wrong}
       busy={busy}
       onStart={() => start(sent)}
       back={environmentPath(project, environment)}

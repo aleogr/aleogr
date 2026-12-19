@@ -174,7 +174,14 @@ type Plan struct {
 	// Also is what this plan needs beyond what its kind always needs: an
 	// access only some inputs ask for.
 	Also []Need
+	// Guest: the task takes the address of one guest with it, beside its
+	// input and never inside it: it is someone's personal data, carried
+	// sealed like an access and forgotten when the task ends.
+	Guest bool
 }
+
+// TheGuest names, among what a task carries, the address of the guest.
+var TheGuest = Need{Vendor: "guest"}
 
 // Kind is a kind of task: what it needs and how it is laid out. Plan must
 // answer the same for the same input, since it is asked again at each step.

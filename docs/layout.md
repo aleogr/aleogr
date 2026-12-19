@@ -528,6 +528,12 @@ sketch):
   the screen asks whether something is missing and links to the same page
   ("Initialize again: it creates only what is not there"). There, the page
   names the box and says that nothing that exists is changed.
+  When the environment gets its address (closed, under the console's
+  domain), the page has one field before what the console will do: "First
+  guest", optional, with a note that says where the e-mail goes and that,
+  left empty, nobody enters. An address that is not one is said under the
+  field and "Start" stays off. What the console will do says only that the
+  list has "the guest named above", never who.
 - **Tenants** gains the dashed line "Add tenant" after the last tenant (see
   "Creating"). Chosen, it becomes a small form, in place: the name, the only
   field typed, checked as free in the environment; the address, made from the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
 	"io"
 	"log"
 	"net/http"
@@ -77,6 +78,16 @@ func (c *connections) take(w http.ResponseWriter, r *http.Request, needs []task.
 	taken := map[string]family.Access{}
 	var giveBack []string
 	for _, need := range needs {
+		// Cloudflare is not borrowed: its token lives in the secret store,
+		// and it is either there or not.
+		if need.Vendor == "cloudflare" {
+			if !c.Door.Configured() {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "not connected",
+					"detail": "the token of Cloudflare that writes is not in the secret store"})
+				return nil, nil, false
+			}
+			continue
+		}
 		var l *link
 		for _, candidate := range c.links {
 			if candidate.vendor == need.Vendor {
@@ -175,6 +186,9 @@ func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
 	var asked struct {
 		Kind  string          `json:"kind"`
 		Input json.RawMessage `json:"input"`
+		// Guest comes beside the input, never inside it: the input is kept
+		// in the notebook as it came, this is not.
+		Guest string `json:"guest"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&asked); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "the request is not what a task is started with"})
@@ -192,9 +206,16 @@ func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 		return
 	}
+	if plan.Guest && !doorcf.Mail(asked.Guest) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "the first guest is not an e-mail address"})
+		return
+	}
 	access, giveBack, ok := c.take(w, r, append(slices.Clone(kind.Needs), plan.Also...))
 	if !ok {
 		return
+	}
+	if plan.Guest {
+		access[task.TheGuest.Key()] = family.Access{Token: asked.Guest}
 	}
 	t, err := c.tasks.Start(r.Context(), asked.Kind, asked.Input, access, giveBack...)
 	if err != nil {

@@ -232,6 +232,10 @@
   color: var(--md-on-surface-variant);
 }
 
+.new-note.new-wrong {
+  color: var(--md-error);
+}
+
 .new-free {
   color: var(--md-primary);
 }

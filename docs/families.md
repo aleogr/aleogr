@@ -487,7 +487,10 @@ Representative built first: `cloudflare`.
   every address of it, and each tenant address has its own beside it
   (decision 47). Lists live at the door's vendor, never in a file.
 - **A guest's e-mail** is personal data of someone else: it is shown only on
-  the list's own screen, never in the notebook, a log or a repository.
+  the list's own screen, never in a log or a repository, and never in the
+  notebook, save sealed, like an access, while the task that puts it on the
+  list is running; it is forgotten when that task ends or stops (agreed
+  with the operator on 19 December 2026).
 - **Components by path** (decision 28) are destinations of the same door.
 - **Door (`cloudflare`)**: a Worker with the address as its custom domain,
   which also makes the DNS record and the certificate; an Access application
