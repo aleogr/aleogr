@@ -1,0 +1,146 @@
+name: Publish a project component
+
+# Called by the repository of a project when a pull request is merged, once
+# per service of an environment that always takes the newest version
+# (decision 64, docs/automation.md). It tests the component, builds its
+# image, keeps it in the registry of the environment and puts it to run.
+#
+# It holds no secret and no key: the job proves who it is with a token
+# signed by GitHub, which the box of the environment accepts only from that
+# repository and only from its main line, and acts as an account that may
+# only publish there. "Initialize" creates both.
+#
+# The caller gives the job `id-token: write`; nothing else is asked.
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: The folder of the component, from the root of the repository.
+        required: true
+        type: string
+      kind:
+        description: "go or static: what is checked before the image is built."
+        required: false
+        type: string
+        default: go
+      service:
+        description: The name of the service in the cloud.
+        required: true
+        type: string
+      box:
+        description: The box of the environment.
+        required: true
+        type: string
+      region:
+        description: The region of the service and of the registry.
+        required: true
+        type: string
+      registry:
+        description: The image registry of the environment.
+        required: true
+        type: string
+      provider:
+        description: "The trust that lets this repository in: projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>."
+        required: true
+        type: string
+      account:
+        description: The account the job acts as.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One version at a time for each service; a newer one waits its turn.
+    concurrency:
+      group: publish-${{ inputs.box }}-${{ inputs.service }}
+      cancel-in-progress: false
+    env:
+      DIR: ${{ inputs.path }}
+      KIND: ${{ inputs.kind }}
+      SERVICE: ${{ inputs.service }}
+      BOX: ${{ inputs.box }}
+      REGION: ${{ inputs.region }}
+      REGISTRY: ${{ inputs.registry }}
+      PROVIDER: ${{ inputs.provider }}
+      ACCOUNT: ${{ inputs.account }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: What was asked is what a project may ask
+        run: |
+          no() { echo "::error::$1"; exit 1; }
+          case "$DIR" in ""|/*|*..*) no "The folder of a component is a path inside the repository." ;; esac
+          test -f "$DIR/Dockerfile" || no "No Dockerfile in $DIR."
+          case "$KIND" in go|static) ;; *) no "The kind is go or static." ;; esac
+          echo "$SERVICE" | grep -Eq '^[a-z][a-z0-9-]{1,47}[a-z0-9]$' || no "Not the name of a service."
+          echo "$BOX" | grep -Eq '^aleogr-[a-z0-9-]{1,22}[a-z0-9]$' || no "Not a box of the console."
+          echo "$REGION" | grep -Eq '^[a-z]+(-[a-z]+)+[0-9]$' || no "Not a region."
+          echo "$REGISTRY" | grep -Eq '^[a-z][a-z0-9-]{0,62}$' || no "Not an image registry."
+          echo "$PROVIDER" | grep -Eq '^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$' || no "Not a trust."
+          test "$ACCOUNT" = "aleogr-publisher@$BOX.iam.gserviceaccount.com" || no "Not the account that publishes in this box."
+          echo "IMAGE=$REGION-docker.pkg.dev/$BOX/$REGISTRY/$SERVICE:$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "AT=https://run.googleapis.com/v2/projects/$BOX/locations/$REGION/services/$SERVICE" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: inputs.kind == 'go'
+        with:
+          go-version-file: ${{ inputs.path }}/go.mod
+          cache: false
+      - name: Test
+        if: inputs.kind == 'go'
+        working-directory: ${{ inputs.path }}
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::These files are not formatted."; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: Build the image
+        run: |
+          docker build -t "$IMAGE" "$DIR"
+          user="$(docker inspect -f '{{.Config.User}}' "$IMAGE")"
+          test -n "$user" && test "$user" != "root" && test "$user" != "0" || { echo "::error::The image runs as root."; exit 1; }
+      - name: Prove who this is, with no key
+        id: who
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ inputs.provider }}
+          service_account: ${{ inputs.account }}
+          token_format: access_token
+          access_token_lifetime: 900s
+          create_credentials_file: false
+      - name: Keep the image in the registry of the environment
+        env:
+          TOKEN: ${{ steps.who.outputs.access_token }}
+        run: |
+          echo "$TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://$REGION-docker.pkg.dev"
+          docker push "$IMAGE"
+          docker logout "https://$REGION-docker.pkg.dev"
+      - name: Put the version to run
+        env:
+          TOKEN: ${{ steps.who.outputs.access_token }}
+        run: |
+          # The service as it is, with the new image and nothing else changed.
+          curl -fsS -H "Authorization: Bearer $TOKEN" "$AT" > now.json
+          test "$(jq -r '.labels["aleogr-managed"]' now.json)" = "true" || { echo "::error::The service $SERVICE does not carry the mark of the console."; exit 1; }
+          jq --arg image "$IMAGE" 'del(.uid, .generation, .createTime, .updateTime, .deleteTime, .expireTime, .creator, .lastModifier,
+              .urls, .uri, .observedGeneration, .terminalCondition, .conditions, .latestReadyRevision, .latestCreatedRevision,
+              .trafficStatuses, .reconciling, .satisfiesPzs, .threatDetectionEnabled, .template.revision)
+            | .template.containers[0].image = $image' now.json > next.json
+          curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @next.json "$AT" > /dev/null
+          for i in $(seq 1 60); do
+            sleep 5
+            curl -fsS -H "Authorization: Bearer $TOKEN" "$AT" > now.json
+            test "$(jq -r '.reconciling // false' now.json)" = "false" || continue
+            case "$(jq -r '.terminalCondition.state' now.json)" in
+              CONDITION_SUCCEEDED)
+                test "$(jq -r '.template.containers[0].image' now.json)" = "$IMAGE" && { echo "The version $GITHUB_SHA is running in $SERVICE."; exit 0; } ;;
+              CONDITION_FAILED)
+                echo "::error::The version did not come up: $(jq -r '.terminalCondition.message' now.json)"; exit 1 ;;
+            esac
+          done
+          echo "::error::The service $SERVICE was still not ready after five minutes."
+          exit 1
