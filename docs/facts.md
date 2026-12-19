@@ -1118,8 +1118,14 @@ with a job and a static site at a path added to its project file:
   takes the path of the component off ([families.md](families.md), Door
   family).
 
-Not seen yet: the page of the site at its path after the door changed; the
-job started; the screens of the environment with the published versions.
+- After the door changed and a third "Initialize again" uploaded it (16
+  steps in 20 seconds, nothing made again), the bare path of the site went
+  by itself to the one with the slash and showed the first page of the
+  site. The Environment screen showed the three components at the
+  published version, the job with the image of the project.
+
+Not seen: the job started (piece E2); the main address after the door
+changed; a component at a path that answers a redirect of its own.
 
 ## Not confirmed, and where each is settled
 
