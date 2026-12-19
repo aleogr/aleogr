@@ -496,6 +496,17 @@ Representative built first: `cloudflare`.
   list is running; it is forgotten when that task ends or stops (agreed
   with the operator on 19 December 2026).
 - **Components by path** (decision 28) are destinations of the same door.
+  The door takes the path of the component off before it hands the visit
+  on: a visit to `/api/orders` reaches the component as `/orders`, so a
+  component answers the same at the main address, at a path or at a
+  hostname of its own, and does not have to know where it stands. The path
+  taken off goes in the header `X-Forwarded-Prefix`. A component at a path
+  is a folder of the address: the bare path (`/help`) is sent to the one
+  with the slash (`/help/`), and the links inside its pages are written
+  without a leading slash, so they stay under its path. A redirect the
+  component itself answers goes on as it came (agreed with the operator on
+  19 December 2026, after the first static site at a path answered "not
+  found").
 - **Door (`cloudflare`)**: a Worker with the address as its custom domain,
   which also makes the DNS record and the certificate; an Access application
   for the address and a policy with the guests' e-mails. A Worker may have

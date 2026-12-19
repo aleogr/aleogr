@@ -322,7 +322,7 @@ func (c *connections) automationTask() task.Kind {
 		}
 		opens := "Open a pull request to the main line, for you to merge"
 		if publishes(paths) {
-			opens += ". Merged, it publishes: the newest version of each service is put to run in the environment, now and at each merge after it"
+			opens += ". Merged, it publishes: the newest version of each service, static site and job is put in the environment; a job is not started, now and at each merge after it"
 		}
 		plan.Before = append(plan.Before, task.Line{What: opens, Where: "GitHub · " + full})
 		plan.Steps = []task.StepDef{

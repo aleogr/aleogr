@@ -102,6 +102,13 @@ export default {
     if (!guest) {
       return say(403, "This address is closed: it is opened through its guest list.");
     }
+    // A component at a path is a folder of the address: "/help" becomes
+    // "/help/", so that the links of its pages, written without a leading
+    // slash, stay under its path.
+    if (to.path !== "" && at.pathname === to.path) {
+      at.pathname = to.path + "/";
+      return new Response(null, { status: 308, headers: { location: at.toString(), "cache-control": "no-store" } });
+    }
     let token = null;
     try {
       token = await pass(env, guest, to.origin, Date.now());
@@ -112,7 +119,10 @@ export default {
       return say(403, "The door could not prove itself to the service for this visit.");
     }
     const target = new URL(to.origin);
-    target.pathname = at.pathname;
+    // The path that led here is the door's business, not the component's:
+    // it is taken off, so a component answers the same at "/", at a path
+    // or at a hostname of its own. The path taken off goes in a header.
+    target.pathname = at.pathname.slice(to.path.length) || "/";
     target.search = at.search;
     // The method, the headers and the body go as they came.
     const onward = new Request(target, request);
@@ -120,6 +130,8 @@ export default {
     // program. The guest's token goes on: the program may read who came.
     onward.headers.set("x-serverless-authorization", "Bearer " + token);
     onward.headers.set("x-forwarded-host", at.hostname);
+    if (to.path !== "") onward.headers.set("x-forwarded-prefix", to.path);
+    else onward.headers.delete("x-forwarded-prefix");
     // A redirect is not followed here: the browser must see it.
     return fetch(onward, { redirect: "manual" });
   },
