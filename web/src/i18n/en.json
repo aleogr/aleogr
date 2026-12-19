@@ -65,7 +65,7 @@
   "connections.vendor.cloudflare": "Cloudflare",
   "connections.for.github": "Reads the repositories and the project file of each one.",
   "connections.for.gcp": "Reads what exists in the cloud: environments, services, databases and costs.",
-  "connections.for.cloudflare": "Reads the DNS records of the domain.",
+  "connections.for.cloudflare": "Reads the DNS records of the domain. With the second token, makes the address of an environment.",
   "connections.status.connected": "Connected",
   "connections.status.expired": "Expired",
   "connections.status.unknown": "Not confirmed",
