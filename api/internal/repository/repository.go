@@ -16,10 +16,14 @@ const ProjectFilePath = ".aleogr/project.json"
 
 // Repository is one repository as the vendor has it.
 type Repository struct {
-	ID         string    `json:"id"`   // the vendor's own identifier
-	Link       string    `json:"link"` // its page at the vendor
-	Name       string    `json:"name"`
-	Owner      string    `json:"owner"`
+	ID    string `json:"id"`   // the vendor's own identifier
+	Link  string `json:"link"` // its page at the vendor
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+	// OwnerID is the vendor's own identifier of the owner, and MainLine the
+	// branch versions are published from. Filled when one repository is read.
+	OwnerID    string    `json:"ownerId,omitempty"`
+	MainLine   string    `json:"mainLine,omitempty"`
 	Visibility string    `json:"visibility"`
 	LastChange time.Time `json:"lastChange"`
 	// Managed means the repository has a project file.

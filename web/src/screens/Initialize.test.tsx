@@ -121,9 +121,20 @@ test("without the role to create a folder the page says what is missing and Star
   expect(start().disabled).toBe(true);
 });
 
-test("an environment already in the cloud is not initialized again", async () => {
+test("an environment already in the cloud is completed in the same box", async () => {
   const { calls } = open({}, "uat");
-  expect(await screen.findByText(text("initialize.exists", { box: "aleogr-uat-loja-b5e3" }))).toBeTruthy();
+  expect(await screen.findByText(text("initialize.again", { box: "aleogr-uat-loja-b5e3" }))).toBeTruthy();
+  expect(await screen.findByText("Service loja-api: closed")).toBeTruthy();
+  // The box that is there, not a new one.
+  const asked = calls.find((c) => c.url === "/api/tasks/plan");
+  expect(JSON.parse(asked?.body ?? "{}").input.suffix).toBe("b5e3");
+  expect(start().disabled).toBe(false);
+});
+
+test("a box with a name the console does not give is not completed", async () => {
+  const odd = { projects: [{ name: "loja", environments: [{ name: "uat", box: { id: "some-other-box" } }] }] };
+  const { calls } = open({ [CLOUD_API]: () => ({ body: odd }) }, "uat");
+  expect(await screen.findByText(text("initialize.exists", { box: "some-other-box" }))).toBeTruthy();
   expect(screen.queryByRole("button", { name: en["automation.start"] })).toBeNull();
   expect(screen.getByRole("link", { name: en["initialize.back"] }).getAttribute("href")).toBe("/console/projects/loja/uat");
   expect(calls.some((c) => c.url.startsWith("/api/tasks"))).toBe(false);

@@ -341,6 +341,7 @@ there, which is why they are a declared ability.
 | Create or change a service | Box, name, region, labels, the image and its version, variables, references to secrets, whether it is open or closed, and the private network it plugs into, if any | The service |
 | Create or change a job | The same, without address | The job |
 | Create or change the schedule of a job | The job, when, the time zone | The scheduled job |
+| Let the automation of a project in | The box, the repository by the vendor's own numbers, its main line, the registry and the services of the environment | An account that may only write to that registry and put a version to run in those services, and the trust that lets only that repository act as it. No key exists (decision 64) |
 | Put a version to run | A service or job, and the version | The service or job, with the version running |
 | Run a job now | The job | The run and its result |
 | Create a secret, add a version to it | Box, name, labels; the value | The secret, never the value |
@@ -386,6 +387,14 @@ there, which is why they are a declared ability.
   that trusts the door's tokens, and a service account that can only call that
   service (decision 56). These three carry no labels: the pool and the account
   carry the mark in their description.
+- **Letting the automation in (`gcp`)**: a workload identity pool with one
+  provider that trusts the tokens of the repository's vendor, under a
+  condition on the numbers of the repository and of its owner and on the main
+  line; and a service account with one role on each thing it is for (the
+  registry, each service, the identity each service runs as), never on the
+  box. A trust found with another condition stops the task: the console does
+  not change who is let in. Pool and account carry the mark in their
+  description.
 - **Scheduled jobs (`gcp`)** carry no labels either: the mark goes in the
   description. This settles what the reading part left open.
 - **A private network (decision 62)** belongs to the shared platform and

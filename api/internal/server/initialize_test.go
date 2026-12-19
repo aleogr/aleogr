@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,9 +13,10 @@ import (
 )
 
 const (
-	padariaBox     = "aleogr-dev-padaria-a4d2"
-	padariaRun     = "/run.googleapis.com/v2/projects/" + padariaBox + "/locations/us-central1/services/"
-	initializeBody = `{"kind":"initialize environment","input":{"owner":"operator","name":"padaria","project":"padaria",` +
+	padariaBox       = "aleogr-dev-padaria-a4d2"
+	padariaPublisher = "aleogr-publisher@" + padariaBox + ".iam.gserviceaccount.com"
+	padariaRun       = "/run.googleapis.com/v2/projects/" + padariaBox + "/locations/us-central1/services/"
+	initializeBody   = `{"kind":"initialize environment","input":{"owner":"operator","name":"padaria","project":"padaria",` +
 		`"environment":"dev","region":"us-central1","suffix":"a4d2","services":["web","api","worker"]}}`
 )
 
@@ -46,7 +48,7 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 	// The folder, the box, the registry and one line per service, sorted.
-	if len(plan.Before) != 6 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 10 {
+	if len(plan.Before) != 8 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 12 {
 		t.Fatalf("plan = %+v", plan)
 	}
 	for _, line := range plan.Before {
@@ -111,8 +113,10 @@ func TestAnEnvironmentIsInitializedAndReadBack(t *testing.T) {
 			t.Errorf("the service %s: %v", name, template)
 		}
 		// Closed: nothing turns the check of who calls off, and nobody was let in.
-		if service["invokerIamDisabled"] != nil || h.cloud.Made(padariaRun+"padaria-"+name+":policy") != nil {
-			t.Errorf("the service %s is not closed: %v", name, service)
+		// The one line on it lets the publisher change its version, not call it.
+		if policy := said(t, h.cloud.Made(padariaRun+"padaria-"+name+":policy")); service["invokerIamDisabled"] != nil ||
+			policy != `{"bindings":[{"members":["serviceAccount:`+padariaPublisher+`"],"role":"roles/run.developer"}],"etag":"e0"}` {
+			t.Errorf("the service %s is not closed: %v, %s", name, service, policy)
 		}
 		if service["labels"].(map[string]any)[cloud.LabelComponent] != name {
 			t.Errorf("the labels of %s: %v", name, service["labels"])
@@ -146,6 +150,109 @@ func TestAnEnvironmentIsInitializedAndReadBack(t *testing.T) {
 	}
 	if len(h.cloud.Writes) != before {
 		t.Errorf("the refused task changed something: %v", h.cloud.Writes[before:])
+	}
+}
+
+func said(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestTheRepositoryOfTheProjectIsLetInWithNoKey(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	iam := "/iam.googleapis.com/v1/projects/" + padariaBox
+	pool := h.cloud.Made(iam + "/locations/global/workloadIdentityPools/github")
+	provider := h.cloud.Made(iam + "/locations/global/workloadIdentityPools/github/providers/repository")
+	if pool == nil || provider == nil || !strings.HasPrefix(pool["description"].(string), "aleogr-managed project=padaria environment=dev") {
+		t.Fatalf("the trust: %v, %v", pool, provider)
+	}
+	// Only this repository, by the numbers the vendor gives it, and only its main line.
+	condition, _ := provider["attributeCondition"].(string)
+	if !regexp.MustCompile(`^assertion\.repository_id == '\d+' && assertion\.repository_owner_id == '7' && assertion\.ref == 'refs/heads/main'$`).MatchString(condition) ||
+		said(t, provider["oidc"]) != `{"issuerUri":"https://token.actions.githubusercontent.com"}` {
+		t.Fatalf("who is let in: %v", provider)
+	}
+	repository := regexp.MustCompile(`\d+`).FindString(condition)
+	accounts := iam + "/serviceAccounts/"
+	if h.cloud.Made(accounts+padariaPublisher) == nil {
+		t.Fatal("the publisher was not made")
+	}
+	for at, want := range map[string]string{
+		accounts + padariaPublisher + ":policy": `"members":["principalSet://iam.googleapis.com/projects/700000/locations/global/workloadIdentityPools/github/attribute.repository_id/` +
+			repository + `"],"role":"roles/iam.workloadIdentityUser"`,
+		"/artifactregistry.googleapis.com/v1/projects/" + padariaBox + "/locations/us-central1/repositories/padaria:policy": `"members":["serviceAccount:` + padariaPublisher + `"],"role":"roles/artifactregistry.writer"`,
+		accounts + "padaria-api@" + padariaBox + ".iam.gserviceaccount.com:policy":                                          `"members":["serviceAccount:` + padariaPublisher + `"],"role":"roles/iam.serviceAccountUser"`,
+	} {
+		if got := said(t, h.cloud.Made(at)); !strings.Contains(got, want) || strings.Count(got, `"role"`) != 1 {
+			t.Errorf("%s = %s", at, got)
+		}
+	}
+	// Nothing was given on the box itself.
+	if policy := h.cloud.Made(crmPath + "projects/" + padariaBox + ":policy"); policy != nil {
+		t.Errorf("the box: %v", policy)
+	}
+	for _, w := range h.cloud.Writes {
+		if strings.Contains(w, "/keys") {
+			t.Errorf("a key was asked for: %s", w)
+		}
+	}
+}
+
+func TestInitializeRunAgainCreatesOnlyWhatIsMissing(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	// As the environment of before part C: no trust, no publisher.
+	iam := "/iam.googleapis.com/v1/projects/" + padariaBox
+	h.cloud.Forget(func(at string) bool {
+		return strings.Contains(at, "/workloadIdentityPools/") || strings.Contains(at, padariaPublisher) || strings.HasSuffix(at, ":policy")
+	})
+	before := len(h.cloud.Writes)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the second time: %+v", done)
+	}
+	if h.cloud.Made(iam+"/locations/global/workloadIdentityPools/github/providers/repository") == nil || h.cloud.Made(iam+"/serviceAccounts/"+padariaPublisher) == nil {
+		t.Fatal("what was missing was not made")
+	}
+	for _, w := range h.cloud.Writes[before:] {
+		if strings.HasSuffix(w, "/projects") || strings.HasSuffix(w, "/folders") || strings.HasSuffix(w, "/repositories") || strings.HasSuffix(w, "/services") {
+			t.Errorf("made again: %s", w)
+		}
+	}
+	// A third time changes nothing at all.
+	before = len(h.cloud.Writes)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the third time: %+v", done)
+	}
+	for _, w := range h.cloud.Writes[before:] {
+		if !strings.HasSuffix(w, ":getIamPolicy") && !strings.HasSuffix(w, ":testIamPermissions") {
+			t.Errorf("changed: %s", w)
+		}
+	}
+}
+
+func TestATrustThatLetsAnotherRepositoryInIsNotChanged(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	at := "/iam.googleapis.com/v1/projects/" + padariaBox + "/locations/global/workloadIdentityPools/github/providers/repository"
+	provider := h.cloud.Made(at)
+	provider["attributeCondition"] = "assertion.repository_id == '1'"
+	stopped := h.startTask(initializeBody)
+	if stopped.State != "stopped" || !strings.Contains(said(t, stopped), "lets in another repository") {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	if h.cloud.Made(at)["attributeCondition"] != "assertion.repository_id == '1'" {
+		t.Fatal("the trust was changed")
 	}
 }
 

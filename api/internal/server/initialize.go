@@ -18,10 +18,15 @@ import (
 
 // initializeKind is "Initialize" (docs/layout.md, "Environment"): it takes
 // an environment that is in the project file and not in the cloud, and
-// gives it its box. This is its first part (roadmap step 2.7, part B): the
-// folder of the project, the box, the image registry and each service,
-// closed, running the vendor's sample image. The real version, the
-// address, the database, jobs and static sites come with the next parts.
+// gives it its box (roadmap step 2.7): the folder of the project, the box,
+// the image registry, each service, closed, running the vendor's sample
+// image (part B), and what lets the automation of the project publish
+// with no stored key (part C). The address, the database, jobs and static
+// sites come with the next parts.
+//
+// Every step looks before it makes: run again on an environment that is
+// already in the cloud, with the same box, it creates only what is
+// missing.
 const initializeKind = "initialize environment"
 
 // How many times in a row a step of "Initialize" may find its thing not
@@ -45,6 +50,18 @@ func patient(run *task.Run, what string, ready bool, err error) (bool, error) {
 	run.SetNote("rounds "+what, strings.Repeat(".", rounds))
 	return false, nil
 }
+
+// What lets the automation of the project in with no key (decision 64,
+// docs/naming.md): the pool and its provider, and the account it acts as.
+const (
+	trustPool     = "github"
+	trustProvider = "repository"
+	publisherName = "aleogr-publisher"
+	githubIssuer  = "https://token.actions.githubusercontent.com"
+)
+
+// A branch name that may be written inside the condition of the trust.
+var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
 
 // How many services one environment may bring.
 const initializeServices = 30
@@ -148,6 +165,10 @@ func (c *connections) initializeTask() task.Kind {
 				What:  "Service " + in.Project + "-" + s + ": closed, asleep while nobody calls it, running the vendor's sample page until the project publishes its first version",
 				Where: where})
 		}
+		plan.Before = append(plan.Before,
+			task.Line{What: "Trust in GitHub: lets in the repository " + full + " alone, and only from its main line. No key is stored anywhere", Where: "Google Cloud"},
+			task.Line{What: "Account " + publisherName + ": what the automation of the project acts as. It may only write to this registry and put a version to run in these services",
+				Where: "Google Cloud"})
 		plan.Cost = "No cost"
 		plan.CostNote = "A folder, a box and an identity cost nothing. The registry is born empty, and the first 0.5 GB kept are free. " +
 			"A service that sleeps costs nothing; the sample page is called by nobody, since the service is closed."
@@ -181,6 +202,18 @@ func (c *connections) initializeTask() task.Kind {
 					return task.Result{}, &family.Error{Kind: family.Refused,
 						Detail: "the project file changed since this was shown: the region or the services are no longer the same. Nothing was created; start again from the environment"}
 				}
+				// Who the vendor of the repository says it is, by number: a name
+				// can be taken by someone else, a number cannot (docs/facts.md).
+				repo, err := c.GitHub.Repository(ctx, read.Token, in.Owner, in.Name)
+				switch {
+				case err != nil:
+					return task.Result{}, err
+				case repo == nil || repo.ID == "" || repo.OwnerID == "" || !branchName.MatchString(repo.MainLine):
+					return task.Result{}, &family.Error{Kind: family.Unavailable, Detail: "GitHub did not say the numbers and the main line of " + full + "; nothing was created"}
+				}
+				run.SetNote("repository", repo.ID)
+				run.SetNote("owner", repo.OwnerID)
+				run.SetNote("main line", repo.MainLine)
 				return task.Result{}, nil
 			}},
 			c.cloudStep("Read where the console's box sits and who pays for it", waitShort,
@@ -278,6 +311,31 @@ func (c *connections) initializeTask() task.Kind {
 					return ready, []task.Item{{Name: name, Kind: cloud.Service}}, err
 				}))
 		}
+		mark := cloud.Mark(labels)
+		plan.Steps = append(plan.Steps,
+			c.cloudStep("Let the repository "+full+" in: only it, only from its main line", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					pool, ready, err := g.EnsureTrust(ctx, write, gcp.Trust{Box: box, Pool: trustPool, Provider: trustProvider, Issuer: githubIssuer, Mark: mark,
+						Mapping: map[string]string{"google.subject": "assertion.sub", "attribute.repository_id": "assertion.repository_id"},
+						Condition: "assertion.repository_id == '" + run.Note("repository") + "' && assertion.repository_owner_id == '" + run.Note("owner") +
+							"' && assertion.ref == 'refs/heads/" + run.Note("main line") + "'"})
+					if ready {
+						run.SetNote("pool", pool)
+					}
+					ready, err = patient(run, "the trust in the repository", ready, err)
+					return ready, []task.Item{{Name: trustPool, Kind: "trust"}}, err
+				}),
+			c.cloudStep("Create the account "+publisherName+", which may only publish here", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					runs := make([]string, len(services))
+					for i, s := range services {
+						runs[i] = in.Project + "-" + s
+					}
+					ready, err := g.EnsurePublisher(ctx, write, gcp.Publisher{Box: box, Name: publisherName, Region: in.Region, Registry: in.Project, Services: runs, Mark: mark,
+						Member: "principalSet://iam.googleapis.com/" + run.Note("pool") + "/attribute.repository_id/" + run.Note("repository")})
+					ready, err = patient(run, "the account "+publisherName, ready, err)
+					return ready, []task.Item{{Name: publisherName, Kind: "account"}}, err
+				}))
 		plan.Steps = append(plan.Steps, c.cloudStep("Read the environment back, as its screen will", waitShort,
 			func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 				reading, err := c.GCP.Resources(ctx, read, box)

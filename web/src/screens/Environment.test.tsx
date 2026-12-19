@@ -177,6 +177,15 @@ test("each resource shows its own status, with the vendor's word beside it", asy
   expect(cleanup[2].textContent).toContain(text("environment.detail.lastResult", { value: "succeeded" }));
 });
 
+test("an environment in the cloud can be initialized again, quietly", async () => {
+  service(everything);
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(screen.getByText(en["environment.initialize.again"], { exact: false })).toBeTruthy();
+  expect(screen.getByRole("link", { name: en["environment.initialize.again.link"] }).getAttribute("href")).toMatch(/\/initialize$/);
+  expect(screen.queryByText(en["environment.initialize.about"])).toBeNull();
+});
+
 test("the status of the system counts its resources and leaves the tenants out", async () => {
   service(everything);
   open();

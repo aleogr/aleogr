@@ -23,6 +23,7 @@ var one = []*regexp.Regexp{
 	regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/regions/[^/]+/subnetworks/[^/]+$`),
 	regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+$`),
 	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/(serviceAccounts|roles)/[^/]+$`),
+	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/locations/global/workloadIdentityPools/[^/:]+(/providers/[^/:]+)?$`),
 	regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs/[^/]+$`),
 	regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b/[^/]+$`),
 	regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories/[^/]+$`),
@@ -43,6 +44,18 @@ func (v *Vendor) Made(path string) map[string]any {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.Things[path]
+}
+
+// Forget takes away what was made at the paths gone names, as if it had
+// never been made.
+func (v *Vendor) Forget(gone func(path string) bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for at := range v.Things {
+		if gone(at) {
+			delete(v.Things, at)
+		}
+	}
 }
 
 // Put places a thing as if it had always been there.
@@ -114,6 +127,14 @@ func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
 		return true
 	}
 	thing, there := v.Things[path]
+	if at, ok := strings.CutSuffix(path, ":getIamPolicy"); ok {
+		policy, there := v.Things[at+":policy"]
+		if !there {
+			policy = map[string]any{"etag": "e0"}
+		}
+		json.NewEncoder(w).Encode(policy)
+		return true
+	}
 	if strings.HasSuffix(path, "/billingInfo") && !there {
 		json.NewEncoder(w).Encode(map[string]any{})
 		return true
@@ -215,6 +236,12 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("repositoryId") + r.URL.Query().Get("serviceId")
 		body["name"] = strings.SplitN(path, "/", 4)[3] + "/" + id
 		body["terminalCondition"] = map[string]any{"state": "CONDITION_SUCCEEDED"}
+		make(path+"/"+id, body)
+	case strings.HasSuffix(path, "/workloadIdentityPools"), strings.HasSuffix(path, "/providers") && strings.Contains(path, "/workloadIdentityPools/"):
+		id := r.URL.Query().Get("workloadIdentityPoolId") + r.URL.Query().Get("workloadIdentityPoolProviderId")
+		// The vendor names a pool by the number of the box, not by its name.
+		body["name"] = "projects/700000/" + strings.SplitN(path, "/", 6)[5] + "/" + id
+		body["state"] = "ACTIVE"
 		make(path+"/"+id, body)
 	case strings.HasSuffix(path, "/billingInfo") && r.Method == http.MethodPut:
 		body["billingEnabled"] = true

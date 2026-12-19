@@ -306,7 +306,9 @@ func (g *GitHub) repository(raw json.RawMessage) (repository.Repository, error) 
 		Name  string `json:"name"`
 		Owner struct {
 			Login string `json:"login"`
+			ID    int64  `json:"id"`
 		} `json:"owner"`
+		Main       string    `json:"default_branch"`
 		Private    bool      `json:"private"`
 		Visibility string    `json:"visibility"`
 		Link       string    `json:"html_url"`
@@ -321,8 +323,12 @@ func (g *GitHub) repository(raw json.RawMessage) (repository.Repository, error) 
 			r.Visibility = "private"
 		}
 	}
+	owner := ""
+	if r.Owner.ID != 0 {
+		owner = strconv.FormatInt(r.Owner.ID, 10)
+	}
 	return repository.Repository{
-		ID: strconv.FormatInt(r.ID, 10), Link: r.Link, Name: r.Name, Owner: r.Owner.Login,
+		ID: strconv.FormatInt(r.ID, 10), Link: r.Link, Name: r.Name, Owner: r.Owner.Login, OwnerID: owner, MainLine: r.Main,
 		Visibility: r.Visibility, LastChange: r.PushedAt, ReadAt: g.cfg.Now().UTC(), Properties: raw,
 	}, nil
 }
