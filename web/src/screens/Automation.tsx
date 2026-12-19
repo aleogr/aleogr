@@ -37,9 +37,9 @@ export function automationAsked(path: string): string | null {
 }
 
 type State = "missing" | "present" | "current" | "behind";
-type Piece = { key: "tests" | "container" | "component"; component?: string; kind?: string; stack?: string; path: string; state: State; pinned?: string };
+type Piece = { key: "tests" | "container" | "component" | "publish"; environment?: string; component?: string; kind?: string; stack?: string; path: string; state: State; pinned?: string };
 type Proposed = { branch: string; name?: string; link?: string; task?: string; at?: string };
-export type AutomationAnswer = { pieces?: Piece[]; commit?: string; paths?: string[]; proposed?: Proposed; problem?: string };
+export type AutomationAnswer = { pieces?: Piece[]; commit?: string; paths?: string[]; proposed?: Proposed; problem?: string; cloud?: boolean };
 
 const short = (commit: string) => commit.slice(0, 7);
 
@@ -90,6 +90,7 @@ export function AutomationPart({ project, owner, name, turn = 0 }: { project: st
   const about = (p: Piece) => {
     if (p.key === "tests") return [p.path, t("automation.piece.tests.about")];
     if (p.key === "container") return [p.path, t("automation.piece.container.about")];
+    if (p.key === "publish") return [p.path, t("automation.piece.publish.about")];
     const kind = p.kind === "service" || p.kind === "job" || p.kind === "static" ? t(`project.component.kind.${p.kind}`) : (p.kind ?? "");
     return [kind, p.stack ?? "", p.path === "." ? "/" : `${p.path}/`].filter(Boolean);
   };
@@ -112,9 +113,13 @@ export function AutomationPart({ project, owner, name, turn = 0 }: { project: st
           </thead>
           <tbody>
             {pieces.map((p) => (
-              <tr key={`${p.key} ${p.component ?? ""}`}>
+              <tr key={`${p.key} ${p.component ?? p.environment ?? ""}`}>
                 <th scope="row">
-                  {p.key === "component" ? t("automation.piece.component", { name: p.component ?? "" }) : t(`automation.piece.${p.key}`)}
+                  {p.key === "component"
+                    ? t("automation.piece.component", { name: p.component ?? "" })
+                    : p.key === "publish"
+                      ? t("automation.piece.publish", { environment: p.environment ?? "" })
+                      : t(`automation.piece.${p.key}`)}
                   <span className="project-small">{about(p).join(" · ")}</span>
                 </th>
                 <td>
@@ -126,6 +131,7 @@ export function AutomationPart({ project, owner, name, turn = 0 }: { project: st
             ))}
           </tbody>
         </table>
+        {a.cloud === false && <p className="project-small automation-cloud">{t("automation.cloud.unread")}</p>}
         <div className="automation-foot">
           {waiting.length === 0 ? (
             <p>{t("automation.foot.fine")}</p>

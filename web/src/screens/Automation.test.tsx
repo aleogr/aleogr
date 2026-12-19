@@ -29,6 +29,13 @@ const missing: AutomationAnswer = {
 const fine: AutomationAnswer = { pieces: pieces("current", "present"), commit: NOW, paths: [] };
 const behind: AutomationAnswer = { pieces: pieces("behind", "present"), commit: NOW, paths: [".github/workflows/tests.yml"] };
 
+const published: AutomationAnswer = {
+  pieces: [...(pieces("current", "present") ?? []), { key: "publish", environment: "dev", path: ".github/workflows/publish-dev.yml", state: "missing" }],
+  commit: NOW,
+  paths: [".github/workflows/publish-dev.yml"],
+  cloud: true,
+};
+
 type Call = { url: string; method: string; body?: string };
 function service(answers: Record<string, (call: Call) => { status?: number; body?: unknown }>) {
   const calls: Call[] = [];
@@ -73,6 +80,23 @@ test("each piece says whether it is in the repository, and what is missing can b
   expect(screen.getByText(text("automation.foot.missing", { count: 3, total: 4 }))).toBeTruthy();
   const propose = screen.getByRole("link", { name: en["automation.propose"] }) as HTMLAnchorElement;
   expect(propose.getAttribute("href")).toBe("/console/automation/loja");
+});
+
+test("an environment in the cloud that takes the newest version has its publication as a piece", async () => {
+  part(published);
+  await screen.findByRole("table");
+  expect(cells(/^Publication of dev/)).toEqual([en["automation.state.missing"]]);
+  expect(screen.getByRole("rowheader", { name: /^Publication of dev/ }).textContent).toContain(
+    ".github/workflows/publish-dev.yml · " + en["automation.piece.publish.about"],
+  );
+  expect(screen.queryByText(en["automation.cloud.unread"])).toBeNull();
+  expect(screen.getByRole("link", { name: en["automation.propose"] })).toBeTruthy();
+});
+
+test("without the cloud the part says that publications are not told", async () => {
+  part({ ...fine, cloud: false });
+  await screen.findByRole("table");
+  expect(screen.getByText(en["automation.cloud.unread"])).toBeTruthy();
 });
 
 test("up to date, nothing is offered", async () => {

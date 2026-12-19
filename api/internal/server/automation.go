@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aleogr/aleogr/api/internal/automation"
+	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/family"
 	"github.com/aleogr/aleogr/api/internal/project"
 	"github.com/aleogr/aleogr/api/internal/repository"
@@ -41,7 +42,10 @@ type laidRepository struct {
 // lay reads the project file and the main line of a repository and tells
 // how its automation is. A problem of the project, in plain words, comes
 // in a family error of kind Refused.
-func (c *connections) lay(ctx context.Context, token, owner, name string) (laidRepository, error) {
+//
+// cloud is the access that reads the cloud, when there is one: with it the
+// environments that are in the cloud get the file that publishes them.
+func (c *connections) lay(ctx context.Context, token, owner, name string, cloudAccess *family.Access) (laidRepository, error) {
 	var out laidRepository
 	file, err := c.GitHub.ProjectFile(ctx, token, owner, name)
 	if err != nil {
@@ -75,7 +79,32 @@ func (c *connections) lay(ctx context.Context, token, owner, name string) (laidR
 			return out, err
 		}
 	}
-	laid, err := automation.Lay(file.Content, tree.Files, tests)
+	main, places := "", []automation.Place(nil)
+	if cloudAccess != nil && c.GCP != nil {
+		boxes, err := c.GCP.Boxes(ctx, *cloudAccess)
+		if err != nil {
+			return out, err
+		}
+		for _, b := range boxes {
+			var said struct {
+				Name string `json:"name"`
+			}
+			_ = json.Unmarshal(b.Properties, &said)
+			if b.Managed && b.Labels[cloud.LabelProject] == has.Name && b.Labels[cloud.LabelEnvironment] != "" {
+				places = append(places, automation.Place{Environment: b.Labels[cloud.LabelEnvironment], Box: b.ID, Number: strings.TrimPrefix(said.Name, "projects/")})
+			}
+		}
+		if len(places) > 0 {
+			repo, err := c.GitHub.Repository(ctx, token, owner, name)
+			if err != nil {
+				return out, err
+			}
+			if repo != nil {
+				main = repo.MainLine
+			}
+		}
+	}
+	laid, err := automation.Lay(file.Content, tree.Files, tests, main, places)
 	if err != nil {
 		return out, &family.Error{Kind: family.Refused, Detail: err.Error()}
 	}
@@ -96,6 +125,16 @@ func brings(tree *repository.Tree, files []automation.File) bool {
 	return true
 }
 
+// publishes tells whether a proposal brings a file that publishes.
+func publishes(paths []string) bool {
+	for _, p := range paths {
+		if strings.HasPrefix(p, ".github/workflows/publish-") {
+			return true
+		}
+	}
+	return false
+}
+
 // proposedAnswer is a proposal that waits for the operator at the vendor.
 type proposedAnswer struct {
 	Branch string `json:"branch"`
@@ -114,6 +153,8 @@ type automationAnswer struct {
 	// Paths is what a proposal would write; none: nothing to propose.
 	Paths    []string        `json:"paths"`
 	Proposed *proposedAnswer `json:"proposed,omitempty"`
+	// Cloud: the cloud was read, so the files that publish are told too.
+	Cloud bool `json:"cloud"`
 	// Problem: why the automation cannot be told for this project.
 	Problem string    `json:"problem,omitempty"`
 	ReadAt  time.Time `json:"readAt"`
@@ -129,7 +170,14 @@ func (c *connections) automationRead(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, name := r.PathValue("owner"), r.PathValue("name")
 	answer := automationAnswer{Pieces: []automation.Piece{}, Paths: []string{}, Commit: automation.Commit, ReadAt: c.Now().UTC()}
-	laid, err := c.lay(r.Context(), access.Token, owner, name)
+	// Without the cloud the answer leaves out the files that publish, and
+	// says so: the task reads the cloud, and would find them.
+	var cloudAccess *family.Access
+	if reading, err := c.gcp.use(w, r); err == nil {
+		cloudAccess = &reading
+	}
+	answer.Cloud = cloudAccess != nil
+	laid, err := c.lay(r.Context(), access.Token, owner, name, cloudAccess)
 	if family.KindOf(err) == family.Refused {
 		answer.Problem = err.Error()
 		writeJSON(w, http.StatusOK, answer)
@@ -200,7 +248,14 @@ var (
 )
 
 func (c *connections) automationTask() task.Kind {
-	reads, writes := task.Need{Vendor: "github"}, task.Need{Vendor: "github", Write: true}
+	reads, writes, clouds := task.Need{Vendor: "github"}, task.Need{Vendor: "github", Write: true}, task.Need{Vendor: "gcp"}
+	// The cloud is only read: which environments are there to publish to.
+	cloudOf := func(run *task.Run) *family.Access {
+		if a, err := run.Access(clouds); err == nil {
+			return &a
+		}
+		return nil
+	}
 	return task.Kind{Needs: []task.Need{reads, writes}, Plan: func(raw json.RawMessage) (task.Plan, error) {
 		var in automationInput
 		if err := json.Unmarshal(raw, &in); err != nil {
@@ -237,8 +292,8 @@ func (c *connections) automationTask() task.Kind {
 		}
 		// asked reads the repository again and returns the files to write,
 		// only if they still are the ones that were shown.
-		asked := func(ctx context.Context, read string) ([]repository.File, error) {
-			laid, err := c.lay(ctx, read, in.Owner, in.Name)
+		asked := func(ctx context.Context, run *task.Run, read string) ([]repository.File, error) {
+			laid, err := c.lay(ctx, read, in.Owner, in.Name, cloudOf(run))
 			if err != nil {
 				return nil, err
 			}
@@ -258,18 +313,25 @@ func (c *connections) automationTask() task.Kind {
 		branch := func(run *task.Run) string { return automationBranch + run.Task.ID }
 
 		plan := task.Plan{Name: "Propose the automation", Project: in.Project}
+		if publishes(paths) {
+			plan.Also = []task.Need{clouds}
+		}
 		where := "GitHub · " + full + ", a new branch"
 		for _, p := range paths {
 			plan.Before = append(plan.Before, task.Line{What: "Write " + p, Where: where})
 		}
-		plan.Before = append(plan.Before, task.Line{What: "Open a pull request to the main line, for you to merge", Where: "GitHub · " + full})
+		opens := "Open a pull request to the main line, for you to merge"
+		if publishes(paths) {
+			opens += ". Merged, it publishes: the newest version of each service is put to run in the environment, now and at each merge after it"
+		}
+		plan.Before = append(plan.Before, task.Line{What: opens, Where: "GitHub · " + full})
 		plan.Steps = []task.StepDef{
 			{Name: "Read the repository and the project file", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 				read, _, err := tokens(run)
 				if err != nil {
 					return task.Result{}, err
 				}
-				_, err = asked(ctx, read)
+				_, err = asked(ctx, run, read)
 				return task.Result{}, err
 			}},
 			{Name: "Create the branch", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
@@ -290,7 +352,7 @@ func (c *connections) automationTask() task.Kind {
 				if run.Note("written") != "" {
 					return task.Result{}, nil
 				}
-				files, err := asked(ctx, read)
+				files, err := asked(ctx, run, read)
 				if err != nil {
 					return task.Result{}, err
 				}
@@ -317,7 +379,14 @@ func (c *connections) automationTask() task.Kind {
 				}
 				text += "\n\nThe tests point to the common pieces at `" + automation.Pieces + "@" + automation.Commit + "`. " +
 					"The first files of a component and the development container are a start: change them as you like. " +
-					"The tests file is written by the console.\n\nNothing here changes the cloud. You merge."
+					"The tests file is written by the console."
+				if publishes(paths) {
+					text += "\n\n**Merging this publishes.** A file here puts the newest version to run in an environment that always takes it, " +
+						"each time a pull request is merged, this one included. It stores no key: the box of the environment lets in only this repository, " +
+						"only from its main line. You merge."
+				} else {
+					text += "\n\nNothing here changes the cloud. You merge."
+				}
 				made, err := c.GitHubWrite.Propose(ctx, write, in.Owner, in.Name,
 					repository.Proposal{Branch: branch(run), Title: "Add the automation of the project", Text: text})
 				if err != nil {

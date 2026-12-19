@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -186,11 +187,12 @@ func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
 	}
 	// Laid out before any access is taken: a request that is not valid
 	// touches nothing.
-	if _, err := kind.Plan(asked.Input); err != nil {
+	plan, err := kind.Plan(asked.Input)
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 		return
 	}
-	access, giveBack, ok := c.take(w, r, kind.Needs)
+	access, giveBack, ok := c.take(w, r, append(slices.Clone(kind.Needs), plan.Also...))
 	if !ok {
 		return
 	}
@@ -250,7 +252,7 @@ func (c *connections) taskPlan(w http.ResponseWriter, r *http.Request) {
 		answer.Steps = append(answer.Steps, s.Name)
 	}
 	// One line per vendor: the one that writes says it all.
-	for _, n := range kind.Needs {
+	for _, n := range append(slices.Clone(kind.Needs), plan.Also...) {
 		at := -1
 		for i, has := range answer.Needs {
 			if has.Vendor == n.Vendor {
@@ -281,7 +283,11 @@ func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "not valid", "detail": "this kind of task is not known to this version of the console"})
 		return
 	}
-	access, giveBack, ok := c.take(w, r, kind.Needs)
+	needs := slices.Clone(kind.Needs)
+	if plan, err := kind.Plan(t.Input); err == nil {
+		needs = append(needs, plan.Also...)
+	}
+	access, giveBack, ok := c.take(w, r, needs)
 	if !ok {
 		return
 	}

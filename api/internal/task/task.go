@@ -171,6 +171,9 @@ type Plan struct {
 	Cost     string
 	CostNote string
 	Steps    []StepDef
+	// Also is what this plan needs beyond what its kind always needs: an
+	// access only some inputs ask for.
+	Also []Need
 }
 
 // Kind is a kind of task: what it needs and how it is laid out. Plan must

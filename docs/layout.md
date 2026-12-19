@@ -448,6 +448,11 @@ line in "Needs attention"; see [automation.md](automation.md)):
   notebook no longer has that task, the sentence names the branch.
 - Everything there and up to date: the part stays, with one sentence and no
   action.
+- An environment that always takes the newest version, once it is in the
+  cloud, adds a row: "Publication of dev", the file that publishes it at
+  each merge. Its proposal says, in the lines before it starts and in the
+  pull request, that merging it publishes. With Google Cloud not connected,
+  a small line under the table says that publications are not told.
 - A project the automation has no piece for (a language without one) says why
   in one sentence, with no table.
 
