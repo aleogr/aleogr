@@ -13,7 +13,7 @@ All example values (`loja`, `example-org`) are fictitious.
 |---|---|---|
 | Component in Go | `.github/workflows/project-go.yml` | For a service or a job, in the folder of the component: format, vet, test, build; then builds the image, refuses one that runs as root, and starts it. A service must answer at `/healthz`; a job must end well |
 | Static site | `.github/workflows/project-static.yml` | Checks that `public/index.html` exists, builds the image, refuses one that runs as root, and asks the site for its first page |
-| Publication | `.github/workflows/project-publish.yml` | For one service of an environment that always takes the newest version: tests the component, builds the image, refuses one that runs as root, keeps it in the registry of the environment under the commit, and puts it to run in the service, changing nothing else of it. It waits until the vendor says the version is running |
+| Publication | `.github/workflows/project-publish.yml` | For one service, static site or job of an environment that always takes the newest version: tests the component, builds the image, refuses one that runs as root, keeps it in the registry of the environment under the commit, and puts it to run, changing nothing else. A static site is a service (decision 57). For a service it waits until the vendor says the version is running; a job gets the version and is not started: it runs when its schedule or someone asks |
 | The examples | `.github/testdata/service`, `job`, `static` | The files a new component starts with, for a fictitious project. The tests of this repository run the two pieces on them at every pull request |
 
 The pieces are reusable workflows: the repository of a project calls them and
@@ -40,7 +40,7 @@ worth sharing.
 | File | What it is |
 |---|---|
 | `.github/workflows/tests.yml` | One job per component, each calling a piece above, and a last job, `tests`, that says whether all passed. Written by the console from the project file; changed only by the console, by a pull request |
-| `.github/workflows/publish-<environment>.yml` | One per environment that always takes the newest version and is in the cloud: one job per service, each calling the publication piece with where the version goes (the box, the region, the registry, the trust, the publisher). It runs when a pull request is merged. Written and changed only by the console, by a pull request. It holds no secret: the names in it let nobody in |
+| `.github/workflows/publish-<environment>.yml` | One per environment that always takes the newest version and is in the cloud: one job per service and per static site, each calling the publication piece with where the version goes (the box, the region, the registry, the trust, the publisher). The entry of a job of the project comes when the projects point to the piece that publishes one. It runs when a pull request is merged. Written and changed only by the console, by a pull request. It holds no secret: the names in it let nobody in |
 | `<folder>/` of a service or job | `go.mod`, `main.go`, `main_test.go`, `Dockerfile` |
 | `<folder>/` of a static site | `public/index.html`, `Dockerfile` |
 | `.devcontainer/devcontainer.json` | The development container: the official base image and, with a component in Go, the official Go feature at the newest version the components ask for; no feature of ours yet (decision 61) |

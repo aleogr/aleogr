@@ -1074,6 +1074,28 @@ box may have; whether signing in with the identity of the service is offered
 for PostgreSQL 16 by name. Each is settled by the first free creation of its
 part.
 
+### Static sites, jobs and the nightly copy (part E)
+
+Read on the vendor's pages on 19 December 2026, before part E was built:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| A workflow of the vendor, free each month | "Internal steps: 5,000", "External steps: 2,000"; past it, $0.01 per 1,000 internal steps. "Requests sent to *.googleapis.com APIs", calls to connectors and "polling attempts made by connectors for long-running operations" are internal steps. The price is "based on the number of workflow steps executed" | [Workflows pricing](https://cloud.google.com/workflows/pricing) |
+| A workflow calls the database administration | A connector lists `instances.export` and `databases.list` of the Cloud SQL Admin API | [Cloud SQL Admin connector](https://docs.cloud.google.com/workflows/docs/reference/googleapis/sqladmin/Overview) |
+| A schedule starts a workflow | The schedule calls `https://workflowexecutions.googleapis.com/v1/projects/<box>/locations/<region>/workflows/<name>/executions` with an OAuth token of a service account that holds `roles/workflows.invoker` | [Schedule a workflow](https://docs.cloud.google.com/workflows/docs/schedule-workflow) |
+| A schedule starts a job | `POST https://run.googleapis.com/v2/projects/<box>/locations/<region>/jobs/<job>:run`, with an OAuth token of a service account that may invoke the job | [Jobs on a schedule](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule) |
+| Who writes a copy to the bucket | "the service account for the Cloud SQL instance must have" `storage.objectAdmin` on the bucket, or a role of our own with `storage.objects.create` | [Export SQL](https://docs.cloud.google.com/sql/docs/postgres/import-export/import-export-sql) |
+| The serverless kind of copy | Optional (`offload`), and it "costs extra": not used | same |
+| A job, free each month | "First 240,000 vCPU-seconds free per month" and "First 450,000 GiB-seconds free per month"; a job is billed "for the entire lifetime of any instance started, with a minimum of 1 minute" | [Cloud Run pricing](https://cloud.google.com/run/pricing) |
+
+Not confirmed on the pages read, and settled by the first free creation of
+each piece: that the vendor's sample image for a job
+(`us-docker.pkg.dev/cloudrun/container/job`) is there and that a job is made
+by `jobs?jobId=` with the program under `template.template`; whether one
+copy takes several databases (the body takes a list); whether the connector
+waits for a copy to end, and for how long; whether a copy works on an
+instance with a private address only.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

@@ -25,8 +25,10 @@ import (
 // gives it its box (roadmap step 2.7): the folder of the project, the box,
 // the image registry, each service, closed, running the vendor's sample
 // image (part B), and what lets the automation of the project publish
-// with no stored key (part C). The address, the database, jobs and static
-// sites come with the next parts.
+// with no stored key (part C), the address behind its door (part D), and
+// each static site and each job (part E). A static site is a small service
+// (decision 57); a job is made and not started. The schedule of a job and
+// the database come with the next deliveries.
 //
 // Every step looks before it makes: run again on an environment that is
 // already in the cloud, with the same box, it creates only what is
@@ -76,7 +78,8 @@ const (
 // A branch name that may be written inside the condition of the trust.
 var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
 
-// How many services one environment may bring.
+// How many programs (services, static sites and jobs) one environment
+// may bring.
 const initializeServices = 30
 
 var (
@@ -98,7 +101,12 @@ type initializeInput struct {
 	Suffix string `json:"suffix"`
 	// Services are the names of the components of kind service.
 	Services []string `json:"services"`
-	// Door says how each service is reached at the address of the
+	// Sites are the names of the components of kind static site: each is
+	// a small service that hands out its files (decision 57).
+	Sites []string `json:"sites,omitempty"`
+	// Jobs are the names of the components of kind job.
+	Jobs []string `json:"jobs,omitempty"`
+	// Door says how each service or site is reached at the address of the
 	// environment: "main" or "path". Absent: no address is made.
 	Door map[string]string `json:"door,omitempty"`
 	// Guest tells that the address of a first guest comes beside this
@@ -134,11 +142,20 @@ func environmentBox(project, environment, suffix string) string {
 	return "aleogr-" + environment + "-" + project + "-" + suffix
 }
 
+// inFile is what "Initialize" builds on, read from a valid project file.
+type inFile struct {
+	Name, Region          string
+	Services, Sites, Jobs []string
+	// Reach is how each service or site is reached at the address of the
+	// environment, when the environment is closed and under the console's
+	// domain: only then does "Initialize" make its door. Otherwise nil.
+	Reach map[string]string
+	// There: the file has the environment.
+	There bool
+}
+
 // asInFile reads, from a valid project file, what "Initialize" builds on.
-// reach is how each service is reached at the address of the environment,
-// when the environment is closed and under the console's domain: only
-// then does "Initialize" make its door. Otherwise it is nil.
-func asInFile(content []byte, environment string) (name, region string, services []string, reach map[string]string, there bool) {
+func asInFile(content []byte, environment string) inFile {
 	var file struct {
 		Name       string `json:"name"`
 		Components []struct {
@@ -156,25 +173,37 @@ func asInFile(content []byte, environment string) (name, region string, services
 		} `json:"environments"`
 	}
 	_ = json.Unmarshal(content, &file)
+	out := inFile{Name: file.Name}
 	reached := map[string]string{}
 	for _, c := range file.Components {
-		if c.Kind == "service" {
-			services = append(services, c.Name)
-			if c.Address == "main" || c.Address == "path" {
-				reached[c.Name] = c.Address
-			}
+		switch c.Kind {
+		case "service":
+			out.Services = append(out.Services, c.Name)
+		case "static":
+			out.Sites = append(out.Sites, c.Name)
+		case "job":
+			out.Jobs = append(out.Jobs, c.Name)
+			continue
+		default:
+			continue
+		}
+		if c.Address == "main" || c.Address == "path" {
+			reached[c.Name] = c.Address
 		}
 	}
-	slices.Sort(services)
+	slices.Sort(out.Services)
+	slices.Sort(out.Sites)
+	slices.Sort(out.Jobs)
 	for _, e := range file.Environments {
 		if e.Name == environment {
 			if e.Access == "closed" && e.Address.Kind == "aleogr" && len(reached) > 0 {
-				reach = reached
+				out.Reach = reached
 			}
-			return file.Name, e.Region, services, reach, true
+			out.Region, out.There = e.Region, true
+			return out
 		}
 	}
-	return file.Name, "", services, nil, false
+	return out
 }
 
 func (c *connections) initializeTask() task.Kind {
@@ -185,8 +214,14 @@ func (c *connections) initializeTask() task.Kind {
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return task.Plan{}, errors.New("initializing takes the repository, the project, the environment and what the project file says of it")
 		}
-		services := slices.Clone(in.Services)
+		services, sites, jobs := slices.Clone(in.Services), slices.Clone(in.Sites), slices.Clone(in.Jobs)
 		slices.Sort(services)
+		slices.Sort(sites)
+		slices.Sort(jobs)
+		// Everything that runs as a service, and every program: a name
+		// is of one alone.
+		runs := slices.Sorted(slices.Values(slices.Concat(services, sites)))
+		programs := slices.Sorted(slices.Values(slices.Concat(runs, jobs)))
 		switch {
 		case !accountName.MatchString(in.Owner) || !repositoryName.MatchString(in.Name) || in.Name == "." || in.Name == "..":
 			return task.Plan{}, errors.New("not a repository at GitHub")
@@ -196,18 +231,18 @@ func (c *connections) initializeTask() task.Kind {
 			return task.Plan{}, errors.New("not a region of the cloud")
 		case !boxSuffix.MatchString(in.Suffix):
 			return task.Plan{}, errors.New("initializing takes the 4 characters that end the name of the box")
-		case len(services) > initializeServices:
-			return task.Plan{}, errors.New("too many services for one environment")
+		case len(programs) > initializeServices:
+			return task.Plan{}, errors.New("too many services, static sites and jobs for one environment")
 		}
-		for i, s := range services {
-			if !shortName.MatchString(s) || (i > 0 && services[i-1] == s) {
-				return task.Plan{}, errors.New("not the names of the services of a project")
+		for i, s := range programs {
+			if !shortName.MatchString(s) || (i > 0 && programs[i-1] == s) {
+				return task.Plan{}, errors.New("not the names of the services, static sites and jobs of a project")
 			}
 		}
 		mains := 0
 		for s, how := range in.Door {
-			if !slices.Contains(services, s) || (how != "main" && how != "path") {
-				return task.Plan{}, errors.New("the address leads only to services of the environment, as \"main\" or as \"path\"")
+			if !slices.Contains(runs, s) || (how != "main" && how != "path") {
+				return task.Plan{}, errors.New("the address leads only to services and static sites of the environment, as \"main\" or as \"path\"")
 			}
 			if how == "main" {
 				mains++
@@ -242,13 +277,33 @@ func (c *connections) initializeTask() task.Kind {
 				What:  "Service " + in.Project + "-" + s + ": closed, asleep while nobody calls it, running the vendor's sample page until the project publishes its first version",
 				Where: where})
 		}
+		for _, s := range sites {
+			plan.Before = append(plan.Before, task.Line{
+				What:  "Static site " + in.Project + "-" + s + ": a small service that hands out the files of the site. Closed, asleep while nobody calls it, showing the vendor's sample page until the project publishes its first version",
+				Where: where})
+		}
+		for _, j := range jobs {
+			plan.Before = append(plan.Before, task.Line{
+				What:  "Job " + in.Project + "-" + j + ": a program that runs, ends and stops. It is made and not started, holding the vendor's sample until the project publishes its first version. It does not start by itself yet: its schedule comes with a next delivery",
+				Where: where})
+		}
+		publishes := "put a version to run in these services"
+		if len(jobs) > 0 {
+			publishes += " and jobs"
+		}
 		plan.Before = append(plan.Before,
 			task.Line{What: "Trust in GitHub: lets in the repository " + full + " alone, and only from its main line. No key is stored anywhere", Where: "Google Cloud"},
-			task.Line{What: "Account " + publisherName + ": what the automation of the project acts as. It may only write to this registry and put a version to run in these services",
+			task.Line{What: "Account " + publisherName + ": what the automation of the project acts as. It may only write to this registry and " + publishes,
 				Where: "Google Cloud"})
 		plan.Cost = "No cost"
 		plan.CostNote = "A folder, a box and an identity cost nothing. The registry is born empty, and the first 0.5 GB kept are free. " +
 			"A service that sleeps costs nothing; the sample page is called by nobody, since the service is closed."
+		if len(sites) > 0 {
+			plan.CostNote += " A static site is one more such service."
+		}
+		if len(jobs) > 0 {
+			plan.CostNote += " A job costs nothing while it is not running, and nothing starts it here."
+		}
 		if withDoor {
 			to := []string{}
 			for _, l := range leads(in.Door) {
@@ -284,18 +339,18 @@ func (c *connections) initializeTask() task.Kind {
 				case len(project.Check(got.Content)) > 0:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the project file is not valid; an environment is initialized from a valid one"}
 				}
-				name, region, has, reach, there := asInFile(got.Content, in.Environment)
+				said := asInFile(got.Content, in.Environment)
 				switch {
-				case name != in.Project:
+				case said.Name != in.Project:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: full + " is not the repository of the project " + in.Project}
-				case !there:
+				case !said.There:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the project file has no environment " + in.Environment + " any more; nothing was created"}
-				case region != in.Region || !slices.Equal(has, services):
+				case said.Region != in.Region || !slices.Equal(said.Services, services) || !slices.Equal(said.Sites, sites) || !slices.Equal(said.Jobs, jobs):
 					return task.Result{}, &family.Error{Kind: family.Refused,
-						Detail: "the project file changed since this was shown: the region or the services are no longer the same. Nothing was created; start again from the environment"}
-				case in.Door != nil && !maps.Equal(reach, in.Door):
+						Detail: "the project file changed since this was shown: the region, the services, the static sites or the jobs are no longer the same. Nothing was created; start again from the environment"}
+				case in.Door != nil && !maps.Equal(said.Reach, in.Door):
 					return task.Result{}, &family.Error{Kind: family.Refused,
-						Detail: "the project file changed since this was shown: the address of the environment no longer leads to the same services. Nothing was created; start again from the environment"}
+						Detail: "the project file changed since this was shown: the address of the environment no longer leads to the same services and static sites. Nothing was created; start again from the environment"}
 				}
 				// Who the vendor of the repository says it is, by number: a name
 				// can be taken by someone else, a number cannot (docs/facts.md).
@@ -394,16 +449,32 @@ func (c *connections) initializeTask() task.Kind {
 					return ready, []task.Item{{Name: in.Project, Kind: cloud.ImageRegistry}}, err
 				}),
 		}
-		for _, s := range services {
+		for _, s := range runs {
 			name, of := in.Project+"-"+s, map[string]string{cloud.LabelComponent: s}
 			for k, v := range labels {
 				of[k] = v
 			}
-			plan.Steps = append(plan.Steps, c.cloudStep("Create the service "+name+", closed", waitShort,
+			what := "service"
+			if slices.Contains(sites, s) {
+				what = "static site"
+			}
+			plan.Steps = append(plan.Steps, c.cloudStep("Create the "+what+" "+name+", closed", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureService(ctx, write, gcp.Program{Box: box, Name: name, Region: in.Region, Image: gcp.Placeholder, Labels: of})
-					ready, err = patient(run, "the service "+name, ready, err)
-					return ready, []task.Item{{Name: name, Kind: cloud.Service}}, err
+					ready, err = patient(run, "the "+what+" "+name, ready, err)
+					return ready, []task.Item{{Name: name, Kind: what}}, err
+				}))
+		}
+		for _, j := range jobs {
+			name, of := in.Project+"-"+j, map[string]string{cloud.LabelComponent: j}
+			for k, v := range labels {
+				of[k] = v
+			}
+			plan.Steps = append(plan.Steps, c.cloudStep("Create the job "+name+", not started", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					ready, err := g.EnsureJob(ctx, write, gcp.Program{Box: box, Name: name, Region: in.Region, Image: gcp.PlaceholderJob, Labels: of})
+					ready, err = patient(run, "the job "+name, ready, err)
+					return ready, []task.Item{{Name: name, Kind: cloud.Job}}, err
 				}))
 		}
 		mark := cloud.Mark(labels)
@@ -422,11 +493,15 @@ func (c *connections) initializeTask() task.Kind {
 				}),
 			c.cloudStep("Create the account "+publisherName+", which may only publish here", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					runs := make([]string, len(services))
-					for i, s := range services {
-						runs[i] = in.Project + "-" + s
+					named := func(of []string) []string {
+						out := make([]string, len(of))
+						for i, s := range of {
+							out[i] = in.Project + "-" + s
+						}
+						return out
 					}
-					ready, err := g.EnsurePublisher(ctx, write, gcp.Publisher{Box: box, Name: publisherName, Region: in.Region, Registry: in.Project, Services: runs, Mark: mark,
+					ready, err := g.EnsurePublisher(ctx, write, gcp.Publisher{Box: box, Name: publisherName, Region: in.Region, Registry: in.Project,
+						Services: named(runs), Jobs: named(jobs), Mark: mark,
 						Member: "principalSet://iam.googleapis.com/" + run.Note("pool") + "/attribute.repository_id/" + run.Note("repository")})
 					ready, err = patient(run, "the account "+publisherName, ready, err)
 					return ready, []task.Item{{Name: publisherName, Kind: "account"}}, err
@@ -544,7 +619,7 @@ func (c *connections) initializeTask() task.Kind {
 				}
 				seen := map[string]bool{}
 				for _, res := range reading.Resources {
-					if res.Managed && (res.Kind == cloud.Service || res.Kind == cloud.ImageRegistry) {
+					if res.Managed && (res.Kind == cloud.Service || res.Kind == cloud.Job || res.Kind == cloud.ImageRegistry) {
 						seen[res.Kind+" "+res.Name] = true
 					}
 				}
@@ -552,9 +627,14 @@ func (c *connections) initializeTask() task.Kind {
 				if !seen[cloud.ImageRegistry+" "+in.Project] {
 					lost = append(lost, "the image registry "+in.Project)
 				}
-				for _, s := range services {
+				for _, s := range runs {
 					if !seen[cloud.Service+" "+in.Project+"-"+s] {
 						lost = append(lost, "the service "+in.Project+"-"+s)
+					}
+				}
+				for _, j := range jobs {
+					if !seen[cloud.Job+" "+in.Project+"-"+j] {
+						lost = append(lost, "the job "+in.Project+"-"+j)
 					}
 				}
 				if len(lost) > 0 {

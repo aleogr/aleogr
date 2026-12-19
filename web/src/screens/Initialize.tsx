@@ -78,17 +78,25 @@ export function Initialize({
     .map(record)
     .find((e) => word(e.name) === environment);
   const region = word(said?.region);
-  const services = list(content.components)
-    .map(record)
-    .filter((c) => word(c.kind) === "service")
-    .map((c) => word(c.name))
-    .sort();
-  // How each service is reached at the address of the environment, when
-  // it is closed and under the console's domain: then it gets its door.
+  const ofKind = (kind: string) =>
+    list(content.components)
+      .map(record)
+      .filter((c) => word(c.kind) === kind)
+      .map((c) => word(c.name))
+      .sort();
+  const services = ofKind("service");
+  // A static site is a small service; a job runs, ends and stops. Absent
+  // from what is sent when the project has none.
+  const some = (names: string[]) => (names.length > 0 ? names : undefined);
+  const sites = some(ofKind("static"));
+  const jobs = some(ofKind("job"));
+  // How each service or static site is reached at the address of the
+  // environment, when it is closed and under the console's domain: then
+  // it gets its door.
   const reached = Object.fromEntries(
     list(content.components)
       .map(record)
-      .filter((c) => word(c.kind) === "service" && (word(c.address) === "main" || word(c.address) === "path"))
+      .filter((c) => (word(c.kind) === "service" || word(c.kind) === "static") && (word(c.address) === "main" || word(c.address) === "path"))
       .map((c) => [word(c.name), word(c.address)]),
   );
   const door =
@@ -108,7 +116,7 @@ export function Initialize({
   const named = door ? guest.trim() : "";
   const wrong = named !== "" && !MAIL.test(named);
   const has = named !== "" && !wrong ? true : undefined;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, door, guest: has };
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, door, guest: has };
   const asked = found && said && cloud.state === "read" && boxEnd ? { kind: "initialize environment", input } : null;
   // Back from the vendor, what was kept starts as it was; it is laid out
   // without the guest.

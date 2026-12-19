@@ -212,7 +212,25 @@ environment under the console's domain, and puts on its guest list the first
 guest the operator names on the page, or nobody: the guest signed in with a
 code and saw the page, and from outside the address refused. The Environment
 screen and the Overview show the address as a link once its door stands, and
-the Domain screen shows its record as managed by the console. Part E is next.
+the Domain screen shows its record as managed by the console.
+
+Part E is built in four pieces, approved by the operator on 19 December
+2026, each ending in a pull request and a live check on the test project:
+
+| Piece | What it brings | Expected cost | Status |
+|---|---|---|---|
+| E1. Site and job | "Initialize" makes each static site (a small service, decision 57) and each job, made and not started; the door leads to the site; the automation publishes the version of a site and of a job | None | Doing |
+| E2. The schedule of a job | The job starts by itself at the time the project file tells | None up to the third schedule of the billing account; then 0.10 US dollars a month each | To do |
+| E3. The database | The database of the environment in the shared instance, the box attached to the private network, the service reaching it | The instance on during the check: 0.0105 US dollars an hour | To do |
+| E4. The nightly copy | Shortly before the automatic shutdown, a copy of each database goes to the backup bucket (decision 66) | None within the free amounts | To do |
+
+The schedules count: the billing account has three free ones. The automatic
+shutdown holds the first; the nightly copy and the job of the test project
+take the other two. The next scheduled job of any project is charged, and
+the console says so before it creates one.
+
+The test project's file gains a static site, a job and a database, by pull
+requests in its repository, before each piece is checked live.
 
 ### 2.D Use
 

@@ -214,8 +214,10 @@ var (
 )
 
 // publish is the file that publishes one environment when a pull request
-// is merged: one job per service, each calling the common piece at the
-// exact point, with where the version goes. It holds no secret: the names
+// is merged: one job per service and per static site (a static site is a
+// small service, decision 57), each calling the common piece at the exact
+// point, with where the version goes. A job of the project gets its entry
+// when Commit reaches the piece that knows how to publish one. It holds no secret: the names
 // in it let nobody in (docs/automation.md).
 func publish(d described, p Place, region, main, commit string) []byte {
 	var b strings.Builder
@@ -224,11 +226,15 @@ func publish(d described, p Place, region, main, commit string) []byte {
 		"name: Publish " + p.Environment + "\n\non:\n  push:\n    branches: [" + strconv.Quote(main) + "]\n\n" +
 		"permissions:\n  contents: read\n  id-token: write\n\njobs:\n")
 	for _, c := range d.Components {
-		if c.Kind != "service" {
+		if c.Kind != "service" && c.Kind != "static" {
 			continue
 		}
+		kind := ""
+		if c.Kind == "static" {
+			kind = "\n      kind: static"
+		}
 		b.WriteString("  " + c.Name + ":\n    uses: " + Pieces + "/.github/workflows/project-publish.yml@" + commit +
-			"\n    with:\n      path: " + strconv.Quote(c.Path) +
+			"\n    with:\n      path: " + strconv.Quote(c.Path) + kind +
 			"\n      service: " + d.Name + "-" + c.Name +
 			"\n      box: " + p.Box +
 			"\n      region: " + region +
@@ -312,7 +318,8 @@ func first(d described, c component) []File {
 //
 // The file that publishes an environment is the console's too, like the
 // tests. It exists for an environment that always takes the newest
-// version, is in the cloud (places) and has a service; main is the line
+// version, is in the cloud (places) and has a service or a static site;
+// main is the line
 // versions are published from.
 func Lay(projectFile []byte, tree map[string]string, testsNow []byte, main string, places []Place) (Laid, error) {
 	d, err := read(projectFile)
@@ -362,7 +369,7 @@ func Lay(projectFile []byte, tree map[string]string, testsNow []byte, main strin
 	}
 	services := false
 	for _, c := range d.Components {
-		services = services || c.Kind == "service"
+		services = services || c.Kind == "service" || c.Kind == "static"
 	}
 	for _, e := range d.Environments {
 		if e.Versions.Source != "latest" || !services || !lineName.MatchString(main) {

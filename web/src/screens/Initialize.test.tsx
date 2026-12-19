@@ -83,10 +83,11 @@ function open(more: Answers = {}, environment = "dev", search = "") {
   return { calls, leave };
 }
 const start = () => screen.getByRole("button", { name: en["automation.start"] }) as HTMLButtonElement;
-// What the file says of dev, as the task takes it: only the services, sorted.
+// What the file says of dev, as the task takes it: the services, the static
+// sites and the jobs, each sorted.
 const wanted = JSON.stringify({
   kind: "initialize environment",
-  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"] },
+  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"], sites: ["help"], jobs: ["cleanup"] },
 });
 
 test("the page is asked for under the environment", () => {
@@ -130,8 +131,8 @@ test("an environment already in the cloud is completed in the same box", async (
   const asked = calls.find((c) => c.url === "/api/tasks/plan");
   expect(JSON.parse(asked?.body ?? "{}").input.suffix).toBe("b5e3");
   // Closed and under the console's domain: the address goes with it, with
-  // the services it leads to and no other component.
-  expect(JSON.parse(asked?.body ?? "{}").input.door).toEqual({ web: "main", api: "path" });
+  // the services and the static site it leads to, and never a job.
+  expect(JSON.parse(asked?.body ?? "{}").input.door).toEqual({ web: "main", api: "path", help: "path" });
   expect(start().disabled).toBe(false);
 });
 
