@@ -602,6 +602,27 @@ Seen live when the test of step 2.1 was cleaned: removing the one test user
 left the user list empty, although the page above says the record stays as
 inactive.
 
+
+Read again on 19 December 2026, before part D of step 2.7 was built:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Uploading a Worker | Multipart form with a JSON `metadata` part: `main_module`, `compatibility_date`, `bindings` (`{"type": "plain_text", "name", "text"}`) and `tags`; a module part is `application/javascript+module`. Accepted with "Workers Scripts Write". The page marks this call as deprecated in favour of a newer upload interface, and still documents it | [Scripts](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/), [Upload metadata](https://developers.cloudflare.com/workers/configuration/multipart-upload-metadata/) |
+| Attaching an address to a Worker | `PUT /accounts/{account}/workers/domains` with `hostname`, `service`, `zone_id`. Accepted with "Workers Scripts Write"; no permission of the zone is named. "Cloudflare will create DNS records and issue necessary certificates on your behalf"; an address held by another Worker answers 409 unless `override_existing_origin` is sent | [Domains](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/), [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
+| Detaching it | Accepted with "Workers Scripts Write". "the associated Advanced Certificate is not automatically deleted"; what happens to the DNS record is still not stated | same |
+| Access application by program | `POST /accounts/{account}/access/apps` with `type: "self_hosted"`, `name`, `destinations` (`{"type": "public", "uri"}`), `session_duration` (default `24h`), `policies` (`{"id", "precedence"}`), `tags`; the answer carries `id` and `aud`. The guide asks for "Access: Apps and Policies Write". The call that makes a policy inside one application is deprecated: a reusable policy is made first and named by its id | [Applications](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/), [Self-hosted application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) |
+| A rule for one e-mail | `{"email": {"email": "..."}}` in `include`, with `decision: "allow"` | same |
+| Tags of applications | `POST /accounts/{account}/access/tags` with `name`; accepted with "Access: Apps and Policies Write" | [Tags](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/tags/methods/create/) |
+| Changing a token | The permissions of a token are edited at the vendor without changing its value | Stated from memory; to see when a permission is added |
+
+So the second token starts with two permissions of the account, "Workers
+Scripts Write" and "Access: Apps and Policies Write", plus the reading of the
+Zero Trust organization (for the team's sign-in domain, which Google trusts).
+"Access: Users Write" waits for the guest lists of step 2.9. Not stated by any
+page, to see at the first free creation: whether attaching an address needs a
+permission of the zone after all; the limits of the tags of a Worker; whether
+an application takes a tag that was not made first.
+
 ### Google Cloud: what carries a label and what does not
 
 | Fact | Value | Source |
