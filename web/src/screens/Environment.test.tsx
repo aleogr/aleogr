@@ -5,7 +5,7 @@ import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API } from "./Costs";
 import { Environment, environmentAsked } from "./Environment";
-import { CLOUD_API, PROJECTS_API } from "./Overview";
+import { CLOUD_API, DOORS_API, PROJECTS_API } from "./Overview";
 import { counted, summarized, type Resource } from "./readings";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -159,7 +159,8 @@ test("each resource shows its own status, with the vendor's word beside it", asy
   );
   expect(rowOf("loja-api-migrate").getAllByRole("cell")[1].querySelector(".sign-fine")).toBeTruthy();
   // The database is of the whole environment, and it is stopped: a hollow circle.
-  const database = part(en["environment.whole"]).getAllByRole("row")[1];
+  // (The first row of the whole environment is its address.)
+  const database = part(en["environment.whole"]).getAllByRole("row")[2];
   // The name of a resource leads to its own screen, under this environment.
   expect(within(database).getByRole("link", { name: "loja-uat" }).getAttribute("href")).toBe(
     "/console/projects/loja/uat/resource?box=aleogr-uat-loja-c2d3&id=loja-uat",
@@ -342,4 +343,62 @@ test("a component lists its variables and secrets by name, never a value", async
   expect(cells("DB_PASSWORD")).toEqual([en["resource.kind.secret"], en["resource.neverShown"], "loja-api"]);
   // A component with neither has no such table.
   expect(screen.queryByRole("group", { name: text("environment.variables.of", { name: "cleanup" }) })).toBeNull();
+});
+
+const theDoor = { address: "loja-uat.aleogr.dev", name: "aleogr-uat-loja", project: "loja", environment: "uat", closed: true };
+
+test("the address is a link once its door stands, and a row of the whole environment says it is closed", async () => {
+  service({ ...everything, [DOORS_API]: { body: { doors: [theDoor] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const inHeader = screen.getByText(en["overview.column.address"], { selector: "dt" }).nextElementSibling!.querySelector("a")!;
+  expect(inHeader.getAttribute("href")).toBe("https://loja-uat.aleogr.dev");
+  const row = part(en["environment.whole"]).getAllByRole("row")[1];
+  expect(within(row).getByRole("link", { name: "loja-uat.aleogr.dev" }).getAttribute("href")).toBe("https://loja-uat.aleogr.dev");
+  const cells = within(row).getAllByRole("cell");
+  expect(cells[0].textContent).toContain(en["environment.address.vendorKind"]);
+  expect(cells[1].textContent).toBe(en["status.fine"]);
+  expect(cells[1].querySelector(".sign-fine")).toBeTruthy();
+  expect(cells[2].textContent).toContain(text("environment.address.door", { name: "aleogr-uat-loja" }));
+  expect(cells[2].textContent).toContain(en["environment.address.closed"]);
+  expect(screen.queryByText(text("environment.attention.open", { address: "loja-uat.aleogr.dev" }))).toBeNull();
+});
+
+test("an address that is not made yet says so, and is no link", async () => {
+  // A door of another environment is not this one's.
+  service({ ...everything, [DOORS_API]: { body: { doors: [{ ...theDoor, environment: "dev", address: "loja-dev.aleogr.dev" }] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(value(en["overview.column.address"])).toBe("loja-uat.aleogr.dev");
+  expect(screen.queryByRole("link", { name: "loja-uat.aleogr.dev" })).toBeNull();
+  const cells = within(part(en["environment.whole"]).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[1].textContent).toBe(en["status.absent"]);
+  expect(cells[2].textContent).toBe(en["environment.address.absent"]);
+});
+
+test("a door without a guest list, in an environment the file closes, asks for attention", async () => {
+  service({ ...everything, [DOORS_API]: { body: { doors: [{ ...theDoor, closed: false }] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(part(en["overview.attention"]).getByText(text("environment.attention.open", { address: "loja-uat.aleogr.dev" }))).toBeTruthy();
+  const cells = within(part(en["environment.whole"]).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[1].querySelector(".sign-attention")).toBeTruthy();
+  expect(cells[2].textContent).toContain(en["environment.address.open"]);
+});
+
+test("when the doors were not read, the address stays as the file tells it and the row says why", async () => {
+  service({ ...everything, [DOORS_API]: { status: 409, body: { error: "not connected" } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(screen.queryByRole("link", { name: "loja-uat.aleogr.dev" })).toBeNull();
+  const cells = within(part(en["environment.whole"]).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[1].textContent).toBe(en["status.unknown"]);
+  expect(cells[2].textContent).toContain(en["environment.address.unread"]);
+});
+
+test("an own domain has no door of the console: no row for it", async () => {
+  service({ ...everything, [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [{ ...uat, name: "prd" }] }] } }, [DOORS_API]: { body: { doors: [] } } });
+  open("prd");
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(part(en["environment.whole"]).getAllByRole("row")).toHaveLength(2);
 });

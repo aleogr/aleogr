@@ -525,3 +525,69 @@ func plain(s string) string {
 	}
 	return s
 }
+
+// Standing is a door of the console as it stands at the vendor: the address
+// it answers at, and whose it is.
+type Standing struct {
+	Address     string `json:"address"`
+	Name        string `json:"name"`
+	Project     string `json:"project"`
+	Environment string `json:"environment"`
+	// Closed: a guest list stands in front of the address.
+	Closed bool `json:"closed"`
+}
+
+// Doors reads the doors of the console: the addresses under the domain held
+// by a Worker that has the name of a door and the mark of the console. A
+// Worker with the name and without the mark was made outside: it is no door
+// of the console. It only reads.
+func (c *Cloudflare) Doors(ctx context.Context) ([]Standing, error) {
+	account, domain, err := c.place(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var scripts []struct {
+		ID   string   `json:"id"`
+		Tags []string `json:"tags"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/scripts", nil, &scripts); err != nil {
+		return nil, err
+	}
+	marked := map[string]bool{}
+	for _, s := range scripts {
+		if doorName.MatchString(s.ID) && slices.Contains(s.Tags, Tag) {
+			marked[s.ID] = true
+		}
+	}
+	if len(marked) == 0 {
+		return []Standing{}, nil
+	}
+	var at []struct {
+		Hostname string `json:"hostname"`
+		Service  string `json:"service"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?zone_id="+c.cfg.ZoneID, nil, &at); err != nil {
+		return nil, err
+	}
+	apps, err := c.applications(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	doors := []Standing{}
+	for _, a := range at {
+		if !marked[a.Service] || !under(a.Hostname, domain) {
+			continue
+		}
+		// aleogr-<environment>-<project>: neither has a hyphen.
+		parts := strings.Split(a.Service, "-")
+		d := Standing{Address: a.Hostname, Name: a.Service, Environment: parts[1], Project: parts[2]}
+		for _, app := range apps {
+			if app.covers(a.Hostname) {
+				d.Closed = true
+			}
+		}
+		doors = append(doors, d)
+	}
+	slices.SortFunc(doors, func(a, b Standing) int { return strings.Compare(a.Address, b.Address) })
+	return doors, nil
+}

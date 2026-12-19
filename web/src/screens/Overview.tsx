@@ -9,6 +9,15 @@ import "./overview.css";
 
 export const PROJECTS_API = "/api/projects";
 export const CLOUD_API = "/api/cloud";
+// The doors of the console: the addresses of the environments as they
+// stand at the vendor.
+export const DOORS_API = "/api/doors";
+export type Door = { address: string; name: string; project: string; environment: string; closed: boolean };
+export type DoorsAnswer = { doors?: Door[] };
+// The door of an environment, when it stands at the address the file tells.
+export function doorOf(doors: Door[], project: string, environment: string, address: string | null): Door | undefined {
+  return doors.find((d) => d.project === project && d.environment === environment && d.address.toLowerCase() === (address ?? "").toLowerCase());
+}
 const PLATFORM_PATH = "/console/platform";
 const NOT_MANAGED_PATH = "/console/not-managed";
 // Where the addresses of the environments live (docs/naming.md).
@@ -208,6 +217,9 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
   const costs = useRead<CostsAnswer>(COSTS_API, turn);
+  // The doors are one more thing to know: not read, the address is plain text.
+  const doorsRead = useRead<DoorsAnswer>(DOORS_API, turn);
+  const doors = doorsRead.state === "read" ? (doorsRead.answer.doors ?? []) : [];
 
   const vendor = (name: string) => t(`connections.vendor.${name}` as TextKey);
   const written = (amounts: Money[] | undefined, total: Money[]) => {
@@ -413,7 +425,15 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
                   <dl>
                     <div className="overview-address">
                       <dt>{t("overview.column.address")}</dt>
-                      <dd>{r.address ?? t("overview.unknown")}</dd>
+                      <dd>
+                        {doorOf(doors, b.name, r.name, r.address) ? (
+                          <a href={`https://${r.address}`} target="_blank" rel="noreferrer">
+                            {r.address}
+                          </a>
+                        ) : (
+                          (r.address ?? t("overview.unknown"))
+                        )}
+                      </dd>
                     </div>
                     <div>
                       <dt>{t("overview.column.version")}</dt>

@@ -497,6 +497,12 @@ Rules:
 
 - Each resource shows its own status and leads to the Resource screen, where
   every property is.
+- The address under the console's domain is the first row of "Whole
+  environment": its name opens it, the details name its door and say whether
+  a guest list stands in front of it. Not made yet, it is "Absent" and says
+  that "Initialize again" makes it. A door without a guest list, in an
+  environment the project file closes, needs attention. In the header, and on
+  the card of the Overview, the address is a link only once its door stands.
 - A variable shows its name and value. A secret shows its name and the mark
   "Secret"; its value never shows (decision 43).
 - A job shows the result and time of its last run and the time of the next.
@@ -721,6 +727,11 @@ Rules:
 - Each record leads to the Resource screen.
 - A record that is not managed shows "No" in the Managed column and is never
   touched.
+- The record of the address of an environment is made by the vendor together
+  with the door. It shows as managed, with its project and its environment,
+  because the door it leads to is of the console. When the doors could not be
+  read, a line above the table says that such a record may show as not
+  managed.
 - Narrow windows and phones (agreed with the operator on 16 December 2026):
   the tables stay tables and never scroll sideways. A row keeps the name, the
   type and "managed" side by side; the content (or where it points) goes to a

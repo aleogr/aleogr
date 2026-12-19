@@ -4,7 +4,7 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, COSTS_PATH, type CostsAnswer } from "./Costs";
-import { CLOUD_API, Overview, PROJECTS_API, environmentPath, joined, type CloudAnswer, type ProjectsAnswer } from "./Overview";
+import { CLOUD_API, DOORS_API, Overview, PROJECTS_API, environmentPath, joined, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -381,4 +381,16 @@ test("the name of a project leads to its screen", async () => {
   open();
   const loja = await projectBlock("Loja do Bairro");
   expect(loja.getByRole("link", { name: "Loja do Bairro" }).getAttribute("href")).toBe("/console/projects/loja");
+});
+
+test("the address of an environment is a link once its door stands in the cloud", async () => {
+  const doors = { doors: [{ address: "loja-dev.aleogr.dev", name: "aleogr-dev-loja", project: "loja", environment: "dev", closed: true }] };
+  service({ ...everything, [DOORS_API]: { body: doors } });
+  open();
+  const link = await screen.findByRole("link", { name: "loja-dev.aleogr.dev" });
+  expect(link.getAttribute("href")).toBe("https://loja-dev.aleogr.dev");
+  // uat has no door yet, and the test project of the same environment name is another project: plain text.
+  expect(screen.queryByRole("link", { name: "loja-uat.aleogr.dev" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "ensaio-dev.aleogr.dev" })).toBeNull();
+  expect(screen.getByText("loja-uat.aleogr.dev")).toBeTruthy();
 });

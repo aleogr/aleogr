@@ -212,8 +212,9 @@ environment under the console's domain, and puts on its guest list the first
 guest the operator names on the page, or nobody. Checked live on the test
 project on 19 December 2026: the guest signed in with a code and saw the
 page, and from outside the address refused (see `docs/facts.md`). The screens
-come next: the Environment screen showing the address, and the Domain screen
-showing its record as made by the console.
+are built and wait to be seen live: the Environment screen and the Overview
+show the address as a link once its door stands, and the Domain screen shows
+its record as managed by the console.
 
 ### 2.D Use
 

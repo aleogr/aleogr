@@ -501,7 +501,11 @@ Representative built first: `cloudflare`.
   tag `aleogrmanaged` (tags of an application take only letters and digits,
   up to 35), and both are named after the environment, `aleogr-<environment>-<project>`:
   the name says the owner. One of that name without the tag was made outside
-  and is never touched.
+  and is never touched. The DNS record of the address is made by the vendor
+  and carries no mark of its own: the console shows it as managed when it is
+  the address of a Worker with the name and the tag, and takes the project
+  and the environment from that name. The list of Workers returns their tags
+  (the vendor's API reference, read on 19 December 2026).
 - **Limits (`cloudflare`, free plans)**: 50 guests in all, 100 Workers, 100
   custom domains per domain, 500 applications and 500 policies.
 - **Access (`cloudflare`)**: a token made by the operator, kept in the secret
