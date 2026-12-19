@@ -22,7 +22,7 @@ const Pieces = "aleogr/aleogr"
 // points to. A commit cannot name itself, so a change to a piece reaches
 // the projects in two moves: the piece is merged, then this line is moved
 // to that point, in a pull request of its own.
-const Commit = "c982dfd099ff1af28f081cd4909cd3db6a02e5c8"
+const Commit = "56cda1cd69bf3f3b2e2c2dad45a3f2fac5f0b8f7"
 
 // Where the two files the console keeps are.
 const (
@@ -214,10 +214,10 @@ var (
 )
 
 // publish is the file that publishes one environment when a pull request
-// is merged: one job per service and per static site (a static site is a
-// small service, decision 57), each calling the common piece at the exact
-// point, with where the version goes. A job of the project gets its entry
-// when Commit reaches the piece that knows how to publish one. It holds no secret: the names
+// is merged: one entry per service, per static site (a small service,
+// decision 57) and per job, each calling the common piece at the exact
+// point, with where the version goes. A job gets the version and is not
+// started. It holds no secret: the names
 // in it let nobody in (docs/automation.md).
 func publish(d described, p Place, region, main, commit string) []byte {
 	var b strings.Builder
@@ -226,16 +226,19 @@ func publish(d described, p Place, region, main, commit string) []byte {
 		"name: Publish " + p.Environment + "\n\non:\n  push:\n    branches: [" + strconv.Quote(main) + "]\n\n" +
 		"permissions:\n  contents: read\n  id-token: write\n\njobs:\n")
 	for _, c := range d.Components {
-		if c.Kind != "service" && c.Kind != "static" {
-			continue
-		}
-		kind := ""
-		if c.Kind == "static" {
+		kind, target := "", "service"
+		switch c.Kind {
+		case "service":
+		case "static":
 			kind = "\n      kind: static"
+		case "job":
+			target = "job"
+		default:
+			continue
 		}
 		b.WriteString("  " + c.Name + ":\n    uses: " + Pieces + "/.github/workflows/project-publish.yml@" + commit +
 			"\n    with:\n      path: " + strconv.Quote(c.Path) + kind +
-			"\n      service: " + d.Name + "-" + c.Name +
+			"\n      " + target + ": " + d.Name + "-" + c.Name +
 			"\n      box: " + p.Box +
 			"\n      region: " + region +
 			"\n      registry: " + d.Name +
@@ -318,7 +321,7 @@ func first(d described, c component) []File {
 //
 // The file that publishes an environment is the console's too, like the
 // tests. It exists for an environment that always takes the newest
-// version, is in the cloud (places) and has a service or a static site;
+// version, is in the cloud (places) and has a service, a static site or a job;
 // main is the line
 // versions are published from.
 func Lay(projectFile []byte, tree map[string]string, testsNow []byte, main string, places []Place) (Laid, error) {
@@ -369,7 +372,7 @@ func Lay(projectFile []byte, tree map[string]string, testsNow []byte, main strin
 	}
 	services := false
 	for _, c := range d.Components {
-		services = services || c.Kind == "service" || c.Kind == "static"
+		services = services || c.Kind == "service" || c.Kind == "static" || c.Kind == "job"
 	}
 	for _, e := range d.Environments {
 		if e.Versions.Source != "latest" || !services || !lineName.MatchString(main) {

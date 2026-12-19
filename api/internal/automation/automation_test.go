@@ -167,7 +167,7 @@ func TestAnEnvironmentThatTakesTheNewestAndIsInTheCloudGetsTheFileThatPublishes(
 			file = string(f.Content)
 		}
 	}
-	// One job per service and per static site, none for the job yet; the promoted environment has no file.
+	// One entry per service, per job and per static site; the promoted environment has no file.
 	want := `# Written by the console. Do not edit: the console writes this file again,
 # by a pull request, when the services or the common pieces change.
 name: Publish dev
@@ -197,6 +197,17 @@ jobs:
     with:
       path: "web"
       service: padaria-web
+      box: aleogr-dev-padaria-a4d2
+      region: us-central1
+      registry: padaria
+      provider: projects/700001/locations/global/workloadIdentityPools/github/providers/repository
+      account: aleogr-publisher@aleogr-dev-padaria-a4d2.iam.gserviceaccount.com
+
+  fechamento:
+    uses: aleogr/aleogr/.github/workflows/project-publish.yml@` + Commit + `
+    with:
+      path: "fechamento"
+      job: padaria-fechamento
       box: aleogr-dev-padaria-a4d2
       region: us-central1
       registry: padaria
