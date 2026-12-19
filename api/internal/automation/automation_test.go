@@ -147,7 +147,8 @@ func TestWhatHasNoPieceIsSaid(t *testing.T) {
 const padaria = `{"name":"padaria","displayName":"Padaria","repo":{"owner":"example-org","name":"padaria"},"components":[
  {"name":"api","kind":"service","path":"api","stack":"go","version":"1.24"},
  {"name":"web","kind":"service","path":"web","stack":"go","version":"1.24"},
- {"name":"fechamento","kind":"job","path":"fechamento","stack":"go","version":"1.24"}],
+ {"name":"fechamento","kind":"job","path":"fechamento","stack":"go","version":"1.24"},
+ {"name":"ajuda","kind":"static","path":"ajuda"}],
  "environments":[{"name":"dev","region":"us-central1","versions":{"source":"latest"}},
   {"name":"uat","region":"us-central1","versions":{"source":"promoted","from":"dev","confirm":false}}]}`
 
@@ -166,7 +167,7 @@ func TestAnEnvironmentThatTakesTheNewestAndIsInTheCloudGetsTheFileThatPublishes(
 			file = string(f.Content)
 		}
 	}
-	// One job per service, none for the job; the promoted environment has no file.
+	// One job per service and per static site, none for the job yet; the promoted environment has no file.
 	want := `# Written by the console. Do not edit: the console writes this file again,
 # by a pull request, when the services or the common pieces change.
 name: Publish dev
@@ -196,6 +197,18 @@ jobs:
     with:
       path: "web"
       service: padaria-web
+      box: aleogr-dev-padaria-a4d2
+      region: us-central1
+      registry: padaria
+      provider: projects/700001/locations/global/workloadIdentityPools/github/providers/repository
+      account: aleogr-publisher@aleogr-dev-padaria-a4d2.iam.gserviceaccount.com
+
+  ajuda:
+    uses: aleogr/aleogr/.github/workflows/project-publish.yml@` + Commit + `
+    with:
+      path: "ajuda"
+      kind: static
+      service: padaria-ajuda
       box: aleogr-dev-padaria-a4d2
       region: us-central1
       registry: padaria

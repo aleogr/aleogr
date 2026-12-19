@@ -1,9 +1,11 @@
 name: Publish a project component
 
 # Called by the repository of a project when a pull request is merged, once
-# per service of an environment that always takes the newest version
-# (decision 64, docs/automation.md). It tests the component, builds its
-# image, keeps it in the registry of the environment and puts it to run.
+# per service, static site or job of an environment that always takes the
+# newest version (decision 64, docs/automation.md). It tests the component,
+# builds its image, keeps it in the registry of the environment and puts it
+# to run. A job gets the new version and is not started: it runs when its
+# schedule or someone asks.
 #
 # It holds no secret and no key: the job proves who it is with a token
 # signed by GitHub, which the box of the environment accepts only from that
@@ -24,9 +26,15 @@ on:
         type: string
         default: go
       service:
-        description: The name of the service in the cloud.
-        required: true
+        description: The name of the service in the cloud. A static site is a service.
+        required: false
         type: string
+        default: ""
+      job:
+        description: The name of the job in the cloud, in place of a service.
+        required: false
+        type: string
+        default: ""
       box:
         description: The box of the environment.
         required: true
@@ -59,12 +67,13 @@ jobs:
     timeout-minutes: 20
     # One version at a time for each service; a newer one waits its turn.
     concurrency:
-      group: publish-${{ inputs.box }}-${{ inputs.service }}
+      group: publish-${{ inputs.box }}-${{ inputs.service }}${{ inputs.job }}
       cancel-in-progress: false
     env:
       DIR: ${{ inputs.path }}
       KIND: ${{ inputs.kind }}
       SERVICE: ${{ inputs.service }}
+      JOB: ${{ inputs.job }}
       BOX: ${{ inputs.box }}
       REGION: ${{ inputs.region }}
       REGISTRY: ${{ inputs.registry }}
@@ -78,14 +87,23 @@ jobs:
           case "$DIR" in ""|/*|*..*) no "The folder of a component is a path inside the repository." ;; esac
           test -f "$DIR/Dockerfile" || no "No Dockerfile in $DIR."
           case "$KIND" in go|static) ;; *) no "The kind is go or static." ;; esac
-          echo "$SERVICE" | grep -Eq '^[a-z][a-z0-9-]{1,47}[a-z0-9]$' || no "Not the name of a service."
+          case "$SERVICE,$JOB" in ,|?*,?*) no "One service or one job, not both." ;; esac
+          NAME="$SERVICE$JOB"
+          echo "$NAME" | grep -Eq '^[a-z][a-z0-9-]{1,47}[a-z0-9]$' || no "Not the name of a service or of a job."
           echo "$BOX" | grep -Eq '^aleogr-[a-z0-9-]{1,22}[a-z0-9]$' || no "Not a box of the console."
           echo "$REGION" | grep -Eq '^[a-z]+(-[a-z]+)+[0-9]$' || no "Not a region."
           echo "$REGISTRY" | grep -Eq '^[a-z][a-z0-9-]{0,62}$' || no "Not an image registry."
           echo "$PROVIDER" | grep -Eq '^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$' || no "Not a trust."
           test "$ACCOUNT" = "aleogr-publisher@$BOX.iam.gserviceaccount.com" || no "Not the account that publishes in this box."
-          echo "IMAGE=$REGION-docker.pkg.dev/$BOX/$REGISTRY/$SERVICE:$GITHUB_SHA" >> "$GITHUB_ENV"
-          echo "AT=https://run.googleapis.com/v2/projects/$BOX/locations/$REGION/services/$SERVICE" >> "$GITHUB_ENV"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          echo "IMAGE=$REGION-docker.pkg.dev/$BOX/$REGISTRY/$NAME:$GITHUB_SHA" >> "$GITHUB_ENV"
+          if test -n "$JOB"; then
+            echo "AT=https://run.googleapis.com/v2/projects/$BOX/locations/$REGION/jobs/$JOB" >> "$GITHUB_ENV"
+            echo "WHERE=.template.template.containers[0].image" >> "$GITHUB_ENV"
+          else
+            echo "AT=https://run.googleapis.com/v2/projects/$BOX/locations/$REGION/services/$SERVICE" >> "$GITHUB_ENV"
+            echo "WHERE=.template.containers[0].image" >> "$GITHUB_ENV"
+          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: inputs.kind == 'go'
         with:
@@ -123,13 +141,14 @@ jobs:
         env:
           TOKEN: ${{ steps.who.outputs.access_token }}
         run: |
-          # The service as it is, with the new image and nothing else changed.
+          # The service or the job as it is, with the new image and nothing else changed.
           curl -fsS -H "Authorization: Bearer $TOKEN" "$AT" > now.json
-          test "$(jq -r '.labels["aleogr-managed"]' now.json)" = "true" || { echo "::error::The service $SERVICE does not carry the mark of the console."; exit 1; }
+          test "$(jq -r '.labels["aleogr-managed"]' now.json)" = "true" || { echo "::error::$NAME does not carry the mark of the console."; exit 1; }
           jq --arg image "$IMAGE" 'del(.uid, .generation, .createTime, .updateTime, .deleteTime, .expireTime, .creator, .lastModifier,
               .urls, .uri, .observedGeneration, .terminalCondition, .conditions, .latestReadyRevision, .latestCreatedRevision,
-              .trafficStatuses, .reconciling, .satisfiesPzs, .threatDetectionEnabled, .template.revision)
-            | .template.containers[0].image = $image' now.json > next.json
+              .trafficStatuses, .reconciling, .satisfiesPzs, .threatDetectionEnabled, .template.revision,
+              .executionCount, .latestCreatedExecution)
+            | setpath(path('"$WHERE"'); $image)' now.json > next.json
           curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @next.json "$AT" > /dev/null
           for i in $(seq 1 60); do
             sleep 5
@@ -137,10 +156,12 @@ jobs:
             test "$(jq -r '.reconciling // false' now.json)" = "false" || continue
             case "$(jq -r '.terminalCondition.state' now.json)" in
               CONDITION_SUCCEEDED)
-                test "$(jq -r '.template.containers[0].image' now.json)" = "$IMAGE" && { echo "The version $GITHUB_SHA is running in $SERVICE."; exit 0; } ;;
+                test "$(jq -r "$WHERE" now.json)" = "$IMAGE" || continue
+                if test -n "$JOB"; then echo "The job $JOB holds the version $GITHUB_SHA. It was not started."; else echo "The version $GITHUB_SHA is running in $SERVICE."; fi
+                exit 0 ;;
               CONDITION_FAILED)
                 echo "::error::The version did not come up: $(jq -r '.terminalCondition.message' now.json)"; exit 1 ;;
             esac
           done
-          echo "::error::The service $SERVICE was still not ready after five minutes."
+          echo "::error::$NAME was still not ready after five minutes."
           exit 1

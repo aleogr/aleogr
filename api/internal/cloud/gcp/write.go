@@ -41,6 +41,9 @@ const (
 	// Placeholder is the vendor's own sample image: what a service runs
 	// until the project publishes its first version (docs/facts.md).
 	Placeholder = "us-docker.pkg.dev/cloudrun/container/hello"
+	// PlaceholderJob is the vendor's sample for a job: it writes a few
+	// lines and ends.
+	PlaceholderJob = "us-docker.pkg.dev/cloudrun/container/job"
 )
 
 // Place is where a box sits at the vendor and who pays for it.
@@ -690,6 +693,50 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 	return false, settling(justMade(err))
 }
 
+// EnsureJob creates the identity a job runs as, then the job. It is not
+// started: a job runs when its schedule or someone asks. One that is there
+// with the mark is left as it is, whatever version it runs.
+func (g *GCP) EnsureJob(ctx context.Context, access family.Access, p Program) (bool, error) {
+	mark := cloud.Mark(p.Labels)
+	email := p.Name + "@" + p.Box + ".iam.gserviceaccount.com"
+	accounts := g.at(hostIAM) + "/v1/projects/" + url.PathEscape(p.Box) + "/serviceAccounts"
+	there, err := g.described(ctx, access.Token, accounts+"/"+url.PathEscape(email), mark, "the account "+email)
+	if err != nil {
+		return false, settling(err)
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, accounts, map[string]any{"accountId": p.Name,
+			"serviceAccount": map[string]any{"displayName": "Runs the job " + p.Name, "description": mark}}, nil)
+		return false, settling(waiting(err))
+	}
+	all := g.at(hostRun) + "/v2/projects/" + url.PathEscape(p.Box) + "/locations/" + url.PathEscape(p.Region) + "/jobs"
+	var said struct {
+		Labels      map[string]string `json:"labels"`
+		Reconciling bool              `json:"reconciling"`
+		Terminal    condition         `json:"terminalCondition"`
+	}
+	_, err = g.get(ctx, access.Token, all+"/"+url.PathEscape(p.Name), &said)
+	switch {
+	case err == nil && !cloud.Managed(said.Labels):
+		return false, madeOutside("the job " + p.Name)
+	case err == nil && said.Reconciling:
+		return false, nil
+	case err == nil && said.Terminal.State == "CONDITION_FAILED":
+		return false, &family.Error{Kind: family.Refused, Detail: "the job " + p.Name + " could not be made ready: " + said.Terminal.Message}
+	case err == nil:
+		return said.Terminal.State == "CONDITION_SUCCEEDED", nil
+	case !missing(err):
+		return false, settling(err)
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?jobId="+url.QueryEscape(p.Name), map[string]any{
+		"labels": p.Labels,
+		// One try: a job that fails says so, and is not run again by itself.
+		"template": map[string]any{"labels": p.Labels, "template": map[string]any{"maxRetries": 0, "serviceAccount": email,
+			"containers": []any{map[string]any{"image": p.Image}}}},
+	}, nil)
+	return false, settling(justMade(err))
+}
+
 // Trust lets the workflows of one repository in, with no stored key: the
 // vendor of the repository signs who the workflow is, and this box accepts
 // that signature only under Condition (decision 64, docs/facts.md).
@@ -786,6 +833,7 @@ type Publisher struct {
 	Member    string // who may act as it: those the trust lets in
 	Registry  string
 	Services  []string // each runs as an account of its own name
+	Jobs      []string // the same
 	Mark      string
 }
 
@@ -814,6 +862,11 @@ func (g *GCP) EnsurePublisher(ctx context.Context, access family.Access, p Publi
 		grants = append(grants,
 			struct{ read, on, role, member string }{http.MethodGet, g.at(hostRun) + "/v2/" + place + "/services/" + url.PathEscape(s), "roles/run.developer", self},
 			struct{ read, on, role, member string }{http.MethodPost, accounts + "/" + url.PathEscape(s+"@"+p.Box+".iam.gserviceaccount.com"), "roles/iam.serviceAccountUser", self})
+	}
+	for _, j := range p.Jobs {
+		grants = append(grants,
+			struct{ read, on, role, member string }{http.MethodGet, g.at(hostRun) + "/v2/" + place + "/jobs/" + url.PathEscape(j), "roles/run.developer", self},
+			struct{ read, on, role, member string }{http.MethodPost, accounts + "/" + url.PathEscape(j+"@"+p.Box+".iam.gserviceaccount.com"), "roles/iam.serviceAccountUser", self})
 	}
 	for _, grant := range grants {
 		if err := g.grant(ctx, access.Token, grant.read, grant.on, grant.role, grant.member); err != nil {

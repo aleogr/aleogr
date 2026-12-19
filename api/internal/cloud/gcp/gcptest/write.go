@@ -27,7 +27,7 @@ var one = []*regexp.Regexp{
 	regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs/[^/]+$`),
 	regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b/[^/]+$`),
 	regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories/[^/]+$`),
-	regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/services/[^/]+$`),
+	regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/(services|jobs)/[^/]+$`),
 }
 
 func isOne(path string) bool {
@@ -76,6 +76,7 @@ var lists = []struct {
 	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
 	{regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories$`), "repositories"},
 	{regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/services$`), "services"},
+	{regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
 }
 
 // listed answers a list out of what was made. It says whether it answered.
@@ -232,11 +233,11 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		body["name"], body["state"] = "folders/"+id, "ACTIVE"
 		make(path+"/"+id, body)
 	case strings.HasSuffix(path, "/repositories") && strings.HasPrefix(path, "/artifactregistry."),
-		strings.HasSuffix(path, "/services") && strings.HasPrefix(path, "/run."):
-		id := r.URL.Query().Get("repositoryId") + r.URL.Query().Get("serviceId")
+		(strings.HasSuffix(path, "/services") || strings.HasSuffix(path, "/jobs")) && strings.HasPrefix(path, "/run."):
+		id := r.URL.Query().Get("repositoryId") + r.URL.Query().Get("serviceId") + r.URL.Query().Get("jobId")
 		body["name"] = strings.SplitN(path, "/", 4)[3] + "/" + id
 		body["terminalCondition"] = map[string]any{"state": "CONDITION_SUCCEEDED"}
-		if strings.HasPrefix(path, "/run.") {
+		if strings.HasPrefix(path, "/run.") && strings.HasSuffix(path, "/services") {
 			body["uri"] = "https://" + id + "-700000.example.run.app"
 		}
 		make(path+"/"+id, body)

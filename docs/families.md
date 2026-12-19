@@ -378,6 +378,10 @@ there, which is why they are a declared ability.
   place of its own for one, so its representative makes a small service that
   only hands out the files, and answers "service" with the vendor's kind
   beside it; the console knows it is a site from the project file.
+- **A job is made and not started.** It runs when its schedule or someone
+  asks, is tried once, and a failure is said, not hidden by another try. It
+  holds the vendor's sample until the project publishes its first version;
+  publishing changes the version and starts nothing.
 - **Closed is the default.** A service is born closed and is opened only when
   the project file says the component or the environment is open.
 - **Never kept awake.** A service is created with no instance kept running

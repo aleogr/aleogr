@@ -20,7 +20,7 @@ const (
 	padariaPublisher = "aleogr-publisher@" + padariaBox + ".iam.gserviceaccount.com"
 	padariaRun       = "/run.googleapis.com/v2/projects/" + padariaBox + "/locations/us-central1/services/"
 	initializeBody   = `{"kind":"initialize environment","input":{"owner":"operator","name":"padaria","project":"padaria",` +
-		`"environment":"dev","region":"us-central1","suffix":"a4d2","services":["web","api","worker"]}}`
+		`"environment":"dev","region":"us-central1","suffix":"a4d2","services":["web","api","worker"],"sites":["help"],"jobs":["cleanup"]}}`
 )
 
 // initializer is a console with the project padaria in its repository and
@@ -50,9 +50,18 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 	if plan.Name != "Initialize" || plan.Project != "padaria" || plan.Environment != "dev" || plan.Cost != "No cost" {
 		t.Fatalf("plan = %+v", plan)
 	}
-	// The folder, the box, the registry and one line per service, sorted.
-	if len(plan.Before) != 8 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 12 {
+	// The folder, the box, the registry and one line per service, sorted;
+	// then the static site and the job.
+	if len(plan.Before) != 10 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 14 {
 		t.Fatalf("plan = %+v", plan)
+	}
+	if !strings.HasPrefix(plan.Before[6].What, "Static site padaria-help: a small service") ||
+		!strings.HasPrefix(plan.Before[7].What, "Job padaria-cleanup: a program that runs, ends and stops. It is made and not started") ||
+		!strings.Contains(plan.Before[7].What, "does not start by itself yet") || !strings.HasSuffix(plan.Before[9].What, "these services and jobs") {
+		t.Errorf("the site, the job and the publisher: %+v", plan.Before[6:])
+	}
+	if !slices.Contains(plan.Steps, "Create the static site padaria-help, closed") || !slices.Contains(plan.Steps, "Create the job padaria-cleanup, not started") {
+		t.Errorf("steps = %v", plan.Steps)
 	}
 	for _, line := range plan.Before {
 		if line.Cost != "" {
@@ -67,6 +76,9 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 		strings.Replace(initializeBody, `"dev"`, `"dev-2"`, 1),
 		strings.Replace(initializeBody, `"us-central1"`, `"us central"`, 1),
 		strings.Replace(initializeBody, `"worker"`, `"api"`, 1),
+		// A name is of one program alone.
+		strings.Replace(initializeBody, `"help"`, `"web"`, 1),
+		strings.Replace(initializeBody, `"cleanup"`, `"help"`, 1),
 	} {
 		if code, body := h.send("POST", TasksPath+"/plan", bad); code == 200 {
 			t.Errorf("accepted %s: %s", bad, body)
@@ -105,7 +117,28 @@ func TestAnEnvironmentIsInitializedAndReadBack(t *testing.T) {
 	if h.cloud.Made("/artifactregistry.googleapis.com/v1/projects/" + padariaBox + "/locations/us-central1/repositories/padaria")["format"] != "DOCKER" {
 		t.Fatal("the image registry was not made")
 	}
-	for _, name := range []string{"web", "api", "worker"} {
+	// The job: made with the vendor's sample, under its own identity, tried
+	// once, and never started. The publisher may change its version.
+	jobAt := strings.Replace(padariaRun, "/services/", "/jobs/", 1) + "padaria-cleanup"
+	job := h.cloud.Made(jobAt)
+	if job == nil {
+		t.Fatal("the job was not made")
+	}
+	inner := job["template"].(map[string]any)["template"].(map[string]any)
+	if inner["containers"].([]any)[0].(map[string]any)["image"] != gcp.PlaceholderJob || inner["maxRetries"] != float64(0) ||
+		inner["serviceAccount"] != "padaria-cleanup@"+padariaBox+".iam.gserviceaccount.com" || job["labels"].(map[string]any)[cloud.LabelComponent] != "cleanup" {
+		t.Errorf("the job: %v", job)
+	}
+	if policy := said(t, h.cloud.Made(jobAt+":policy")); policy != `{"bindings":[{"members":["serviceAccount:`+padariaPublisher+`"],"role":"roles/run.developer"}],"etag":"e0"}` {
+		t.Errorf("who may change the job: %s", policy)
+	}
+	for _, w := range h.cloud.Writes {
+		if strings.HasSuffix(w, ":run") {
+			t.Errorf("the job was started: %s", w)
+		}
+	}
+	// A static site is a service like the others.
+	for _, name := range []string{"web", "api", "worker", "help"} {
 		service := h.cloud.Made(padariaRun + "padaria-" + name)
 		if service == nil {
 			t.Fatalf("the service %s was not made", name)
@@ -404,7 +437,7 @@ func TestAnInitializedEnvironmentGetsTheFileThatPublishesItProposed(t *testing.T
 
 // With the address: what the project file says of how each service is
 // reached at it.
-var initializeWithDoor = strings.Replace(initializeBody, `"services":`, `"door":{"web":"main","api":"path"},"services":`, 1)
+var initializeWithDoor = strings.Replace(initializeBody, `"services":`, `"door":{"web":"main","api":"path","help":"path"},"services":`, 1)
 
 const (
 	padariaDoor    = "aleogr-door@" + padariaBox + ".iam.gserviceaccount.com"
@@ -422,14 +455,14 @@ func TestThePlanOfInitializeShowsTheAddressWhenTheFileAsksForOne(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
 		t.Fatalf("plan: %d %s", code, body)
 	}
-	if len(plan.Before) != 12 || len(plan.Steps) != 16 || plan.Cost != "No cost" {
+	if len(plan.Before) != 14 || len(plan.Steps) != 18 || plan.Cost != "No cost" {
 		t.Fatalf("plan = %+v", plan)
 	}
-	if got := plan.Before[9]; got.Where != "Cloudflare" || !strings.Contains(got.What, "leads / to padaria-web, /api to padaria-api") {
+	if got := plan.Before[11]; got.Where != "Cloudflare" || !strings.Contains(got.What, "leads / to padaria-web, /api to padaria-api, /help to padaria-help") {
 		t.Errorf("the door: %+v", got)
 	}
-	if !strings.HasPrefix(plan.Before[8].What, "Address padaria-dev,") || !strings.Contains(plan.Before[11].What, "aleogr-door") {
-		t.Errorf("plan = %+v", plan.Before[8:])
+	if !strings.HasPrefix(plan.Before[10].What, "Address padaria-dev,") || !strings.Contains(plan.Before[13].What, "aleogr-door") {
+		t.Errorf("plan = %+v", plan.Before[10:])
 	}
 	if h.door.Wrote() != 0 || len(h.cloud.Writes) != 0 {
 		t.Fatal("laying the task out touched a vendor")
@@ -438,7 +471,9 @@ func TestThePlanOfInitializeShowsTheAddressWhenTheFileAsksForOne(t *testing.T) {
 		strings.Replace(initializeWithDoor, `"api":"path"`, `"api":"main"`, 1),
 		strings.Replace(initializeWithDoor, `"api":"path"`, `"api":"host"`, 1),
 		strings.Replace(initializeWithDoor, `"api":"path"`, `"shop":"path"`, 1),
-		strings.Replace(initializeWithDoor, `{"web":"main","api":"path"}`, `{}`, 1),
+		strings.Replace(initializeWithDoor, `{"web":"main","api":"path","help":"path"}`, `{}`, 1),
+		// A job has no address.
+		strings.Replace(initializeWithDoor, `"help":"path"`, `"cleanup":"path"`, 1),
 	} {
 		if code, body := h.send("POST", TasksPath+"/plan", bad); code == 200 {
 			t.Errorf("accepted %s: %s", bad, body)
@@ -472,7 +507,7 @@ func TestAnEnvironmentIsInitializedWithItsAddressClosed(t *testing.T) {
 		t.Errorf("who may act as the door: %s", policy)
 	}
 	// It may call the services the address leads to, and no other.
-	for name, called := range map[string]bool{"web": true, "api": true, "worker": false} {
+	for name, called := range map[string]bool{"web": true, "api": true, "help": true, "worker": false} {
 		policy := said(t, h.cloud.Made(padariaRun+"padaria-"+name+":policy"))
 		if strings.Contains(policy, `{"members":["serviceAccount:`+padariaDoor+`"],"role":"roles/run.invoker"}`) != called {
 			t.Errorf("the service %s: %s", name, policy)
@@ -492,7 +527,7 @@ func TestAnEnvironmentIsInitializedWithItsAddressClosed(t *testing.T) {
 		if script == nil || script.Subdomain || h.door.Domains[padariaAddress] != "aleogr-dev-padaria" {
 			t.Fatalf("the door: %+v, %v", script, h.door.Domains)
 		}
-		if script.Bindings["ROUTES"] != `{"`+padariaAddress+`":[{"path":"/","origin":"https://padaria-web-700000.example.run.app"},{"path":"/api","origin":"https://padaria-api-700000.example.run.app"}]}` {
+		if script.Bindings["ROUTES"] != `{"`+padariaAddress+`":[{"path":"/","origin":"https://padaria-web-700000.example.run.app"},{"path":"/api","origin":"https://padaria-api-700000.example.run.app"},{"path":"/help","origin":"https://padaria-help-700000.example.run.app"}]}` {
 			t.Errorf("where the door leads: %s", script.Bindings["ROUTES"])
 		}
 		if script.Bindings["PROVIDER"] != "//iam.googleapis.com/projects/700000/locations/global/workloadIdentityPools/door/providers/access" ||
