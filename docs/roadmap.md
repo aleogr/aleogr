@@ -189,13 +189,13 @@ each removal, or kept if the operator wants it.
 |---|---|---|---|
 | 2.6 | The wizard: create a project from scratch (repository, project file, components) | A test project is created by the wizard; its file passes the schema and shows on the Overview | Done |
 | 2.8 | The automation of a project: reusable workflows here, and the first files and the tests in the repository of each project (decision 61; composite actions and devcontainer features of our own wait until needed) | The repository the wizard created builds and tests itself on a pull request | Done |
-| 2.5 | The shared platform, created by the operator on its own screen (decisions 26 and 62): the box, the private network, the instance with no public address, its automatic shutdown, the backup bucket, the spending alert, and the buttons that turn the instance on and off; after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Doing |
+| 2.5 | The shared platform, created by the operator on its own screen (decisions 26 and 62): the box, the private network, the instance with no public address, its automatic shutdown, the backup bucket, the spending alert, and the buttons that turn the instance on and off; after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Done |
 | 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | Doing |
 
 Step 2.7 is built in five parts, approved by the operator on 18 December
 2026, each ending in a pull request and a live check on the test project.
-Started beside step 2.5, which waits only for the first automatic shutdown to
-be seen.
+Started beside step 2.5, which was done on 19 December 2026, when the first
+automatic shutdown was seen.
 
 | Part | What it brings | Expected cost |
 |---|---|---|

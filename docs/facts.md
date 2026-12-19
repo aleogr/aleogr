@@ -483,6 +483,11 @@ console, after seeing the cost, then stopped the instance and turned it on.
 | Turn on | 28 s for the task, 19 s of it the vendor's; an instance on a shared network stops and starts as any other |
 | Reading the networks of a box | Refused with the reading access: "Request had insufficient authentication scopes". `networks.list` accepts `compute.readonly`, `compute` and `cloud-platform`, not `cloud-platform.read-only` ([networks.list](https://docs.cloud.google.com/compute/docs/reference/rest/v1/networks/list)); the connection asks for `compute.readonly` since |
 
+The first automatic shutdown was seen on 19 December 2026: the instance, left
+on the day before, was found stopped after 22:00 of São Paulo, the schedule
+read "Last result: succeeded", and the screen showed the cost of the month so
+far.
+
 Not seen yet: the first bill (whether a private address is charged while the
 instance is stopped); what the vendor answers when a stopped instance is
 asked to stop again.
