@@ -1,0 +1,527 @@
+// Package cloudflare is the representative of the door family at
+// Cloudflare (docs/families.md): a Worker with the address as its custom
+// domain, and an Access application in front of it with the guest list.
+// It writes with the second token, the one the operator made for it and
+// keeps in the secret store; the account is read with the first.
+package cloudflare
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/aleogr/aleogr/api/internal/door"
+	"github.com/aleogr/aleogr/api/internal/family"
+)
+
+// Tag marks, at the vendor, what the console made. An application takes
+// only letters and digits in a tag (docs/facts.md).
+const Tag = "aleogrmanaged"
+
+// The date of the runtime the door was written for.
+const compatibility = "2025-01-01"
+
+// Config is what the console needs to make doors. It comes from the
+// service's settings, never from the repository.
+type Config struct {
+	Token     string // the token that writes, from the secret store
+	ReadToken string // the first token: it reads the domain
+	ZoneID    string
+	BaseURL   string
+	HTTP      *http.Client
+}
+
+type Cloudflare struct {
+	cfg Config
+
+	mu      sync.Mutex
+	account string
+	domain  string
+}
+
+var (
+	zoneID   = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	hostname = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+	doorName = regexp.MustCompile(`^aleogr-[a-z0-9]+-[a-z0-9]+$`)
+	mail     = regexp.MustCompile(`^[^\s@<>"',;]+@[a-z0-9.-]+\.[a-z]{2,}$`)
+)
+
+// Mail tells whether text has the shape of an e-mail address.
+func Mail(text string) bool { return len(text) <= 254 && mail.MatchString(text) }
+
+func New(cfg Config) *Cloudflare {
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = "https://api.cloudflare.com/client/v4"
+	}
+	if cfg.HTTP == nil {
+		cfg.HTTP = &http.Client{Timeout: 30 * time.Second}
+	}
+	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
+	return &Cloudflare{cfg: cfg}
+}
+
+// Configured tells whether the settings are all there and well formed.
+func (c *Cloudflare) Configured() bool {
+	return c != nil && c.cfg.Token != "" && c.cfg.ReadToken != "" && zoneID.MatchString(c.cfg.ZoneID)
+}
+
+// place reads, once, the account and the domain the settings point at.
+func (c *Cloudflare) place(ctx context.Context) (account, domain string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.account == "" {
+		var zone struct {
+			Name    string `json:"name"`
+			Account struct {
+				ID string `json:"id"`
+			} `json:"account"`
+		}
+		if err := c.call(ctx, c.cfg.ReadToken, http.MethodGet, "/zones/"+c.cfg.ZoneID, nil, &zone); err != nil {
+			return "", "", err
+		}
+		if !zoneID.MatchString(zone.Account.ID) || !hostname.MatchString(zone.Name) {
+			return "", "", &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say which account holds the domain"}
+		}
+		c.account, c.domain = zone.Account.ID, zone.Name
+	}
+	return c.account, c.domain, nil
+}
+
+// Domain answers the domain the doors are made under.
+func (c *Cloudflare) Domain(ctx context.Context) (string, error) {
+	_, domain, err := c.place(ctx)
+	return domain, err
+}
+
+// under tells whether an address is one level under the domain.
+func under(address, domain string) bool {
+	name, ok := strings.CutSuffix(address, "."+domain)
+	return ok && name != "" && !strings.Contains(name, ".") && hostname.MatchString(address)
+}
+
+// Team answers the address the guests sign in at: the one whose tokens a
+// closed service is told to trust.
+func (c *Cloudflare) Team(ctx context.Context) (string, error) {
+	account, _, err := c.place(ctx)
+	if err != nil {
+		return "", err
+	}
+	var org struct {
+		Domain string `json:"auth_domain"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/access/organizations", nil, &org); err != nil {
+		return "", err
+	}
+	if !hostname.MatchString(org.Domain) {
+		return "", &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say where the guests sign in"}
+	}
+	return org.Domain, nil
+}
+
+// List is the guest list of an address, as the vendor keeps it.
+type List struct {
+	ID       string
+	Audience string // what a guest's token is signed for
+	Made     bool   // made by this call
+}
+
+type application struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Audience     string   `json:"aud"`
+	Type         string   `json:"type"`
+	Domain       string   `json:"domain"`
+	Tags         []string `json:"tags"`
+	Destinations []struct {
+		Type string `json:"type"`
+		URI  string `json:"uri"`
+	} `json:"destinations"`
+	Policies []struct {
+		ID string `json:"id"`
+	} `json:"policies"`
+}
+
+func (a application) covers(address string) bool {
+	if a.Domain == address {
+		return true
+	}
+	for _, d := range a.Destinations {
+		if d.URI == address {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Cloudflare) applications(ctx context.Context, account string) ([]application, error) {
+	var all []application
+	for page := 1; page <= 20; page++ {
+		var got []application
+		if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/access/apps?per_page=100&page="+strconv.Itoa(page), nil, &got); err != nil {
+			return nil, err
+		}
+		all = append(all, got...)
+		if len(got) < 100 {
+			return all, nil
+		}
+	}
+	return nil, &family.Error{Kind: family.Unavailable, Detail: "the account has more guest lists than the console reads"}
+}
+
+// EnsureList closes an address: it makes the guest list in front of it,
+// born with nobody on it. An address already closed by a list the console
+// did not make is left alone, and said.
+func (c *Cloudflare) EnsureList(ctx context.Context, name, address string) (List, error) {
+	account, domain, err := c.place(ctx)
+	switch {
+	case err != nil:
+		return List{}, err
+	case !doorName.MatchString(name) || !under(address, domain):
+		return List{}, &family.Error{Kind: family.Refused, Detail: "not the name of a door and an address under the domain"}
+	}
+	apps, err := c.applications(ctx, account)
+	if err != nil {
+		return List{}, err
+	}
+	for _, a := range apps {
+		if a.Name != name && !a.covers(address) {
+			continue
+		}
+		switch {
+		case !slices.Contains(a.Tags, Tag) || a.Name != name:
+			return List{}, &family.Error{Kind: family.MadeOutside, Detail: "a guest list for " + address + " (or named " + name +
+				") exists at the vendor and was not made by the console; it is never touched"}
+		case !a.covers(address) || a.Audience == "":
+			return List{}, &family.Error{Kind: family.Refused, Detail: "the guest list " + name + " does not stand in front of " + address + " any more"}
+		}
+		return List{ID: a.ID, Audience: a.Audience}, nil
+	}
+	// A tag is made first, then given.
+	var tags []struct {
+		Name string `json:"name"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/access/tags", nil, &tags); err != nil {
+		return List{}, err
+	}
+	if !slices.ContainsFunc(tags, func(t struct {
+		Name string `json:"name"`
+	}) bool {
+		return t.Name == Tag
+	}) {
+		if err := c.call(ctx, c.cfg.Token, http.MethodPost, "/accounts/"+account+"/access/tags", map[string]any{"name": Tag}, nil); err != nil {
+			return List{}, err
+		}
+	}
+	var made application
+	err = c.call(ctx, c.cfg.Token, http.MethodPost, "/accounts/"+account+"/access/apps", map[string]any{
+		"name": name, "type": "self_hosted", "domain": address,
+		"destinations":         []map[string]string{{"type": "public", "uri": address}},
+		"session_duration":     "24h",
+		"app_launcher_visible": false,
+		"tags":                 []string{Tag},
+		"policies":             []any{},
+	}, &made)
+	if err != nil {
+		return List{}, err
+	}
+	if made.ID == "" || made.Audience == "" {
+		return List{}, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say what the guest list signs its tokens for"}
+	}
+	return List{ID: made.ID, Audience: made.Audience, Made: true}, nil
+}
+
+type rule struct {
+	Email *struct {
+		Email string `json:"email"`
+	} `json:"email,omitempty"`
+}
+
+type policy struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Decision string            `json:"decision"`
+	Include  []json.RawMessage `json:"include"`
+}
+
+// EnsureGuest puts one guest on the list of a door, beside whoever is
+// there. The address of the guest is someone's personal data: it goes to
+// the vendor and nowhere else, and no error carries it.
+func (c *Cloudflare) EnsureGuest(ctx context.Context, name, guest string) error {
+	return quiet(c.ensureGuest(ctx, name, guest))
+}
+
+func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error {
+	account, _, err := c.place(ctx)
+	switch {
+	case err != nil:
+		return err
+	case !doorName.MatchString(name) || !Mail(guest):
+		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
+	}
+	apps, err := c.applications(ctx, account)
+	if err != nil {
+		return err
+	}
+	var app *application
+	for i := range apps {
+		if apps[i].Name == name && slices.Contains(apps[i].Tags, Tag) {
+			app = &apps[i]
+		}
+	}
+	if app == nil {
+		return &family.Error{Kind: family.NotFound, Detail: "the guest list " + name + " is not there"}
+	}
+	var policies []policy
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/access/policies?per_page=100", nil, &policies); err != nil {
+		return err
+	}
+	entry, _ := json.Marshal(map[string]any{"email": map[string]string{"email": guest}})
+	var found *policy
+	for i := range policies {
+		if policies[i].Name == name {
+			found = &policies[i]
+		}
+	}
+	id := ""
+	switch {
+	case found == nil:
+		var made policy
+		if err := c.call(ctx, c.cfg.Token, http.MethodPost, "/accounts/"+account+"/access/policies",
+			map[string]any{"name": name, "decision": "allow", "include": []json.RawMessage{entry}}, &made); err != nil {
+			return err
+		}
+		id = made.ID
+	case found.Decision != "allow":
+		return &family.Error{Kind: family.Refused, Detail: "the policy " + name + " at the vendor does not allow guests in; the console does not change it"}
+	default:
+		id = found.ID
+		on := false
+		for _, raw := range found.Include {
+			var r rule
+			if json.Unmarshal(raw, &r) == nil && r.Email != nil && strings.EqualFold(r.Email.Email, guest) {
+				on = true
+			}
+		}
+		if !on {
+			if err := c.call(ctx, c.cfg.Token, http.MethodPut, "/accounts/"+account+"/access/policies/"+url.PathEscape(id),
+				map[string]any{"name": name, "decision": "allow", "include": append(slices.Clone(found.Include), entry)}, nil); err != nil {
+				return err
+			}
+		}
+	}
+	if id == "" {
+		return &family.Error{Kind: family.Unavailable, Detail: "the vendor did not name the policy of the guest list"}
+	}
+	for _, p := range app.Policies {
+		if p.ID == id {
+			return nil
+		}
+	}
+	// The whole application is sent back, with the policy added.
+	of := []map[string]any{}
+	for i, p := range app.Policies {
+		of = append(of, map[string]any{"id": p.ID, "precedence": i + 1})
+	}
+	of = append(of, map[string]any{"id": id, "precedence": len(of) + 1})
+	destinations := []map[string]string{}
+	for _, d := range app.Destinations {
+		destinations = append(destinations, map[string]string{"type": d.Type, "uri": d.URI})
+	}
+	return c.call(ctx, c.cfg.Token, http.MethodPut, "/accounts/"+account+"/access/apps/"+url.PathEscape(app.ID), map[string]any{
+		"name": app.Name, "type": "self_hosted", "domain": app.Domain, "destinations": destinations,
+		"session_duration": "24h", "app_launcher_visible": false, "tags": app.Tags, "policies": of,
+	}, nil)
+}
+
+// quiet keeps the kind of an error and drops what the vendor said: it may
+// quote the guest back.
+func quiet(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &family.Error{Kind: family.KindOf(err), Detail: "the guest list could not be changed at the vendor"}
+}
+
+// Door is what a door is made of.
+type Door struct {
+	Name     string
+	Routes   door.Routes
+	Provider string // what the closed services trust the guest tokens through
+	Account  string // who the door acts as when it calls them
+}
+
+// EnsureDoor uploads the program of the door with where it leads, and
+// stands it at each address. A program of that name the console did not
+// make is never replaced.
+func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
+	account, domain, err := c.place(ctx)
+	if err != nil {
+		return err
+	}
+	if !doorName.MatchString(d.Name) || len(d.Routes) == 0 || d.Provider == "" || d.Account == "" {
+		return &family.Error{Kind: family.Refused, Detail: "not a door: it takes a name, where it leads and who it acts as"}
+	}
+	for address := range d.Routes {
+		if !under(address, domain) {
+			return &family.Error{Kind: family.Refused, Detail: address + " is not an address under " + domain}
+		}
+	}
+	var scripts []struct {
+		ID   string   `json:"id"`
+		Tags []string `json:"tags"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/scripts", nil, &scripts); err != nil {
+		return err
+	}
+	for _, s := range scripts {
+		if s.ID == d.Name && !slices.Contains(s.Tags, Tag) {
+			return &family.Error{Kind: family.MadeOutside, Detail: "a Worker named " + d.Name + " exists at the vendor and was not made by the console; it is never touched"}
+		}
+	}
+	routes, _ := json.Marshal(d.Routes.Sorted())
+	metadata, _ := json.Marshal(map[string]any{
+		"main_module":        door.WorkerFile,
+		"compatibility_date": compatibility,
+		"tags":               []string{Tag},
+		"bindings": []map[string]string{
+			{"type": "plain_text", "name": "ROUTES", "text": string(routes)},
+			{"type": "plain_text", "name": "PROVIDER", "text": d.Provider},
+			{"type": "plain_text", "name": "ACCOUNT", "text": d.Account},
+		},
+	})
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, _ := form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="metadata"`}, "Content-Type": {"application/json"}})
+	_, _ = part.Write(metadata)
+	part, _ = form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="` + door.WorkerFile + `"; filename="` + door.WorkerFile + `"`},
+		"Content-Type":        {"application/javascript+module"}})
+	_, _ = part.Write(door.Worker)
+	_ = form.Close()
+	script := "/accounts/" + account + "/workers/scripts/" + url.PathEscape(d.Name)
+	if err := c.send(ctx, c.cfg.Token, http.MethodPut, script, form.FormDataContentType(), body.Bytes(), nil); err != nil {
+		return err
+	}
+	// The door answers only at its addresses, behind their guest list: the
+	// address the vendor gives every Worker would go around the list.
+	if err := c.call(ctx, c.cfg.Token, http.MethodPost, script+"/subdomain", map[string]any{"enabled": false, "previews_enabled": false}, nil); err != nil {
+		return err
+	}
+	addresses := make([]string, 0, len(d.Routes))
+	for address := range d.Routes {
+		addresses = append(addresses, address)
+	}
+	slices.Sort(addresses)
+	for _, address := range addresses {
+		var at []struct {
+			Hostname string `json:"hostname"`
+			Service  string `json:"service"`
+		}
+		if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?hostname="+url.QueryEscape(address), nil, &at); err != nil {
+			return err
+		}
+		held := ""
+		for _, a := range at {
+			if a.Hostname == address {
+				held = a.Service
+			}
+		}
+		switch {
+		case held == d.Name:
+			continue
+		case held != "":
+			return &family.Error{Kind: family.MadeOutside, Detail: address + " is held by another Worker at the vendor (" + plain(held) + "); it is never taken from it"}
+		}
+		if err := c.call(ctx, c.cfg.Token, http.MethodPut, "/accounts/"+account+"/workers/domains", map[string]any{
+			"hostname": address, "service": d.Name, "zone_id": c.cfg.ZoneID, "environment": "production"}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Cloudflare) call(ctx context.Context, token, method, path string, body, result any) error {
+	var raw []byte
+	kind := ""
+	if body != nil {
+		raw, _ = json.Marshal(body)
+		kind = "application/json"
+	}
+	return c.send(ctx, token, method, path, kind, raw, result)
+}
+
+// send is the only way out of this package.
+func (c *Cloudflare) send(ctx context.Context, token, method, path, kind string, body []byte, result any) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.cfg.BaseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return &family.Error{Kind: family.Unavailable}
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	if kind != "" {
+		req.Header.Set("Content-Type", kind)
+	}
+	res, err := c.cfg.HTTP.Do(req)
+	if err != nil {
+		// The error of the client may carry the address, never the token.
+		return &family.Error{Kind: family.Unavailable, Detail: "the vendor did not answer"}
+	}
+	defer res.Body.Close()
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	var envelope struct {
+		Success bool            `json:"success"`
+		Result  json.RawMessage `json:"result"`
+		Errors  []struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	parsed := json.Unmarshal(answer, &envelope) == nil
+	if res.StatusCode < 200 || res.StatusCode > 299 || !parsed || !envelope.Success {
+		said := "the vendor answered " + strconv.Itoa(res.StatusCode)
+		if parsed && len(envelope.Errors) > 0 {
+			said += ": " + plain(envelope.Errors[0].Message) + " (code " + strconv.Itoa(envelope.Errors[0].Code) + ")"
+		}
+		k := family.Unavailable
+		switch res.StatusCode {
+		case http.StatusUnauthorized:
+			k = family.Expired
+		case http.StatusForbidden:
+			k = family.Refused
+		case http.StatusNotFound:
+			k = family.NotFound
+		case http.StatusTooManyRequests:
+			k = family.TooManyCalls
+		case http.StatusBadRequest:
+			k = family.Refused
+		}
+		return &family.Error{Kind: k, Detail: said}
+	}
+	if result != nil && len(envelope.Result) > 0 && string(envelope.Result) != "null" {
+		if err := json.Unmarshal(envelope.Result, result); err != nil {
+			return &family.Error{Kind: family.Unavailable, Detail: "the vendor's answer could not be read"}
+		}
+	}
+	return nil
+}
+
+// plain keeps what the vendor said short and on one line.
+func plain(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return s
+}

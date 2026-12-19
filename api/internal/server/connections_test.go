@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	doorcf "github.com/aleogr/aleogr/api/internal/door/cloudflare"
+	doortest "github.com/aleogr/aleogr/api/internal/door/cloudflare/cloudflaretest"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -39,7 +41,8 @@ type hosted struct {
 	mux     *http.ServeMux
 	cloud   *gcptest.Vendor
 	dns     *cloudflaretest.Vendor
-	own     *owntest.Vendor // the cloud the service runs in: the notebook and the queue
+	door    *doortest.Vendor // Cloudflare as the door family calls it
+	own     *owntest.Vendor  // the cloud the service runs in: the notebook and the queue
 	signIn  *auth.Auth
 	srv     *httptest.Server
 	browser *http.Client
@@ -52,7 +55,7 @@ func newHosted(t *testing.T) *hosted { return newHostedWith(t, gcptest.BillingTa
 // newHostedWith starts the console told where the billing export is (or
 // not told, with an empty table).
 func newHostedWith(t *testing.T, table string) *hosted {
-	h := &hosted{table: table, t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), writer: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t), own: owntest.New(t)}
+	h := &hosted{table: table, t: t, now: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), vendor: githubtest.New(t), writer: githubtest.New(t), cloud: gcptest.New(t), dns: cloudflaretest.New(t), door: doortest.New(t), own: owntest.New(t)}
 	clock := func() time.Time { return h.now }
 	key := []byte("a key only for this test, 32 bytes long")
 	h.signIn = auth.New(auth.Config{AllowedSubject: "42", SessionKey: key, Now: clock})
@@ -73,6 +76,7 @@ func newHostedWith(t *testing.T, table string) *hosted {
 			RedirectURL: h.srv.URL + GCPCallbackPath, BaseURL: h.cloud.Srv.URL, BillingTable: h.table, Now: clock}),
 		Cloudflare: cloudflare.New(cloudflare.Config{Token: cloudflaretest.Token, ZoneID: cloudflaretest.ZoneID,
 			BaseURL: h.dns.Srv.URL, Now: clock}),
+		Door: doorcf.New(doorcf.Config{Token: doortest.Token, ReadToken: doortest.ReadToken, ZoneID: doortest.Zone, BaseURL: h.door.Server.URL}),
 	}
 	identity := &own.Identity{BaseURL: h.own.Srv.URL}
 	h.vendors.Notebook = firestore.New(identity, h.own.Srv.URL)
