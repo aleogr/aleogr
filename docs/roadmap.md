@@ -209,8 +209,11 @@ Parts A, B and C are done: part B was checked live on the test project on 18
 December 2026 and part C on 19 December 2026 (see `docs/facts.md`).
 Part D is being built: "Initialize" makes the address of a closed
 environment under the console's domain, and puts on its guest list the first
-guest the operator names on the page, or nobody. Not checked live yet; the
-screens come next.
+guest the operator names on the page, or nobody. Checked live on the test
+project on 19 December 2026: the guest signed in with a code and saw the
+page, and from outside the address refused (see `docs/facts.md`). The screens
+come next: the Environment screen showing the address, and the Domain screen
+showing its record as made by the console.
 
 ### 2.D Use
 

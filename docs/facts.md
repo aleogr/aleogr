@@ -623,16 +623,25 @@ page, to see at the first free creation: whether attaching an address needs a
 permission of the zone after all; the limits of the tags of a Worker; whether
 an application takes a tag that was not made first.
 
-Built on these in part D and not seen live yet (the tests answer from a fake
-of the vendors; the first "Initialize" with an address shows each):
+Seen live on the test project on 19 December 2026, at the first "Initialize
+again" with an address and a first guest (15 steps, 37 seconds, no cost):
 
-| What the door relies on | Where it shows if it is wrong |
+| What | Seen |
 |---|---|
-| The reading of the domain with the first token names the account that holds it | The step that closes the address stops before it writes anything |
-| `GET /accounts/{account}/access/organizations` answers `auth_domain` with the token's reading of the organization | same |
-| The lists of applications, tags, policies, Workers and Worker addresses answer in the shapes the code reads; a Worker's tags come back in the list | The step that closes the address, or the one that opens the door |
-| `POST /accounts/{account}/workers/scripts/{name}/subdomain` with `enabled: false` switches off the address the vendor gives every Worker | The step that opens the door |
-| Google's token exchange takes the guest's token, whose `aud` is a list with the application's audience, when that audience is the one allowed in the provider; a provider for this issuer needs no condition | The step that lets the guest list in, or the first visit of a guest (refused) |
+| The first token's reading of the domain names the account; the reading of the organization answers where the guests sign in | The step that closes the address ended |
+| An application takes the tag made a moment before, with no policy; a reusable policy with one e-mail is made and attached to it | The steps that close the address and put the guest on the list ended |
+| A provider with the team's sign-in address as issuer and the application's audience as its one allowed audience is accepted with no condition | The step that lets the guest list in ended |
+| The upload of the Worker, the switching off of its vendor-given address and the attaching of the address are accepted with "Workers Scripts Write" alone: no permission of the zone was needed | The step that opens the door ended |
+| Cloudflare made the DNS record and the certificate by itself | The address answered over HTTPS within the minute |
+| From outside, with no session and with a forged token, the address sends to the vendor's sign-in page | `302` both times |
+| The guest named at the start signs in with a code sent by e-mail and sees the page of the service | The operator did it |
+| Google's token exchange takes the guest's token, whose `aud` is a list | The page of the closed service came through the door |
+| The service's own address still refuses whoever comes from outside | `403` |
+
+Not seen: a second "Initialize again" on an address that is there (whether
+the tags of a Worker come back in the list, which is how the console knows
+the door is its own); someone who is not on the list asking for a code; a
+second guest; the end of the 24 hours of a session.
 
 ### Google Cloud: what carries a label and what does not
 

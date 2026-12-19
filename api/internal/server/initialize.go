@@ -106,6 +106,13 @@ type initializeInput struct {
 	Guest bool `json:"guest,omitempty"`
 }
 
+// at names the vendor a step is shown under, when it is not the one whose
+// access it takes.
+func at(vendor string, step task.StepDef) task.StepDef {
+	step.Vendor = vendor
+	return step
+}
+
 // leads lays out where the door of an environment leads: the service
 // reached as "main" at the root, each one reached as "path" under its
 // own name.
@@ -447,7 +454,7 @@ func (c *connections) initializeTask() task.Kind {
 					Mapping: map[string]string{"google.subject": "assertion.sub"}}
 			}
 			plan.Steps = append(plan.Steps,
-				task.StepDef{Name: "Close the address " + short + ": a guest list with nobody on it", Vendor: "cloudflare",
+				task.StepDef{Name: "Close the address " + short + ": only who is on its guest list opens it", Vendor: "cloudflare",
 					Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 						address, _, _, _, err := closed(ctx)
 						if err != nil {
@@ -502,7 +509,7 @@ func (c *connections) initializeTask() task.Kind {
 						ready, err = patient(run, "the account "+doorAccount, ready, err)
 						return ready, []task.Item{{Name: doorAccount, Kind: "account"}}, err
 					}),
-				c.cloudStep("Open the door "+doorName+" at the address", waitShort,
+				at("cloudflare", c.cloudStep("Open the door "+doorName+" at the address", waitShort,
 					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 						address, audience, team, _, err := closed(ctx)
 						if err != nil {
@@ -527,7 +534,7 @@ func (c *connections) initializeTask() task.Kind {
 							return false, nil, err
 						}
 						return true, []task.Item{{Name: doorName, Kind: "door"}, {Name: address, Kind: "address"}}, nil
-					}))
+					})))
 		}
 		plan.Steps = append(plan.Steps, c.cloudStep("Read the environment back, as its screen will", waitShort,
 			func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
