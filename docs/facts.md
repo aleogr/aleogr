@@ -924,10 +924,22 @@ Read again on 18 December 2026, before part C was built:
 | Changing the version of a service | `PATCH https://run.googleapis.com/v2/{service.name}` with the service in the body; it answers an operation. The fields the vendor fills are marked "Output only" | [services.patch](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/patch) |
 
 
-Not verified, to see at the first live run of part C: that a service read,
-changed only in its image and sent back whole is accepted; that the roles named
-above are enough for the workflow to publish and put a version to run, and
-that giving a role to an account made a moment ago is accepted at once.
+Seen live on the test project on 19 December 2026, at the first run of part C:
+
+- "Initialize again" on an environment already in the cloud used the same box
+  and created only what was missing: done in 39 s, at the first try and at no
+  cost. Switching on the two new services took 6 s, the trust 15 s, the
+  publisher account with its four roles 6 s; every step that found its
+  resource there took under a second.
+- Giving a role to an account made a moment before was accepted at once.
+- The automation screen showed the tests piece as "Behind" and the publication
+  as "Missing"; the proposal was opened in 12 s.
+- Merged, the publication ran green at the first try in 1 min 50 s: so a
+  service read, changed only in its image and sent back whole is accepted, and
+  the roles named above are enough to publish and put a version to run.
+- The Environment screen then showed the service running the merged commit as
+  its version, and a request from outside to the service's own address still
+  got 403.
 
 ### The database of an environment in the shared instance
 
