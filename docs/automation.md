@@ -1,9 +1,9 @@
 # The automation of a project
 
 What makes the repository of a project build and test itself on a pull
-request (roadmap step 2.8, decision 61). Publishing an image and putting it
-in the cloud are not here: they come with "Initialize environment" (step 2.7)
-and promotion (step 2.10).
+request (roadmap step 2.8, decision 61), and publish itself when one is merged
+(step 2.7, decision 64). Promotion to another environment is not here: it is a
+button of the console (step 2.10).
 
 All example values (`loja`, `example-org`) are fictitious.
 
@@ -13,11 +13,22 @@ All example values (`loja`, `example-org`) are fictitious.
 |---|---|---|
 | Component in Go | `.github/workflows/project-go.yml` | For a service or a job, in the folder of the component: format, vet, test, build; then builds the image, refuses one that runs as root, and starts it. A service must answer at `/healthz`; a job must end well |
 | Static site | `.github/workflows/project-static.yml` | Checks that `public/index.html` exists, builds the image, refuses one that runs as root, and asks the site for its first page |
+| Publication | `.github/workflows/project-publish.yml` | For one service of an environment that always takes the newest version: tests the component, builds the image, refuses one that runs as root, keeps it in the registry of the environment under the commit, and puts it to run in the service, changing nothing else of it. It waits until the vendor says the version is running |
 | The examples | `.github/testdata/service`, `job`, `static` | The files a new component starts with, for a fictitious project. The tests of this repository run the two pieces on them at every pull request |
 
-Both pieces are reusable workflows: the repository of a project calls them and
-holds no step of its own. They only read the repository, publish nothing and
-hold no secret.
+The pieces are reusable workflows: the repository of a project calls them and
+holds no step of its own. The first two only read the repository, publish
+nothing and hold no secret.
+
+Publication holds no secret either, and no key exists. The job asks GitHub
+for a token that says which repository and which line it runs for; the box of
+the environment accepts that token only from the repository of the project
+and only from its main line, and lets the job act as one account,
+`aleogr-publisher`, which may only write to that registry and put a version
+to run in those services ([naming.md](naming.md), [facts.md](facts.md)).
+"Initialize" creates the trust and the account. The piece checks what it is
+asked before it uses it: the box is one of the console's, the account is the
+publisher of that box, and the service carries the mark.
 
 There is no composite action yet. A reusable workflow cannot point to an
 action of its own repository at the same exact point of history, so the steps
@@ -109,7 +120,8 @@ which component.
   version in a comment.
 - The image is built from the folder of the component, never from the root of
   the repository.
-- No `secrets: inherit`, and no secret at all while nothing is published.
+- No `secrets: inherit`, and no secret at all: publication proves who it is
+  with a token of the vendor, never with a stored key.
 - No `pull_request_target` and no `workflow_run`.
 - The tests are one workflow with one job per component and a last job that
   gathers them; never one workflow per component filtered by path, which

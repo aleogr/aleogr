@@ -919,8 +919,13 @@ Read again on 18 December 2026, before part C was built:
 | Services of the vendor to switch on | IAM, Service Account Credentials (`iamcredentials.googleapis.com`) and Security Token Service (`sts.googleapis.com`) | same |
 | Reading who may do what on one thing | A service account: `POST ...:getIamPolicy`. An image repository and a Cloud Run service: `GET ...:getIamPolicy`. "The request body must be empty" in the three. Writing is `POST ...:setIamPolicy` with the whole policy | [Service accounts](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts/getIamPolicy), [Repositories](https://docs.cloud.google.com/artifact-registry/docs/reference/rest/v1/projects.locations.repositories/getIamPolicy), [Services](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/getIamPolicy) |
 | What the workflows of a private repository cost | A personal account on the free plan has an included amount each month, said in money, not in minutes: 12 US dollars of compute, which at 0.006 a minute of the standard Linux runner is about 2,000 minutes (our arithmetic), and 500 MB of artifacts. "If your account does not have a valid payment method on file, usage is blocked once you consume the included compute usage"; with one, a budget limits the spending. Standard runners in public repositories are free | [Billing of GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
+| Asking GitHub for the token inside a job | The address and the bearer to ask with are given to actions, not shown to be in a plain step: the page's own example reads them in an action first. The official action of Google does the whole exchange, so the piece uses it, pinned by its commit | [OIDC in cloud providers](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-cloud-providers), [auth](https://github.com/google-github-actions/auth) |
+| Logging Docker in | User `oauth2accesstoken`, the access token as password, at `https://LOCATION-docker.pkg.dev`; the token is "valid for 60 minutes" at most | [Authentication](https://docs.cloud.google.com/artifact-registry/docs/docker/authentication) |
+| Changing the version of a service | `PATCH https://run.googleapis.com/v2/{service.name}` with the service in the body; it answers an operation. The fields the vendor fills are marked "Output only" | [services.patch](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/patch) |
 
-Not verified, to see at the first live run of part C: that the roles named
+
+Not verified, to see at the first live run of part C: that a service read,
+changed only in its image and sent back whole is accepted; that the roles named
 above are enough for the workflow to publish and put a version to run, and
 that giving a role to an account made a moment ago is accepted at once.
 
