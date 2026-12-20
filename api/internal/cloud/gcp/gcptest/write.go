@@ -22,6 +22,7 @@ var one = []*regexp.Regexp{
 	regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/(networks|addresses)/[^/]+$`),
 	regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/regions/[^/]+/subnetworks/[^/]+$`),
 	regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+$`),
+	regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+/databases/[^/]+$`),
 	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/(serviceAccounts|roles)/[^/]+$`),
 	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/locations/global/workloadIdentityPools/[^/:]+(/providers/[^/:]+)?$`),
 	regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs/[^/]+$`),
@@ -72,6 +73,7 @@ var lists = []struct {
 	key string
 }{
 	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances$`), "items"},
+	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+/users$`), "items"},
 	{regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/networks$`), "items"},
 	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
 	{regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories$`), "repositories"},
@@ -134,6 +136,19 @@ func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
 			policy = map[string]any{"etag": "e0"}
 		}
 		json.NewEncoder(w).Encode(policy)
+		return true
+	}
+	// The services of networks spell the two calls with a slash.
+	if at, ok := strings.CutSuffix(path, "/getIamPolicy"); ok {
+		policy, there := v.Things[at+":policy"]
+		if !there {
+			policy = map[string]any{"etag": "e0"}
+		}
+		json.NewEncoder(w).Encode(policy)
+		return true
+	}
+	if strings.HasSuffix(path, "/getXpnResources") && !there {
+		json.NewEncoder(w).Encode(map[string]any{"kind": "compute#projectsGetXpnResources"})
 		return true
 	}
 	if strings.HasSuffix(path, "/billingInfo") && !there {
@@ -265,6 +280,38 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Hosts[strings.Split(path, "/")[5]] = true
 		json.NewEncoder(w).Encode(map[string]any{"name": "operation-3"})
+	case strings.HasSuffix(path, "/enableXpnResource"):
+		if v.NoShare {
+			refuse(w, http.StatusForbidden, "Required 'compute.organizations.enableXpnResource' permission", "")
+			return
+		}
+		at := strings.TrimSuffix(path, "/enableXpnResource") + "/getXpnResources"
+		using, _ := v.Things[at]["resources"].([]any)
+		v.Things[at] = map[string]any{"resources": append(using, body["xpnResource"])}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operation-6"})
+	case strings.HasSuffix(path, "/setIamPolicy"):
+		policy, _ := body["policy"].(map[string]any)
+		v.Things[strings.TrimSuffix(path, "/setIamPolicy")+":policy"] = policy
+		json.NewEncoder(w).Encode(policy)
+	case (strings.HasSuffix(path, "/databases") || strings.HasSuffix(path, "/users")) && strings.HasPrefix(path, "/sqladmin."):
+		// Made only in an instance that is on.
+		instance := v.Things[path[:strings.LastIndex(path, "/")]]
+		settings, _ := instance["settings"].(map[string]any)
+		if instance == nil || settings["activationPolicy"] == "NEVER" {
+			refuse(w, http.StatusBadRequest, "the instance is not running", "")
+			return
+		}
+		make(path+"/"+name("name"), body)
+	case strings.HasPrefix(path, "/run.") && r.Method == http.MethodPatch:
+		thing, there := v.Things[path]
+		if !there {
+			refuse(w, http.StatusNotFound, "no such program", "")
+			return
+		}
+		for k, val := range body {
+			thing[k] = val
+		}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/7", "done": false})
 	case strings.HasSuffix(path, "/global/networks"), strings.HasSuffix(path, "/subnetworks"), strings.HasSuffix(path, "/global/addresses"),
 		strings.HasSuffix(path, "/jobs") && strings.HasPrefix(path, "/cloudscheduler."):
 		short := name("name")
@@ -277,6 +324,7 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"name": "operations/4"})
 	case strings.HasSuffix(path, "/instances") && r.Method == http.MethodPost:
 		body["state"] = "RUNNABLE"
+		body["ipAddresses"] = []any{map[string]any{"type": "PRIVATE", "ipAddress": "10.9.0.3"}}
 		make(path+"/"+name("name"), body)
 	case strings.HasPrefix(path, "/cloudscheduler.") && r.Method == http.MethodPatch:
 		thing, there := v.Things[path]

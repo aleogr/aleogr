@@ -103,6 +103,16 @@ export function Initialize({
       .map((c) => [word(c.name), word(c.schedule)]),
   );
   const schedules = Object.keys(timed).length > 0 ? timed : undefined;
+  // Who uses the database of the environment, when it lives in the shared
+  // instance: each is let in as itself, with no password. An instance of
+  // the environment's own is not made here.
+  const kept = word(record(said?.database).instance);
+  const users = list(content.components)
+    .map(record)
+    .filter((c) => (word(c.kind) === "service" || word(c.kind) === "job") && word(c.database) === "project")
+    .map((c) => word(c.name))
+    .sort();
+  const database = kept === "shared" && users.length > 0 ? users : undefined;
   const counted = ready.state === "read" && typeof ready.answer.schedules === "number" ? ready.answer.schedules : undefined;
   const elsewhere = schedules ? counted : undefined;
   const counting = schedules !== undefined && ready.state === "reading";
@@ -132,7 +142,7 @@ export function Initialize({
   const named = door ? guest.trim() : "";
   const wrong = named !== "" && !MAIL.test(named);
   const has = named !== "" && !wrong ? true : undefined;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, door, guest: has };
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has };
   const asked = found && said && cloud.state === "read" && boxEnd && !counting ? { kind: "initialize environment", input } : null;
   // Back from the vendor, what was kept starts as it was; it is laid out
   // without the guest.
@@ -164,7 +174,7 @@ export function Initialize({
       note={note}
       planned={planned}
       connections={connections}
-      not={t("initialize.not")}
+      not={t(kept === "own" ? "initialize.not.own" : "initialize.not")}
       top={
         <>
           {door && !before && (

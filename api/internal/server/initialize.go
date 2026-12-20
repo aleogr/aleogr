@@ -93,6 +93,11 @@ var cronWhen = regexp.MustCompile(`^[0-9A-Za-z*/,-]+( [0-9A-Za-z*/,-]+){4}$`)
 // A branch name that may be written inside the condition of the trust.
 var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
 
+// databaseVariables are the names a program that uses the database finds
+// it by: where it is, its name, and the user the program signs in as.
+// None is a secret (decision 67).
+var databaseVariables = []string{"DATABASE_HOST", "DATABASE_NAME", "DATABASE_USER"}
+
 // How many programs (services, static sites and jobs) one environment
 // may bring.
 const initializeServices = 30
@@ -129,6 +134,10 @@ type initializeInput struct {
 	// environment, in every box the connection sees. Absent: not counted,
 	// and the plan shows the most the schedules may cost.
 	Elsewhere *int `json:"elsewhere,omitempty"`
+	// Database names the services and the jobs that use the database of
+	// the environment, when it lives in the shared instance (decision 67).
+	// Absent: no database is made here.
+	Database []string `json:"database,omitempty"`
 	// Door says how each service or site is reached at the address of the
 	// environment: "main" or "path". Absent: no address is made.
 	Door map[string]string `json:"door,omitempty"`
@@ -176,6 +185,9 @@ type inFile struct {
 	// Schedules: when each job that starts by itself does. A job that only
 	// runs on demand is absent.
 	Schedules map[string]string
+	// Database: the services and the jobs that use the database of the
+	// environment, when it lives in the shared instance. Otherwise nil.
+	Database []string
 	// There: the file has the environment.
 	There bool
 }
@@ -189,6 +201,7 @@ func asInFile(content []byte, environment string) inFile {
 			Kind     string  `json:"kind"`
 			Address  string  `json:"address"`
 			Schedule *string `json:"schedule"`
+			Database string  `json:"database"`
 		} `json:"components"`
 		Environments []struct {
 			Name    string `json:"name"`
@@ -197,12 +210,19 @@ func asInFile(content []byte, environment string) inFile {
 			Address struct {
 				Kind string `json:"kind"`
 			} `json:"address"`
+			Database *struct {
+				Instance string `json:"instance"`
+			} `json:"database"`
 		} `json:"environments"`
 	}
 	_ = json.Unmarshal(content, &file)
 	out := inFile{Name: file.Name}
 	reached := map[string]string{}
+	var using []string
 	for _, c := range file.Components {
+		if (c.Kind == "service" || c.Kind == "job") && c.Database == "project" {
+			using = append(using, c.Name)
+		}
 		switch c.Kind {
 		case "service":
 			out.Services = append(out.Services, c.Name)
@@ -227,8 +247,12 @@ func asInFile(content []byte, environment string) inFile {
 	slices.Sort(out.Services)
 	slices.Sort(out.Sites)
 	slices.Sort(out.Jobs)
+	slices.Sort(using)
 	for _, e := range file.Environments {
 		if e.Name == environment {
+			if e.Database != nil && e.Database.Instance == "shared" && len(using) > 0 {
+				out.Database = using
+			}
 			if e.Access == "closed" && e.Address.Kind == "aleogr" && len(reached) > 0 {
 				out.Reach = reached
 			}
@@ -281,6 +305,27 @@ func (c *connections) initializeTask() task.Kind {
 			return task.Plan{}, errors.New("not a count of schedules")
 		}
 		scheduled := slices.Sorted(maps.Keys(in.Schedules))
+		using := slices.Clone(in.Database)
+		slices.Sort(using)
+		box := environmentBox(in.Project, in.Environment, in.Suffix)
+		for i, s := range using {
+			if !(slices.Contains(services, s) || slices.Contains(jobs, s)) || (i > 0 && using[i-1] == s) {
+				return task.Plan{}, errors.New("the database is used by services and jobs of the environment")
+			}
+			// The vendor takes at most 63 characters for the name of a user.
+			if len(in.Project+"-"+s+"@"+box+".iam") > 63 {
+				return task.Plan{}, errors.New("the names of the project, the environment and " + s + " are too long together for a user of the database")
+			}
+		}
+		if in.Database != nil && len(using) == 0 {
+			return task.Plan{}, errors.New("a database is made for at least one service or job that uses it")
+		}
+		// The network of the shared platform has a place in one region
+		// only: a program plugs in from the same region (docs/facts.md).
+		if len(using) > 0 && in.Region != platformRegion {
+			return task.Plan{}, errors.New("the shared instance is reached only from " + platformRegion + " for now; this environment is in " + in.Region)
+		}
+		database := in.Project + "_" + in.Environment + "_" + in.Suffix
 		mains := 0
 		for s, how := range in.Door {
 			if !slices.Contains(runs, s) || (how != "main" && how != "path") {
@@ -302,7 +347,6 @@ func (c *connections) initializeTask() task.Kind {
 		doorName := door.Name(in.Project, in.Environment)
 		short := in.Project + "-" + in.Environment
 		full := in.Owner + "/" + in.Name
-		box := environmentBox(in.Project, in.Environment, in.Suffix)
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
 		where := "Google Cloud · " + in.Region
 		link := "/console/projects/" + in.Project + "/" + in.Environment
@@ -352,6 +396,19 @@ func (c *connections) initializeTask() task.Kind {
 			plan.Before = append(plan.Before, task.Line{
 				What: "Account " + starterName + ": what the schedules act as. It may only start the jobs of this environment", Where: "Google Cloud"})
 		}
+		if len(using) > 0 {
+			shared := "Shared platform · " + platformRegion
+			plan.Before = append(plan.Before,
+				task.Line{What: "Database " + database + ": in the shared instance " + instanceName() + ". Born empty", Where: shared},
+				task.Line{What: "Signing in by identity: switched on in the shared instance, if it is not yet. The instance may restart for it", Where: shared},
+				task.Line{What: "Private network " + platformNetwork + ": this box is attached to it, so that its programs reach the database with no public address", Where: shared})
+			for _, s := range using {
+				plan.Before = append(plan.Before, task.Line{
+					What: "Database user of " + in.Project + "-" + s + ": the identity it runs as. No password exists, so none is stored anywhere. " +
+						"It is plugged into the network and told where the database is (" + strings.Join(databaseVariables, ", ") + ")",
+					Where: shared})
+			}
+		}
 		publishes := "put a version to run in these services"
 		if len(jobs) > 0 {
 			publishes += " and jobs"
@@ -378,11 +435,15 @@ func (c *connections) initializeTask() task.Kind {
 				plan.CostNote += rule + " The schedules that are there could not be counted, so this is the most these may cost."
 			case paid > 0:
 				plan.Cost = dollars(int64(paid)*priceSchedule) + " a month"
-				plan.CostNote += rule + " " + strconv.Itoa(*in.Elsewhere) + " were counted outside this environment, in every box this connection sees."
+				plan.CostNote += rule + " " + counted(*in.Elsewhere) + " outside this environment, in every box this connection sees."
 			default:
-				plan.CostNote += rule + " " + strconv.Itoa(*in.Elsewhere) + " were counted outside this environment, in every box this connection sees, so " +
+				plan.CostNote += rule + " " + counted(*in.Elsewhere) + " outside this environment, in every box this connection sees, so " +
 					map[bool]string{true: "this one is", false: "these are"}[len(scheduled) == 1] + " within the free ones."
 			}
+		}
+		if len(using) > 0 {
+			plan.CostNote += " The database is one more in the shared instance and adds nothing to what the instance costs. " +
+				"The instance has to be on for it to be made, and is charged by the hour while on, as the Shared platform screen shows."
 		}
 		if withDoor {
 			to := []string{}
@@ -426,9 +487,9 @@ func (c *connections) initializeTask() task.Kind {
 				case !said.There:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the project file has no environment " + in.Environment + " any more; nothing was created"}
 				case said.Region != in.Region || !slices.Equal(said.Services, services) || !slices.Equal(said.Sites, sites) || !slices.Equal(said.Jobs, jobs) ||
-					!(len(said.Schedules) == 0 && len(in.Schedules) == 0 || maps.Equal(said.Schedules, in.Schedules)):
+					!(len(said.Schedules) == 0 && len(in.Schedules) == 0 || maps.Equal(said.Schedules, in.Schedules)) || !slices.Equal(said.Database, using):
 					return task.Result{}, &family.Error{Kind: family.Refused,
-						Detail: "the project file changed since this was shown: the region, the services, the static sites, the jobs or their schedules are no longer the same. Nothing was created; start again from the environment"}
+						Detail: "the project file changed since this was shown: the region, the services, the static sites, the jobs, their schedules or who uses the database are no longer the same. Nothing was created; start again from the environment"}
 				case in.Door != nil && !maps.Equal(said.Reach, in.Door):
 					return task.Result{}, &family.Error{Kind: family.Refused,
 						Detail: "the project file changed since this was shown: the address of the environment no longer leads to the same services and static sites. Nothing was created; start again from the environment"}
@@ -511,16 +572,19 @@ func (c *connections) initializeTask() task.Kind {
 				}),
 			c.cloudStep("Create the box "+box, waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					_, ready, asked, err := g.EnsureBox(ctx, write, gcp.NewBox{ID: box, Name: in.Project + " " + in.Environment,
+					number, ready, asked, err := g.EnsureBox(ctx, write, gcp.NewBox{ID: box, Name: in.Project + " " + in.Environment,
 						Parent: run.Note("folder"), Payer: run.Note("payer"), Labels: labels}, run.Note("box asked") != "")
 					if asked {
 						run.SetNote("box asked", "yes")
+					}
+					if number != "" {
+						run.SetNote("number", number)
 					}
 					return ready, []task.Item{{Name: box, Kind: "box"}}, err
 				}),
 			c.cloudStep("Switch on the services of the vendor the environment uses", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices(len(scheduled) > 0))
+					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices(len(scheduled) > 0, len(using) > 0))
 					return ready, nil, err
 				}),
 			c.cloudStep("Create the image registry "+in.Project, waitShort,
@@ -597,6 +661,71 @@ func (c *connections) initializeTask() task.Kind {
 						ready, err = patient(run, "the schedule "+name, ready, err)
 						return ready, []task.Item{{Name: name, Kind: cloud.ScheduledJob}}, err
 					}))
+			}
+		}
+		if len(using) > 0 {
+			instance := instanceName()
+			attached := func(run *task.Run) gcp.Attached {
+				return gcp.Attached{Host: run.Note("platform"), Network: platformNetwork, Region: in.Region, Box: box, Number: run.Note("number")}
+			}
+			plan.Steps = append(plan.Steps,
+				c.cloudStep("Find the shared instance: it has to be on", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						platform, err := c.platformBox(ctx, read)
+						if err != nil {
+							return false, nil, err
+						}
+						if platform == nil {
+							return false, nil, &family.Error{Kind: family.Refused,
+								Detail: "there is no shared platform yet. Create it on the Shared platform screen, then continue this task"}
+						}
+						address, on, err := g.InstanceAddress(ctx, read, platform.ID, instance)
+						switch {
+						case err != nil:
+							return false, nil, err
+						case !on:
+							return false, nil, &family.Error{Kind: family.Refused,
+								Detail: "the shared instance is stopped, and a database is made only while it is on. Turn it on on the Shared platform screen, then continue this task"}
+						case address == "":
+							return false, nil, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say the private address of the shared instance"}
+						}
+						run.SetNote("platform", platform.ID)
+						run.SetNote("database host", address)
+						return true, nil, nil
+					}),
+				c.cloudStep("Let programs sign in to the shared instance as themselves, with no password", waitLong,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						ready, err := g.EnsureSignIn(ctx, write, run.Note("platform"), instance)
+						return ready, nil, err
+					}),
+				c.cloudStep("Create the database "+database, waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						ready, err := g.EnsureDatabase(ctx, write, run.Note("platform"), instance, database)
+						return ready, []task.Item{{Name: database, Kind: "database"}}, err
+					}),
+				c.cloudStep("Attach the box to the private network of the shared platform", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						ready, err := g.EnsureAttached(ctx, write, attached(run))
+						ready, err = patient(run, "the private network", ready, err)
+						return ready, nil, err
+					}))
+			for _, s := range using {
+				name, job := in.Project+"-"+s, slices.Contains(jobs, s)
+				account := name + "@" + box + ".iam.gserviceaccount.com"
+				plan.Steps = append(plan.Steps,
+					c.cloudStep("Let "+name+" into the database as itself", waitShort,
+						func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+							ready, err := g.EnsureDatabaseUser(ctx, write, run.Note("platform"), instance, account)
+							return ready, []task.Item{{Name: name, Kind: "database user"}}, err
+						}),
+					c.cloudStep("Plug "+name+" into the network and tell it where the database is", waitShort,
+						func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+							ready, err := g.EnsurePlugged(ctx, write, gcp.Plugged{Box: box, Name: name, Region: in.Region, Job: job, To: attached(run),
+								Variables: map[string]string{databaseVariables[0]: run.Note("database host"), databaseVariables[1]: database,
+									databaseVariables[2]: strings.TrimSuffix(account, ".gserviceaccount.com")}})
+							ready, err = patient(run, name+" plugged into the network", ready, err)
+							return ready, nil, err
+						}))
 			}
 		}
 		plan.Steps = append(plan.Steps,
@@ -770,6 +899,14 @@ func (c *connections) initializeTask() task.Kind {
 			}))
 		return plan, nil
 	}}
+}
+
+// counted says how many schedules were counted, in a sentence.
+func counted(n int) string {
+	if n == 1 {
+		return "1 was counted"
+	}
+	return strconv.Itoa(n) + " were counted"
 }
 
 // schedulesElsewhere counts the schedules in every box the access sees,

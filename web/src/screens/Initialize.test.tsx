@@ -23,16 +23,16 @@ const file = {
   name: "loja",
   displayName: "Loja do Bairro",
   components: [
-    { name: "web", kind: "service", address: "main" },
-    { name: "cleanup", kind: "job", schedule: "0 3 * * *" },
+    { name: "web", kind: "service", address: "main", database: "project" },
+    { name: "cleanup", kind: "job", schedule: "0 3 * * *", database: "project" },
     { name: "report", kind: "job", schedule: null },
     { name: "api", kind: "service", address: "path" },
     { name: "worker", kind: "service", address: "none" },
     { name: "help", kind: "static", address: "path" },
   ],
   environments: [
-    { name: "dev", region: "us-central1" },
-    { name: "uat", region: "us-central1", access: "closed", address: { kind: "aleogr" } },
+    { name: "dev", region: "us-central1", database: { instance: "shared" } },
+    { name: "uat", region: "us-central1", access: "closed", address: { kind: "aleogr" }, database: { instance: "own" } },
   ],
 };
 const projects = { projects: [{ repository: { name: "loja-repo", owner: "example-org", link: "" }, file: { found: true, valid: true, content: file } }] };
@@ -90,7 +90,7 @@ const start = () => screen.getByRole("button", { name: en["automation.start"] })
 // sites and the jobs, each sorted.
 const wanted = JSON.stringify({
   kind: "initialize environment",
-  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"], sites: ["help"], jobs: ["cleanup", "report"], schedules: { cleanup: "0 3 * * *" }, elsewhere: 1 },
+  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"], sites: ["help"], jobs: ["cleanup", "report"], schedules: { cleanup: "0 3 * * *" }, elsewhere: 1, database: ["cleanup", "web"] },
 });
 
 test("the page is asked for under the environment", () => {
@@ -159,6 +159,10 @@ test("an environment already in the cloud is completed in the same box", async (
   // Closed and under the console's domain: the address goes with it, with
   // the services and the static site it leads to, and never a job.
   expect(JSON.parse(asked?.body ?? "{}").input.door).toEqual({ web: "main", api: "path", help: "path" });
+  // Its database is an instance of its own: none is asked for here, and
+  // the page says so.
+  expect("database" in JSON.parse(asked?.body ?? "{}").input).toBe(false);
+  expect(screen.getByText(en["initialize.not.own"])).toBeTruthy();
   expect(start().disabled).toBe(false);
 });
 

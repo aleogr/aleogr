@@ -353,7 +353,7 @@ there, which is why they are a declared ability.
 | Create a database instance | Box, name, region, size, labels, and the private network it sits in (no public address) or that it has a public address | The instance; always with its cost approved before |
 | Start or stop a database instance | The instance | The instance |
 | Create or change the automatic shutdown of a database instance | The instance, when, the time zone | The shutdown |
-| Create a database and its user in an instance | Instance, names | The database; the password goes straight into a secret of the environment's box |
+| Create a database and its user in an instance | Instance, names | The database. The user is the identity the program runs as, with no password (decision 67) |
 | Create a spending alert | Box, amount | The alert |
 
 - **The place of a project (`gcp`)** is a folder right under the
@@ -420,6 +420,23 @@ there, which is why they are a declared ability.
   service or job plugs into it only when its environment uses that instance.
   Sharing is asked once per box, when the environment is initialized, and is
   safe to repeat.
+- **The database of an environment in the shared instance** is made when
+  the environment is initialized, only while the instance is on: a task
+  that finds it stopped stops and says so, and is continued after the
+  operator turns it on. The vendor keeps no labels on a database: it is
+  known by its name ([naming.md](naming.md)).
+- **Who uses the database enters as itself (decision 67).** Each service
+  or job whose component uses the database is a user of the instance under
+  the identity it runs as, with no password; it is plugged into the private
+  network and told, by three variables that are no secret, where the
+  database is, its name and its user. Its version and everything else stay
+  as they are. A program that does not use the database is neither a user
+  nor plugged in.
+- **One region for now.** The network of the shared platform has a place in
+  the region of the instance only, and a program plugs in from the same
+  region: an environment in another region that chooses the shared instance
+  is refused before anything is made, until the platform gains a place per
+  region (reserved with decision 26).
 - **Sharing a network (`gcp`)** needs a role that the owner of the
   organization does not have by default ([facts.md](facts.md)). The console
   never changes who may do what in the organization: the operator gives the
