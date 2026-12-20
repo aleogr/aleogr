@@ -404,11 +404,19 @@ func (g *GCP) instance(box, name string) string {
 }
 
 type instanceSaid struct {
-	State    string `json:"state"`
+	State     string `json:"state"`
+	Addresses []struct {
+		Address string `json:"ipAddress"`
+		Type    string `json:"type"`
+	} `json:"ipAddresses"`
 	Settings struct {
 		Policy string            `json:"activationPolicy"`
 		Labels map[string]string `json:"userLabels"`
-		IP     struct {
+		Flags  []struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		} `json:"databaseFlags"`
+		IP struct {
 			Public bool `json:"ipv4Enabled"`
 		} `json:"ipConfiguration"`
 	} `json:"settings"`
@@ -425,6 +433,8 @@ func (g *GCP) EnsureInstance(ctx context.Context, access family.Access, i Instan
 				"tier": i.Size, "edition": "ENTERPRISE", "availabilityType": "ZONAL", "activationPolicy": "ALWAYS",
 				"dataDiskType": "PD_SSD", "dataDiskSizeGb": strconv.Itoa(i.DiskGB), "userLabels": i.Labels,
 				"backupConfiguration": map[string]any{"enabled": true},
+				// Programs sign in as themselves, with no password (decision 67).
+				"databaseFlags": []map[string]string{{"name": signInFlag, "value": "on"}},
 				"ipConfiguration": map[string]any{
 					"ipv4Enabled": false, "sslMode": "ENCRYPTED_ONLY",
 					"privateNetwork":   "projects/" + i.Box + "/global/networks/" + i.Network,
@@ -445,6 +455,255 @@ func (g *GCP) EnsureInstance(ctx context.Context, access family.Access, i Instan
 		return false, &family.Error{Kind: family.Refused, Detail: "the vendor says the database instance " + i.Name + " is " + said.State}
 	}
 	return said.State == "RUNNABLE", nil
+}
+
+// signInFlag is the setting of an instance that lets a program sign in as
+// the identity it runs as, with no password (decision 67).
+const signInFlag = "cloudsql.iam_authentication"
+
+// InstanceAddress reads the private address of an instance the console
+// manages, and whether the instance is on.
+func (g *GCP) InstanceAddress(ctx context.Context, access family.Access, box, name string) (address string, on bool, err error) {
+	var said instanceSaid
+	if _, err := g.get(ctx, access.Token, g.instance(box, name), &said); err != nil {
+		return "", false, err
+	}
+	if !cloud.Managed(said.Settings.Labels) {
+		return "", false, madeOutside("the database instance " + name)
+	}
+	for _, a := range said.Addresses {
+		if a.Type == "PRIVATE" {
+			address = a.Address
+		}
+	}
+	return address, said.State == "RUNNABLE" && said.Settings.Policy != "NEVER", nil
+}
+
+// EnsureSignIn switches on, in an instance that is on, signing in by
+// identity. The vendor may restart the instance for it: the answer says
+// whether it is on again with the setting in place.
+func (g *GCP) EnsureSignIn(ctx context.Context, access family.Access, box, name string) (bool, error) {
+	var said instanceSaid
+	if _, err := g.get(ctx, access.Token, g.instance(box, name), &said); err != nil {
+		return false, err
+	}
+	if !cloud.Managed(said.Settings.Labels) {
+		return false, madeOutside("the database instance " + name)
+	}
+	flags := []map[string]string{}
+	for _, f := range said.Settings.Flags {
+		if f.Name == signInFlag && f.Value == "on" {
+			return said.State == "RUNNABLE", nil
+		}
+		if f.Name != signInFlag {
+			// The vendor replaces the whole list: what is there is sent back.
+			flags = append(flags, map[string]string{"name": f.Name, "value": f.Value})
+		}
+	}
+	flags = append(flags, map[string]string{"name": signInFlag, "value": "on"})
+	_, err := g.call(ctx, access.Token, http.MethodPatch, g.instance(box, name),
+		map[string]any{"settings": map[string]any{"databaseFlags": flags}}, nil)
+	return false, waiting(err)
+}
+
+// EnsureDatabase creates a database in an instance that is on. The vendor
+// keeps no labels on a database: it is known by its name (docs/naming.md).
+func (g *GCP) EnsureDatabase(ctx context.Context, access family.Access, box, instance, name string) (bool, error) {
+	all := g.instance(box, instance) + "/databases"
+	_, err := g.get(ctx, access.Token, all+"/"+url.PathEscape(name), nil)
+	if err == nil {
+		return true, nil
+	}
+	if !missing(err) {
+		return false, err
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, all, map[string]any{"name": name}, nil)
+	return false, waiting(err)
+}
+
+// databaseUser is how the vendor writes, as a user of a database, the
+// account a program runs as.
+func databaseUser(account string) string { return strings.TrimSuffix(account, ".gserviceaccount.com") }
+
+// EnsureDatabaseUser lets the account a program runs as sign in to the
+// databases of an instance as itself, with no password: it may sign in to
+// the instance, and it is a user there that may create what it needs.
+func (g *GCP) EnsureDatabaseUser(ctx context.Context, access family.Access, box, instance, account string) (bool, error) {
+	if err := g.grant(ctx, access.Token, http.MethodPost, g.at(hostProjects)+"/v3/projects/"+url.PathEscape(box),
+		"roles/cloudsql.instanceUser", "serviceAccount:"+account); err != nil {
+		return false, justMade(err)
+	}
+	var list struct {
+		Items []struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"items"`
+	}
+	all := g.instance(box, instance) + "/users"
+	if _, err := g.get(ctx, access.Token, all, &list); err != nil {
+		return false, err
+	}
+	user := databaseUser(account)
+	for _, u := range list.Items {
+		if u.Name == user {
+			if u.Type != "CLOUD_IAM_SERVICE_ACCOUNT" {
+				return false, madeOutside("the database user " + user)
+			}
+			return true, nil
+		}
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPost, all, map[string]any{
+		"name": user, "type": "CLOUD_IAM_SERVICE_ACCOUNT", "databaseRoles": []string{"cloudsqlsuperuser"}}, nil)
+	return false, justMade(err)
+}
+
+// Attached is a box that uses the network of another box.
+type Attached struct {
+	Host    string // the box that holds the network
+	Network string // the network; its place in a region has the same name
+	Region  string
+	Box     string // the box that plugs in
+	Number  string // its number at the vendor
+}
+
+func (a Attached) network() string { return "projects/" + a.Host + "/global/networks/" + a.Network }
+func (a Attached) place() string {
+	return "projects/" + a.Host + "/regions/" + a.Region + "/subnetworks/" + a.Network
+}
+
+// EnsureAttached lets a box use the networks of the box that shares them,
+// and lets the programs of that box plug into the place of the region.
+func (g *GCP) EnsureAttached(ctx context.Context, access family.Access, a Attached) (bool, error) {
+	var using struct {
+		Resources []struct {
+			ID string `json:"id"`
+		} `json:"resources"`
+	}
+	if _, err := g.get(ctx, access.Token, g.compute(a.Host)+"/getXpnResources", &using); err != nil {
+		return false, err
+	}
+	there := false
+	for _, r := range using.Resources {
+		there = there || r.ID == a.Box
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, g.compute(a.Host)+"/enableXpnResource",
+			map[string]any{"xpnResource": map[string]string{"id": a.Box, "type": "PROJECT"}}, nil)
+		return false, waiting(err)
+	}
+	// The vendor's own agent that runs the programs of the box is who
+	// plugs them in (docs/facts.md).
+	place := g.compute(a.Host) + "/regions/" + url.PathEscape(a.Region) + "/subnetworks/" + url.PathEscape(a.Network)
+	agent := "serviceAccount:service-" + a.Number + "@serverless-robot-prod.iam.gserviceaccount.com"
+	if err := g.grantAt(ctx, access.Token, http.MethodGet, place+"/getIamPolicy", place+"/setIamPolicy", "roles/compute.networkUser", agent); err != nil {
+		return false, justMade(err)
+	}
+	return true, nil
+}
+
+// Plugged is a service or a job plugged into a network, told where its
+// database is.
+type Plugged struct {
+	Box, Name string
+	Region    string
+	Job       bool
+	To        Attached
+	// Variables are set on the program; the others it has stay.
+	Variables map[string]string
+}
+
+// EnsurePlugged changes a service or a job the console manages so that it
+// reaches the private addresses of the network and knows where its
+// database is. Its version and everything else stay as they are.
+func (g *GCP) EnsurePlugged(ctx context.Context, access family.Access, p Plugged) (bool, error) {
+	kind := "services"
+	if p.Job {
+		kind = "jobs"
+	}
+	address := g.at(hostRun) + "/v2/projects/" + url.PathEscape(p.Box) + "/locations/" + url.PathEscape(p.Region) + "/" + kind + "/" + url.PathEscape(p.Name)
+	var now map[string]any
+	if _, err := g.get(ctx, access.Token, address, &now); err != nil {
+		return false, err
+	}
+	labels := map[string]string{}
+	if l, ok := now["labels"].(map[string]any); ok {
+		for k, v := range l {
+			labels[k], _ = v.(string)
+		}
+	}
+	if !cloud.Managed(labels) {
+		return false, madeOutside("the program " + p.Name)
+	}
+	if busy, _ := now["reconciling"].(bool); busy {
+		return false, nil
+	}
+	template, _ := now["template"].(map[string]any)
+	if p.Job && template != nil {
+		template, _ = template["template"].(map[string]any)
+	}
+	containers, _ := template["containers"].([]any)
+	if template == nil || len(containers) == 0 {
+		return false, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say how " + p.Name + " runs"}
+	}
+	first, _ := containers[0].(map[string]any)
+	changed := false
+	// Plugged in already: the same network and place.
+	in := false
+	if access, ok := template["vpcAccess"].(map[string]any); ok {
+		faces, _ := access["networkInterfaces"].([]any)
+		for _, f := range faces {
+			face, _ := f.(map[string]any)
+			in = in || (face["network"] == p.To.network() && face["subnetwork"] == p.To.place())
+		}
+	}
+	if !in {
+		template["vpcAccess"] = map[string]any{"egress": "PRIVATE_RANGES_ONLY",
+			"networkInterfaces": []any{map[string]any{"network": p.To.network(), "subnetwork": p.To.place()}}}
+		changed = true
+	}
+	env, _ := first["env"].([]any)
+	names := make([]string, 0, len(p.Variables))
+	for name := range p.Variables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		set := false
+		for _, e := range env {
+			one, _ := e.(map[string]any)
+			if one["name"] != name {
+				continue
+			}
+			set = true
+			if one["value"] != p.Variables[name] || one["valueSource"] != nil {
+				delete(one, "valueSource")
+				one["value"], changed = p.Variables[name], true
+			}
+		}
+		if !set {
+			env, changed = append(env, map[string]any{"name": name, "value": p.Variables[name]}), true
+		}
+	}
+	first["env"] = env
+	if !changed {
+		said, _ := now["terminalCondition"].(map[string]any)
+		switch said["state"] {
+		case "CONDITION_SUCCEEDED":
+			return true, nil
+		case "CONDITION_FAILED":
+			message, _ := said["message"].(string)
+			return false, &family.Error{Kind: family.Refused, Detail: p.Name + " did not come up plugged into the network: " + message}
+		}
+		return false, nil
+	}
+	// What the vendor writes by itself is not sent back.
+	for _, own := range []string{"uid", "generation", "createTime", "updateTime", "deleteTime", "expireTime", "creator", "lastModifier",
+		"observedGeneration", "terminalCondition", "conditions", "latestReadyRevision", "latestCreatedRevision", "trafficStatuses",
+		"uri", "urls", "reconciling", "satisfiesPzs", "etag", "executionCount", "latestCreatedExecution"} {
+		delete(now, own)
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPatch, address, now, nil)
+	return false, settling(waiting(err))
 }
 
 // Turn turns a database instance on or off. Only one the console manages.
@@ -1038,10 +1297,16 @@ func (g *GCP) ServiceAddress(ctx context.Context, access family.Access, box, reg
 // grant adds one line to who may do what on one thing: read, add, write
 // back. What is there stays; a line already there is not written again.
 func (g *GCP) grant(ctx context.Context, token, read, on, role, member string) error {
+	return g.grantAt(ctx, token, read, on+":getIamPolicy", on+":setIamPolicy", role, member)
+}
+
+// grantAt is grant for the services of the vendor that spell the two
+// calls their own way.
+func (g *GCP) grantAt(ctx context.Context, token, read, get, set, role, member string) error {
 	var policy map[string]any
 	// Read by GET or by POST, as each service of the vendor asks; the body
 	// is empty either way (docs/facts.md).
-	if _, err := g.call(ctx, token, read, on+":getIamPolicy", nil, &policy); err != nil {
+	if _, err := g.call(ctx, token, read, get, nil, &policy); err != nil {
 		return err
 	}
 	if policy == nil {
@@ -1060,11 +1325,11 @@ func (g *GCP) grant(ctx context.Context, token, read, on, role, member string) e
 			}
 		}
 		line["members"] = append(members, member)
-		_, err := g.call(ctx, token, http.MethodPost, on+":setIamPolicy", map[string]any{"policy": policy}, nil)
+		_, err := g.call(ctx, token, http.MethodPost, set, map[string]any{"policy": policy}, nil)
 		return err
 	}
 	policy["bindings"] = append(bindings, map[string]any{"role": role, "members": []any{member}})
-	_, err := g.call(ctx, token, http.MethodPost, on+":setIamPolicy", map[string]any{"policy": policy}, nil)
+	_, err := g.call(ctx, token, http.MethodPost, set, map[string]any{"policy": policy}, nil)
 	return err
 }
 
@@ -1102,10 +1367,15 @@ func Services() []string {
 // EnvironmentServices names, sorted, the services of the vendor the box
 // of an environment needs switched on to hold its registry and services,
 // and to let the automation of the project in with no key.
-func EnvironmentServices(schedules bool) []string {
+func EnvironmentServices(schedules, network bool) []string {
 	all := []string{hostRun, hostRegistry, hostIAM, hostCredentials, hostTokens}
 	if schedules {
 		all = append(all, hostScheduler)
+	}
+	// A box that plugs into a network of another box needs the service
+	// of networks switched on too (docs/facts.md).
+	if network {
+		all = append(all, hostCompute)
 	}
 	sort.Strings(all)
 	return all

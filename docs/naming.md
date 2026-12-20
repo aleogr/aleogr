@@ -45,6 +45,8 @@ when it has an open environment on its own domain.
 | Image registry of an environment | `<project>` | `loja` |
 | Trust in the repository of the project (decision 64), in the environment box | pool `github`, provider `repository` | `github`, `repository` |
 | Account the automation of the project acts as, in the environment box | `aleogr-publisher` | `aleogr-publisher` |
+| User of a database: the identity a service or a job runs as (decision 67) | `<project>-<component>@<box>.iam` | `loja-api@aleogr-uat-loja-a4d2.iam` |
+| Variables that tell a program where its database is | `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER` | |
 | Schedule of a job, in the environment box | the same as the job | `loja-cleanup` |
 | Account the schedules of an environment act as, in the environment box | `aleogr-scheduler` | `aleogr-scheduler` |
 | Door of an environment (decision 65): the Worker and its guest list, at Cloudflare | `aleogr-<environment>-<project>` | `aleogr-uat-loja` |

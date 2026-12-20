@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -35,7 +36,16 @@ func initializer(t *testing.T) *hosted {
 	h.writer.Writes, h.writer.Mirror = true, h.vendor
 	h.connect()
 	h.raiseForTask()
-	if done := h.startNew(newProjectBody(t, "padaria", "padaria", nil)); done.State != "done" {
+	return initializerWith(t, h, func(file map[string]any) {
+		// No database in the shared instance: the plain tests make none.
+		for _, e := range file["environments"].([]any) {
+			e.(map[string]any)["database"] = map[string]any{"instance": "own"}
+		}
+	})
+}
+
+func initializerWith(t *testing.T, h *hosted, change func(file map[string]any)) *hosted {
+	if done := h.startNew(newProjectBody(t, "padaria", "padaria", change)); done.State != "done" {
 		t.Fatalf("the wizard: %+v", done)
 	}
 	return h
@@ -832,5 +842,158 @@ func TestBeforeInitializingTheSchedulesElsewhereAreCounted(t *testing.T) {
 	code, body, _ := h.call("GET", InitializeReadyPath+"?project=padaria")
 	if code != 200 || strings.Contains(body, "schedules") {
 		t.Errorf("ready: %d %s", code, body)
+	}
+}
+
+// withDatabase is a console with the shared platform there and the project
+// padaria, whose dev uses the shared instance.
+func withDatabase(t *testing.T) *hosted {
+	h := cloudWriter(t)
+	h.writer.Writes, h.writer.Mirror = true, h.vendor
+	h.connect()
+	h.raiseForTask()
+	if done := h.startTask(platformBody); done.State != "done" {
+		t.Fatalf("the shared platform: %+v", done)
+	}
+	return initializerWith(t, h, nil)
+}
+
+var databaseBody = strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":1,"database":["api","cleanup","web"]`, 1)
+
+func TestThePlanOfInitializeShowsTheDatabaseAndWhoUsesIt(t *testing.T) {
+	h := newHosted(t)
+	h.enter()
+	code, body := h.send("POST", TasksPath+"/plan", databaseBody)
+	var plan struct {
+		Before []struct{ What, Where string }
+		Steps  []string
+		Cost   string
+		Note   string `json:"costNote"`
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
+		t.Fatalf("the plan: %d %s", code, body)
+	}
+	all := ""
+	for _, l := range plan.Before {
+		all += l.What + " @ " + l.Where + "\n"
+	}
+	for _, want := range []string{
+		"Database padaria_dev_a4d2: in the shared instance aleogr-shared-us-central1. Born empty @ Shared platform · us-central1",
+		"Signing in by identity", "Private network aleogr-shared",
+		"Database user of padaria-api: the identity it runs as. No password exists",
+		"Database user of padaria-cleanup", "Database user of padaria-web", "DATABASE_HOST, DATABASE_NAME, DATABASE_USER",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the plan does not say %q:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "Database user of padaria-worker") || plan.Cost != "No cost" || !strings.Contains(plan.Note, "The instance has to be on") {
+		t.Errorf("the plan: %s, %s\n%s", plan.Cost, plan.Note, all)
+	}
+	steps := strings.Join(plan.Steps, "\n")
+	for _, want := range []string{"Find the shared instance: it has to be on", "Create the database padaria_dev_a4d2",
+		"Attach the box to the private network of the shared platform", "Let padaria-web into the database as itself",
+		"Plug padaria-cleanup into the network and tell it where the database is"} {
+		if !strings.Contains(steps, want) {
+			t.Errorf("no step %q in:\n%s", want, steps)
+		}
+	}
+	// Who uses it is a service or a job of the environment, the region is
+	// the one the shared network serves, and the name of a user fits.
+	for _, bad := range []string{
+		strings.Replace(databaseBody, `["api","cleanup","web"]`, `["help"]`, 1),
+		strings.Replace(databaseBody, `["api","cleanup","web"]`, `[]`, 1),
+		strings.Replace(databaseBody, `["api","cleanup","web"]`, `["api","api"]`, 1),
+		strings.Replace(databaseBody, `"us-central1"`, `"europe-west1"`, 1),
+	} {
+		if code, body := h.send("POST", TasksPath+"/plan", bad); code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", bad, code, body)
+		}
+	}
+}
+
+func TestInitializeMakesTheDatabaseAndLetsItsProgramsIn(t *testing.T) {
+	h := withDatabase(t)
+	h.elsewhere(1)
+	done := h.startTask(databaseBody)
+	if done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	if h.cloud.Made(sharedSQL+"/databases/padaria_dev_a4d2") == nil {
+		t.Error("the database was not made")
+	}
+	// Signing in by identity is on, and each program is a user under the
+	// identity it runs as, with no password.
+	flags, _ := json.Marshal(h.cloud.Made(sharedSQL)["settings"].(map[string]any)["databaseFlags"])
+	if string(flags) != `[{"name":"cloudsql.iam_authentication","value":"on"}]` {
+		t.Errorf("the flags of the instance: %s", flags)
+	}
+	for _, name := range []string{"api", "cleanup", "web"} {
+		user := h.cloud.Made(sharedSQL + "/users/padaria-" + name + "@" + padariaBox + ".iam")
+		if user == nil || user["type"] != "CLOUD_IAM_SERVICE_ACCOUNT" || user["password"] != nil {
+			t.Errorf("the user of %s: %v", name, user)
+		}
+	}
+	if h.cloud.Made(sharedSQL+"/users/padaria-worker@"+padariaBox+".iam") != nil {
+		t.Error("a program that does not use the database was let in")
+	}
+	policy, _ := json.Marshal(h.cloud.Made(crmPath + "projects/" + sharedBox + ":policy"))
+	if !strings.Contains(string(policy), "roles/cloudsql.instanceUser") || !strings.Contains(string(policy), "padaria-web@"+padariaBox) {
+		t.Errorf("who may sign in to the instance: %s", policy)
+	}
+	// The box uses the network, and the vendor's agent of the box may plug
+	// its programs into the place of the region, and only there.
+	using, _ := json.Marshal(h.cloud.Made("/compute.googleapis.com/compute/v1/projects/" + sharedBox + "/getXpnResources"))
+	if !strings.Contains(string(using), `"id":"`+padariaBox+`"`) {
+		t.Errorf("the boxes that use the network: %s", using)
+	}
+	place, _ := json.Marshal(h.cloud.Made("/compute.googleapis.com/compute/v1/projects/" + sharedBox + "/regions/us-central1/subnetworks/aleogr-shared:policy"))
+	if !strings.Contains(string(place), "roles/compute.networkUser") || !strings.Contains(string(place), "@serverless-robot-prod.iam.gserviceaccount.com") {
+		t.Errorf("who may plug into the network: %s", place)
+	}
+	if !h.cloud.Enabled[padariaBox+" compute.googleapis.com"] {
+		t.Error("the service of networks was not switched on in the box")
+	}
+	// A service is plugged in and told where the database is; its version
+	// stays. A job the same. One that does not use the database is not.
+	web, _ := json.Marshal(h.cloud.Made(padariaRun + "padaria-web")["template"])
+	for _, want := range []string{`"subnetwork":"projects/` + sharedBox + `/regions/us-central1/subnetworks/aleogr-shared"`, `"egress":"PRIVATE_RANGES_ONLY"`,
+		`{"name":"DATABASE_HOST","value":"10.9.0.3"}`, `{"name":"DATABASE_NAME","value":"padaria_dev_a4d2"}`,
+		`{"name":"DATABASE_USER","value":"padaria-web@` + padariaBox + `.iam"}`, gcp.Placeholder} {
+		if !strings.Contains(string(web), want) {
+			t.Errorf("the service web does not have %s: %s", want, web)
+		}
+	}
+	job, _ := json.Marshal(h.cloud.Made(strings.Replace(padariaRun, "/services/", "/jobs/", 1) + "padaria-cleanup")["template"])
+	if !strings.Contains(string(job), `"vpcAccess"`) || !strings.Contains(string(job), "DATABASE_NAME") {
+		t.Errorf("the job: %s", job)
+	}
+	if worker, _ := json.Marshal(h.cloud.Made(padariaRun + "padaria-worker")["template"]); strings.Contains(string(worker), "vpcAccess") {
+		t.Errorf("the service worker: %s", worker)
+	}
+	// Run again, nothing is written.
+	before := len(h.cloud.Writes)
+	if again := h.startTask(databaseBody); again.State != "done" {
+		t.Fatalf("again: %+v", again)
+	}
+	for _, w := range h.cloud.Writes[before:] {
+		if !strings.HasSuffix(w, ":getIamPolicy") && !strings.HasSuffix(w, ":testIamPermissions") {
+			t.Errorf("run again, it wrote %s", w)
+		}
+	}
+}
+
+func TestWithTheSharedInstanceStoppedNoDatabaseIsMade(t *testing.T) {
+	h := withDatabase(t)
+	h.elsewhere(1)
+	if done := h.startTask(`{"kind":"shared instance","input":{"on":false}}`); done.State != "done" {
+		t.Fatalf("stopping: %+v", done)
+	}
+	stopped := h.startTask(databaseBody)
+	if stopped.State != "stopped" || !strings.Contains(fmt.Sprint(stopped.Steps), "Turn it on on the Shared platform screen") {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	if h.cloud.Made(sharedSQL+"/databases/padaria_dev_a4d2") != nil {
+		t.Error("a database was made in a stopped instance")
 	}
 }

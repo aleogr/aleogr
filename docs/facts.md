@@ -1135,6 +1135,34 @@ count. Stated from memory and settled by the first creation: that the
 role `roles/run.invoker`, given on one job, lets an account start it;
 that a schedule is changed by `PATCH` with `updateMask=schedule,timeZone`.
 
+### The database of an environment, with no password (piece E3)
+
+Read on the vendor's pages on 20 December 2026, before the piece was built:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| A secret, free each month | "6 versions" and "10,000 operations"; "Monthly free usage limits are aggregated across projects by billing account". The console's own secrets already take the six | [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) |
+| Signing in with a pass in place of the password | "Manual IAM database authentication requires the IAM principal to explicitly pass the access token for the password attribute"; "with either a direct connection to the database or with a Cloud SQL connector"; the pass is "only valid for one hour"; "can only be performed over an SSL connection" | [IAM authentication](https://docs.cloud.google.com/sql/docs/postgres/iam-authentication) |
+| The name of the user | "For service accounts, the username uses the `service-account-name@project-id.iam` format"; "must be all lowercase"; "limited to 63 characters" | [IAM users](https://docs.cloud.google.com/sql/docs/postgres/add-manage-iam-users), same |
+| What the identity needs to sign in | `cloudsql.instances.login`, "included in the Cloud SQL Instance User role" (`roles/cloudsql.instanceUser`). Another role is asked only for the vendor's connector | same, [Cloud SQL roles](https://docs.cloud.google.com/sql/docs/postgres/iam-roles) |
+| What the user may do | "You can assign one or more database roles to provide the user with database privileges when you create the user account"; otherwise "Use the PostgreSQL GRANT command", from inside the database | [IAM users](https://docs.cloud.google.com/sql/docs/postgres/add-manage-iam-users), [IAM authentication](https://docs.cloud.google.com/sql/docs/postgres/iam-authentication) |
+| Switching it on in the instance | The flag `cloudsql.iam_authentication`. "When you set, remove, or modify a flag for a database instance, the database might be restarted"; "The `PATCH` command overwrites the existing flags with the ones specified in the request" | [Flags](https://docs.cloud.google.com/sql/docs/postgres/flags) |
+| A box using the network of another | `POST .../projects/<host>/enableXpnResource` with `xpnResource` (`id`, `type`); `GET .../getXpnResources` lists them. The role on the place of a region is given by `.../subnetworks/<name>/getIamPolicy` and `/setIamPolicy` | [enableXpnResource](https://docs.cloud.google.com/compute/docs/reference/rest/v1/projects/enableXpnResource), [subnetworks](https://docs.cloud.google.com/compute/docs/reference/rest/v1/subnetworks/setIamPolicy) |
+| Who plugs a program in | `service-<number of the box>@serverless-robot-prod.iam.gserviceaccount.com`, with Compute Network User on the box of the network or on the place alone | [Shared VPC with Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/shared-vpc-direct-vpc) |
+| A program plugged in | `vpcAccess` with `networkInterfaces` (`network`, `subnetwork`, by "the fully qualified resource name") and `egress`, which "defaults to PRIVATE_RANGES_ONLY" | [VpcAccess](https://docs.cloud.google.com/run/docs/reference/rest/v2/VpcAccess), same |
+
+Not confirmed on the pages read, and settled by the first creation: that
+the role `cloudsqlsuperuser` may be named for a user that is an identity
+(seen only in an example of another tool); the value of `type` in
+`xpnResource` (`PROJECT`, from memory); whether the flag restarts the
+instance; whether a database is made or read with the instance stopped
+(taken as no); whether a job plugs into a shared network past the preview
+stage; what a change of a service sent with no list of fields replaces.
+
+A limit, with or without a password: the vendor's interface does not keep
+a user of one database from the others of the instance; that takes
+statements inside the database, which the console does not reach.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
