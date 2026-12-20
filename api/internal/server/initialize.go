@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/aleogr/aleogr/api/internal/automation"
@@ -75,6 +76,20 @@ const (
 	doorAccount  = "aleogr-door"
 )
 
+// What starts the jobs of an environment at their time (docs/naming.md):
+// the account the schedules act as. A schedule has the name of its job and
+// tells its time in UTC (docs/project-config.md). The vendor charges each
+// schedule past the third of the billing account (docs/facts.md).
+const (
+	starterName   = "aleogr-scheduler"
+	scheduleZone  = "Etc/UTC"
+	freeSchedules = 3
+	priceSchedule = 100_000 // millionths of a dollar a month
+)
+
+// Five fields of a cron expression, as the project file takes them.
+var cronWhen = regexp.MustCompile(`^[0-9A-Za-z*/,-]+( [0-9A-Za-z*/,-]+){4}$`)
+
 // A branch name that may be written inside the condition of the trust.
 var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
 
@@ -106,6 +121,14 @@ type initializeInput struct {
 	Sites []string `json:"sites,omitempty"`
 	// Jobs are the names of the components of kind job.
 	Jobs []string `json:"jobs,omitempty"`
+	// Schedules tell when each job that starts by itself does, in UTC: the
+	// name of the job and five cron fields. A job that only runs on demand
+	// is absent.
+	Schedules map[string]string `json:"schedules,omitempty"`
+	// Elsewhere is how many schedules the screen counted outside this
+	// environment, in every box the connection sees. Absent: not counted,
+	// and the plan shows the most the schedules may cost.
+	Elsewhere *int `json:"elsewhere,omitempty"`
 	// Door says how each service or site is reached at the address of the
 	// environment: "main" or "path". Absent: no address is made.
 	Door map[string]string `json:"door,omitempty"`
@@ -150,6 +173,9 @@ type inFile struct {
 	// environment, when the environment is closed and under the console's
 	// domain: only then does "Initialize" make its door. Otherwise nil.
 	Reach map[string]string
+	// Schedules: when each job that starts by itself does. A job that only
+	// runs on demand is absent.
+	Schedules map[string]string
 	// There: the file has the environment.
 	There bool
 }
@@ -159,9 +185,10 @@ func asInFile(content []byte, environment string) inFile {
 	var file struct {
 		Name       string `json:"name"`
 		Components []struct {
-			Name    string `json:"name"`
-			Kind    string `json:"kind"`
-			Address string `json:"address"`
+			Name     string  `json:"name"`
+			Kind     string  `json:"kind"`
+			Address  string  `json:"address"`
+			Schedule *string `json:"schedule"`
 		} `json:"components"`
 		Environments []struct {
 			Name    string `json:"name"`
@@ -183,6 +210,12 @@ func asInFile(content []byte, environment string) inFile {
 			out.Sites = append(out.Sites, c.Name)
 		case "job":
 			out.Jobs = append(out.Jobs, c.Name)
+			if c.Schedule != nil && *c.Schedule != "" {
+				if out.Schedules == nil {
+					out.Schedules = map[string]string{}
+				}
+				out.Schedules[c.Name] = *c.Schedule
+			}
 			continue
 		default:
 			continue
@@ -239,6 +272,15 @@ func (c *connections) initializeTask() task.Kind {
 				return task.Plan{}, errors.New("not the names of the services, static sites and jobs of a project")
 			}
 		}
+		for j, when := range in.Schedules {
+			if !slices.Contains(jobs, j) || !cronWhen.MatchString(when) || len(when) > 100 {
+				return task.Plan{}, errors.New("a schedule is of a job of the environment and tells five cron fields")
+			}
+		}
+		if in.Elsewhere != nil && (*in.Elsewhere < 0 || *in.Elsewhere > 10000) {
+			return task.Plan{}, errors.New("not a count of schedules")
+		}
+		scheduled := slices.Sorted(maps.Keys(in.Schedules))
 		mains := 0
 		for s, how := range in.Door {
 			if !slices.Contains(runs, s) || (how != "main" && how != "path") {
@@ -283,9 +325,32 @@ func (c *connections) initializeTask() task.Kind {
 				Where: where})
 		}
 		for _, j := range jobs {
+			starts := "It only runs when someone starts it"
+			if in.Schedules[j] != "" {
+				starts = "Its schedule starts it"
+			}
 			plan.Before = append(plan.Before, task.Line{
-				What:  "Job " + in.Project + "-" + j + ": a program that runs, ends and stops. It is made and not started, holding the vendor's sample until the project publishes its first version. It does not start by itself yet: its schedule comes with a next delivery",
+				What:  "Job " + in.Project + "-" + j + ": a program that runs, ends and stops. It is made and not started here, holding the vendor's sample until the project publishes its first version. " + starts,
 				Where: where})
+		}
+		// Each schedule past the third of the billing account is charged,
+		// running or not: the ones counted elsewhere come first.
+		paid := 0
+		for i, j := range scheduled {
+			line := task.Line{What: "Schedule " + in.Project + "-" + j + ": starts the job by itself at " + in.Schedules[j] + ", in UTC", Where: where}
+			switch {
+			case in.Elsewhere == nil:
+				paid++
+				line.Cost = "Up to " + dollars(priceSchedule) + " a month"
+			case *in.Elsewhere+i+1 > freeSchedules:
+				paid++
+				line.Cost = dollars(priceSchedule) + " a month"
+			}
+			plan.Before = append(plan.Before, line)
+		}
+		if len(scheduled) > 0 {
+			plan.Before = append(plan.Before, task.Line{
+				What: "Account " + starterName + ": what the schedules act as. It may only start the jobs of this environment", Where: "Google Cloud"})
 		}
 		publishes := "put a version to run in these services"
 		if len(jobs) > 0 {
@@ -302,7 +367,22 @@ func (c *connections) initializeTask() task.Kind {
 			plan.CostNote += " A static site is one more such service."
 		}
 		if len(jobs) > 0 {
-			plan.CostNote += " A job costs nothing while it is not running, and nothing starts it here."
+			plan.CostNote += " A job costs nothing while it is not running, and within the free amounts of the month when it runs."
+		}
+		if len(scheduled) > 0 {
+			rule := " The vendor gives " + strconv.Itoa(freeSchedules) + " schedules free to a billing account and charges " +
+				dollars(priceSchedule) + " a month for each one more, running or not."
+			switch {
+			case in.Elsewhere == nil:
+				plan.Cost = "Up to " + dollars(int64(paid)*priceSchedule) + " a month"
+				plan.CostNote += rule + " The schedules that are there could not be counted, so this is the most these may cost."
+			case paid > 0:
+				plan.Cost = dollars(int64(paid)*priceSchedule) + " a month"
+				plan.CostNote += rule + " " + strconv.Itoa(*in.Elsewhere) + " were counted outside this environment, in every box this connection sees."
+			default:
+				plan.CostNote += rule + " " + strconv.Itoa(*in.Elsewhere) + " were counted outside this environment, in every box this connection sees, so " +
+					map[bool]string{true: "this one is", false: "these are"}[len(scheduled) == 1] + " within the free ones."
+			}
 		}
 		if withDoor {
 			to := []string{}
@@ -345,9 +425,10 @@ func (c *connections) initializeTask() task.Kind {
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: full + " is not the repository of the project " + in.Project}
 				case !said.There:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the project file has no environment " + in.Environment + " any more; nothing was created"}
-				case said.Region != in.Region || !slices.Equal(said.Services, services) || !slices.Equal(said.Sites, sites) || !slices.Equal(said.Jobs, jobs):
+				case said.Region != in.Region || !slices.Equal(said.Services, services) || !slices.Equal(said.Sites, sites) || !slices.Equal(said.Jobs, jobs) ||
+					!(len(said.Schedules) == 0 && len(in.Schedules) == 0 || maps.Equal(said.Schedules, in.Schedules)):
 					return task.Result{}, &family.Error{Kind: family.Refused,
-						Detail: "the project file changed since this was shown: the region, the services, the static sites or the jobs are no longer the same. Nothing was created; start again from the environment"}
+						Detail: "the project file changed since this was shown: the region, the services, the static sites, the jobs or their schedules are no longer the same. Nothing was created; start again from the environment"}
 				case in.Door != nil && !maps.Equal(said.Reach, in.Door):
 					return task.Result{}, &family.Error{Kind: family.Refused,
 						Detail: "the project file changed since this was shown: the address of the environment no longer leads to the same services and static sites. Nothing was created; start again from the environment"}
@@ -439,7 +520,7 @@ func (c *connections) initializeTask() task.Kind {
 				}),
 			c.cloudStep("Switch on the services of the vendor the environment uses", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices())
+					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices(len(scheduled) > 0))
 					return ready, nil, err
 				}),
 			c.cloudStep("Create the image registry "+in.Project, waitShort,
@@ -478,6 +559,46 @@ func (c *connections) initializeTask() task.Kind {
 				}))
 		}
 		mark := cloud.Mark(labels)
+		if len(scheduled) > 0 {
+			names := make([]string, len(scheduled))
+			for i, j := range scheduled {
+				names[i] = in.Project + "-" + j
+			}
+			if in.Elsewhere != nil {
+				plan.Steps = append(plan.Steps, c.cloudStep("Count again the schedules that are there", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						now, err := c.schedulesElsewhere(ctx, read, in.Project, in.Environment)
+						switch {
+						case err != nil:
+							return false, nil, err
+						case now > *in.Elsewhere && now+len(scheduled) > freeSchedules:
+							return false, nil, &family.Error{Kind: family.Refused, Detail: "there are " + strconv.Itoa(now) + " schedules outside this environment now, and " +
+								strconv.Itoa(*in.Elsewhere) + " were counted when the cost was shown. No schedule was made; start again from the environment to see the cost as it is"}
+						}
+						return true, nil, nil
+					}))
+			}
+			plan.Steps = append(plan.Steps, c.cloudStep("Create the account "+starterName+", which may only start the jobs of this environment", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					ready, err := g.EnsureStarter(ctx, write, gcp.Starter{Box: box, Name: starterName, Region: in.Region, Jobs: names, Mark: mark})
+					ready, err = patient(run, "the account "+starterName, ready, err)
+					return ready, []task.Item{{Name: starterName, Kind: "account"}}, err
+				}))
+			for _, j := range scheduled {
+				name, when := in.Project+"-"+j, in.Schedules[j]
+				of := map[string]string{cloud.LabelComponent: j}
+				for k, v := range labels {
+					of[k] = v
+				}
+				plan.Steps = append(plan.Steps, c.cloudStep("Schedule the job "+name+": "+when+", in UTC", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						ready, err := g.EnsureSchedule(ctx, write, gcp.Schedule{Box: box, Region: in.Region, Name: name, Job: name,
+							Account: starterName, When: when, Zone: scheduleZone, Mark: cloud.Mark(of)})
+						ready, err = patient(run, "the schedule "+name, ready, err)
+						return ready, []task.Item{{Name: name, Kind: cloud.ScheduledJob}}, err
+					}))
+			}
+		}
 		plan.Steps = append(plan.Steps,
 			c.cloudStep("Let the repository "+full+" in: only it, only from its main line", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
@@ -619,7 +740,7 @@ func (c *connections) initializeTask() task.Kind {
 				}
 				seen := map[string]bool{}
 				for _, res := range reading.Resources {
-					if res.Managed && (res.Kind == cloud.Service || res.Kind == cloud.Job || res.Kind == cloud.ImageRegistry) {
+					if res.Managed && (res.Kind == cloud.Service || res.Kind == cloud.Job || res.Kind == cloud.ImageRegistry || res.Kind == cloud.ScheduledJob) {
 						seen[res.Kind+" "+res.Name] = true
 					}
 				}
@@ -637,6 +758,11 @@ func (c *connections) initializeTask() task.Kind {
 						lost = append(lost, "the job "+in.Project+"-"+j)
 					}
 				}
+				for _, j := range scheduled {
+					if !seen[cloud.ScheduledJob+" "+in.Project+"-"+j] {
+						lost = append(lost, "the schedule "+in.Project+"-"+j)
+					}
+				}
 				if len(lost) > 0 {
 					return false, nil, errors.New("read back, the box does not show " + strings.Join(lost, ", ") + " as managed")
 				}
@@ -644,6 +770,30 @@ func (c *connections) initializeTask() task.Kind {
 			}))
 		return plan, nil
 	}}
+}
+
+// schedulesElsewhere counts the schedules in every box the access sees,
+// except the ones of this environment: the vendor charges by how many the
+// billing account has (docs/facts.md).
+func (c *connections) schedulesElsewhere(ctx context.Context, access family.Access, project, environment string) (int, error) {
+	boxes, err := c.GCP.Boxes(ctx, access)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, b := range boxes {
+		all, err := c.GCP.Schedules(ctx, access, b.ID)
+		if err != nil {
+			return 0, err
+		}
+		for _, s := range all {
+			if cloud.Managed(s.Labels) && s.Labels[cloud.LabelProject] == project && s.Labels[cloud.LabelEnvironment] == environment {
+				continue
+			}
+			n++
+		}
+	}
+	return n, nil
 }
 
 // InitializeReadyPath tells, before an environment is initialized, what
@@ -662,6 +812,13 @@ func (c *connections) initializeReady(w http.ResponseWriter, r *http.Request) {
 	}
 	answer := map[string]any{"folder": "unknown", "readAt": c.Now().UTC()}
 	project := r.URL.Query().Get("project")
+	// How many schedules there are outside the environment, when asked:
+	// what the cost of one more depends on. Not said when not counted.
+	if environment := r.URL.Query().Get("environment"); shortName.MatchString(project) && shortName.MatchString(environment) {
+		if n, err := c.schedulesElsewhere(r.Context(), access, project, environment); err == nil {
+			answer["schedules"] = n
+		}
+	}
 	if c.OwnBox != nil && shortName.MatchString(project) {
 		if own, err := c.OwnBox(r.Context()); err == nil {
 			if place, err := c.GCP.Above(r.Context(), access, own); err == nil && place.Organization != "" {

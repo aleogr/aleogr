@@ -401,6 +401,20 @@ there, which is why they are a declared ability.
   description.
 - **Scheduled jobs (`gcp`)** carry no labels either: the mark goes in the
   description. This settles what the reading part left open.
+- **The schedule of a job** is made when the environment is initialized,
+  from the time the project file tells, read in UTC. For `gcp` it is one
+  scheduled call to the vendor's own "run" of that job, made in the name of
+  a service account of the environment's box that may only start the jobs
+  of that environment; no program of ours sits in between. A schedule found
+  with another time is changed to the one of the file; one without the mark
+  stops the task.
+- **A schedule may be charged** past the free ones the vendor gives a
+  billing account, running or not ([facts.md](facts.md)). Before the plan
+  is shown the console counts the schedules in every box it reads and says,
+  for each new one, whether it is free or what it costs a month; when it
+  cannot count, it says "up to". It counts again before making one, and
+  stops when there are more than were shown and a schedule would be charged
+  that the plan said was free.
 - **A private network (decision 62)** belongs to the shared platform and
   exists so that the shared database instance has no public address. A
   service or job plugs into it only when its environment uses that instance.

@@ -25,17 +25,19 @@ import (
 // ready: when it is not, the same call is made again later.
 
 const (
-	hostBilling      = "cloudbilling.googleapis.com"
-	hostServices     = "serviceusage.googleapis.com"
-	hostCompute      = "compute.googleapis.com"
-	hostNetworking   = "servicenetworking.googleapis.com"
-	hostIAM          = "iam.googleapis.com"
-	hostBudgets      = "billingbudgets.googleapis.com"
-	hostCredentials  = "iamcredentials.googleapis.com"
-	hostTokens       = "sts.googleapis.com"
-	peeringService   = "services/servicenetworking.googleapis.com"
-	stopRole         = "aleogrSharedStop"
-	stopScope        = scopePrefix + "sqlservice.admin"
+	hostBilling     = "cloudbilling.googleapis.com"
+	hostServices    = "serviceusage.googleapis.com"
+	hostCompute     = "compute.googleapis.com"
+	hostNetworking  = "servicenetworking.googleapis.com"
+	hostIAM         = "iam.googleapis.com"
+	hostBudgets     = "billingbudgets.googleapis.com"
+	hostCredentials = "iamcredentials.googleapis.com"
+	hostTokens      = "sts.googleapis.com"
+	peeringService  = "services/servicenetworking.googleapis.com"
+	stopRole        = "aleogrSharedStop"
+	stopScope       = scopePrefix + "sqlservice.admin"
+	// What a schedule that starts a job signs its call for (docs/facts.md).
+	startScope       = scopePrefix + "cloud-platform"
 	sharePermission  = "compute.organizations.enableXpnHost"
 	folderPermission = "resourcemanager.folders.create"
 	// Placeholder is the vendor's own sample image: what a service runs
@@ -737,6 +739,98 @@ func (g *GCP) EnsureJob(ctx context.Context, access family.Access, p Program) (b
 	return false, settling(justMade(err))
 }
 
+// Starter is the account the schedules of an environment act as. It may
+// start the named jobs, and nothing else.
+type Starter struct {
+	Box, Name string
+	Region    string
+	Jobs      []string
+	Mark      string
+}
+
+// EnsureStarter creates the account and lets it start each job, never the
+// box.
+func (g *GCP) EnsureStarter(ctx context.Context, access family.Access, s Starter) (bool, error) {
+	project := "projects/" + url.PathEscape(s.Box)
+	email := s.Name + "@" + s.Box + ".iam.gserviceaccount.com"
+	accounts := g.at(hostIAM) + "/v1/" + project + "/serviceAccounts"
+	there, err := g.described(ctx, access.Token, accounts+"/"+url.PathEscape(email), s.Mark, "the account "+email)
+	if err != nil {
+		return false, settling(err)
+	}
+	if !there {
+		_, err := g.call(ctx, access.Token, http.MethodPost, accounts, map[string]any{"accountId": s.Name,
+			"serviceAccount": map[string]any{"displayName": "Starts the jobs of this environment at their time", "description": s.Mark}}, nil)
+		return false, settling(waiting(err))
+	}
+	for _, j := range s.Jobs {
+		on := g.at(hostRun) + "/v2/" + project + "/locations/" + url.PathEscape(s.Region) + "/jobs/" + url.PathEscape(j)
+		if err := g.grant(ctx, access.Token, http.MethodGet, on, "roles/run.invoker", "serviceAccount:"+email); err != nil {
+			// The account was made a moment ago: the vendor may not know it yet.
+			if err = justMade(err); err == nil {
+				return false, nil
+			}
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// Schedule starts a job by itself.
+type Schedule struct {
+	Box, Region string
+	Name        string // of the schedule
+	Job         string // the job it starts, in the same box and region
+	Account     string // the short name of the account it acts as
+	When, Zone  string // five cron fields and a time zone
+	Mark        string
+}
+
+// EnsureSchedule creates the schedule that starts the job. One that is
+// there with the mark and tells another time is changed to this one.
+func (g *GCP) EnsureSchedule(ctx context.Context, access family.Access, s Schedule) (bool, error) {
+	project := "projects/" + s.Box
+	jobs := g.at(hostScheduler) + "/v1/" + project + "/locations/" + url.PathEscape(s.Region) + "/jobs"
+	var said struct {
+		About string `json:"description"`
+		When  string `json:"schedule"`
+		Zone  string `json:"timeZone"`
+	}
+	_, err := g.get(ctx, access.Token, jobs+"/"+url.PathEscape(s.Name), &said)
+	switch {
+	case missing(err):
+		// The call the vendor makes is always to the vendor itself, whatever
+		// stands in for it in a test.
+		start := "https://" + hostRun + "/v2/" + project + "/locations/" + s.Region + "/jobs/" + s.Job + ":run"
+		_, err = g.call(ctx, access.Token, http.MethodPost, jobs, map[string]any{
+			"name": project + "/locations/" + s.Region + "/jobs/" + s.Name, "description": s.Mark,
+			"schedule": s.When, "timeZone": s.Zone,
+			"httpTarget": map[string]any{"uri": start, "httpMethod": "POST",
+				"oauthToken": map[string]string{"serviceAccountEmail": s.Account + "@" + s.Box + ".iam.gserviceaccount.com", "scope": startScope}}}, nil)
+		return false, settling(justMade(err))
+	case err != nil:
+		return false, settling(err)
+	case !strings.HasPrefix(said.About, s.Mark):
+		return false, madeOutside("the schedule " + s.Name)
+	case said.When != s.When || said.Zone != s.Zone:
+		_, err = g.call(ctx, access.Token, http.MethodPatch, jobs+"/"+url.PathEscape(s.Name)+"?updateMask=schedule,timeZone",
+			map[string]any{"schedule": s.When, "timeZone": s.Zone}, nil)
+		return false, waiting(err)
+	}
+	return true, nil
+}
+
+// Schedules lists the schedules of a box. A box where the vendor's
+// scheduler is not switched on has none.
+func (g *GCP) Schedules(ctx context.Context, access family.Access, box string) ([]cloud.Resource, error) {
+	all, _, err := g.regional(hostScheduler, "/v1", "/v1", "jobs", g.scheduled)(ctx, access.Token, box)
+	var off *turnedOff
+	if errors.As(err, &off) {
+		return nil, nil
+	}
+	return all, err
+}
+
 // Trust lets the workflows of one repository in, with no stored key: the
 // vendor of the repository signs who the workflow is, and this box accepts
 // that signature only under Condition (decision 64, docs/facts.md).
@@ -1008,8 +1102,11 @@ func Services() []string {
 // EnvironmentServices names, sorted, the services of the vendor the box
 // of an environment needs switched on to hold its registry and services,
 // and to let the automation of the project in with no key.
-func EnvironmentServices() []string {
+func EnvironmentServices(schedules bool) []string {
 	all := []string{hostRun, hostRegistry, hostIAM, hostCredentials, hostTokens}
+	if schedules {
+		all = append(all, hostScheduler)
+	}
 	sort.Strings(all)
 	return all
 }

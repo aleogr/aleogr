@@ -1127,6 +1127,14 @@ with a job and a static site at a path added to its project file:
 Not seen: the job started (piece E2); the main address after the door
 changed; a component at a path that answers a redirect of its own.
 
+For the schedule of a job (piece E2), the price is the one read for the
+automatic shutdown, above: charged by the month past the first three of
+a billing account, and a paused one counts. The console counts only the schedules of the boxes it reads: one made
+in a box it does not see, under the same billing account, is not in the
+count. Stated from memory and settled by the first creation: that the
+role `roles/run.invoker`, given on one job, lets an account start it;
+that a schedule is changed by `PATCH` with `updateMask=schedule,timeZone`.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

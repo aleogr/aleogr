@@ -271,7 +271,14 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
         </td>
       </tr>
     );
-  const table = (label: string, resources: Resource[], first: ReactNode = null) => (
+  // A static site is, in the cloud, a small service: the file says which
+  // components are one, and the screen calls them what the file does.
+  const sites = list(content.components)
+    .map(record)
+    .filter((c) => word(c.kind) === "static")
+    .map((c) => word(c.name));
+  const kindOf = (r: Resource, component = "") => (r.kind === "service" && sites.includes(component) ? "static site" : r.kind);
+  const table = (label: string, resources: Resource[], first: ReactNode = null, component = "") => (
     <div className="environment-scroll" role="group" aria-label={label} tabIndex={0}>
       <table>
         <thead>
@@ -290,7 +297,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
                 {inCloud ? <a href={resourcePath({ project, environment }, inCloud.box.id, r.id)}>{r.name}</a> : r.name}
               </th>
               <td>
-                {KINDS.includes(r.kind) ? t(`resource.kind.${r.kind}` as TextKey) : t("resource.kind.other")}
+                {KINDS.includes(r.kind) ? t(`resource.kind.${kindOf(r, component)}` as TextKey) : t("resource.kind.other")}
                 {r.vendorKind && <span className="environment-small">{r.vendorKind}</span>}
               </td>
               <td>{status(r)}</td>
@@ -433,7 +440,7 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
                     <span className="environment-version">{t("version.of", { version: versionSaid(versionsOf(c.resources ?? [])) })}</span>
                   </span>
                 </summary>
-                {table(t("environment.resources.of", { name: c.name }), c.resources ?? [])}
+                {table(t("environment.resources.of", { name: c.name }), c.resources ?? [], null, c.name)}
                 {named(c.name, c.resources ?? [])}
               </details>
             ))}

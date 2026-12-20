@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import type { Connection } from "./Connections";
-import { Field } from "./NewProject";
+import { Field, Switch } from "./NewProject";
 import { CLOUD_API, PROJECTS_API, environmentPath, list, projectName, record, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 import { PLATFORM, Screen, drawn } from "./PlatformTasks";
 import { useRead, type Stopped } from "./readings";
@@ -9,7 +9,9 @@ import { usePlan, useStart } from "./starting";
 
 // "Initialize" (docs/layout.md, "Environment"): the page that shows what
 // giving an environment its box in the cloud creates, before the task
-// starts. It costs nothing, so "Start" waits for no switch. Opened for an
+// starts. It costs nothing, so "Start" waits for no switch; only a schedule
+// past the free ones of the vendor is charged, and then a switch says the
+// cost was seen. Opened for an
 // environment that is already in the cloud, it completes it: the task
 // creates only what is missing.
 export const INITIALIZE_READY_API = "/api/initialize/ready";
@@ -30,7 +32,8 @@ export function initializeAsked(path: string): { project: string; environment: s
   }
 }
 
-export type InitializeReady = { folder?: "yes" | "no" | "unknown" };
+// schedules: how many there are outside this environment, when counted.
+export type InitializeReady = { folder?: "yes" | "no" | "unknown"; schedules?: number };
 
 // The shape of an e-mail address, as the service checks it.
 const MAIL = /^[^\s@<>"',;]+@[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -66,7 +69,7 @@ export function Initialize({
   const here = initializePath(project, environment);
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
-  const ready = useRead<InitializeReady>(`${INITIALIZE_READY_API}?project=${encodeURIComponent(project)}`, turn);
+  const ready = useRead<InitializeReady>(`${INITIALIZE_READY_API}?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}`, turn);
   const { start, busy, failed, before } = useStart({ storage: INITIALIZE_KEY, back: here, vendor: "gcp", search, leave });
   // Drawn once: the plan is the same each time it is asked again.
   const [end] = useState(() => suffix ?? drawn());
@@ -90,6 +93,19 @@ export function Initialize({
   const some = (names: string[]) => (names.length > 0 ? names : undefined);
   const sites = some(ofKind("static"));
   const jobs = some(ofKind("job"));
+  // When each job that starts by itself does. What a schedule costs
+  // depends on how many are there already: the count goes with it, when
+  // it was read.
+  const timed = Object.fromEntries(
+    list(content.components)
+      .map(record)
+      .filter((c) => word(c.kind) === "job" && word(c.schedule) !== "")
+      .map((c) => [word(c.name), word(c.schedule)]),
+  );
+  const schedules = Object.keys(timed).length > 0 ? timed : undefined;
+  const counted = ready.state === "read" && typeof ready.answer.schedules === "number" ? ready.answer.schedules : undefined;
+  const elsewhere = schedules ? counted : undefined;
+  const counting = schedules !== undefined && ready.state === "reading";
   // How each service or static site is reached at the address of the
   // environment, when it is closed and under the console's domain: then
   // it gets its door.
@@ -116,8 +132,8 @@ export function Initialize({
   const named = door ? guest.trim() : "";
   const wrong = named !== "" && !MAIL.test(named);
   const has = named !== "" && !wrong ? true : undefined;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, door, guest: has };
-  const asked = found && said && cloud.state === "read" && boxEnd ? { kind: "initialize environment", input } : null;
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, door, guest: has };
+  const asked = found && said && cloud.state === "read" && boxEnd && !counting ? { kind: "initialize environment", input } : null;
   // Back from the vendor, what was kept starts as it was; it is laid out
   // without the guest.
   const sent = before ?? (asked ? JSON.stringify(has ? { ...asked, guest: named } : asked) : "");
@@ -129,12 +145,15 @@ export function Initialize({
   });
   let note: { text: string; alert?: boolean } | null = null;
   if (before) note = null;
-  else if (projects.state === "reading" || cloud.state === "reading") note = { text: t("overview.reading") };
+  else if (projects.state === "reading" || cloud.state === "reading" || counting) note = { text: t("overview.reading") };
   else if (projects.state !== "read") note = unread(projects.state as "failed" | Stopped, "github");
   else if (cloud.state !== "read") note = unread(cloud.state as "failed" | Stopped, "gcp");
   else if (!found || !said) note = { text: t("initialize.none"), alert: true };
   else if (inCloud && !boxEnd) note = { text: t("initialize.exists", { box: inCloud.box.id }) };
   const noRole = ready.state === "read" && ready.answer.folder === "no";
+  // Something in the plan is charged: Start waits for the cost to be seen.
+  const costs = planned.state === "read" && planned.plan.before.some((line) => (line.cost ?? "") !== "");
+  const [seen, setSeen] = useState(false);
 
   const displayName = word(content.displayName) || project;
   return (
@@ -176,11 +195,17 @@ export function Initialize({
         </>
       }
       failed={failed}
-      ready={!noRole && !wrong}
+      ready={!noRole && !wrong && (!costs || seen)}
       busy={busy}
       onStart={() => start(sent)}
       back={environmentPath(project, environment)}
       backText="initialize.back"
-    />
+    >
+      {costs && (
+        <div className="new-switches">
+          <Switch name={t("initialize.seen")} about={t("initialize.seen.about")} on={seen} onChange={setSeen} />
+        </div>
+      )}
+    </Screen>
   );
 }
