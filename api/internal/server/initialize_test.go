@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
+
+	"github.com/aleogr/aleogr/api/internal/cloud/gcp/gcptest"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +22,10 @@ const (
 	padariaBox       = "aleogr-dev-padaria-a4d2"
 	padariaPublisher = "aleogr-publisher@" + padariaBox + ".iam.gserviceaccount.com"
 	padariaRun       = "/run.googleapis.com/v2/projects/" + padariaBox + "/locations/us-central1/services/"
+	padariaStarter   = "aleogr-scheduler@" + padariaBox + ".iam.gserviceaccount.com"
+	padariaSchedules = "/cloudscheduler.googleapis.com/v1/projects/" + padariaBox + "/locations/us-central1/jobs/"
 	initializeBody   = `{"kind":"initialize environment","input":{"owner":"operator","name":"padaria","project":"padaria",` +
-		`"environment":"dev","region":"us-central1","suffix":"a4d2","services":["web","api","worker"],"sites":["help"],"jobs":["cleanup"]}}`
+		`"environment":"dev","region":"us-central1","suffix":"a4d2","services":["web","api","worker"],"sites":["help"],"jobs":["cleanup"],"schedules":{"cleanup":"0 3 * * *"},"elsewhere":0}}`
 )
 
 // initializer is a console with the project padaria in its repository and
@@ -52,12 +57,14 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 	}
 	// The folder, the box, the registry and one line per service, sorted;
 	// then the static site and the job.
-	if len(plan.Before) != 10 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 14 {
+	if len(plan.Before) != 12 || !strings.HasPrefix(plan.Before[3].What, "Service padaria-api: closed") || len(plan.Steps) != 17 {
 		t.Fatalf("plan = %+v", plan)
 	}
 	if !strings.HasPrefix(plan.Before[6].What, "Static site padaria-help: a small service") ||
 		!strings.HasPrefix(plan.Before[7].What, "Job padaria-cleanup: a program that runs, ends and stops. It is made and not started") ||
-		!strings.Contains(plan.Before[7].What, "does not start by itself yet") || !strings.HasSuffix(plan.Before[9].What, "these services and jobs") {
+		!strings.HasSuffix(plan.Before[7].What, "Its schedule starts it") || !strings.HasSuffix(plan.Before[11].What, "these services and jobs") ||
+		plan.Before[8].What != "Schedule padaria-cleanup: starts the job by itself at 0 3 * * *, in UTC" ||
+		!strings.HasPrefix(plan.Before[9].What, "Account aleogr-scheduler: what the schedules act as") {
 		t.Errorf("the site, the job and the publisher: %+v", plan.Before[6:])
 	}
 	if !slices.Contains(plan.Steps, "Create the static site padaria-help, closed") || !slices.Contains(plan.Steps, "Create the job padaria-cleanup, not started") {
@@ -129,8 +136,31 @@ func TestAnEnvironmentIsInitializedAndReadBack(t *testing.T) {
 		inner["serviceAccount"] != "padaria-cleanup@"+padariaBox+".iam.gserviceaccount.com" || job["labels"].(map[string]any)[cloud.LabelComponent] != "cleanup" {
 		t.Errorf("the job: %v", job)
 	}
-	if policy := said(t, h.cloud.Made(jobAt+":policy")); policy != `{"bindings":[{"members":["serviceAccount:`+padariaPublisher+`"],"role":"roles/run.developer"}],"etag":"e0"}` {
-		t.Errorf("who may change the job: %s", policy)
+	if policy := said(t, h.cloud.Made(jobAt+":policy")); policy != `{"bindings":[{"members":["serviceAccount:`+padariaStarter+`"],"role":"roles/run.invoker"},`+
+		`{"members":["serviceAccount:`+padariaPublisher+`"],"role":"roles/run.developer"}],"etag":"e0"}` {
+		t.Errorf("who may start and who may change the job: %s", policy)
+	}
+	// Its schedule: the vendor's scheduler is switched on, and one call at
+	// the time of the file, in UTC, starts the job as an account that may
+	// do nothing else. The mark names the component.
+	if !h.cloud.Enabled[padariaBox+" cloudscheduler.googleapis.com"] {
+		t.Error("the scheduler of the vendor was not switched on")
+	}
+	schedule := h.cloud.Made(padariaSchedules + "padaria-cleanup")
+	if schedule == nil {
+		t.Fatal("the schedule was not made")
+	}
+	target := schedule["httpTarget"].(map[string]any)
+	if schedule["schedule"] != "0 3 * * *" || schedule["timeZone"] != "Etc/UTC" || schedule["description"] != "aleogr-managed project=padaria environment=dev component=cleanup" ||
+		target["uri"] != "https://run.googleapis.com/v2/projects/"+padariaBox+"/locations/us-central1/jobs/padaria-cleanup:run" || target["httpMethod"] != "POST" ||
+		said(t, target["oauthToken"]) != `{"scope":"https://www.googleapis.com/auth/cloud-platform","serviceAccountEmail":"`+padariaStarter+`"}` {
+		t.Errorf("the schedule: %v", schedule)
+	}
+	if h.cloud.Made("/iam.googleapis.com/v1/projects/" + padariaBox + "/serviceAccounts/" + padariaStarter)["description"] != "aleogr-managed project=padaria environment=dev" {
+		t.Error("the account of the schedules does not carry the mark")
+	}
+	if h.cloud.Made("/cloudresourcemanager.googleapis.com/v3/projects/"+padariaBox+":policy") != nil {
+		t.Error("something was granted on the whole box")
 	}
 	for _, w := range h.cloud.Writes {
 		if strings.HasSuffix(w, ":run") {
@@ -455,14 +485,14 @@ func TestThePlanOfInitializeShowsTheAddressWhenTheFileAsksForOne(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &plan) != nil {
 		t.Fatalf("plan: %d %s", code, body)
 	}
-	if len(plan.Before) != 14 || len(plan.Steps) != 18 || plan.Cost != "No cost" {
+	if len(plan.Before) != 16 || len(plan.Steps) != 21 || plan.Cost != "No cost" {
 		t.Fatalf("plan = %+v", plan)
 	}
-	if got := plan.Before[11]; got.Where != "Cloudflare" || !strings.Contains(got.What, "leads / to padaria-web, /api to padaria-api, /help to padaria-help") {
+	if got := plan.Before[13]; got.Where != "Cloudflare" || !strings.Contains(got.What, "leads / to padaria-web, /api to padaria-api, /help to padaria-help") {
 		t.Errorf("the door: %+v", got)
 	}
-	if !strings.HasPrefix(plan.Before[10].What, "Address padaria-dev,") || !strings.Contains(plan.Before[13].What, "aleogr-door") {
-		t.Errorf("plan = %+v", plan.Before[10:])
+	if !strings.HasPrefix(plan.Before[12].What, "Address padaria-dev,") || !strings.Contains(plan.Before[15].What, "aleogr-door") {
+		t.Errorf("plan = %+v", plan.Before[12:])
 	}
 	if h.door.Wrote() != 0 || len(h.cloud.Writes) != 0 {
 		t.Fatal("laying the task out touched a vendor")
@@ -667,4 +697,140 @@ func TestATaskThatContinuesNoLongerKnowsTheGuest(t *testing.T) {
 			t.Errorf("a guest went on the list: %v", h.door.Policies)
 		}
 	})
+}
+
+// elsewhere puts n schedules in the box of the shared platform, as if they
+// had always been there.
+func (h *hosted) elsewhere(n int) {
+	for i := 0; i < n; i++ {
+		name := "projects/" + gcptest.BillingProject + "/locations/us-central1/jobs/night-" + strconv.Itoa(i)
+		h.cloud.Put("/cloudscheduler.googleapis.com/v1/"+name, map[string]any{"name": name, "schedule": "0 1 * * *", "state": "ENABLED"})
+	}
+}
+
+func TestThePlanOfInitializeShowsWhatAScheduleCosts(t *testing.T) {
+	h := newHosted(t)
+	plan := func(body string) (cost, note string, lines map[string]string) {
+		t.Helper()
+		code, answer := h.send("POST", TasksPath+"/plan", body)
+		var p struct {
+			Cost, CostNote string
+			Before         []struct{ What, Cost string }
+		}
+		if code != 200 || json.Unmarshal([]byte(answer), &p) != nil {
+			t.Fatalf("plan: %d %s", code, answer)
+		}
+		lines = map[string]string{}
+		for _, l := range p.Before {
+			lines[strings.SplitN(l.What, ":", 2)[0]] = l.Cost
+		}
+		return p.Cost, p.CostNote, lines
+	}
+	// Two are there: this one is the third, and free.
+	cost, note, lines := plan(strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":2`, 1))
+	if cost != "No cost" || lines["Schedule padaria-cleanup"] != "" || !strings.Contains(note, "gives 3 schedules free to a billing account and charges US$0.10 a month") ||
+		!strings.Contains(note, "2 were counted outside this environment") || !strings.HasSuffix(note, "so this one is within the free ones.") {
+		t.Errorf("the third schedule: %q, %q, %v", cost, note, lines)
+	}
+	// Three are there: this one is charged, and the plan says how much.
+	cost, note, lines = plan(strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":3`, 1))
+	if cost != "US$0.10 a month" || lines["Schedule padaria-cleanup"] != "US$0.10 a month" || !strings.Contains(note, "3 were counted outside this environment") {
+		t.Errorf("the fourth schedule: %q, %q, %v", cost, note, lines)
+	}
+	// Not counted: the most it may cost.
+	cost, note, lines = plan(strings.Replace(initializeBody, `,"elsewhere":0`, ``, 1))
+	if cost != "Up to US$0.10 a month" || lines["Schedule padaria-cleanup"] != "Up to US$0.10 a month" || !strings.Contains(note, "could not be counted") {
+		t.Errorf("schedules not counted: %q, %q, %v", cost, note, lines)
+	}
+	// A job with no schedule: no schedule, no account for it, and no word of cost.
+	cost, note, lines = plan(strings.Replace(initializeBody, `,"schedules":{"cleanup":"0 3 * * *"},"elsewhere":0`, ``, 1))
+	if _, there := lines["Schedule padaria-cleanup"]; there || cost != "No cost" || strings.Contains(note, "schedules") {
+		t.Errorf("no schedule: %q, %q, %v", cost, note, lines)
+	}
+	for _, bad := range []string{
+		strings.Replace(initializeBody, `"0 3 * * *"`, `"every night"`, 1),
+		strings.Replace(initializeBody, `{"cleanup":"0 3 * * *"}`, `{"web":"0 3 * * *"}`, 1),
+		strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":-1`, 1),
+	} {
+		if code, _ := h.send("POST", TasksPath+"/plan", bad); code == 200 {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+}
+
+func TestASchedulePastWhatWasShownIsNotMade(t *testing.T) {
+	h := initializer(t)
+	// Three more appeared since the cost was shown as none.
+	h.elsewhere(3)
+	stopped := h.startTask(initializeBody)
+	if stopped.State != "stopped" {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	at := stopped.Steps[stopped.At]
+	if at.Name != "Count again the schedules that are there" || !strings.Contains(at.Detail, "there are 3 schedules outside this environment now, and 0 were counted") {
+		t.Errorf("stopped at %+v", at)
+	}
+	if h.cloud.Made(padariaSchedules+"padaria-cleanup") != nil {
+		t.Error("the schedule was made all the same")
+	}
+	// Shown with what is there, it is made: the operator saw the cost.
+	if done := h.startTask(strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":3`, 1)); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	if h.cloud.Made(padariaSchedules+"padaria-cleanup") == nil {
+		t.Error("the schedule was not made")
+	}
+	// Its own schedule does not count as one elsewhere.
+	if done := h.startTask(strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":3`, 1)); done.State != "done" {
+		t.Fatalf("again: %+v", done)
+	}
+}
+
+func TestAScheduleThatTellsAnotherTimeIsChanged(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	h.cloud.Made(padariaSchedules + "padaria-cleanup")["schedule"] = "30 4 * * *"
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("again: %+v", done)
+	}
+	if got := h.cloud.Made(padariaSchedules + "padaria-cleanup")["schedule"]; got != "0 3 * * *" {
+		t.Errorf("the schedule tells %v", got)
+	}
+	// One made outside the console is never touched.
+	h.cloud.Made(padariaSchedules + "padaria-cleanup")["description"] = "made by hand"
+	h.cloud.Made(padariaSchedules + "padaria-cleanup")["schedule"] = "30 4 * * *"
+	stopped := h.startTask(initializeBody)
+	if stopped.State != "stopped" || h.cloud.Made(padariaSchedules + "padaria-cleanup")["schedule"] != "30 4 * * *" {
+		t.Errorf("a schedule made outside: %+v", stopped)
+	}
+}
+
+func TestBeforeInitializingTheSchedulesElsewhereAreCounted(t *testing.T) {
+	h := initializer(t)
+	h.elsewhere(2)
+	count := func() any {
+		t.Helper()
+		code, body, _ := h.call("GET", InitializeReadyPath+"?project=padaria&environment=dev")
+		var answer map[string]any
+		if code != 200 || json.Unmarshal([]byte(body), &answer) != nil {
+			t.Fatalf("ready: %d %s", code, body)
+		}
+		return answer["schedules"]
+	}
+	if got := count(); got != float64(2) {
+		t.Errorf("schedules elsewhere = %v", got)
+	}
+	if done := h.startTask(strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":2`, 1)); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	if got := count(); got != float64(2) {
+		t.Errorf("with its own schedule made, schedules elsewhere = %v", got)
+	}
+	// Asked without the environment, it is not counted.
+	code, body, _ := h.call("GET", InitializeReadyPath+"?project=padaria")
+	if code != 200 || strings.Contains(body, "schedules") {
+		t.Errorf("ready: %d %s", code, body)
+	}
 }

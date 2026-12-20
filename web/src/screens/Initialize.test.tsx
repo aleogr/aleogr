@@ -24,7 +24,8 @@ const file = {
   displayName: "Loja do Bairro",
   components: [
     { name: "web", kind: "service", address: "main" },
-    { name: "cleanup", kind: "job" },
+    { name: "cleanup", kind: "job", schedule: "0 3 * * *" },
+    { name: "report", kind: "job", schedule: null },
     { name: "api", kind: "service", address: "path" },
     { name: "worker", kind: "service", address: "none" },
     { name: "help", kind: "static", address: "path" },
@@ -52,7 +53,8 @@ const planned = {
     { vendor: "gcp", write: true },
   ],
 };
-const ready = `${INITIALIZE_READY_API}?project=loja`;
+const ready = `${INITIALIZE_READY_API}?project=loja&environment=dev`;
+const readyUat = `${INITIALIZE_READY_API}?project=loja&environment=uat`;
 
 type Call = { url: string; method: string; body?: string };
 type Answers = Record<string, (call: Call) => { status?: number; body?: unknown }>;
@@ -69,7 +71,8 @@ function service(answers: Answers) {
 const everything: Answers = {
   [PROJECTS_API]: () => ({ body: projects }),
   [CLOUD_API]: () => ({ body: cloud }),
-  [ready]: () => ({ body: { folder: "yes" } }),
+  [ready]: () => ({ body: { folder: "yes", schedules: 1 } }),
+  [readyUat]: () => ({ body: { folder: "yes", schedules: 1 } }),
   "POST /api/tasks/plan": () => ({ body: planned }),
 };
 function open(more: Answers = {}, environment = "dev", search = "") {
@@ -87,7 +90,7 @@ const start = () => screen.getByRole("button", { name: en["automation.start"] })
 // sites and the jobs, each sorted.
 const wanted = JSON.stringify({
   kind: "initialize environment",
-  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"], sites: ["help"], jobs: ["cleanup"] },
+  input: { owner: "example-org", name: "loja-repo", project: "loja", environment: "dev", region: "us-central1", suffix: "a4d2", services: ["api", "web", "worker"], sites: ["help"], jobs: ["cleanup", "report"], schedules: { cleanup: "0 3 * * *" }, elsewhere: 1 },
 });
 
 test("the page is asked for under the environment", () => {
@@ -113,6 +116,29 @@ test("initializing shows each thing, that it costs nothing, and starts with one 
   await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-1"));
   expect(calls.find((c) => c.url === "/api/tasks")!.body).toBe(wanted);
   expect(screen.getByRole("link", { name: en["automation.cancel"] }).getAttribute("href")).toBe("/console/projects/loja/dev");
+});
+
+test("a schedule that is charged asks that the cost be seen before Start", async () => {
+  const charged = {
+    ...planned,
+    before: [...planned.before, { what: "Schedule loja-cleanup: starts the job by itself at 0 3 * * *, in UTC", where: "Google Cloud · us-central1", cost: "US$0.10 a month" }],
+    cost: "US$0.10 a month",
+  };
+  open({ "POST /api/tasks/plan": () => ({ body: charged }) });
+  expect((await screen.findAllByText("US$0.10 a month")).length).toBeGreaterThan(0);
+  expect(screen.getByText(en["initialize.seen"])).toBeTruthy();
+  const seen = screen.getByRole("switch");
+  expect(start().disabled).toBe(true);
+  fireEvent.click(seen);
+  expect(start().disabled).toBe(false);
+});
+
+test("when the schedules could not be counted the plan is asked without the count", async () => {
+  const { calls } = open({ [ready]: () => ({ body: { folder: "yes" } }) });
+  expect(await screen.findByText("Service loja-api: closed")).toBeTruthy();
+  const input = JSON.parse(calls.find((c) => c.url === "/api/tasks/plan")!.body ?? "{}").input;
+  expect(input.schedules).toEqual({ cleanup: "0 3 * * *" });
+  expect("elsewhere" in input).toBe(false);
 });
 
 test("without the role to create a folder the page says what is missing and Start stays off", async () => {

@@ -94,7 +94,7 @@ func (h *hosted) queue() []int {
 // what each waiting step asked for.
 func (h *hosted) run() {
 	h.t.Helper()
-	for n := 0; n < 50; n++ {
+	for n := 0; n < 80; n++ {
 		if len(h.queue()) == 0 {
 			return
 		}

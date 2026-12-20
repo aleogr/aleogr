@@ -178,6 +178,19 @@ test("each resource shows its own status, with the vendor's word beside it", asy
   expect(cleanup[2].textContent).toContain(text("environment.detail.lastResult", { value: "succeeded" }));
 });
 
+test("a static site is called what the project file calls it, not a service", async () => {
+  const withSite = { ...file, components: [{ name: "help", kind: "static", address: "path" }] };
+  const site = { ...uat, components: [{ name: "help", resources: [resource("loja-help", "service", "fine", { vendorKind: "Cloud Run service" })] }] };
+  service({
+    ...everything,
+    [PROJECTS_API]: { body: { ...projects, projects: [{ ...projects.projects[0], file: { ...projects.projects[0].file, content: withSite } }] } },
+    [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [site] }] } },
+  });
+  open();
+  const row = (await screen.findByRole("link", { name: "loja-help" })).closest("tr")!;
+  expect(within(row).getAllByRole("cell")[0].textContent).toBe(en["resource.kind.static site"] + "Cloud Run service");
+});
+
 test("an environment in the cloud can be initialized again, quietly", async () => {
   service(everything);
   open();

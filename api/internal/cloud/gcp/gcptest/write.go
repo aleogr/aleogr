@@ -278,6 +278,16 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(path, "/instances") && r.Method == http.MethodPost:
 		body["state"] = "RUNNABLE"
 		make(path+"/"+name("name"), body)
+	case strings.HasPrefix(path, "/cloudscheduler.") && r.Method == http.MethodPatch:
+		thing, there := v.Things[path]
+		if !there {
+			refuse(w, http.StatusNotFound, "no such schedule", "")
+			return
+		}
+		for k, val := range body {
+			thing[k] = val
+		}
+		json.NewEncoder(w).Encode(thing)
 	case strings.Contains(path, "/instances/") && r.Method == http.MethodPatch:
 		thing, there := v.Things[path]
 		if !there {
