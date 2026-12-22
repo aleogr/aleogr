@@ -997,3 +997,36 @@ func TestWithTheSharedInstanceStoppedNoDatabaseIsMade(t *testing.T) {
 		t.Error("a database was made in a stopped instance")
 	}
 }
+
+// An instance turned on a moment ago is not stopped and not up yet: the
+// task waits for it instead of stopping, and goes on when it comes.
+func TestWithTheSharedInstanceStillComingUpTheTaskWaits(t *testing.T) {
+	h := withDatabase(t)
+	h.elsewhere(1)
+	h.cloud.Made(sharedSQL)["state"] = "MAINTENANCE"
+	code, answer := h.send("POST", TasksPath, databaseBody)
+	var m madeTask
+	if code != http.StatusCreated || json.Unmarshal([]byte(answer), &m) != nil {
+		t.Fatalf("starting: %d %s", code, answer)
+	}
+	for n := 0; n < 30; n++ {
+		h.queue()
+		h.now = h.now.Add(time.Minute)
+	}
+	_, answer, _ = h.call("GET", TasksPath+"/"+m.ID)
+	if json.Unmarshal([]byte(answer), &m) != nil || m.State != "running" {
+		t.Fatalf("while the instance comes up: %s", answer)
+	}
+	if h.cloud.Made(sharedSQL+"/databases/padaria_dev_a4d2") != nil {
+		t.Error("a database was made in an instance that is not up")
+	}
+	h.cloud.Made(sharedSQL)["state"] = "RUNNABLE"
+	h.run()
+	_, answer, _ = h.call("GET", TasksPath+"/"+m.ID)
+	if json.Unmarshal([]byte(answer), &m) != nil || m.State != "done" {
+		t.Fatalf("once it is up: %s", answer)
+	}
+	if h.cloud.Made(sharedSQL+"/databases/padaria_dev_a4d2") == nil {
+		t.Error("the database was not made")
+	}
+}

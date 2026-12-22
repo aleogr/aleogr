@@ -462,21 +462,23 @@ func (g *GCP) EnsureInstance(ctx context.Context, access family.Access, i Instan
 const signInFlag = "cloudsql.iam_authentication"
 
 // InstanceAddress reads the private address of an instance the console
-// manages, and whether the instance is on.
-func (g *GCP) InstanceAddress(ctx context.Context, access family.Access, box, name string) (address string, on bool, err error) {
+// manages, whether its owner stopped it, and the state the vendor gives it.
+// An instance that was just turned on is not stopped and not yet RUNNABLE:
+// the vendor takes minutes to bring it up.
+func (g *GCP) InstanceAddress(ctx context.Context, access family.Access, box, name string) (address string, stopped bool, state string, err error) {
 	var said instanceSaid
 	if _, err := g.get(ctx, access.Token, g.instance(box, name), &said); err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
 	if !cloud.Managed(said.Settings.Labels) {
-		return "", false, madeOutside("the database instance " + name)
+		return "", false, "", madeOutside("the database instance " + name)
 	}
 	for _, a := range said.Addresses {
 		if a.Type == "PRIVATE" {
 			address = a.Address
 		}
 	}
-	return address, said.State == "RUNNABLE" && said.Settings.Policy != "NEVER", nil
+	return address, said.Settings.Policy == "NEVER", said.State, nil
 }
 
 // EnsureSignIn switches on, in an instance that is on, signing in by

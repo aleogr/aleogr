@@ -679,13 +679,17 @@ func (c *connections) initializeTask() task.Kind {
 							return false, nil, &family.Error{Kind: family.Refused,
 								Detail: "there is no shared platform yet. Create it on the Shared platform screen, then continue this task"}
 						}
-						address, on, err := g.InstanceAddress(ctx, read, platform.ID, instance)
+						address, stopped, state, err := g.InstanceAddress(ctx, read, platform.ID, instance)
 						switch {
 						case err != nil:
 							return false, nil, err
-						case !on:
+						case stopped:
 							return false, nil, &family.Error{Kind: family.Refused,
 								Detail: "the shared instance is stopped, and a database is made only while it is on. Turn it on on the Shared platform screen, then continue this task"}
+						case state != "RUNNABLE":
+							// Turned on a moment ago: the vendor is still bringing it up.
+							ready, err := patient(run, "the shared instance (the vendor says "+state+")", false, nil)
+							return ready, nil, err
 						case address == "":
 							return false, nil, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say the private address of the shared instance"}
 						}

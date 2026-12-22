@@ -1159,6 +1159,14 @@ instance; whether a database is made or read with the instance stopped
 (taken as no); whether a job plugs into a shared network past the preview
 stage; what a change of a service sent with no list of fields replaces.
 
+Seen on 21 December 2026, on the first try: the task that turns the
+instance on ended in 29 seconds, and two minutes later the instance was
+still not `RUNNABLE` at the vendor. "Initialize" took that for a stopped
+instance and stopped, with nothing made. Since then it tells the two
+apart: an instance its owner stopped stops the task, and one that is
+coming up is waited for. The state the vendor gave in between was not
+read.
+
 A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
 statements inside the database, which the console does not reach.
