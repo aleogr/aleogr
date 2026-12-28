@@ -1,0 +1,55 @@
+# The nightly copy of the shared database instance (decision 66): one copy
+# of each database goes to the backup bucket, one after the other, each
+# under its own name. With the instance stopped it copies nothing.
+main:
+  steps:
+    - start:
+        assign:
+          - box: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - instance: "{{instance}}"
+          - bucket: "{{bucket}}"
+          - now: ${time.format(sys.now(), "{{zone}}")}
+          - day: ${text.substring(now, 0, 10)}
+          - hour: ${text.replace_all(text.substring(now, 11, 19), ":", "")}
+          - copied: []
+    - read:
+        call: googleapis.sqladmin.v1.instances.get
+        args:
+          project: ${box}
+          instance: ${instance}
+        result: found
+    - stopped:
+        switch:
+          - condition: ${found.settings.activationPolicy != "ALWAYS" or found.state != "RUNNABLE"}
+            return: "nothing copied: the instance is not on"
+    - list:
+        call: googleapis.sqladmin.v1.databases.list
+        args:
+          project: ${box}
+          instance: ${instance}
+        result: all
+    - each:
+        for:
+          value: database
+          in: ${all.items}
+          steps:
+            - own:
+                switch:
+                  - condition: ${database.name == "postgres"}
+                    next: continue
+            - copy:
+                call: googleapis.sqladmin.v1.instances.export
+                args:
+                  project: ${box}
+                  instance: ${instance}
+                  body:
+                    exportContext:
+                      fileType: SQL
+                      databases:
+                        - ${database.name}
+                      uri: '${"gs://" + bucket + "/" + database.name + "/" + day + "-" + hour + ".sql.gz"}'
+            - note:
+                assign:
+                  - copied: ${list.concat(copied, database.name)}
+    - done:
+        return: ${copied}

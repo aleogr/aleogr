@@ -328,7 +328,7 @@ func (g *GCP) parts() []part {
 	return []part{
 		{"Cloud Run services", "run.readonly", g.regional(hostRun, "/v2", "/v1", "services", g.service)},
 		{"Cloud Run jobs", "run.readonly", g.regional(hostRun, "/v2", "/v1", "jobs", g.job)},
-		{"Cloud Scheduler jobs", "cloud-scheduler", g.regional(hostScheduler, "/v1", "/v1", "jobs", g.scheduled)},
+		{"Cloud Scheduler jobs", "cloud-scheduler", g.copied(g.regional(hostScheduler, "/v1", "/v1", "jobs", g.scheduled))},
 		{"Artifact Registry repositories", "cloud-platform.read-only", g.regional(hostRegistry, "/v1", "/v1", "repositories", g.registry)},
 		{"Cloud SQL instances", "sqlservice.admin", g.inside(g.global(func(box string) string {
 			return g.at(hostSQL) + "/v1/projects/" + url.PathEscape(box) + "/instances"

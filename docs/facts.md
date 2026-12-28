@@ -1142,6 +1142,42 @@ again a week later, with "succeeded" as the last result. The right to
 start given on the job alone is enough. Not seen: the result of the run
 of the job itself, which the screen does not show.
 
+### The nightly copy (piece E4)
+
+Read on the vendor's pages on 28 December 2026, before the piece was built:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| The copy from a workflow | The call is `googleapis.sqladmin.v1.instances.export`; it "waits---the workflow execution is paused---until the operation is complete, fails, or times out", for 1,800 seconds unless told otherwise. `databases.list` and `instances.get` are there too | [Connector, instances.export](https://docs.cloud.google.com/workflows/docs/reference/googleapis/sqladmin/v1/instances/export) |
+| One database a copy | "PostgreSQL instances: You must specify one database to be exported" | [Cloud SQL Admin connector](https://docs.cloud.google.com/workflows/docs/reference/googleapis/sqladmin/v1/Overview) |
+| What the one that asks needs | `cloudsql.instances.export` for the copy, `cloudsql.databases.list` for the list, `cloudsql.instances.get` for reading the instance and for following the copy. "All permissions are applied to the project" | [Cloud SQL permissions](https://docs.cloud.google.com/sql/docs/postgres/iam-permissions) |
+| Creating a workflow | `POST https://workflows.googleapis.com/v1/projects/<box>/locations/<region>/workflows?workflowId=<name>`, with the text in `sourceContents`, the account in `serviceAccount`, `labels` and a `description`. Who creates it has to be allowed to act as that account | [Workflows, create](https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/create), [Create a workflow](https://docs.cloud.google.com/workflows/docs/creating-updating-workflow) |
+| Starting it | `roles/workflows.invoker` holds `workflows.executions.create`; the body carries what is said to the workflow, and may say nothing | [Access control](https://docs.cloud.google.com/workflows/docs/access-control), [Schedule a workflow](https://docs.cloud.google.com/workflows/docs/schedule-workflow) |
+| How the last run ended | `GET https://workflowexecutions.googleapis.com/v1/projects/<box>/locations/<region>/workflows/<name>/executions`, "ordered by their start time (newest first)"; each has `state` (`ACTIVE`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `QUEUED`), `startTime`, and `result` or `error.payload`. The page names only the scope `cloud-platform` | [Executions, list](https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions/list) |
+| The time, in a workflow | `time.format(sys.now(), "<zone>")` gives "2024-07-12T14:50:33.000000+02:00"; `text.substring` takes the start, inclusive, and the end, exclusive | [time.format](https://docs.cloud.google.com/workflows/docs/reference/stdlib/time/format), [text.substring](https://docs.cloud.google.com/workflows/docs/reference/stdlib/text/substring) |
+
+How it was built: the account `aleogr-shared-copy` holds a role of our own
+with those three permissions and the vendor's role that starts workflows,
+and nothing else; the instance's own account may create objects in the
+backup bucket (`roles/storage.objectCreator`), and neither read nor erase
+there; the workflow `aleogr-shared-copy` reads the instance, ends at once
+when it is not on, and otherwise asks for one copy of each database but
+the vendor's own `postgres`, one after the other, to
+`<database>/<day>-<hour>.sql.gz`, in the time of São Paulo; the schedule
+`aleogr-shared-copy` starts it every day at 21:30, half an hour before the
+automatic shutdown. It is the third schedule of the billing account, the
+last free one. The Shared platform screen asks the vendor how the last
+run ended, with the access that reads.
+
+To verify during construction, each settled by the first run: that the
+two services of workflows are switched on by the names
+`workflows.googleapis.com` and `workflowexecutions.googleapis.com`; that
+the text of the workflow is accepted as written; that a copy works on an
+instance with a private address only, and with the instance's account
+allowed only to create objects; that the access that reads may ask how
+the last run ended; that the schedule's call with an empty body starts
+the workflow.
+
 ### The database of an environment, with no password (piece E3)
 
 Read on the vendor's pages on 20 December 2026, before the piece was built:

@@ -27,6 +27,7 @@ var one = []*regexp.Regexp{
 	regexp.MustCompile(`^/iam\.googleapis\.com/v1/projects/[^/]+/locations/global/workloadIdentityPools/[^/:]+(/providers/[^/:]+)?$`),
 	regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs/[^/]+$`),
 	regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b/[^/]+$`),
+	regexp.MustCompile(`^/workflows\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/workflows/[^/]+$`),
 	regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories/[^/]+$`),
 	regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/(services|jobs)/[^/]+$`),
 }
@@ -325,6 +326,7 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(path, "/instances") && r.Method == http.MethodPost:
 		body["state"] = "RUNNABLE"
 		body["ipAddresses"] = []any{map[string]any{"type": "PRIVATE", "ipAddress": "10.9.0.3"}}
+		body["serviceAccountEmailAddress"] = "p700000-abcdef@gcp-sa-cloud-sql.iam.gserviceaccount.com"
 		make(path+"/"+name("name"), body)
 	case strings.HasPrefix(path, "/cloudscheduler.") && r.Method == http.MethodPatch:
 		thing, there := v.Things[path]
@@ -365,6 +367,22 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		policy, _ := body["policy"].(map[string]any)
 		v.Things[strings.TrimSuffix(path, ":setIamPolicy")+":policy"] = policy
 		json.NewEncoder(w).Encode(policy)
+	case strings.HasSuffix(path, "/workflows") && strings.HasPrefix(path, "/workflows."):
+		body["state"] = "ACTIVE"
+		make(path+"/"+r.URL.Query().Get("workflowId"), body)
+	case strings.HasPrefix(path, "/workflows.") && r.Method == http.MethodPatch:
+		thing, there := v.Things[path]
+		if !there {
+			refuse(w, http.StatusNotFound, "no such workflow", "")
+			return
+		}
+		for k, val := range body {
+			thing[k] = val
+		}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/8", "done": false})
+	case strings.HasPrefix(path, "/storage.") && strings.HasSuffix(path, "/iam") && r.Method == http.MethodPut:
+		v.Things[path] = body
+		json.NewEncoder(w).Encode(body)
 	case path == "/storage.googleapis.com/storage/v1/b":
 		make(path+"/"+name("name"), body)
 	case strings.HasSuffix(path, "/budgets"):

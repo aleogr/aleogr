@@ -16,11 +16,13 @@ import "./automation.css";
 export const PLATFORM_PATH = "/console/platform";
 export const PLATFORM_CREATE_PATH = "/console/platform/create";
 export const PLATFORM_TURN_ON_PATH = "/console/platform/turn-on";
+export const PLATFORM_COPY_PATH = "/console/platform/copy";
 export const PLATFORM_READY_API = "/api/platform/ready";
 // The project of the labels that is the shared platform, and not a project.
 export const PLATFORM = "shared";
 export const TURN_KEY = "aleogr.platform.turn";
 const CREATE_KEY = "aleogr.platform.create";
+const COPY_KEY = "aleogr.platform.copy";
 // The vendor's page that tells how the role is given.
 const ROLE_HELP = "https://cloud.google.com/vpc/docs/provisioning-shared-vpc";
 const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -61,9 +63,17 @@ export function hoursUntil(at: { hour: number; minute: number }, zone: string, n
   return Math.round((left / 60) * 100) / 100;
 }
 
+// A schedule that starts a workflow of the vendor: the nightly copy.
+const startsWork = (r: Resource) => word(r.fields?.runs).includes("/workflows/");
+
 // The automatic shutdown among what the platform holds.
 export function shutdownOf(list: Resource[]): Resource | undefined {
-  return list.find((r) => r.kind === "scheduled job" && word(r.fields?.when) !== "");
+  return list.find((r) => r.kind === "scheduled job" && word(r.fields?.when) !== "" && !startsWork(r));
+}
+
+// The nightly copy among what the platform holds (decision 66).
+export function copyOf(list: Resource[]): Resource | undefined {
+  return list.find((r) => r.kind === "scheduled job" && startsWork(r));
 }
 
 export function Screen({
@@ -286,5 +296,37 @@ export function TurnOn({
         <Switch name={t("platform.turnOn.seen")} about={t("platform.turnOn.seen.about")} on={seen} onChange={setSeen} />
       </div>
     </Screen>
+  );
+}
+
+// Creating the nightly copy: free, so "Start" works as soon as the plan
+// is read.
+export function CreateCopy({
+  connections,
+  search = "",
+  leave = (to: string) => window.location.assign(to),
+}: {
+  connections: Connection[] | null;
+  search?: string;
+  leave?: (to: string) => void;
+}) {
+  const { t } = useI18n();
+  const { start, busy, failed, before } = useStart({ storage: COPY_KEY, back: PLATFORM_COPY_PATH, vendor: "gcp", search, leave });
+  const sent = before ?? JSON.stringify({ kind: "nightly copy", input: {} });
+  const planned = usePlan(sent);
+  return (
+    <Screen
+      title={t("platform.copy.create")}
+      under={t("platform.create.where")}
+      about={t("platform.copy.about")}
+      note={null}
+      planned={planned}
+      connections={connections}
+      not={t("platform.copy.not")}
+      failed={failed}
+      ready
+      busy={busy}
+      onStart={() => start(sent)}
+    />
   );
 }

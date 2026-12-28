@@ -210,3 +210,77 @@ func TestTheScreenLearnsBeforeStartingWhetherTheRoleIsMissing(t *testing.T) {
 		t.Fatalf("when the vendor does not say: %s", got)
 	}
 }
+
+func TestTheNightlyCopyIsCreatedAndShownWithItsLastRun(t *testing.T) {
+	h := cloudWriter(t)
+	if done := h.startTask(platformBody); done.State != "done" {
+		t.Fatalf("creating: %+v", done)
+	}
+	code, body := h.send("POST", TasksPath+"/plan", `{"kind":"nightly copy","input":{}}`)
+	if code != 200 || !strings.Contains(body, "every day at 9:30 PM") || !strings.Contains(body, "at most 3 schedules") {
+		t.Fatalf("the plan: %d %s", code, body)
+	}
+	done := h.startTask(`{"kind":"nightly copy","input":{}}`)
+	if done.State != "done" || done.Name != "Create the nightly copy" {
+		t.Fatalf("the task: %+v", done)
+	}
+	account := "aleogr-shared-copy@" + sharedBox + ".iam.gserviceaccount.com"
+	flow := h.cloud.Made("/workflows.googleapis.com/v1/projects/" + sharedBox + "/locations/us-central1/workflows/aleogr-shared-copy")
+	source, _ := flow["sourceContents"].(string)
+	if flow["serviceAccount"] != account || !strings.Contains(source, `instance: "aleogr-shared-us-central1"`) ||
+		!strings.Contains(source, `bucket: "`+sharedBox+`-backups"`) || !strings.Contains(source, `"America/Sao_Paulo"`) || strings.Contains(source, "{{") {
+		t.Fatalf("the workflow: %v", flow)
+	}
+	role := h.cloud.Made("/iam.googleapis.com/v1/projects/" + sharedBox + "/roles/aleogrSharedCopy")
+	if perms, _ := role["includedPermissions"].([]any); len(perms) != 3 {
+		t.Fatalf("the account that copies can do more than copy: %v", role)
+	}
+	rules, _ := json.Marshal(h.cloud.Made("/storage.googleapis.com/storage/v1/b/" + sharedBox + "-backups/iam"))
+	if !strings.Contains(string(rules), "roles/storage.objectCreator") || !strings.Contains(string(rules), "gcp-sa-cloud-sql") {
+		t.Fatalf("who writes to the bucket: %s", rules)
+	}
+	job := h.cloud.Made("/cloudscheduler.googleapis.com/v1/projects/" + sharedBox + "/locations/us-central1/jobs/aleogr-shared-copy")
+	target, _ := job["httpTarget"].(map[string]any)
+	executions := "/v1/projects/" + sharedBox + "/locations/us-central1/workflows/aleogr-shared-copy/executions"
+	if job["schedule"] != "30 21 * * *" || job["timeZone"] != "America/Sao_Paulo" || target["uri"] != "https://workflowexecutions.googleapis.com"+executions ||
+		target["oauthToken"].(map[string]any)["serviceAccountEmail"] != account {
+		t.Fatalf("the schedule: %v", job)
+	}
+
+	// Again: nothing is asked of the vendor a second time.
+	before := len(h.cloud.Writes)
+	if again := h.startTask(`{"kind":"nightly copy","input":{}}`); again.State != "done" {
+		t.Fatalf("again: %+v", again)
+	}
+	for _, call := range h.cloud.Writes[before:] {
+		if !strings.HasSuffix(call, ":getIamPolicy") {
+			t.Errorf("the second time changed something: %s", call)
+		}
+	}
+
+	// The reading tells how the last run of the workflow ended.
+	copyOf := func() cloud.Resource {
+		for _, res := range h.readCloud().Projects[0].Environments[0].Shared {
+			if res.Name == "aleogr-shared-copy" {
+				return res
+			}
+		}
+		t.Fatal("the reading does not show the schedule of the copy")
+		return cloud.Resource{}
+	}
+	if res := copyOf(); res.Fields["work"] != "never" {
+		t.Fatalf("before the first night: %v", res.Fields)
+	}
+	h.cloud.Data["/workflowexecutions.googleapis.com"+executions] = map[string]any{"executions": []any{
+		map[string]any{"state": "FAILED", "startTime": "2026-12-29T00:30:00Z", "error": map[string]any{"payload": "the vendor said no"}}}}
+	if res := copyOf(); res.Fields["work"] != "FAILED" || res.Fields["workSaid"] != "the vendor said no" || res.Status != cloud.NeedsAttention {
+		t.Fatalf("after a night that failed: %v %v", res.Status, res.Fields)
+	}
+}
+
+func TestTheNightlyCopyWithoutAPlatformSaysSo(t *testing.T) {
+	h := cloudWriter(t)
+	if done := h.startTask(`{"kind":"nightly copy","input":{}}`); done.State != "stopped" || !strings.Contains(done.Steps[0].Detail, "not created yet") {
+		t.Fatalf("with no platform: %+v", done)
+	}
+}

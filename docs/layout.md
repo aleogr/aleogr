@@ -644,7 +644,7 @@ In order:
 | # | Part | What it holds |
 |---|---|---|
 | 1 | Header | "Shared platform", the cloud, the name of its box and a link to the vendor's console. |
-| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped; on the same line, at the right, "Stop" or "Turn on". Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, address ("Private only"), automatic shutdown (when), automatic start (on or off), the cost of the month, and that the cost is not split among projects. |
+| 2 | The instance | The state in evidence: on or stopped, and when it stops or since when it is stopped; on the same line, at the right, "Stop" or "Turn on". Below, as name and value pairs: name (a link to its Resource screen), region, size, database version, address ("Private only"), automatic shutdown (when), nightly copy (when, and how the last time ended; when it was not made yet, a link to the screen that creates it, which shows the plan first), automatic start (on or off), the cost of the month, and that the cost is not split among projects. |
 | 3 | Who uses it | A table with one row per environment that chose the instance: project, environment (a link), database name, region of the environment and status. |
 | 4 | The rest of the platform | A table with the other resources of the box: the private network (and how many boxes it is shared with), the automatic shutdown, the backup bucket and the spending alert, each with kind, status and details; each leads to the Resource screen. |
 | 5 | Not managed, in this box | As on the Environment screen. Absent when there is nothing. |

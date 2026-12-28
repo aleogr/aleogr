@@ -4,7 +4,7 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { type Connection } from "./Connections";
 import { CLOUD_API } from "./Overview";
-import { CreatePlatform, PLATFORM_READY_API, TurnOn, clock, daily, hoursUntil } from "./PlatformTasks";
+import { CreateCopy, CreatePlatform, PLATFORM_READY_API, TurnOn, clock, copyOf, daily, hoursUntil, shutdownOf } from "./PlatformTasks";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -208,4 +208,32 @@ test("a shutdown of every day is read, any other schedule is not, and the hours 
   // At the very minute, it is the next day's.
   expect(hoursUntil({ hour: 22, minute: 0 }, "America/Sao_Paulo", new Date("2026-12-19T01:00:00Z"))).toBe(24);
   expect(hoursUntil({ hour: 22, minute: 0 }, "Nowhere/None", NOW)).toBe(0);
+});
+
+const copy = resource("aleogr-shared-copy", "scheduled job", {
+  fields: { when: "30 21 * * *", timeZone: "America/Sao_Paulo", runs: "https://workflowexecutions.googleapis.com/v1/projects/aleogr-shared-k7m2/locations/us-central1/workflows/aleogr-shared-copy/executions" },
+});
+
+test("the schedule that starts the copy is not taken for the automatic shutdown", () => {
+  const all = [copy, shutdown] as never[];
+  expect(shutdownOf(all)).toBe(shutdown);
+  expect(copyOf(all)).toBe(copy);
+  expect(copyOf([shutdown] as never[])).toBeUndefined();
+});
+
+test("creating the nightly copy shows its plan and starts with no switch, since it is free", async () => {
+  const plan = { name: "Create the nightly copy", project: "shared", before: [{ what: "Workflow aleogr-shared-copy", where: "us-central1", cost: "Free up to 5,000 steps a month" }], steps: ["Find the shared platform"], needs: [{ vendor: "gcp", write: true }] };
+  const calls = service({ "POST /api/tasks/plan": () => ({ body: plan }), "POST /api/tasks": () => ({ status: 201, body: { id: "t-9" } }) });
+  const leave = vi.fn();
+  render(
+    <I18nProvider>
+      <CreateCopy connections={[gcp("write")]} leave={leave} />
+    </I18nProvider>,
+  );
+  expect(await screen.findByText("Free up to 5,000 steps a month")).toBeTruthy();
+  expect(screen.getByText(en["platform.copy.not"])).toBeTruthy();
+  expect(screen.queryByRole("switch")).toBeNull();
+  fireEvent.click(start());
+  await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t-9"));
+  expect(calls.find((c) => c.url === "/api/tasks")!.body).toBe(JSON.stringify({ kind: "nightly copy", input: {} }));
 });

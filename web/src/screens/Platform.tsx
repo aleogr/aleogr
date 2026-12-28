@@ -5,7 +5,7 @@ import { COSTS_API, COSTS_PATH, added, amountWritten, type CostsAnswer } from ".
 import { NOT_MANAGED_PATH } from "./NotManaged";
 import { CLOUD_API, PROJECTS_API, environmentPath, joined, projectPath, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 import { Sign, signOf, useRead, type Resource, type Stopped, unreadPart } from "./readings";
-import { PLATFORM, PLATFORM_CREATE_PATH, PLATFORM_PATH, PLATFORM_TURN_ON_PATH, TURN_KEY, clock, daily, shutdownOf } from "./PlatformTasks";
+import { PLATFORM, PLATFORM_COPY_PATH, PLATFORM_CREATE_PATH, PLATFORM_PATH, PLATFORM_TURN_ON_PATH, TURN_KEY, clock, copyOf, daily, shutdownOf } from "./PlatformTasks";
 import { resourcePath } from "./Resource";
 import { useStart } from "./starting";
 import "./signs.css";
@@ -93,6 +93,27 @@ export function Platform({
   const stopsAt = shutdown ? daily(word(shutdown.fields?.when)) : null;
   const zone = word(shutdown?.fields?.timeZone);
   const address = word(instance?.fields?.address);
+
+  // The nightly copy: the schedule that starts it, and how the last night
+  // ended, which only the workflow knows.
+  const copy = copyOf(rest);
+  const copiesAt = copy ? daily(word(copy.fields?.when)) : null;
+  const work = word(copy?.fields?.work);
+  const workAt = word(copy?.fields?.workAt);
+  const night = workAt ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(workAt)) : "";
+  const lastNight = !copy
+    ? ""
+    : word(copy.fields?.workUnread)
+      ? t("platform.copy.unread")
+      : work === "never"
+        ? t("platform.copy.never")
+        : work === "SUCCEEDED"
+          ? t("platform.copy.done", { when: night, said: word(copy.fields?.workSaid) })
+          : work === "ACTIVE" || work === "QUEUED"
+            ? t("platform.copy.running", { when: night })
+            : work
+              ? t("platform.copy.failed", { when: night, said: word(copy.fields?.workSaid) })
+              : "";
 
   // The cost of the month, of the whole platform.
   const spent = costs.state === "read" && costs.answer.able ? added((costs.answer.platform ?? []).map((b) => b.costs)) : null;
@@ -315,6 +336,21 @@ export function Platform({
                     </>
                   ) : (
                     [word(shutdown.fields?.when), zone].filter(Boolean).join(" ")
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("platform.copy")}</dt>
+                <dd>
+                  {!copy ? (
+                    <>
+                      {t("platform.copy.none")} <a href={PLATFORM_COPY_PATH}>{t("platform.copy.create")}</a>
+                    </>
+                  ) : (
+                    <>
+                      {copiesAt ? t("platform.shutdown.daily", { time: clock(language, copiesAt) }) : word(copy.fields?.when)}
+                      {lastNight && <span className="resource-small">{lastNight}</span>}
+                    </>
                   )}
                 </dd>
               </div>
