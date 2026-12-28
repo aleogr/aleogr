@@ -160,7 +160,8 @@ test("each resource shows its own status, with the vendor's word beside it", asy
   expect(rowOf("loja-api-migrate").getAllByRole("cell")[1].querySelector(".sign-fine")).toBeTruthy();
   // The database is of the whole environment, and it is stopped: a hollow circle.
   // (The first row of the whole environment is its address.)
-  const database = part(en["environment.whole"]).getAllByRole("row")[2];
+  // (Then comes the database of the environment, in the shared instance.)
+  const database = part(en["environment.whole"]).getAllByRole("row")[3];
   // The name of a resource leads to its own screen, under this environment.
   expect(within(database).getByRole("link", { name: "loja-uat" }).getAttribute("href")).toBe(
     "/console/projects/loja/uat/resource?box=aleogr-uat-loja-c2d3&id=loja-uat",
@@ -414,4 +415,64 @@ test("an own domain has no door of the console: no row for it", async () => {
   open("prd");
   await screen.findByRole("heading", { name: en["environment.system"] });
   expect(part(en["environment.whole"]).getAllByRole("row")).toHaveLength(2);
+});
+
+// The database of an environment lives in the shared instance, in the box
+// of the platform.
+const platformWith = (fields: Record<string, unknown>, status = "fine") => ({
+  projects: [
+    { name: "loja", environments: [uat] },
+    {
+      name: "shared",
+      environments: [{ name: "shared", box: { id: "aleogr-shared-k7m2", link: "" }, shared: [resource("aleogr-shared-us-central1", "database instance", status, { fields })] }],
+    },
+  ],
+  mislabelled: [],
+  notManaged: [],
+});
+
+test("with the shared instance on, the database is shown with who signs in to it", async () => {
+  service({
+    ...everything,
+    [CLOUD_API]: {
+      body: platformWith({
+        on: true,
+        databases: ["loja_uat_c2d3", "padaria_dev_x1y2"],
+        databaseUsers: ["loja-api@aleogr-uat-loja-c2d3.iam", "loja-cleanup@aleogr-uat-loja-c2d3.iam", "padaria-web@aleogr-dev-padaria-x1y2.iam"],
+      }),
+    },
+  });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const cells = rowOf("loja_uat_c2d3").getAllByRole("cell");
+  expect(cells[0].textContent).toBe(en["overview.column.database"] + en["environment.database.vendorKind"]);
+  expect(cells[1].textContent).toBe(en["status.fine"]);
+  expect(cells[1].querySelector(".sign-fine")).toBeTruthy();
+  expect(cells[2].textContent).toContain(text("environment.database.users", { names: "api, cleanup" }));
+  expect(within(cells[2]).getByRole("link", { name: "aleogr-shared-us-central1" }).getAttribute("href")).toBe("/console/platform");
+});
+
+test("with the shared instance stopped, the database says it was not read", async () => {
+  service({ ...everything, [CLOUD_API]: { body: platformWith({ on: false }, "stopped") } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const cells = rowOf("loja_uat_c2d3").getAllByRole("cell");
+  expect(cells[1].textContent).toBe(en["status.stopped"]);
+  expect(cells[2].textContent).toContain(en["environment.database.stopped"]);
+});
+
+test("a database that is not in the instance is absent, and says how it is made", async () => {
+  service({ ...everything, [CLOUD_API]: { body: platformWith({ on: true, databases: [], databaseUsers: [] }) } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const cells = rowOf("loja_uat_c2d3").getAllByRole("cell");
+  expect(cells[1].textContent).toBe(en["status.absent"]);
+  expect(cells[2].textContent).toContain(en["environment.database.absent"]);
+});
+
+test("an environment with no shared database shows no database row", async () => {
+  service(everything);
+  open("prd");
+  await screen.findByRole("heading", { level: 1 });
+  expect(screen.queryByText(en["environment.database.vendorKind"])).toBeNull();
 });

@@ -1215,6 +1215,15 @@ to come up varies. It was on for twenty minutes. Not seen: what the user may
 do once inside beyond one question; the job signing in when started by its
 schedule, which runs while the instance is stopped.
 
+The Environment screen shows the database of the environment as a row of
+its own: the name the console gives it, the shared instance it is in and,
+while the instance is on, whether it is there and which programs of the
+environment sign in to it. What is inside an instance (its databases and
+its users) is asked of the vendor only while the instance is on. To verify
+during construction: what the vendor answers to those two questions for an
+instance that is stopped; until it is seen, a stopped instance is not
+asked and the row says so.
+
 A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
 statements inside the database, which the console does not reach.

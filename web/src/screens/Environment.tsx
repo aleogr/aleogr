@@ -26,6 +26,7 @@ import "./environment.css";
 import "./automation.css";
 
 const PLATFORM = "shared";
+const PLATFORM_PATH = "/console/platform";
 const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
 
 // What the screen of an environment was asked for: /console/projects/loja/uat.
@@ -271,6 +272,78 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
         </td>
       </tr>
     );
+  // The database of the environment, as one more row. It lives in the
+  // shared instance, in the box of the platform: its name is the one the
+  // console gives it (docs/naming.md), and what is inside the instance is
+  // read only while it is on.
+  const platform = cloud.state === "read" ? (cloud.answer.projects ?? []).find((p) => p.name === PLATFORM)?.environments?.[0] : undefined;
+  const instance = [...(platform?.shared ?? []), ...(platform?.components ?? []).flatMap((c) => c.resources ?? [])].find(
+    (r) => r.kind === "database instance",
+  );
+  const usesShared = word(record(said?.database).instance) === "shared";
+  const boxEnd = inCloud ? inCloud.box.id.slice(inCloud.box.id.lastIndexOf("-") + 1) : "";
+  const databaseName = `${project}_${environment}_${boxEnd}`;
+  const inside = Array.isArray(instance?.fields?.databases) ? list(instance?.fields?.databases).map(word) : null;
+  // Who signs in: the accounts of this box among the users of the instance.
+  const signsIn = list(instance?.fields?.databaseUsers)
+    .map(word)
+    .filter((u) => inCloud && u.endsWith(`@${inCloud.box.id}.iam`))
+    .map((u) => u.slice(0, u.indexOf("@")).replace(`${project}-`, ""));
+  const instanceOn = instance ? instance.fields?.on !== false && instance.status !== "stopped" : false;
+  const made = inside?.includes(databaseName) ?? false;
+  const databaseRow =
+    !usesShared || !inCloud ? null : (
+      <tr key="database">
+        <th scope="row">{databaseName}</th>
+        <td>
+          {t("overview.column.database")}
+          <span className="environment-small">{t("environment.database.vendorKind")}</span>
+        </td>
+        <td>
+          {!instance ? (
+            t("status.unknown")
+          ) : !instanceOn ? (
+            <>
+              <Sign kind="absent" />
+              {t("status.stopped")}
+            </>
+          ) : inside === null ? (
+            t("status.unknown")
+          ) : made ? (
+            <>
+              <Sign kind="fine" />
+              {t("status.fine")}
+            </>
+          ) : (
+            <>
+              <Sign kind="absent" />
+              {t("status.absent")}
+            </>
+          )}
+        </td>
+        <td>
+          {instance && (
+            <span className="environment-line">
+              {t("environment.database.instance")} <a href={PLATFORM_PATH}>{instance.name}</a>
+            </span>
+          )}
+          {(!instance
+            ? [t("environment.database.noInstance")]
+            : !instanceOn
+              ? [t("environment.database.stopped")]
+              : inside === null
+                ? [t("environment.database.unread")]
+                : !made
+                  ? [t("environment.database.absent")]
+                  : [signsIn.length > 0 ? t("environment.database.users", { names: signsIn.join(", ") }) : t("environment.database.noUsers")]
+          ).map((line) => (
+            <span key={line} className="environment-line">
+              {line}
+            </span>
+          ))}
+        </td>
+      </tr>
+    );
   // A static site is, in the cloud, a small service: the file says which
   // components are one, and the screen calls them what the file does.
   const sites = list(content.components)
@@ -421,8 +494,15 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           <section aria-labelledby="environment-whole">
             <h2 id="environment-whole">{t("environment.whole")}</h2>
             <p className="environment-note">{t("environment.whole.about")}</p>
-            {(inCloud.shared ?? []).length > 0 || addressRow ? (
-              table(t("environment.whole"), inCloud.shared ?? [], addressRow)
+            {(inCloud.shared ?? []).length > 0 || addressRow || databaseRow ? (
+              table(
+                t("environment.whole"),
+                inCloud.shared ?? [],
+                <>
+                  {addressRow}
+                  {databaseRow}
+                </>,
+              )
             ) : (
               <p className="environment-note">{t("environment.whole.none")}</p>
             )}
