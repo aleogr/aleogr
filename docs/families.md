@@ -455,9 +455,11 @@ there, which is why they are a declared ability.
   backup bucket of decision 26 is created with the platform, with the rule
   that erases after 30 days. A copy of each database is sent to it every
   night, shortly before the automatic shutdown, by a small piece of the
-  platform, because the vendor has no schedule for it (decision 66); it is
-  built with the first database (roadmap step 2.7, part E), after its way
-  and cost are checked.
+  platform, because the vendor has no schedule for it (decision 66): a
+  workflow of the vendor, started by a schedule, in the name of a service
+  account that may only read the instance, list its databases and ask for
+  a copy of each ([facts.md](facts.md)). The operator creates it on the
+  Shared platform screen, with the plan shown first.
 - **Names taken for 30 days (`gcp`)**: a removed box, pool or provider keeps
   its name for 30 days. Boxes already carry a random suffix (decision 21);
   pools and providers are named after the box, so they inherit it.

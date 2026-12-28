@@ -379,3 +379,36 @@ test("a stopped instance offers Turn on, which leads to its own screen and start
   expect(screen.queryByRole("button", { name: en["platform.stop"] })).toBeNull();
   expect(sent).toEqual([]);
 });
+
+const copyWith = (fields: Record<string, unknown>) =>
+  resource("aleogr-shared-copy", "scheduled job", "fine", {
+    fields: { when: "30 21 * * *", timeZone: "America/Sao_Paulo", runs: "https://workflowexecutions.googleapis.com/v1/projects/x/locations/us-central1/workflows/aleogr-shared-copy/executions", ...fields },
+  });
+const copySaid = async (shared: unknown[]) => {
+  service(everything(cloudWith(shared)));
+  open();
+  await ready();
+  return said(part(en["platform.instance"]), en["platform.copy"]);
+};
+
+test("with no nightly copy the instance says so and leads to the screen that creates it", async () => {
+  const it = await copySaid([instance(), daily]);
+  expect(it.textContent).toContain(en["platform.copy.none"]);
+  expect(within(it as HTMLElement).getByRole("link", { name: en["platform.copy.create"] }).getAttribute("href")).toBe("/console/platform/copy");
+});
+
+test("the nightly copy says its time and how the last time ended, and the shutdown is still the shutdown", async () => {
+  const it = await copySaid([instance(), copyWith({ work: "SUCCEEDED", workAt: "2026-12-29T00:30:00Z", workSaid: '["loja_dev_a4d2"]' }), daily]);
+  expect(it.textContent).toContain(text("platform.shutdown.daily", { time: "9:30 PM" }));
+  expect(it.textContent).toContain('["loja_dev_a4d2"]');
+  expect(screen.queryByRole("link", { name: en["platform.copy.create"] })).toBeNull();
+  expect(said(part(en["platform.instance"]), en["platform.shutdown"]).textContent).toContain(text("platform.shutdown.daily", { time: "10:00 PM" }));
+});
+
+test("a copy that never ran, one that failed and one whose end could not be read are each said", async () => {
+  expect((await copySaid([instance(), copyWith({ work: "never" })])).textContent).toContain(en["platform.copy.never"]);
+  cleanup();
+  expect((await copySaid([instance(), copyWith({ work: "FAILED", workAt: "2026-12-29T00:30:00Z", workSaid: "no" })])).textContent).toContain("it failed: no");
+  cleanup();
+  expect((await copySaid([instance(), copyWith({ workUnread: "refused" })])).textContent).toContain(en["platform.copy.unread"]);
+});

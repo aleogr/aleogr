@@ -24,6 +24,8 @@ const (
 	// platformKind creates it. turnKind turns its instance on or off.
 	platformKind = "shared platform"
 	turnKind     = "shared instance"
+	// copyKind creates the nightly copy of its databases (decision 66).
+	copyKind = "nightly copy"
 
 	platformProject = "shared"
 	platformRegion  = "us-central1"
@@ -38,6 +40,9 @@ const (
 	platformStopWhen = "0 22 * * *"
 	platformZone     = "America/Sao_Paulo"
 	platformKeepDays = 30
+	// The nightly copy starts half an hour before the automatic shutdown.
+	platformCopy     = "aleogr-shared-copy"
+	platformCopyWhen = "30 21 * * *"
 
 	// Prices of the vendor's list for us-central1, in millionths of a US
 	// dollar, read on 2026-12-18 (docs/facts.md). The bill comes in the
@@ -335,6 +340,70 @@ func (c *connections) turnTask() task.Kind {
 						return false, nil, errors.New("the instance read back is not as it was asked to be")
 					}
 					return true, []task.Item{{Name: "Shared platform", Kind: "platform", Link: "/console/platform"}}, nil
+				}),
+		}
+		return plan, nil
+	}}
+}
+
+// copyTask creates the nightly copy: the account that copies, the
+// workflow that goes through the databases and the schedule that starts it.
+// It takes nothing: there is one platform and one way of copying.
+func (c *connections) copyTask() task.Kind {
+	needs := []task.Need{{Vendor: "gcp"}, {Vendor: "gcp", Write: true}}
+	return task.Kind{Needs: needs, Plan: func(json.RawMessage) (task.Plan, error) {
+		labels := platformLabels()
+		plan := task.Plan{Name: "Create the nightly copy", Project: platformProject}
+		plan.Before = []task.Line{
+			{What: "Account " + platformCopy + ": may read the instance, list its databases and ask for a copy of each; nothing else", Where: "Google Cloud"},
+			{What: "The instance may write to the backup bucket, and neither read nor erase there", Where: platformRegion},
+			{What: "Workflow " + platformCopy + ": one copy of each database to the backup bucket, one after the other; with the instance stopped it copies nothing",
+				Where: platformRegion, Cost: "Free up to 5,000 steps a month; a night takes about 5 for each database"},
+			{What: "Schedule " + platformCopy + ": starts the workflow every day at 9:30 PM, São Paulo time, half an hour before the automatic shutdown",
+				Where: platformRegion, Cost: "Free while the billing account has at most 3 schedules; beyond that, US$0.10 a month each"},
+		}
+		plan.CostNote = "Prices of the vendor's list, read on Dec 19, 2026. The copies are erased from the bucket after " +
+			strconv.Itoa(platformKeepDays) + " days; the bucket is free up to 5 GB."
+		plan.Steps = []task.StepDef{
+			c.cloudStep("Find the shared platform", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					box, err := c.platformBox(ctx, read)
+					if err != nil {
+						return false, nil, err
+					}
+					if box == nil {
+						return false, nil, &family.Error{Kind: family.NotFound, Detail: "the shared platform was not created yet"}
+					}
+					if _, err := c.sharedInstance(ctx, read, box.ID); err != nil {
+						return false, nil, err
+					}
+					run.SetNote("box", box.ID)
+					return true, nil, nil
+				}),
+			c.cloudStep("Switch on the services of the vendor the copy uses", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					ready, err := g.EnsureServices(ctx, write, run.Note("box"), gcp.CopyServices())
+					return ready, nil, err
+				}),
+			c.cloudStep("Create the nightly copy "+platformCopy, waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					box := run.Note("box")
+					ready, err := g.EnsureCopy(ctx, write, gcp.Copy{Box: box, Region: platformRegion, Name: platformCopy, Instance: instanceName(),
+						Bucket: box + "-backups", When: platformCopyWhen, Zone: platformZone, Mark: cloud.Mark(labels), Labels: labels})
+					return ready, []task.Item{{Name: platformCopy, Kind: cloud.ScheduledJob}}, err
+				}),
+			c.cloudStep("Read the schedule back, as its screen will", waitShort,
+				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+					reading, err := c.GCP.Resources(ctx, read, run.Note("box"))
+					if err != nil {
+						return false, nil, err
+					}
+					for _, res := range reading.Resources {
+						if res.Kind == cloud.ScheduledJob && res.Managed && res.Name == platformCopy {
+							return true, []task.Item{{Name: "Shared platform", Kind: "platform", Link: "/console/platform"}}, nil
+						}
+					}
+					return false, nil, nil
 				}),
 		}
 		return plan, nil
