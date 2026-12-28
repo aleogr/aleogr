@@ -330,9 +330,9 @@ func (g *GCP) parts() []part {
 		{"Cloud Run jobs", "run.readonly", g.regional(hostRun, "/v2", "/v1", "jobs", g.job)},
 		{"Cloud Scheduler jobs", "cloud-scheduler", g.regional(hostScheduler, "/v1", "/v1", "jobs", g.scheduled)},
 		{"Artifact Registry repositories", "cloud-platform.read-only", g.regional(hostRegistry, "/v1", "/v1", "repositories", g.registry)},
-		{"Cloud SQL instances", "sqlservice.admin", g.global(func(box string) string {
+		{"Cloud SQL instances", "sqlservice.admin", g.inside(g.global(func(box string) string {
 			return g.at(hostSQL) + "/v1/projects/" + url.PathEscape(box) + "/instances"
-		}, g.database)},
+		}, g.database))},
 		{"Cloud Storage buckets", "cloud-platform.read-only", g.global(func(box string) string {
 			return g.at(hostStorage) + "/storage/v1/b?project=" + url.QueryEscape(box)
 		}, g.bucket)},
@@ -435,6 +435,55 @@ func (g *GCP) global(address func(box string) string, to mapper) func(context.Co
 			if r.Region != "" {
 				regions = append(regions, r.Region)
 			}
+		}
+		return all, regions, err
+	}
+}
+
+// inside adds, to each database instance that is on, the databases in it
+// and the accounts that sign in to it as themselves. An instance that is
+// stopped is not asked: what is inside is read only while it is on. When
+// the vendor refuses for one that is on, the instance is still shown,
+// with the reason.
+func (g *GCP) inside(read func(context.Context, string, string) ([]cloud.Resource, []string, error)) func(context.Context, string, string) ([]cloud.Resource, []string, error) {
+	return func(ctx context.Context, token, box string) ([]cloud.Resource, []string, error) {
+		all, regions, err := read(ctx, token, box)
+		for i, r := range all {
+			if r.Kind != cloud.DatabaseInstance || r.Status != cloud.Fine {
+				continue
+			}
+			names := func(what string, keep func(name, kind string) bool) ([]string, error) {
+				raws, _, err := g.list(ctx, token, g.instance(box, r.Name)+"/"+what, "items")
+				if err != nil {
+					return nil, err
+				}
+				out := []string{}
+				for _, raw := range raws {
+					var one struct {
+						Name string `json:"name"`
+						Type string `json:"type"`
+					}
+					if json.Unmarshal(raw, &one) == nil && one.Name != "" && keep(one.Name, one.Type) {
+						out = append(out, one.Name)
+					}
+				}
+				sort.Strings(out)
+				return out, nil
+			}
+			// "postgres" is the vendor's own database, in every instance.
+			databases, failed := names("databases", func(name, _ string) bool { return name != "postgres" })
+			var users []string
+			if failed == nil {
+				users, failed = names("users", func(_, kind string) bool { return kind == "CLOUD_IAM_SERVICE_ACCOUNT" })
+			}
+			if failed != nil {
+				if family.KindOf(failed) == family.Expired {
+					return nil, nil, failed
+				}
+				all[i].Fields["insideUnread"] = string(family.KindOf(failed))
+				continue
+			}
+			all[i].Fields["databases"], all[i].Fields["databaseUsers"] = databases, users
 		}
 		return all, regions, err
 	}

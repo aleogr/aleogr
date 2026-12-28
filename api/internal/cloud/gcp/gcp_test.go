@@ -3,6 +3,7 @@ package gcp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -404,5 +405,43 @@ func TestTheAccessIsExchangedRenewedAndTakenBack(t *testing.T) {
 	}
 	if err := g.Revoke(ctx, "made-up"); family.KindOf(err) != family.Refused {
 		t.Errorf("taking back what does not exist: %v", err)
+	}
+}
+
+// What is inside an instance is read while it is on, and not asked of one
+// that is stopped.
+func TestTheDatabasesAndTheirUsersAreReadWhileTheInstanceIsOn(t *testing.T) {
+	v := gcptest.New(t)
+	fill(v)
+	v.Data[sql+"/loja-own/databases"] = map[string]any{"items": []any{
+		map[string]any{"name": "postgres"}, map[string]any{"name": "loja_uat_a4d2"}}}
+	v.Data[sql+"/loja-own/users"] = map[string]any{"items": []any{
+		map[string]any{"name": "postgres", "type": "BUILT_IN"},
+		map[string]any{"name": "loja-api@aleogr-uat-loja-a4d2.iam", "type": "CLOUD_IAM_SERVICE_ACCOUNT"}}}
+	reading, err := client(v).Resources(ctx, lent(v), box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := byName(t, reading, "loja-own").Fields
+	if got := fmt.Sprint(on["databases"], on["databaseUsers"]); got != "[loja_uat_a4d2] [loja-api@aleogr-uat-loja-a4d2.iam]" {
+		t.Errorf("inside the instance that is on: %s", got)
+	}
+	stopped := byName(t, reading, "asleep").Fields
+	if _, has := stopped["databases"]; has || stopped["insideUnread"] != nil {
+		t.Errorf("the stopped instance was asked: %v", stopped)
+	}
+}
+
+// A refusal of what is inside leaves the instance shown, with the reason.
+func TestAnInstanceWhoseInsideIsRefusedIsStillShown(t *testing.T) {
+	v := gcptest.New(t)
+	fill(v)
+	v.Denied[sql+"/loja-own/"] = true
+	reading, err := client(v).Resources(ctx, lent(v), box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := byName(t, reading, "loja-own").Fields; f["insideUnread"] == nil || f["databases"] != nil {
+		t.Errorf("fields %v", f)
 	}
 }
