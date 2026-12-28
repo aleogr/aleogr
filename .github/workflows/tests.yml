@@ -112,6 +112,19 @@ jobs:
       path: .github/testdata/job
       kind: job
 
+  project-service-database:
+    name: project pieces (service with database)
+    uses: ./.github/workflows/project-go.yml
+    with:
+      path: .github/testdata/service-database
+
+  project-job-database:
+    name: project pieces (job with database)
+    uses: ./.github/workflows/project-go.yml
+    with:
+      path: .github/testdata/job-database
+      kind: job
+
   project-static:
     name: project pieces (static site)
     uses: ./.github/workflows/project-static.yml

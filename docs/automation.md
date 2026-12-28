@@ -14,7 +14,7 @@ All example values (`loja`, `example-org`) are fictitious.
 | Component in Go | `.github/workflows/project-go.yml` | For a service or a job, in the folder of the component: format, vet, test, build; then builds the image, refuses one that runs as root, and starts it. A service must answer at `/healthz`; a job must end well |
 | Static site | `.github/workflows/project-static.yml` | Checks that `public/index.html` exists, builds the image, refuses one that runs as root, and asks the site for its first page |
 | Publication | `.github/workflows/project-publish.yml` | For one service, static site or job of an environment that always takes the newest version: tests the component, builds the image, refuses one that runs as root, keeps it in the registry of the environment under the commit, and puts it to run, changing nothing else. A static site is a service (decision 57). For a service it waits until the vendor says the version is running; a job gets the version and is not started: it runs when its schedule or someone asks |
-| The examples | `.github/testdata/service`, `job`, `static` | The files a new component starts with, for a fictitious project. The tests of this repository run the two pieces on them at every pull request |
+| The examples | `.github/testdata/service`, `job`, `static`, `service-database`, `job-database` | The files a new component starts with, for a fictitious project. The tests of this repository run the two pieces on them at every pull request |
 
 The pieces are reusable workflows: the repository of a project calls them and
 holds no step of its own. The first two only read the repository, publish
@@ -42,6 +42,7 @@ worth sharing.
 | `.github/workflows/tests.yml` | One job per component, each calling a piece above, and a last job, `tests`, that says whether all passed. Written by the console from the project file; changed only by the console, by a pull request |
 | `.github/workflows/publish-<environment>.yml` | One per environment that always takes the newest version and is in the cloud: one entry per service, per static site and per job, each calling the publication piece with where the version goes (the box, the region, the registry, the trust, the publisher). It runs when a pull request is merged. Written and changed only by the console, by a pull request. It holds no secret: the names in it let nobody in |
 | `<folder>/` of a service or job | `go.mod`, `main.go`, `main_test.go`, `Dockerfile` |
+| The same, when the component uses the database | Also `database.go`, `database_test.go` and `go.sum`; `go.mod` names the library that talks to the database, at an exact version |
 | `<folder>/` of a static site | `public/index.html`, `Dockerfile` |
 | `.devcontainer/devcontainer.json` | The development container: the official base image and, with a component in Go, the official Go feature at the newest version the components ask for; no feature of ours yet (decision 61) |
 
@@ -50,6 +51,18 @@ again, and the project changes them as it likes. What the pieces ask of a
 component is small: a `go.mod` and a `Dockerfile` in its folder, a service
 that answers at `/healthz` on the port of `PORT`, an image that does not run
 as root.
+
+A component that uses the database of its environment (decision 67) starts
+with a program that enters it: it reads where the database is from
+`DATABASE_HOST`, `DATABASE_NAME` and `DATABASE_USER`, asks the cloud for the
+pass of the identity it runs as, and signs in with it over an encrypted
+connection. No password is in the repository or anywhere else. The service
+says on its first page whether the database answered, and `/healthz` does
+not depend on it; the job says the same and ends well either way, since the
+shared instance is stopped most of the day. The reason of a failure goes to
+the log, not to the page. The library is a third party's (`pgx`), in the
+example only: the console itself depends on nothing. A component on a Go
+older than the library builds with (1.24) starts with the plain files.
 
 A job of the tests in a project:
 

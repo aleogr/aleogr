@@ -1190,6 +1190,17 @@ network, which the console shows as not managed and does not touch.
 Not seen: a program signing in to the database (the second half of the
 piece); the job run by its schedule after it was plugged in.
 
+For the second half, tried on 28 December 2026 with the tools of this
+repository, no cloud: `github.com/jackc/pgx/v5` at `v5.8.0` builds with Go
+1.24, and from `v5.9.0` on asks for Go 1.25; its `go.mod` has to say
+`go 1.24.0`, the full form. With `sslmode=require` the library encrypts
+the connection and has no open one to fall back to. The certificate of the
+instance is not checked by the example: it is signed by the instance
+itself, and checking it takes its authority, which the program is not
+given yet. Not seen, and settled by the first sign-in: that the pass the
+cloud gives a service is accepted as the password; what the user may do
+once inside.
+
 A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
 statements inside the database, which the console does not reach.

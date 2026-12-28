@@ -120,6 +120,30 @@ type component struct {
 	Path    string `json:"path"`
 	Stack   string `json:"stack"`
 	Version string `json:"version"`
+	// Database is "project" when the component uses the database of its
+	// environment (decision 67).
+	Database string `json:"database"`
+}
+
+// What the first files of a component that uses the database bring to
+// talk to it: the library, at an exact version, and the oldest Go that
+// version builds with. A component on an older Go starts with the plain
+// files.
+const (
+	databaseLibrary = "github.com/jackc/pgx/v5 v5.8.0"
+	databaseGo      = "1.24"
+	databaseNeeds   = `require (
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	golang.org/x/text v0.29.0 // indirect
+)
+`
+)
+
+// usesDatabase tells whether a component starts with the files that enter
+// the database.
+func usesDatabase(c component) bool {
+	return c.Database == "project" && c.Kind != "static" && !older(c.Version, databaseGo)
 }
 
 var (
@@ -304,6 +328,17 @@ func first(d described, c component) []File {
 	module := "github.com/" + d.Repo.Owner + "/" + d.Repo.Name
 	if c.Path != "." {
 		module += "/" + c.Path
+	}
+	if usesDatabase(c) {
+		// The library names a full version of Go: 1.24 is written 1.24.0.
+		version := c.Version
+		if strings.Count(version, ".") == 1 {
+			version += ".0"
+		}
+		mod := File{Path: in(c.Path, "go.mod"), Content: []byte("module " + module + "\n\ngo " + version +
+			"\n\nrequire " + databaseLibrary + "\n\n" + databaseNeeds)}
+		out := append(from(c.Kind, "Dockerfile", "main_test.go"), from(c.Kind+"-database", "main.go")...)
+		return append(append(out, from("database", "database.go", "database_test.go", "go.sum")...), mod)
 	}
 	mod := File{Path: in(c.Path, "go.mod"), Content: []byte("module " + module + "\n\ngo " + c.Version + "\n")}
 	return append(from(c.Kind, "Dockerfile", "main.go", "main_test.go"), mod)
