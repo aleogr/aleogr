@@ -14,14 +14,41 @@ const loja = `{"displayName":"Loja","repo":{"owner":"example-org","name":"loja"}
  {"name":"fechamento","kind":"job","path":"fechamento","stack":"go","version":"1.24"},
  {"name":"web","kind":"static","path":"web"}]}`
 
+// The same project with the service and the job using the database of
+// their environment.
+var lojaWithDatabase = strings.NewReplacer(`"version":"1.24"}`, `"version":"1.24","database":"project"}`).Replace(loja)
+
 // The files a component starts with are the ones this repository tests at
 // every pull request (.github/testdata), byte by byte.
 func TestTheFirstFilesAreTheTestedOnes(t *testing.T) {
-	laid, err := Lay([]byte(loja), map[string]string{}, nil, "", nil)
+	theFirstFiles(t, loja, map[string]string{"api": "service", "fechamento": "job", "web": "static"}, 10)
+}
+
+// So are the ones of a component that uses the database.
+func TestTheFirstFilesThatEnterTheDatabaseAreTheTestedOnes(t *testing.T) {
+	theFirstFiles(t, lojaWithDatabase, map[string]string{"api": "service-database", "fechamento": "job-database"}, 14)
+}
+
+// A component on a Go older than the library builds with starts with the
+// plain files.
+func TestOnAnOlderGoTheFirstFilesAreThePlainOnes(t *testing.T) {
+	laid, err := Lay([]byte(strings.ReplaceAll(lojaWithDatabase, "1.24", "1.22")), map[string]string{}, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tested := map[string]string{"api": "service", "fechamento": "job", "web": "static"}
+	for _, path := range laid.Paths() {
+		if strings.Contains(path, "database") || strings.HasSuffix(path, "go.sum") {
+			t.Errorf("%s was written for a Go the library does not build with", path)
+		}
+	}
+}
+
+func theFirstFiles(t *testing.T, project string, tested map[string]string, count int) {
+	t.Helper()
+	laid, err := Lay([]byte(project), map[string]string{}, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	seen := 0
 	for _, f := range laid.Write {
 		dir, rest, _ := strings.Cut(f.Path, "/")
@@ -30,7 +57,12 @@ func TestTheFirstFilesAreTheTestedOnes(t *testing.T) {
 			continue
 		}
 		seen++
-		want, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "testdata", fixture, rest))
+		at := filepath.Join("..", "..", "..", ".github", "testdata", fixture, rest)
+		if os.Getenv("WRITE_TESTDATA") != "" {
+			os.MkdirAll(filepath.Dir(at), 0o755)
+			os.WriteFile(at, f.Content, 0o644)
+		}
+		want, err := os.ReadFile(at)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -38,8 +70,8 @@ func TestTheFirstFilesAreTheTestedOnes(t *testing.T) {
 			t.Errorf("%s is not .github/testdata/%s/%s:\n%s", f.Path, fixture, rest, f.Content)
 		}
 	}
-	if seen != 10 {
-		t.Errorf("%d first files, want 10: %v", seen, laid.Paths())
+	if seen != count {
+		t.Errorf("%d first files, want %d: %v", seen, count, laid.Paths())
 	}
 }
 
