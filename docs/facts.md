@@ -1201,6 +1201,20 @@ given yet. Not seen, and settled by the first sign-in: that the pass the
 cloud gives a service is accepted as the password; what the user may do
 once inside.
 
+Seen on 28 December 2026, in the test project: with the shared instance
+stopped, the first page of the service said the database did not answer,
+after the five seconds the example waits. With the instance on, the service
+and the job each signed in with no password, as the identity it runs as:
+the pass the cloud gives a program is accepted as the password, the name of
+the user is the identity without `.gserviceaccount.com`, and the encrypted
+connection with the certificate not checked is accepted. The job was started
+by hand at the vendor, since the console has no way to start one yet, and
+what it said was read in the vendor's log. The instance answered several
+minutes later than the five and a half of the first time: the time it takes
+to come up varies. It was on for twenty minutes. Not seen: what the user may
+do once inside beyond one question; the job signing in when started by its
+schedule, which runs while the instance is stopped.
+
 A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
 statements inside the database, which the console does not reach.

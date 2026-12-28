@@ -221,7 +221,7 @@ Part E is built in four pieces, approved by the operator on 19 December
 |---|---|---|---|
 | E1. Site and job | "Initialize" makes each static site (a small service, decision 57) and each job, made and not started; the door leads to the site; the automation publishes the version of a site and of a job | None | Done, checked live on 19 December 2026 |
 | E2. The schedule of a job | The job starts by itself at the time the project file tells | None up to the third schedule of the billing account; then 0.10 US dollars a month each | Done, checked live on 20 and 21 December 2026 |
-| E3. The database | The database of the environment in the shared instance, the box attached to the private network, the service reaching it | The instance on during the check: 0.0105 US dollars an hour | Doing: the database, its users and the network checked live on 28 December 2026; a program signing in is left |
+| E3. The database | The database of the environment in the shared instance, the box attached to the private network, the service reaching it | The instance on during the check: 0.0105 US dollars an hour | Doing: the database, its users, the network and the service and the job signing in with no password checked live on 28 December 2026; the Environment screen showing the database is left |
 | E4. The nightly copy | Shortly before the automatic shutdown, a copy of each database goes to the backup bucket (decision 66) | None within the free amounts | To do |
 
 The schedules count: the billing account has three free ones. The automatic
