@@ -229,7 +229,7 @@
   "environment.database.instance": "Instance:",
   "environment.database.noInstance": "The shared instance was not found.",
   "environment.database.stopped": "Not read: what is inside the instance is read only while it is on.",
-  "environment.database.unread": "What is inside the instance could not be read.",
+  "environment.database.unread": "What is inside the instance could not be read. The vendor refuses it for a minute or two after the instance comes up: read again.",
   "environment.database.absent": "Not made yet. \"Initialize again\" makes it.",
   "environment.database.users": "Signs in with no password: {names}",
   "environment.database.noUsers": "No program of this environment signs in to it.",

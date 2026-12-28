@@ -303,10 +303,10 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           {!instance ? (
             t("status.unknown")
           ) : !instanceOn ? (
-            <>
+            <span className="environment-together">
               <Sign kind="absent" />
               {t("status.stopped")}
-            </>
+            </span>
           ) : inside === null ? (
             t("status.unknown")
           ) : made ? (
