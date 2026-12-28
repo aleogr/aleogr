@@ -1135,6 +1135,13 @@ count. Stated from memory and settled by the first creation: that the
 role `roles/run.invoker`, given on one job, lets an account start it;
 that a schedule is changed by `PATCH` with `updateMask=schedule,timeZone`.
 
+Seen on 20 and 21 December 2026: the account was made in 10 seconds and
+the schedule in 5; the screen of the environment showed it as a scheduled
+job, enabled; the job was started by it at 06:00 UTC of the next day, and
+again a week later, with "succeeded" as the last result. The right to
+start given on the job alone is enough. Not seen: the result of the run
+of the job itself, which the screen does not show.
+
 ### The database of an environment, with no password (piece E3)
 
 Read on the vendor's pages on 20 December 2026, before the piece was built:
@@ -1166,6 +1173,22 @@ instance and stopped, with nothing made. Since then it tells the two
 apart: an instance its owner stopped stops the task, and one that is
 coming up is waited for. The state the vendor gave in between was not
 read.
+
+Seen on 28 December 2026, when the task was continued with the instance
+turned on again: every call was accepted at the first try, so each of the
+points above is settled as written. The instance took 5 minutes 35 seconds
+to be `RUNNABLE` after the task that turns it on had ended; the flag
+restarted it, once, and that step took 2 minutes 40 seconds; the database
+took 4 seconds, attaching the box 6, each user 5, plugging the job 5 and
+the service 10. The service, the static site and the job stayed fine, in
+the version they were in, and the screen of the environment shows the
+three variables on the service and on the job, with no value. A job
+plugged into the shared network without complaint. Switching on the
+vendor's network service in the box of the environment made its `default`
+network, which the console shows as not managed and does not touch.
+
+Not seen: a program signing in to the database (the second half of the
+piece); the job run by its schedule after it was plugged in.
 
 A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
