@@ -194,3 +194,8 @@
 .environment-again {
   margin-top: 28px;
 }
+
+/* A sign and its word stay on one line. */
+.environment-together {
+  white-space: nowrap;
+}

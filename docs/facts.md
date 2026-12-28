@@ -1224,6 +1224,17 @@ during construction: what the vendor answers to those two questions for an
 instance that is stopped; until it is seen, a stopped instance is not
 asked and the row says so.
 
+Seen on 28 December 2026, in the test project: with the instance stopped
+the row said "Stopped" and that what is inside was not read. Turned on at
+12:03, the vendor said `MAINTENANCE` three minutes later and `RUNNABLE`
+at most eight minutes after the start. One minute after `RUNNABLE` the
+vendor still refused the two questions, and the row said what is inside
+could not be read; two minutes later it answered, and the row said "Fine"
+and named the job and the service as the ones that sign in, and not the
+static site. The instance was on for eleven minutes. Not seen: the reason
+the vendor gave for that refusal; a database that is absent from an
+instance that is on.
+
 A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
 statements inside the database, which the console does not reach.
