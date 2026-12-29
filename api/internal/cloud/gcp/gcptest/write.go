@@ -76,6 +76,7 @@ var lists = []struct {
 	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances$`), "items"},
 	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+/users$`), "items"},
 	{regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/networks$`), "items"},
+	{regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b$`), "items"},
 	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
 	{regexp.MustCompile(`^/artifactregistry\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/repositories$`), "repositories"},
 	{regexp.MustCompile(`^/run\.googleapis\.com/v2/projects/[^/]+/locations/[^/]+/services$`), "services"},

@@ -1166,17 +1166,24 @@ the vendor's own `postgres`, one after the other, to
 `<database>/<day>-<hour>.sql.gz`, in the time of São Paulo; the schedule
 `aleogr-shared-copy` starts it every day at 21:30, half an hour before the
 automatic shutdown. It is the third schedule of the billing account, the
-last free one. The Shared platform screen asks the vendor how the last
-run ended, with the access that reads.
+last free one. The Shared platform screen shows the newest copy of each
+database that is in the bucket, read with the access that reads.
 
-To verify during construction, each settled by the first run: that the
-two services of workflows are switched on by the names
-`workflows.googleapis.com` and `workflowexecutions.googleapis.com`; that
-the text of the workflow is accepted as written; that a copy works on an
-instance with a private address only, and with the instance's account
-allowed only to create objects; that the access that reads may ask how
-the last run ended; that the schedule's call with an empty body starts
-the workflow.
+Seen on 29 December 2026, on the shared platform: the two services of
+workflows were switched on by the names `workflows.googleapis.com` and
+`workflowexecutions.googleapis.com`, in six seconds; the vendor accepted
+the text of the workflow as written, the account, the role, the rule of
+the bucket and the schedule, in twenty-five seconds; the schedule read
+back "ENABLED". The access that reads was refused how the last run of
+the workflow ended, as the page that names only the scope
+`cloud-platform` suggested: the screen first asked that, and was changed
+to read the bucket.
+
+To verify during construction, each settled by the first night with the
+instance on: that the schedule's call with an empty body starts the
+workflow; that a copy works on an instance with a private address only,
+and with the instance's account allowed only to create objects; that the
+access that reads lists the objects of the bucket.
 
 ### The database of an environment, with no password (piece E3)
 
