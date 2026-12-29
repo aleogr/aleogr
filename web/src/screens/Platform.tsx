@@ -94,26 +94,20 @@ export function Platform({
   const zone = word(shutdown?.fields?.timeZone);
   const address = word(instance?.fields?.address);
 
-  // The nightly copy: the schedule that starts it, and how the last night
-  // ended, which only the workflow knows.
+  // The nightly copy: the schedule that starts it, and the newest copy of
+  // each database in the backup bucket.
   const copy = copyOf(rest);
   const copiesAt = copy ? daily(word(copy.fields?.when)) : null;
-  const work = word(copy?.fields?.work);
-  const workAt = word(copy?.fields?.workAt);
-  const night = workAt ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(workAt)) : "";
-  const lastNight = !copy
-    ? ""
-    : word(copy.fields?.workUnread)
-      ? t("platform.copy.unread")
-      : work === "never"
-        ? t("platform.copy.never")
-        : work === "SUCCEEDED"
-          ? t("platform.copy.done", { when: night, said: word(copy.fields?.workSaid) })
-          : work === "ACTIVE" || work === "QUEUED"
-            ? t("platform.copy.running", { when: night })
-            : work
-              ? t("platform.copy.failed", { when: night, said: word(copy.fields?.workSaid) })
-              : "";
+  const bucket = rest.find((r) => r.kind === "storage bucket" && (r.fields?.copies !== undefined || r.fields?.copiesUnread !== undefined));
+  const copies = (Array.isArray(bucket?.fields?.copies) ? bucket.fields.copies : []) as { database?: string; at?: string }[];
+  const moment = (at: string) => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
+  const lastCopies = !copy
+    ? []
+    : !bucket || word(bucket.fields?.copiesUnread)
+      ? [t("platform.copy.unread")]
+      : copies.length === 0
+        ? [t("platform.copy.never")]
+        : copies.map((c) => t("platform.copy.last", { database: word(c.database), when: c.at ? moment(c.at) : "" }));
 
   // The cost of the month, of the whole platform.
   const spent = costs.state === "read" && costs.answer.able ? added((costs.answer.platform ?? []).map((b) => b.costs)) : null;
@@ -349,7 +343,11 @@ export function Platform({
                   ) : (
                     <>
                       {copiesAt ? t("platform.shutdown.daily", { time: clock(language, copiesAt) }) : word(copy.fields?.when)}
-                      {lastNight && <span className="resource-small">{lastNight}</span>}
+                      {lastCopies.map((line) => (
+                        <span key={line} className="resource-small">
+                          {line}
+                        </span>
+                      ))}
                     </>
                   )}
                 </dd>

@@ -3,8 +3,10 @@ package gcp
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 
 	"github.com/aleogr/aleogr/api/internal/cloud"
@@ -179,49 +181,52 @@ func (g *GCP) letWrite(ctx context.Context, token, bucket, member string) error 
 	return err
 }
 
-// copied adds, to a schedule that starts a workflow, how the last run of
-// that workflow ended. A schedule only knows that it started it.
-func (g *GCP) copied(read func(context.Context, string, string) ([]cloud.Resource, []string, error)) func(context.Context, string, string) ([]cloud.Resource, []string, error) {
+// copies adds, to the backup bucket of the platform, the newest copy of
+// each database that is in it: the copies sit at <database>/<when>.sql.gz.
+// The bucket is asked, and not the workflow, because the access that reads
+// is refused how a run of a workflow ended (seen live, docs/facts.md).
+func (g *GCP) copies(read func(context.Context, string, string) ([]cloud.Resource, []string, error)) func(context.Context, string, string) ([]cloud.Resource, []string, error) {
 	return func(ctx context.Context, token, box string) ([]cloud.Resource, []string, error) {
 		all, regions, err := read(ctx, token, box)
 		for i, r := range all {
-			runs, _ := r.Fields["runs"].(string)
-			path, is := strings.CutPrefix(runs, "https://"+hostExecutions)
-			if !is || !strings.HasSuffix(path, "/executions") {
+			if !cloud.Managed(r.Labels) || !strings.HasSuffix(r.Name, "-backups") {
 				continue
 			}
-			var said struct {
-				Executions []struct {
-					State  string `json:"state"`
-					Start  string `json:"startTime"`
-					Result string `json:"result"`
-					Error  *struct {
-						Payload string `json:"payload"`
-					} `json:"error"`
-				} `json:"executions"`
-			}
-			if _, failed := g.get(ctx, token, g.at(hostExecutions)+path+"?pageSize=1&view=FULL", &said); failed != nil {
+			raws, _, failed := g.list(ctx, token, g.at(hostStorage)+"/storage/v1/b/"+url.PathEscape(r.Name)+"/o", "items",
+				"fields", "items(name,timeCreated,size),nextPageToken")
+			if failed != nil {
 				if family.KindOf(failed) == family.Expired {
 					return nil, nil, failed
 				}
-				all[i].Fields["workUnread"] = string(family.KindOf(failed))
+				all[i].Fields["copiesUnread"] = string(family.KindOf(failed))
 				continue
 			}
-			if len(said.Executions) == 0 {
-				all[i].Fields["work"] = "never"
-				continue
+			newest := map[string]map[string]any{}
+			for _, raw := range raws {
+				var o struct {
+					Name string `json:"name"`
+					At   string `json:"timeCreated"`
+					Size string `json:"size"`
+				}
+				if json.Unmarshal(raw, &o) != nil {
+					continue
+				}
+				database, _, in := strings.Cut(o.Name, "/")
+				// The vendor writes the time the same way each time, so the
+				// later one is also the greater one.
+				if !in || database == "" || (newest[database] != nil && newest[database]["at"].(string) >= o.At) {
+					continue
+				}
+				newest[database] = map[string]any{"database": database, "at": o.At, "size": o.Size}
 			}
-			last := said.Executions[0]
-			all[i].Fields["work"], all[i].Fields["workAt"] = last.State, last.Start
-			switch {
-			case last.Result != "":
-				all[i].Fields["workSaid"] = last.Result
-			case last.Error != nil:
-				all[i].Fields["workSaid"] = last.Error.Payload
+			found := []any{}
+			for _, c := range newest {
+				found = append(found, c)
 			}
-			if (last.State == "FAILED" || last.State == "CANCELLED") && all[i].Status != cloud.Stopped {
-				all[i].Status = cloud.NeedsAttention
-			}
+			sort.Slice(found, func(a, b int) bool {
+				return found[a].(map[string]any)["database"].(string) < found[b].(map[string]any)["database"].(string)
+			})
+			all[i].Fields["copies"] = found
 		}
 		return all, regions, err
 	}

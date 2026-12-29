@@ -397,18 +397,20 @@ test("with no nightly copy the instance says so and leads to the screen that cre
   expect(within(it as HTMLElement).getByRole("link", { name: en["platform.copy.create"] }).getAttribute("href")).toBe("/console/platform/copy");
 });
 
-test("the nightly copy says its time and how the last time ended, and the shutdown is still the shutdown", async () => {
-  const it = await copySaid([instance(), copyWith({ work: "SUCCEEDED", workAt: "2026-12-29T00:30:00Z", workSaid: '["loja_dev_a4d2"]' }), daily]);
+const backups = (fields: Record<string, unknown>) => resource("aleogr-shared-k7m2-backups", "storage bucket", "fine", { fields });
+
+test("the nightly copy says its time and the newest copy of each database, and the shutdown is still the shutdown", async () => {
+  const it = await copySaid([instance(), copyWith({}), daily, backups({ copies: [{ database: "loja_dev_a4d2", at: "2026-12-30T00:30:41Z", size: "1200" }] })]);
   expect(it.textContent).toContain(text("platform.shutdown.daily", { time: "9:30 PM" }));
-  expect(it.textContent).toContain('["loja_dev_a4d2"]');
+  expect(it.textContent).toContain("Newest copy of loja_dev_a4d2: Dec");
   expect(screen.queryByRole("link", { name: en["platform.copy.create"] })).toBeNull();
   expect(said(part(en["platform.instance"]), en["platform.shutdown"]).textContent).toContain(text("platform.shutdown.daily", { time: "10:00 PM" }));
 });
 
-test("a copy that never ran, one that failed and one whose end could not be read are each said", async () => {
-  expect((await copySaid([instance(), copyWith({ work: "never" })])).textContent).toContain(en["platform.copy.never"]);
+test("a bucket with no copy yet and one whose copies could not be read are each said", async () => {
+  expect((await copySaid([instance(), copyWith({}), backups({ copies: [] })])).textContent).toContain(en["platform.copy.never"]);
   cleanup();
-  expect((await copySaid([instance(), copyWith({ work: "FAILED", workAt: "2026-12-29T00:30:00Z", workSaid: "no" })])).textContent).toContain("it failed: no");
+  expect((await copySaid([instance(), copyWith({}), backups({ copiesUnread: "refused" })])).textContent).toContain(en["platform.copy.unread"]);
   cleanup();
-  expect((await copySaid([instance(), copyWith({ workUnread: "refused" })])).textContent).toContain(en["platform.copy.unread"]);
+  expect((await copySaid([instance(), copyWith({})])).textContent).toContain(en["platform.copy.unread"]);
 });

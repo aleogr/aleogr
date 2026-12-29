@@ -258,23 +258,32 @@ func TestTheNightlyCopyIsCreatedAndShownWithItsLastRun(t *testing.T) {
 		}
 	}
 
-	// The reading tells how the last run of the workflow ended.
-	copyOf := func() cloud.Resource {
+	// The reading tells the newest copy of each database in the bucket.
+	bucket := func() cloud.Resource {
 		for _, res := range h.readCloud().Projects[0].Environments[0].Shared {
-			if res.Name == "aleogr-shared-copy" {
+			if res.Name == sharedBox+"-backups" {
 				return res
 			}
 		}
-		t.Fatal("the reading does not show the schedule of the copy")
+		t.Fatal("the reading does not show the backup bucket")
 		return cloud.Resource{}
 	}
-	if res := copyOf(); res.Fields["work"] != "never" {
-		t.Fatalf("before the first night: %v", res.Fields)
+	if got, _ := json.Marshal(bucket().Fields["copies"]); string(got) != "[]" {
+		t.Fatalf("before the first night: %s", got)
 	}
-	h.cloud.Data["/workflowexecutions.googleapis.com"+executions] = map[string]any{"executions": []any{
-		map[string]any{"state": "FAILED", "startTime": "2026-12-29T00:30:00Z", "error": map[string]any{"payload": "the vendor said no"}}}}
-	if res := copyOf(); res.Fields["work"] != "FAILED" || res.Fields["workSaid"] != "the vendor said no" || res.Status != cloud.NeedsAttention {
-		t.Fatalf("after a night that failed: %v %v", res.Status, res.Fields)
+	objects := "/storage.googleapis.com/storage/v1/b/" + sharedBox + "-backups/o"
+	h.cloud.Data[objects] = map[string]any{"items": []any{
+		map[string]any{"name": "padaria_dev_a4d2/2026-12-28-213004.sql.gz", "timeCreated": "2026-12-29T00:30:40Z", "size": "900"},
+		map[string]any{"name": "padaria_dev_a4d2/2026-12-29-213003.sql.gz", "timeCreated": "2026-12-30T00:30:41Z", "size": "1200"},
+		map[string]any{"name": "loja_dev_k7m2/2026-12-29-213010.sql.gz", "timeCreated": "2026-12-30T00:30:55Z", "size": "700"},
+		map[string]any{"name": "a file at the top", "timeCreated": "2026-12-30T01:00:00Z", "size": "1"}}}
+	want := `[{"at":"2026-12-30T00:30:55Z","database":"loja_dev_k7m2","size":"700"},{"at":"2026-12-30T00:30:41Z","database":"padaria_dev_a4d2","size":"1200"}]`
+	if got, _ := json.Marshal(bucket().Fields["copies"]); string(got) != want {
+		t.Fatalf("the newest copy of each database: %s", got)
+	}
+	h.cloud.Denied[objects] = true
+	if res := bucket(); res.Fields["copiesUnread"] != "refused" || res.Fields["copies"] != nil {
+		t.Fatalf("a bucket whose inside is refused: %v", res.Fields)
 	}
 }
 
