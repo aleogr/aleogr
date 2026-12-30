@@ -343,8 +343,8 @@ the environment's own and tenants on a project's own domain.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.1 | Plan of delivery 3, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done: approved on 30 December 2026 |
-| 3.7 | Check the facts delivery 3 depends on: how each vendor removes each thing the console makes, what stays behind, for how long, and whether it can be brought back; how an open address reaches a closed service with no guest; a second domain at the DNS vendor and the access it asks for; the cost of an open address that robots visit; the schedule that starts the instance; the rule that skips the `default` networks | Each fact has its source written in `docs/facts.md`, or a free test result | Doing |
-| 3.8 | The part of the family contracts that removes and changes, and the open door, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
+| 3.7 | Check the facts delivery 3 depends on: how each vendor removes each thing the console makes, what stays behind, for how long, and whether it can be brought back; how an open address reaches a closed service with no guest; a second domain at the DNS vendor and the access it asks for; the cost of an open address that robots visit; the schedule that starts the instance; the rule that skips the `default` networks | Each fact has its source written in `docs/facts.md`, or a free test result | Done on 30 December 2026: read on the vendors' pages; what they do not say is listed in `docs/facts.md` with the step that settles it |
+| 3.8 | The part of the family contracts that removes and changes, and the open door, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | Doing |
 | 3.9 | Layout of the delivery 3 screens: removing with its confirmation, changing, launching, and the automatic start | The layout is recorded in `docs/layout.md` | To do |
 
 ### 3.B Remove
@@ -358,7 +358,7 @@ the environment's own and tenants on a project's own domain.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 3.2 | Change a project: components, environments, properties, by pull request to the project file | A component is added and a property is changed from the screen, and the environment runs as the file says | To do |
+| 3.2 | Change a project: components, environments, properties, by pull request to the project file. With it, any environment by name and properties in place of the `uat` template (decision 71), `uat` leaving the names the console treats apart, the rule of which names a project, a tenant or a component may not take, and the clean alias made at the vendor, today only written in the file | A component is added, an environment with a name the operator made up is added, the clean alias opens the environment it points to, a property is changed from the screen, and the environment runs as the file says | To do |
 | 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | The schedule is enabled with its cost shown before, the instance starts by itself once, and the schedule is disabled again | To do |
 
 ### 3.D Launch

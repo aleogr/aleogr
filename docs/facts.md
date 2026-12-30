@@ -1438,6 +1438,100 @@ the task itself made, "Initialize" takes that refusal as "not ready yet" for
 up to ten minutes, and then stops with what the vendor said. In a box that was
 already there, it stops at once.
 
+## What delivery 3 depends on (roadmap step 3.7)
+
+Read on the vendors' pages on 30 December 2026, by helpers; each line names the
+page it came from. "Not stated" means the pages read do not say it.
+
+### Removing at Google
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Removing a box | It goes to `DELETE_REQUESTED`, "is immediately marked for deletion and becomes unusable"; "Shutting down a project stops all billing and resource usage". Permission `resourcemanager.projects.delete`, full access scope | [Delete and restore projects](https://docs.cloud.google.com/resource-manager/docs/delete-restore-projects), [projects.delete](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/delete) |
+| Bringing it back | For 30 days, with `resourcemanager.projects.undelete`; billing "isn't automatically re-enabled", and some services, storage among them, "might delete data sooner". After that, "permanently deleted and can't be recovered" | Delete and restore projects |
+| Its name and its place in the count | "Once a project is fully deleted, its ID can't be reused"; until the 30 days pass "it continues to count toward your project quota". Whether it counts for the limit of boxes of a billing account: not stated | same |
+| A box attached to the shared network | "If a service project should eventually be shut down (deleted), it must first be detached from the host project"; `projects.disableXpnResource` on the box that holds the network, by a Shared VPC Admin, only after what depends on the network is gone. For a service that reaches it directly, as ours do: not stated, seen at the first removal | [Deprovisioning Shared VPC](https://docs.cloud.google.com/vpc/docs/deprovisioning-shared-vpc) |
+| What the removed box leaves in the permissions of the subnet | Not stated: the console takes its own line off before removing the box | same |
+| A service | "Deleting a service is permanent: there is no undo or restore", "including all revisions". Its images stay in the registry. Role Cloud Run Developer or above | [Managing services](https://docs.cloud.google.com/run/docs/managing/services) |
+| A job | "Deleting a job terminates all the job executions in progress"; its logs stay until they expire | [Managing jobs](https://docs.cloud.google.com/run/docs/managing/jobs) |
+| An image registry | The data goes "after 7 days"; the vendor's support "might be able to help recover" the whole of it, never single images. What happens to a service of another box that runs an image from it: not stated | [Delete repositories](https://docs.cloud.google.com/artifact-registry/docs/repositories/delete-repos) |
+| A database of the instance | `DELETE .../instances/{instance}/databases/{database}`. Not stated: undoing it, open connections, whether the instance has to be on | [databases.delete](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/databases/delete) |
+| A user of the instance | "Before removing a user, you must drop all the objects it owns or reassign their ownership" (read in a summary of the page). So the database goes first, then its users | [Managing users](https://docs.cloud.google.com/sql/docs/postgres/create-manage-users) |
+| A last copy before removing | An export needs the Cloud SQL Editor role and at least 25% of the size of the database free. "Serverless exports costs extra": the ordinary export is the one used | [Export](https://docs.cloud.google.com/sql/docs/postgres/import-export/import-export-sql) |
+| An erased file of the bucket | "Soft delete is enabled by default", 7 days, and the file goes on being charged until then; the period is chosen for the bucket | [Soft delete](https://docs.cloud.google.com/storage/docs/soft-delete) |
+
+What follows from it, for the design of step 3.8:
+
+- A promoted version runs from the registry of the environment it came from
+  (decision 68). The vendor keeps its own copy while that version serves, so
+  the other environment goes on running; but once the registry is gone, that
+  image cannot be put to run again there, nor a promotion be repeated. The
+  console has to look for this before removing.
+- Removing a box takes everything inside it, also what the console did not
+  make. The console has to look for that before too.
+- A database, unlike a box, has no stated way back: a last copy is the only
+  one.
+- Inside a removed box, everything goes and comes back with it. What sits
+  outside the box, and is removed on its own, is: the database, its users, the
+  attachment to the network, the permission on the subnet, the door, the
+  address, the guest lists, and the folder.
+
+### Removing at Cloudflare and GitHub
+
+| Fact | What the page says | Source |
+|---|---|---|
+| A Worker | "This will permanently delete the Worker script". Whether one that still holds an address is refused: not stated, so the address is taken off first | [Scripts](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/delete/) |
+| Its address | "This will stop routing traffic on this domain to the Worker"; "the associated Advanced Certificate is not automatically deleted". The DNS record: not stated, seen at the first removal | [Domains](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/delete/), [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
+| A repository | "Deleting a repository requires admin access"; `DELETE /repos/{owner}/{repo}` answers 204, or 403 when an organization forbids it. For an app, the permission is "Administration", to write, the same that creates one (read in a summary of the page) | [Repositories](https://docs.github.com/en/rest/repos/repos), [Permissions of an app](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) |
+| Bringing it back | "within 90 days", on the vendor's screen, and "up to an hour" after it was removed; team permissions do not come back. By API: not stated | [Restoring](https://docs.github.com/en/repositories/creating-and-managing-repositories/restoring-a-deleted-repository) |
+| Archiving instead | `PATCH` with `archived: true`; code, issues and pull requests "become read-only", and it is undone with `false`. Whether scheduled workflows stop: not stated | [Archiving](https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories) |
+| Several files removed in one proposal | In a tree, "If the value is `null` then the file will be deleted" | [Trees](https://docs.github.com/en/rest/git/trees) |
+
+### An address open to anyone
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Two ways to open a service | "Disable the Cloud Run Invoker IAM check (recommended)", or the invoker role to `allUsers`. Cloud Run Admin holds the permissions of both | [Public access](https://docs.cloud.google.com/run/docs/authenticating/public) |
+| What an organization may forbid | Organizations made "on or after May 3, 2024" are born with `iam.allowedPolicyMemberDomains`, which refuses `allUsers`; turning the check off is the way out there. `run.managed.requireInvokerIam` would refuse that one, and "is not enforced by default" | same, [Restricting domains](https://docs.cloud.google.com/resource-manager/docs/organization-policy/restricting-domains) |
+| Keeping the service closed behind an open door | A trust takes the public keys by upload, with no address of ours: "You can upload an OIDC JWKS file directly", up to 8 keys, tokens of up to 24 hours. The door would sign its own pass, so it would hold a private key: the first stored key of the design | [Other providers](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-providers) |
+| A third way: the files at the door itself | "Requests to static assets are free and unlimited". Only for a static site; it was left possible by decision 57 | [Static assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) |
+| Refused calls | "requests denied by IAM policy are not billed" | [Cloud Run pricing](https://cloud.google.com/run/pricing) |
+| A ceiling | The number of instances has a maximum, from 1; "We suggest starting with a maximum instances value of 3 to protect your budget", and it "can be exceeded for a brief period". Past it the caller gets 429 | [Maximum instances](https://docs.cloud.google.com/run/docs/configuring/max-instances), [Troubleshooting](https://docs.cloud.google.com/run/docs/troubleshooting) |
+| Free each month, for all boxes of the billing account together | 2 million requests, 180,000 vCPU-seconds, 360,000 GiB-seconds, and 1 GiB sent within North America. After it: $0.40 per million requests; $0.12 per GiB sent to North America and $0.19 to South America | Cloud Run pricing, [Network pricing](https://cloud.google.com/vpc/network-pricing) |
+| Many visits at the door | 100,000 requests a day for the account on the Free plan, the console's own door included. Past it a visitor sees "Error 1027"; nothing is charged without the paid plan, which has to be asked for | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) |
+| Answering without waking the service | The door may keep an answer: "Workers deployed to custom domains have access to functional `cache` operations" | [Cache](https://developers.cloudflare.com/workers/runtime-apis/cache/) |
+| Against robots, on the Free plan | Bot Fight Mode, free, for the whole domain; one rate limiting rule per domain. Whether they act before a Worker: not stated | [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/), [Rate limiting](https://developers.cloudflare.com/waf/rate-limiting-rules/) |
+
+A page of one line of text weighs about a kilobyte, headers included, so a
+million visits send about 1 GiB (our arithmetic): the free amounts are far
+above what a personal page asks.
+
+### A project's own domain
+
+| Fact | What the page says | Source |
+|---|---|---|
+| The domain itself, with nothing in front | An address of a Worker "Can be either the zone apex or a subdomain of the zone" | [Domains](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/delete/) |
+| What stands in the way | Only "an existing CNAME DNS record" on the same name is named. E-mail records on that name: not stated. Seen in step 1.25: the console's own domain has e-mail records and a door at its root | Custom Domains |
+| The access | A token names each domain it reaches. Adding one keeps the value of the token: not stated, seen in step 2.9 when permissions were added | [Tokens by API](https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/) |
+
+### Turning the shared instance on by itself
+
+| Fact | What the page says | Source |
+|---|---|---|
+| How | The same kind of piece as the automatic shutdown: a schedule that calls the vendor's own interface, with `activationPolicy: ALWAYS` | [Start and stop](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance), [HTTP targets](https://docs.cloud.google.com/scheduler/docs/http-target-auth) |
+| The price of the schedule | "Each Google billing account gets 3 jobs per month free", then "$0.10/job/31 days"; "A paused job is counted as a job". So an automatic start that is not in use is not created, rather than created and paused. Two are in use since step 2.15 (the shutdown and the nightly copy), so this one would be the third, free | [Scheduler pricing](https://cloud.google.com/scheduler/pricing) |
+| The price of the hours | About 1.05 US cents for each hour on, from the price read in step 2.12 (our arithmetic): 10 hours on each working day are about $2.30 a month, besides the disk | "What delivery 2 depends on" |
+
+### Still not known, and where each is settled
+
+| Fact | Settled in |
+|---|---|
+| Whether a database is removed with the instance stopped, or with a program still connected | The first removal, step 3.5 |
+| Whether the attachment to the shared network comes off as soon as the services are gone | The first removal, step 3.5 |
+| What a detached address leaves in the DNS | The first removal, step 3.5 |
+| Whether this organization refuses `allUsers` | It did not for the console's own service, made by hand in step 1.23. Seen again in step 3.3 if that way is chosen |
+| What the rule against `default` networks does to a box that switches Compute Engine on later | Before it is proposed, in step 3.10 |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

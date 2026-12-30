@@ -71,7 +71,7 @@ delivered instead of hosted), is reserved and not accepted yet; see decision 54.
 
 ### `environments[]`
 
-`dev`, `uat` and `prd` are ready-made templates the console offers; the file
+`dev` and `prd` are ready-made templates (decision 71); the file
 always writes every property.
 
 | Key | Values | Meaning |
