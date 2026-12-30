@@ -131,6 +131,14 @@ export function Initialize({
   );
   const door =
     word(said?.access) === "closed" && word(record(said?.address).kind) === "aleogr" && Object.keys(reached).length > 0 ? reached : undefined;
+  // With the address of the environment go the ones of its tenants.
+  const tenants = door
+    ? some(
+        list(said?.tenants)
+          .map((x) => word(record(x).name))
+          .sort(),
+      )
+    : undefined;
   const inCloud =
     cloud.state === "read" && project !== PLATFORM
       ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment)
@@ -146,7 +154,7 @@ export function Initialize({
   const named = door ? guest.trim() : "";
   const wrong = named !== "" && !MAIL.test(named);
   const has = named !== "" && !wrong ? true : undefined;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has, from };
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has, tenants, from };
   const asked = found && said && cloud.state === "read" && boxEnd && !counting ? { kind: "initialize environment", input } : null;
   // Back from the vendor, what was kept starts as it was; it is laid out
   // without the guest.

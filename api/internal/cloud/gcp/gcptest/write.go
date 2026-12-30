@@ -329,6 +329,17 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		body["ipAddresses"] = []any{map[string]any{"type": "PRIVATE", "ipAddress": "10.9.0.3"}}
 		body["serviceAccountEmailAddress"] = "p700000-abcdef@gcp-sa-cloud-sql.iam.gserviceaccount.com"
 		make(path+"/"+name("name"), body)
+	case strings.Contains(path, "/providers/") && r.Method == http.MethodPatch:
+		// Only what the mask names is changed.
+		thing, there := v.Things[path]
+		oidc, _ := thing["oidc"].(map[string]any)
+		asked, _ := body["oidc"].(map[string]any)
+		if !there || r.URL.Query().Get("updateMask") != "oidc.allowedAudiences" || asked["allowedAudiences"] == nil {
+			refuse(w, http.StatusBadRequest, "not a provider and a mask of it", "")
+			return
+		}
+		oidc["allowedAudiences"] = asked["allowedAudiences"]
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/8", "done": false})
 	case strings.HasPrefix(path, "/cloudscheduler.") && r.Method == http.MethodPatch:
 		thing, there := v.Things[path]
 		if !there {

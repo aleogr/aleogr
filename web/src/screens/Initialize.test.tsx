@@ -32,7 +32,7 @@ const file = {
   ],
   environments: [
     { name: "dev", region: "us-central1", database: { instance: "shared" } },
-    { name: "uat", region: "us-central1", access: "closed", address: { kind: "aleogr" }, database: { instance: "own" } },
+    { name: "uat", region: "us-central1", access: "closed", address: { kind: "aleogr" }, database: { instance: "own" }, tenants: [{ name: "bistro" }, { name: "acme" }] },
   ],
 };
 const projects = { projects: [{ repository: { name: "loja-repo", owner: "example-org", link: "" }, file: { found: true, valid: true, content: file } }] };
@@ -159,6 +159,8 @@ test("an environment already in the cloud is completed in the same box", async (
   // Closed and under the console's domain: the address goes with it, with
   // the services and the static site it leads to, and never a job.
   expect(JSON.parse(asked?.body ?? "{}").input.door).toEqual({ web: "main", api: "path", help: "path" });
+  // And the ones of its tenants.
+  expect(JSON.parse(asked?.body ?? "{}").input.tenants).toEqual(["acme", "bistro"]);
   // Its database is an instance of its own: none is asked for here, and
   // the page says so.
   expect("database" in JSON.parse(asked?.body ?? "{}").input).toBe(false);

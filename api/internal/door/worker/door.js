@@ -10,7 +10,8 @@
 // environment. No key and no secret is kept here: only names.
 //
 // The console uploads this file as it is and sets three variables:
-//   ROUTES   {"<hostname>": [{"path": "/", "origin": "https://…"}, …]}
+//   ROUTES   {"<hostname>": [{"path": "/", "origin": "https://…"}, …],
+//             "<hostname of a tenant>": "<hostname it leads the same as>"}
 //   PROVIDER the full name of what Google trusts the guest tokens through
 //   ACCOUNT  the account the door acts as
 
@@ -30,9 +31,11 @@ function say(status, text) {
   });
 }
 
-// Where a visit leads: the longest path of the hostname that holds it.
+// Where a visit leads: the longest path of the hostname that holds it. The
+// address of a tenant only names the one of its environment.
 export function lead(routes, hostname, pathname) {
-  const of = routes && routes[hostname];
+  let of = routes && routes[hostname];
+  if (typeof of === "string") of = routes[of];
   if (!Array.isArray(of)) return null;
   let best = null;
   for (const route of of) {

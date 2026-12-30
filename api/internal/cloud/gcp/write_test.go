@@ -3,6 +3,7 @@ package gcp_test
 import (
 	"encoding/base64"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -226,5 +227,40 @@ func TestSharingWithoutTheRoleIsRefused(t *testing.T) {
 	v.Refuse["POST /sqladmin.googleapis.com/v1/projects/"+shared+"/instances"] = http.StatusBadRequest
 	if _, err := g.EnsureInstance(ctx, access, theInstance); family.KindOf(err) != family.Refused {
 		t.Fatalf("a refused creation has to stop: %v", err)
+	}
+}
+
+// A trust takes the guest lists the console knows as its own, up to what
+// the vendor takes; with anything else on it, it is left alone.
+func TestATrustGrowsOnlyWithWhatIsKnown(t *testing.T) {
+	v, g, access := writer(t)
+	var all []string
+	for i := range 11 {
+		all = append(all, "aud-"+strconv.Itoa(i))
+	}
+	ensure := func(wanted, known []string) (bool, error) {
+		_, ready, err := g.EnsureTrust(t.Context(), access, gcp.Trust{Box: shared, Pool: "door", Provider: "access", Issuer: "https://team.example.com",
+			Mark: mark, Mapping: map[string]string{"google.subject": "assertion.sub"}, Audiences: wanted, Known: known})
+		return ready, err
+	}
+	until(t, "the trust", func() (bool, error) { return ensure(all[:1], all[:1]) })
+	until(t, "the trust with ten", func() (bool, error) { return ensure(all[:10], all[:10]) })
+	at := "/iam.googleapis.com/v1/projects/" + shared + "/locations/global/workloadIdentityPools/door/providers/access"
+	count := func() int { return len(v.Made(at)["oidc"].(map[string]any)["allowedAudiences"].([]any)) }
+	if count() != 10 {
+		t.Fatalf("the trust has %d", count())
+	}
+	if _, err := ensure(all, all); family.KindOf(err) != family.Refused || !strings.Contains(err.Error(), "10 guest lists") {
+		t.Errorf("the eleventh: %v", err)
+	}
+	// Ten are there, and one of them is not known; or the first is another.
+	if _, err := ensure(all[:1], all[:9]); family.KindOf(err) != family.Refused {
+		t.Errorf("one unknown: %v", err)
+	}
+	if _, err := ensure([]string{"aud-10"}, all); family.KindOf(err) != family.Refused {
+		t.Errorf("another first: %v", err)
+	}
+	if count() != 10 {
+		t.Errorf("the trust was changed: %d", count())
 	}
 }

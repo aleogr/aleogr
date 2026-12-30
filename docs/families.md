@@ -571,6 +571,9 @@ Representative built first: `cloudflare`.
   environment, and only a list it made for that environment. It is the one
   case in which it changes who a trust lets in; anything else it finds there
   is left alone, and said. At most 10 lists (decision 69).
+- **What stands stays**: the program of a door is sent whole each time, and
+  the address of a tenant already at the door goes on answering, whoever
+  asked for the change. Taking one off comes with the removals (phase 3).
 - **A tenant leads where its environment leads**: the door keeps the places
   once, for the environment, and each tenant address only points to it. The
   setting where a door keeps them holds 5 KB. The program reads which address

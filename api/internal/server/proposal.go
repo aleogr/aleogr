@@ -27,7 +27,8 @@ type proposed struct {
 	Owner, Name          string
 	Project, Environment string
 	Branch               string // the start of it; the task completes it
-	Title                string
+	Task                 string // of the task, where its environment is written beside it. Empty: the title
+	Title                string // of the commit and of the pull request
 	Writes               string // what is written, on the screen before the start
 	After                string // what makes it in the cloud, once merged
 	Text                 string // of the pull request
@@ -75,7 +76,11 @@ func (c *connections) proposal(p proposed) task.Plan {
 	}
 	branch := func(run *task.Run) string { return p.Branch + "-" + run.Task.ID }
 
-	plan := task.Plan{Name: p.Title, Project: p.Project, Environment: p.Environment}
+	name := p.Task
+	if name == "" {
+		name = p.Title
+	}
+	plan := task.Plan{Name: name, Project: p.Project, Environment: p.Environment}
 	plan.Before = []task.Line{
 		{What: p.Writes, Where: "GitHub · " + full + ", a new branch"},
 		{What: "Open a pull request to the main line, for you to merge. Nothing is made in the cloud: " + p.After + ". " + mergePublishes, Where: "GitHub · " + full},

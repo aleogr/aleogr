@@ -26,6 +26,12 @@
   overflow-wrap: anywhere;
 }
 
+.tenant-make {
+  margin-top: 8px;
+  padding: 5px 14px;
+  white-space: nowrap;
+}
+
 .environment .tenant-full {
   margin-top: 12px;
 }

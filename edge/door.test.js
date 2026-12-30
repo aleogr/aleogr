@@ -141,3 +141,20 @@ test("a door with no settings says so", async () => {
   const answer = await door.fetch(new Request("https://loja-dev.example.org/"), {});
   assert.equal(answer.status, 500);
 });
+
+test("the address of a tenant leads where its environment leads, and the program is told which was visited", async () => {
+  const routes = { ...JSON.parse(env.ROUTES), "acme-loja-dev.example.org": "loja-dev.example.org", "lost.example.org": "nowhere.example.org" };
+  assert.equal(lead(routes, "acme-loja-dev.example.org", "/api/orders").origin, "https://loja-api-1.a.run.app");
+  // One that names an address the door does not have leads nowhere.
+  assert.equal(lead(routes, "lost.example.org", "/"), null);
+  const asked = world();
+  await door.fetch(
+    new Request("https://acme-loja-dev.example.org/api/orders", {
+      headers: { "cf-access-jwt-assertion": "guest-of-acme", "x-forwarded-host": "loja-dev.example.org" },
+    }),
+    { ...env, ROUTES: JSON.stringify(routes) },
+  );
+  const handed = asked[2];
+  assert.equal(handed.url, "https://loja-api-1.a.run.app/orders");
+  assert.equal(handed.headers.get("x-forwarded-host"), "acme-loja-dev.example.org");
+});

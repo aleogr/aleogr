@@ -43,12 +43,12 @@ func TestATenantIsAddedByAPullRequest(t *testing.T) {
 
 	h.raiseForTask()
 	done := h.startNew(addTenantBody("dev", "acme"))
-	if done.State != "done" || done.Name != "Add the tenant acme to dev" || done.Project != "padaria" || len(done.Steps) != 4 {
+	if done.State != "done" || done.Name != "Add the tenant acme" || done.Project != "padaria" || len(done.Steps) != 4 {
 		t.Fatalf("the task: %+v", done)
 	}
 	branch := tenantBranch + "dev-acme-" + done.ID
 	pulls := h.writer.Pulls["operator/padaria"]
-	if len(pulls) != 1 || pulls[0].Head != branch || pulls[0].Base != "main" || !strings.Contains(pulls[0].Body, "Nothing is made in the cloud by this") {
+	if len(pulls) != 1 || pulls[0].Head != branch || pulls[0].Base != "main" || pulls[0].Title != "Add the tenant acme to dev" || !strings.Contains(pulls[0].Body, "Nothing is made in the cloud by this") {
 		t.Fatalf("pull requests %+v", pulls)
 	}
 	if len(h.writer.Commits["operator/padaria"]) != main || h.vendor.Written["operator/padaria"][repository.ProjectFilePath] != before {

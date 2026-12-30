@@ -551,7 +551,10 @@ sketch):
   on the right; "Next" shows the "Before it starts" piece. The task proposes
   the tenant in the project file, in a pull request, as "Add environment"
   does. Once merged, the tenant shows in the table with its address not made
-  yet and the button that makes it. With 9 tenants in a closed environment the dashed line
+  yet and the button that makes it, "Make the address". It leads to a page of
+  its own, as "Initialize" does, with the "Before it starts" piece. The button
+  shows once the environment has its own address, which comes first;
+  "Initialize again" makes both. With 9 tenants in a closed environment the dashed line
   gives place to a sentence saying that it is full (decision 69;
   agreed with the operator on 30 December 2026).
 - **Guests**, a new part right after Tenants, on a closed environment. One

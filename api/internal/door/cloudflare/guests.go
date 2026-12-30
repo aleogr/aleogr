@@ -180,9 +180,13 @@ func (c *Cloudflare) removeGuest(ctx context.Context, name, guest string) ([]str
 	case !doorName.MatchString(name) || !Mail(guest):
 		return nil, &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
 	}
-	app, err := c.list(ctx, account, name)
+	apps, err := c.applications(ctx, account)
 	if err != nil {
 		return nil, err
+	}
+	app, tenants := ofDoor(apps, name)
+	if app == nil {
+		return nil, &family.Error{Kind: family.NotFound, Detail: "the guest list " + name + " is not there"}
 	}
 	policies, err := c.policies(ctx, account)
 	if err != nil {
@@ -208,15 +212,11 @@ func (c *Cloudflare) removeGuest(ctx context.Context, name, guest string) ([]str
 				return nil, err
 			}
 		default:
-			// Nobody stays: the list goes back to how it is born.
-			if app.has(p.ID) {
-				ids := []string{}
-				for _, on := range app.Policies {
-					if on.ID != p.ID {
-						ids = append(ids, on.ID)
-					}
-				}
-				if err := c.stand(ctx, account, app, ids); err != nil {
+			// Nobody stays: the list goes back to how it is born. It leaves
+			// the addresses of the tenants first: stopped in the middle, the
+			// guest still shows on the list, to be taken off again.
+			for _, a := range append(tenants, app) {
+				if err := c.part(ctx, account, a, p.ID); err != nil {
 					return nil, err
 				}
 			}
