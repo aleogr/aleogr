@@ -1346,6 +1346,26 @@ another box. An image named with a tag and a digest together is not mentioned on
 the pages read, so the console does not use one: the version is kept in a label
 ([naming.md](naming.md)).
 
+## Guest lists (roadmap step 2.9)
+
+Read on the vendor's pages on 30 December 2026, by a helper.
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Who is on a list, and since when | A rule carries the e-mail and nothing else; only the whole policy has `created_at` and `updated_at`. When each guest was added is not kept | [Policies](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/get/) |
+| Last sign-in and seat | `GET /accounts/{account}/access/users` returns `email`, `last_successful_login`, `access_seat`, `seat_uid`. Accepted with, among others, "Access: Users Read" or "Access: Users Write" | [Users](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/users/methods/list/) |
+| Off the list with a session open | Not stated that it ends at once. The policies are checked again when the token of the application is renewed | [Session management](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) |
+| Signing one guest out | `POST /accounts/{account}/access/organizations/revoke_user` with `email`: "Revokes a user's access across all applications". One who is still on a list "can generate a new session", after up to 1 minute | [Revoke](https://developers.cloudflare.com/api/resources/zero_trust/subresources/organizations/methods/revoke_users/), Session management |
+| Signing out everyone of one address | `POST .../access/apps/{id}/revoke_tokens`. Not used: it also signs out the guests who stay | [Revoke tokens](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/revoke_tokens/) |
+| Permission to sign out | The call names none. The table of permissions has "Access: Organizations, Identity Providers, and Groups Revoke": "Grants ability to revoke users from your Zero Trust organization" | [Permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) |
+| Giving a seat back | `PATCH /accounts/{account}/access/seats` with `seat_uid` and both seats `false`; accepted with "Access: Users Write". It "does not prevent users from accessing resources": the list does. One who signs in again takes a seat again | [Seats](https://developers.cloudflare.com/api/resources/zero_trust/subresources/seats/methods/edit/), [Seat management](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/seat-management/) |
+| Someone outside the list asks for a code | "blocked users will not receive an email. The login page will always say A code has been emailed to you" | [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) |
+| How long a code lasts | 10 minutes, used once; a new one cancels the one before | same |
+
+Not confirmed on the pages read, and settled by the first free removal: that
+the two permissions are enough; how fast the guest is out. Whether a policy
+may have an empty list is not stated, so the console does not keep one.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

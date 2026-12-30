@@ -550,16 +550,18 @@ sketch):
   tip saying that the dedicated one is reserved. "Cancel" on the left, "Next"
   on the right; "Next" shows the "Before it starts" piece.
 - **Guests**, a new part right after Tenants, on a closed environment. One
-  line per guest: e-mail, when it was added, and "Remove", which asks for
-  confirmation. To the right of the title, the seats of the account ("5 of 50
+  line per guest: e-mail, the last sign-in, and "Remove", which asks for
+  confirmation. The vendor does not keep when a guest was added; the last
+  sign-in also tells who never came in (changed with the operator on 30
+  December 2026). To the right of the title, the seats of the account ("5 of 50
   in use"). After the last guest, the dashed line "Add guest"; chosen, it
   becomes a field for the e-mail with "Add" and "Cancel", in place, and a
   sentence saying that it uses one seat and what the guest will have to do. A
   tip beside the title says who the list lets in.
 - Narrow: a tenant or a guest becomes two short lines; the model of a tenant
   shows only on its screen.
-- To verify during construction: what a guest receives or has to do when
-  opening the address (the sketch followed the free test of step 2.1).
+- What a guest has to do when opening the address: ask for a code with that
+  e-mail and type it; the code lasts 10 minutes ([facts.md](facts.md)).
 - To verify during construction: what each resource really reports while the
   shared instance is stopped (the sketch assumed the database shows as stopped
   and the address still answers).
@@ -593,8 +595,8 @@ What delivery 2 adds (approved by the operator on 16 December 2026, from a
 sketch):
 
 - **Guests of this tenant**, a new part after the tables, with the form of the
-  part Guests of the Environment screen: one line per guest (e-mail, when it
-  was added, "Remove"), the seats of the account beside the title, and the
+  part Guests of the Environment screen: one line per guest (e-mail, last
+  sign-in, "Remove"), the seats of the account beside the title, and the
   dashed line "Add guest" after the last one. With no guest of its own, the
   dashed line takes the place of the sentence and says so.
 - Under the list, a sentence says that the guests of the environment also

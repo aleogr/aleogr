@@ -518,9 +518,9 @@ Representative built first: `cloudflare`.
 | Read one door | The door | The same, with every other property |
 | Open a door for an address | The address, the service it leads to, the paths that lead to other services, open or closed, the owner | The door, and what it shows to prove itself to a closed service |
 | Change where a door leads | A managed door and the new destinations | The door |
-| Read a guest list | The address | The guests, and since when |
+| Read a guest list | The address | The guests, and the last sign-in of each; never, when they did not come in yet |
 | Put a guest on a list | The address, the guest's e-mail | The list |
-| Take a guest off a list | The address, the guest's e-mail | The list; the guest's seat is freed when no other list has them |
+| Take a guest off a list | The address, the guest's e-mail | The list; the guest is signed out, and their seat is freed when no other list has them |
 | Read the seats | — | How many are used and how many the plan has |
 
 - **A guest list** belongs to an address: the list of an environment covers
@@ -562,9 +562,16 @@ Representative built first: `cloudflare`.
 - **Access (`cloudflare`)**: a token made by the operator, kept in the secret
   store: "Workers Scripts Write", "Access: Apps and Policies Write" and the
   reading of the Zero Trust organization (where the guests sign in, which
-  the closed services are told to trust). "Access: Users Write" waits for
-  the guest lists of step 2.9. Whether these are enough is checked by the
-  first free creation.
+  the closed services are told to trust). Taking a guest
+  off a list asks for two more (step 2.9): "Access: Users Write", for the
+  last sign-in and the seats, and "Access: Organizations, Identity
+  Providers, and Groups Revoke", to sign one guest out. Without them the
+  list is still read and changed, and the console says what it could not do.
+- **Taking a guest off (`cloudflare`)**: off the list first, then signed out,
+  then the seat, so that a stop in the middle never leaves the door open.
+  Only that guest is signed out, everywhere: one who is on another list
+  signs in again there. When the last guest leaves, the policy is taken off
+  the application and erased, which is how a list is born: nobody enters.
 - **Born closed**: "Initialize" makes the guest list with nobody on it, so
   nobody enters until a guest is added. The Worker's own address at the
   vendor is switched off: it would go around the list.
