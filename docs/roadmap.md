@@ -352,7 +352,7 @@ the environment's own and tenants on a project's own domain.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.10 | What the checks of delivery 2 left to correct: the task of the shared platform waits for a permission that is still arriving, as "Initialize" does; the time a task shows does not count the time it was stopped; what asks for no action leaves "Needs attention"; the rule that skips the `default` networks (step 2.15), set by the operator by hand if they agree | Each one was seen in the hosted console, or is covered by a test and said so | To do |
-| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | To do |
+| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before. Before the first database is erased, a copy is brought back once, to prove that it serves (decision 74), with the amount shown first | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | To do |
 
 ### 3.C Change
 
