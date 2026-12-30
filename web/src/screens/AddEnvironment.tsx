@@ -23,17 +23,21 @@ const TEMPLATES = ["dev", "uat"] as const;
 type Template = (typeof TEMPLATES)[number];
 
 // Not under /console/projects/<project>/: there, the next name is an environment.
-export const addEnvironmentPath = (project: string, template: string) =>
-  `/console/add-environment/${encodeURIComponent(project)}/${encodeURIComponent(template)}`;
+// Without a template the screen picks the one that is left, or asks which.
+export const addEnvironmentPath = (project: string, template?: string) =>
+  `/console/add-environment/${encodeURIComponent(project)}${template ? `/${encodeURIComponent(template)}` : ""}`;
 const projectPath = (project: string) => `/console/projects/${encodeURIComponent(project)}`;
 
-// What the screen was asked for: /console/add-environment/loja/uat.
-export function addEnvironmentAsked(path: string): { project: string; template: Template } | null {
-  const found = /^\/console\/add-environment\/([^/]+)\/([^/]+)$/.exec(path);
+// What the screen was asked for: /console/add-environment/loja, or
+// /console/add-environment/loja/uat.
+export function addEnvironmentAsked(path: string): { project: string; template?: Template } | null {
+  const found = /^\/console\/add-environment\/([^/]+)(?:\/([^/]+))?$/.exec(path);
   if (!found) return null;
   try {
+    const project = decodeURIComponent(found[1]);
+    if (found[2] === undefined) return { project };
     const template = decodeURIComponent(found[2]);
-    return (TEMPLATES as readonly string[]).includes(template) ? { project: decodeURIComponent(found[1]), template: template as Template } : null;
+    return (TEMPLATES as readonly string[]).includes(template) ? { project, template: template as Template } : null;
   } catch {
     return null;
   }
@@ -46,23 +50,15 @@ export function templatesLeft(environments: { name: string; latest: boolean }[])
   return TEMPLATES.filter((name) => !has(name) && (name !== "uat" || environments.some((e) => e.latest)));
 }
 
-// The dashed block: one way in for each template the project does not have.
+// The dashed block: it leads to the screen that adds an environment.
 export function AddEnvironmentBlock({ project, left }: { project: string; left: Template[] }) {
   const { t } = useI18n();
   if (left.length === 0) return null;
   return (
-    <div className="new-dashed new-templates project-add" id="project-add" role="group" aria-label={t("project.add")}>
-      <span>
-        {"+ "}
-        {t("project.add")}
-        {": "}
-      </span>
-      {left.map((name) => (
-        <a key={name} href={addEnvironmentPath(project, name)}>
-          {t(`new.environment.${name}`)}
-        </a>
-      ))}
-    </div>
+    <a className="new-dashed project-add" id="project-add" href={addEnvironmentPath(project)}>
+      {"+ "}
+      {t("project.add")}
+    </a>
   );
 }
 
@@ -90,14 +86,14 @@ const keep = (value: Kept | null) => {
 // cost, and with which access. Nothing happens before Start.
 export function AddEnvironment({
   project,
-  template,
+  template: asked,
   connections,
   search = "",
   turn = 0,
   leave = (to: string) => window.location.assign(to),
 }: {
   project: string;
-  template: Template;
+  template?: Template;
   connections: Connection[] | null;
   search?: string;
   turn?: number;
@@ -109,8 +105,16 @@ export function AddEnvironment({
     projects.state === "read" ? (projects.answer.projects ?? []).find((p) => p.file.valid && word(record(p.file.content).name) === project) : undefined;
   const owner = found?.repository.owner ?? "";
   const name = found?.repository.name ?? "";
-  const environments = found ? ((record(found.file.content).environments as unknown[] | undefined) ?? []).map((e) => word(record(e).name)) : [];
-  const there = environments.includes(template);
+  const environments = found
+    ? ((record(found.file.content).environments as unknown[] | undefined) ?? []).map((e) => ({
+        name: word(record(e).name),
+        latest: word(record(record(e).versions).source) === "latest",
+      }))
+    : [];
+  // With no template in the address: the only one left, or a choice.
+  const left = templatesLeft(environments);
+  const template = asked ?? (left.length === 1 ? left[0] : undefined);
+  const there = !!template && environments.some((e) => e.name === template);
   const [planned, setPlanned] = useState<Planned>({ state: "asking" });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ key: TextKey; detail?: string; link?: boolean } | null>(null);
@@ -118,8 +122,8 @@ export function AddEnvironment({
   // Back from the vendor, what is started is what was shown before leaving.
   const back = useRef(backFrom(search));
   const before = useRef(back.current ? kept(project) : null);
-  const here = addEnvironmentPath(project, template);
-  const sent = before.current ?? (owner && !there ? JSON.stringify({ kind: KIND, input: { owner, name, project, template } }) : "");
+  const here = addEnvironmentPath(project, asked);
+  const sent = before.current ?? (owner && template && !there ? JSON.stringify({ kind: KIND, input: { owner, name, project, template } }) : "");
 
   useEffect(() => {
     if (!sent) return;
@@ -192,12 +196,15 @@ export function AddEnvironment({
   else if (projects.state !== "read")
     note = { text: t(`overview.unread.${projects.state as "failed" | Stopped}` as TextKey, { vendor: t("connections.vendor.github") }), alert: true };
   else if (!owner) note = { text: t("automation.before.none"), alert: true };
-  else if (!sent && there) note = { text: t("environment.add.there", { name: template }) };
+  else if (!sent && there) note = { text: t("environment.add.there", { name: template ?? "" }) };
+  else if (!sent && left.length === 0) note = { text: t("environment.add.none") };
+  else if (!sent) note = null;
   else if (planned.state === "asking") note = { text: t("overview.reading") };
   else if (planned.state === "unread") note = { text: t("automation.plan.unread"), alert: true };
   else if (planned.state === "refused") note = { text: `${t("automation.failed.invalid")} ${planned.detail}`, alert: true };
 
-  const title = t("environment.add.title", { name: template });
+  const title = template ? t("environment.add.title", { name: template }) : t("project.add");
+  const choosing = projects.state === "read" && !!owner && !template && left.length > 1;
   return (
     <main className="resource new">
       <div className="new-title">
@@ -210,6 +217,16 @@ export function AddEnvironment({
           <p className={note.alert ? "new-refused" : "resource-note"} role={note.alert ? "alert" : undefined}>
             {note.text}
           </p>
+        )}
+        {choosing && (
+          <div className="new-dashed new-templates" role="group" aria-label={t("new.environment.template")}>
+            <span>{t("new.environment.template")}</span>
+            {left.map((name) => (
+              <a key={name} href={addEnvironmentPath(project, name)}>
+                {t(`new.environment.${name}`)}
+              </a>
+            ))}
+          </div>
         )}
         {plan && (
           <>
