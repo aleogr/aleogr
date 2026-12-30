@@ -239,8 +239,8 @@ requests in its repository, before each piece is checked live.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | Doing |
-| 2.9 | Guest lists per environment; per tenant if the test of step 2.1 allows | A guest opens the closed address and someone outside the list does not | To do |
+| 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | Done on 30 December 2026: a version went from `dev` to `uat` by the button, and both screens say the same |
+| 2.9 | Guest lists per environment (per tenant: with the tenants, in step 2.11) | A guest opens the closed address and someone outside the list does not | Doing |
 | 2.11 | Tenants in the shared model | A tenant's address opens the same program; its status shows apart | To do |
 
 Step 2.10 is built in four pieces, approved by the operator on 29 December
@@ -250,8 +250,19 @@ Step 2.10 is built in four pieces, approved by the operator on 29 December
 |---|---|---|---|
 | P1. On paper | Where a promoted version lives (decision 68) and the facts behind it, read on the vendor's pages | None | Done |
 | P2. The `uat` of the test project | `uat` written in the project file and made by "Initialize", with nothing published to it by itself | None, with no schedule in it: a fourth schedule of the billing account costs 0.10 US dollars a month | Done on 30 December 2026. "Add environment" (the dashed card of the Overview and the dashed block of the Project screen, both leading to the screen that adds it) proposed the `uat` in a pull request: four steps, the environment alone, the rest of the file byte for byte. After the merge, "Initialize" made it in 22 steps and under four minutes, with nothing for the automation of the project (no trust in the repository, no publishing account): box, registry, site, service and job with the vendor's sample and no version, its database in the shared instance, its address closed. The job's schedule was taken out of the project file first, so the environment is free. Not seen: the template `dev` added to a project, a project with both templates left |
-| P3. The button | "Promote from dev" on the environment that receives: the box with each component and its two versions, "Before it starts", and the task that lets the environment read the registry, changes the version and reads it back | None | Doing: built and tested with a cloud made of nothing. The version goes by its exact digest, and a label keeps its name, so both screens say the same. An environment that receives by promotion no longer gets an image registry of its own, which nothing would use. Seen live in P4 |
-| P4. The live check | A version goes from `dev` to `uat` by the button | None | To do |
+| P3. The button | "Promote from dev" on the environment that receives: the box with each component and its two versions, "Before it starts", and the task that lets the environment read the registry, changes the version and reads it back | None | Done on 30 December 2026. The version goes by its exact digest, and a label keeps its name, so both screens say the same. An environment that receives by promotion no longer gets an image registry of its own, which nothing would use |
+| P4. The live check | A version goes from `dev` to `uat` by the button | None | Done on 30 December 2026. The service, the site and the job took the version of `dev` in 7 steps and 31 seconds, at no cost, with the shared instance stopped. The `uat` screen showed that version in the header and in the three components, all fine, each image read back from the registry of `dev` by its exact digest, the variables of the database as they were. Not seen: the page of the `uat` opened by a guest, because its guest list was born empty (left for step 2.9, by the operator's choice); the job running with the promoted version; one component promoted alone; a second promotion over a version; a version that does not come up; the environment's own confirmation (automatic tests only) |
+
+Step 2.9 is built in four pieces, approved by the operator on 30 December
+2026. The guest list of a tenant goes with step 2.11: there is no tenant to
+check it on before.
+
+| Piece | What it brings | Expected cost | Status |
+|---|---|---|---|
+| G1. On paper | What the vendor allows, with the sources, and the change it asks of the layout: the last sign-in of a guest in place of the date they were added | None | Done |
+| G2. See and add | The part "Guests" on the screen of a closed environment: each guest, the seats in use, "Add guest" | None, up to 50 guests in all | To do |
+| G3. Remove | "Remove", with a confirmation: off the list, signed out, and the seat given back when no other list has them. The operator adds two permissions to the second token | None | To do |
+| G4. The live check | The operator goes on the list of the `uat` of the test project and opens its page; someone outside the list tries and does not | None | To do |
 
 ### 2.E Acceptance
 
