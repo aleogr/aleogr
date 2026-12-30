@@ -50,6 +50,7 @@ when it has an open environment on its own domain.
 | Schedule of a job, in the environment box | the same as the job | `loja-cleanup` |
 | Account the schedules of an environment act as, in the environment box | `aleogr-scheduler` | `aleogr-scheduler` |
 | Door of an environment (decision 65): the Worker and its guest list, at Cloudflare | `aleogr-<environment>-<project>` | `aleogr-uat-loja` |
+| Guest list of a tenant (decision 47), at Cloudflare | `aleogr-<environment>-<project>-<tenant>` | `aleogr-uat-loja-acme` |
 | Trust in the guest list of the address (decision 56), in the environment box | pool `door`, provider `access` | `door`, `access` |
 | Account the door acts as, in the environment box | `aleogr-door` | `aleogr-door` |
 | Shared database instance (one per cloud now; one per region reserved) | `aleogr-shared-<region>` | `aleogr-shared-us-central1` |

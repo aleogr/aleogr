@@ -21,7 +21,7 @@ before work on them starts.
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Design | Done |
-| 1 | Delivery 1, **See**: login and read-only dashboard | Doing |
+| 1 | Delivery 1, **See**: login and read-only dashboard | Done |
 | 2 | Delivery 2, **Create**: wizard and "initialize environment" | Doing |
 | 3 | Delivery 3, **Change and remove** | To do |
 | — | Reserved: built when a real project needs it | Reserved |
@@ -241,7 +241,7 @@ requests in its repository, before each piece is checked live.
 |---|---|---|---|
 | 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | Done on 30 December 2026: a version went from `dev` to `uat` by the button, and both screens say the same |
 | 2.9 | Guest lists per environment (per tenant: with the tenants, in step 2.11) | A guest opens the closed address and someone outside the list does not | Done on 30 December 2026: a guest opened the `uat`, someone outside the list got no code, and a guest taken off was out in about a minute |
-| 2.11 | Tenants in the shared model | A tenant's address opens the same program; its status shows apart | To do |
+| 2.11 | Tenants in the shared model | A tenant's address opens the same program; its status shows apart | Doing |
 
 Step 2.10 is built in four pieces, approved by the operator on 29 December
 2026, each ending in a pull request and a live check on the test project:
@@ -263,6 +263,17 @@ check it on before.
 | G2. See and add | The part "Guests" on the screen of a closed environment: each guest, the seats in use, "Add guest" | None, up to 50 guests in all | Done. Adding is one step in place and no task, so the e-mail never passes by the notebook. Rules made at the vendor that are not one e-mail are counted and said. Without the permission of G3, the list shows and the last sign-ins and seats are said as not read. On 30 December 2026 the operator went on the list of the `uat` of the test project by the screen |
 | G3. Remove | "Remove", with a confirmation: off the list, signed out, and the seat given back when no other list has them. The operator adds two permissions to the second token | None | Done. What could not be done after the list is said by name, and asked again only that is done. An emptied list left at the vendor never brings back who was on it |
 | G4. The live check | The operator goes on the list of the `uat` of the test project and opens its page; someone outside the list tries and does not | None | Done. On 30 December 2026 the operator opened the page of the `uat`, in the version promoted in step 2.10 and with the name of its own database; with an e-mail outside the list, no code arrived. With the two permissions added to the token, the last sign-in and the seats showed. Taken off the list with the page open, the guest met the sign-in page at the next reload, about a minute later at most; the seat stayed while the list of `dev` had them, and came back when they left that one too. Not seen: a removal that stops in the middle, a list of several people, a rule made at the vendor |
+
+Step 2.11 is built in five pieces, approved by the operator on 30 December
+2026:
+
+| Piece | What it brings | Expected cost | Status |
+|---|---|---|---|
+| T1. On paper | What the vendors allow, with the sources; how many tenants an environment takes (decision 69); how the lists of the environment and of a tenant stand together | None | Done |
+| T2. "Add tenant" | The form on the Environment screen, and the task that proposes the tenant in the project file, for the operator to merge | None | To do |
+| T3. The address | The task that makes the closed address of a tenant the file has and the cloud does not; "Initialize" takes care of the tenants too | None | To do |
+| T4. The Tenant screen | Its address, the status of each resource for it, and "Guests of this tenant" | None | To do |
+| T5. The live check | A tenant in the `uat` of the test project: its guest opens its address, and opens neither the address of the environment nor the one of another tenant | None, with the shared instance stopped | To do |
 
 ### 2.E Acceptance
 
