@@ -20,15 +20,16 @@ Because no name contains a hyphen, no address is ambiguous.
 ## Environments
 
 Environments are a free list per project. Each one has a name and its own
-properties; `dev`, `uat` and `prd` are ready-made templates.
+properties. `dev` and `prd` are ready-made templates (decision 71); `uat` is
+here as an example of an environment the operator describes.
 
-| Property | Options | `dev` template | `uat` template | `prd` template |
+| Property | Options | `dev` template | `uat`, an example | `prd` template |
 |---|---|---|---|---|
 | How it receives versions | Always the newest, or promoted from another environment | Newest | Promoted from `dev` | Promoted from `uat`, with its own confirmation |
 | Database | Shared instance (stops at night and on weekends) or its own (always on) | Shared | Shared | Own |
 | Access | Closed (guests) or open | Closed | Closed | Open |
 | Address | Under `aleogr.dev` or on its own domain | `aleogr.dev` | `aleogr.dev` | Own domain |
-| Clean alias points to it | Yes or no; at most one per project | No | Yes, until launch | Yes, after launch |
+| Clean alias points to it | Yes or no; at most one per project | No | As the operator chooses | Yes, after launch |
 
 Open access is allowed only on the project's own domain. A project is launched
 when it has an open environment on its own domain.

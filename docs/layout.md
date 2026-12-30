@@ -259,7 +259,7 @@ environment in the cloud is "Initialize", on each environment, afterwards.
 | 1 | Project | Display name; short name, checked as free; under "Options", the switches "Test project" and "Database". |
 | 2 | Repository | Vendor and owner, from the connection; name, suggested from the short name and checked as free; description; settings: the way to merge (a row of options) and the switches "Private", "Delete the branch after merging", "Issues", "Wiki" and "Projects". With "Private" off its line shows the warning, and the console asks again before creating. A tip beside "Settings" says that they start at the defaults and that every choice is written in the project file. |
 | 3 | Components | One card per component and the dashed card "Add component". A card opens to edit: name, kind, folder, language and version, address, public or not, database, schedule. |
-| 4 | Environments | One card per environment and the dashed card "Add environment", which offers the templates dev and uat, or an empty one. They are only written in the project file. Production is not offered: it comes with "Launch" (delivery 3). |
+| 4 | Environments | One card per environment and the dashed card "Add environment", which opens a new environment with its fields at once, filled with what is most common (see "Add environment", below the Project screen; decision 71). They are only written in the project file. Production is not offered: it comes with "Launch" (delivery 3). |
 | 5 | Review | Four parts (project, repository, components, environments), each with "Change", which leads back to its step. |
 | 6 | Confirm | The "Before it starts" piece: what the console will do, where and at what cost; the access it needs and has now; what this task does not do; a link to see the project file as it will be written. |
 
@@ -474,6 +474,24 @@ Rules:
   the same way.
 - Places kept for deliveries 2 and 3: "Promote" and "Add environment" by the
   table; "Change", "Launch" and "Remove" in the header.
+
+#### Add environment
+
+Approved by the operator on 30 December 2026, from sketches, with decision 71;
+built in step 3.2. Until then the screen offers `dev` and `uat` and has no
+fields, and its block hides when the project has both.
+
+- The dashed block "+ Add environment", after the last environment on the
+  Overview and by the table here, is always there: a project may take one more
+  environment at any time.
+- It opens a page with one form, the same fields the wizard uses: name, empty;
+  region, `us-central1`; versions, promoted from the environment that always
+  runs the newest one; "Ask before promoting", off; "Clean alias", off. Under
+  the form a line says what is not a choice yet: closed, and in the shared
+  instance when the project has a database; an open one comes with "Launch".
+- Then "Before it starts", as in every task, and the pull request.
+- In the wizard the block opens a new environment with these fields, with no
+  question of a template before it.
 
 ### 5. Environment
 
