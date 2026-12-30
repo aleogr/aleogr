@@ -69,6 +69,9 @@ export function Console({
   return <Inside path={path} search={search} session={session} leave={leave} />;
 }
 
+// How long "Reading…" shows, at least, when the operator reads again.
+const READING_SHOWN = 700;
+
 // Inside the frame: each address opens its screen.
 function Inside({
   path,
@@ -85,10 +88,19 @@ function Inside({
   const reading = useConnections();
   // Reading again reads the connections and what the screen itself read.
   const [turn, setTurn] = useState(0);
+  // An answer may come at once and change nothing on the screen: the sign
+  // that it read stays long enough to be seen.
+  const [held, setHeld] = useState(false);
   const readAgain = () => {
+    setHeld(true);
     reading.again();
     setTurn((n) => n + 1);
   };
+  useEffect(() => {
+    if (turn === 0) return;
+    const timer = setTimeout(() => setHeld(false), READING_SHOWN);
+    return () => clearTimeout(timer);
+  }, [turn]);
   // The sign of the tasks in the top bar: read with every screen, and
   // kept fresh by the Tasks screen while it is open.
   const listed = useRead<TasksAnswer>(TASKS_API + "?limit=50", turn);
@@ -225,7 +237,7 @@ function Inside({
   }
 
   return (
-    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={readAt} onReadAgain={readAgain} tasks={tasks}>
+    <Frame path={path} steps={steps} connections={reading.list ?? []} readAt={readAt} reading={turn > 0 && (held || reading.busy)} onReadAgain={readAgain} tasks={tasks}>
       {screen}
     </Frame>
   );

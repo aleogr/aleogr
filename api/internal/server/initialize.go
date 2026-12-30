@@ -42,15 +42,22 @@ const initializeKind = "initialize environment"
 const initializeRounds = 120
 
 // patient counts the rounds a step was not ready, and gives up after
-// initializeRounds.
+// initializeRounds. In a box this task made, the vendor saying the account
+// may not do it is one more way of not being ready: the permission takes
+// minutes to arrive (docs/facts.md). One that never comes stops the task
+// with what the vendor said.
 func patient(run *task.Run, what string, ready bool, err error) (bool, error) {
-	if err != nil || ready {
+	late := gcp.Denied(err) && run.Note("box asked") != ""
+	if (err != nil && !late) || ready {
 		run.SetNote("rounds "+what, "")
 		return ready, err
 	}
 	rounds := len(run.Note("rounds "+what)) + 1
 	if rounds > initializeRounds {
 		run.SetNote("rounds "+what, "")
+		if late {
+			return false, err
+		}
 		return false, errors.New(what + " is still not ready at the vendor after ten minutes; nothing was undone")
 	}
 	run.SetNote("rounds "+what, strings.Repeat(".", rounds))
@@ -635,6 +642,7 @@ func (c *connections) initializeTask() task.Kind {
 			c.cloudStep("Switch on the services of the vendor the environment uses", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices(len(scheduled) > 0, len(using) > 0))
+					ready, err = patient(run, "the services of the vendor", ready, err)
 					return ready, nil, err
 				}),
 		}
@@ -833,14 +841,14 @@ func (c *connections) initializeTask() task.Kind {
 				plan.Steps = append(plan.Steps, at.closeTenant(tenant))
 			}
 			if in.Guest {
-				plan.Steps = append(plan.Steps, task.StepDef{Name: "Put the first guest on the list", Vendor: "cloudflare",
+				plan.Steps = append(plan.Steps, task.StepDef{Name: "Put the first guest on the list", Vendor: "cloudflare", Guest: true,
 					Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 						guest, err := run.Access(task.TheGuest)
 						if err != nil || guest.Token == "" {
-							// It is forgotten when a task stops: one that
-							// continues no longer has it.
-							return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the guest named at the start was forgotten when the task stopped, " +
-								"as it should be. Use \"Initialize again\" on the environment and name the guest there: it creates only what is missing"}
+							// It is forgotten when a task stops, and Continue
+							// asks for it again: with nobody named, the list
+							// is born empty, as when nobody is named at first.
+							return task.Result{}, nil
 						}
 						if err := c.Door.EnsureGuest(ctx, doorName, guest.Token); err != nil {
 							return task.Result{}, err

@@ -718,30 +718,162 @@ func TestTheFirstGuestGoesOnTheListAndIsKeptNowhere(t *testing.T) {
 	}
 }
 
-func TestATaskThatContinuesNoLongerKnowsTheGuest(t *testing.T) {
-	h := initializer(t)
+// stoppedWithGuest is an Initialize that named a guest and stopped before
+// the guest went on the list.
+func (h *hosted) stoppedWithGuest() madeTask {
+	h.t.Helper()
 	h.door.Refuse = "/access/apps"
 	stopped := h.startTask(withGuest("ana@example.com"))
 	if stopped.State != "stopped" {
-		t.Fatalf("the task: %+v", stopped)
+		h.t.Fatalf("the task: %+v", stopped)
 	}
 	if strings.Contains(h.own.Raw(), "ana@") {
-		t.Fatal("the guest stayed in the notebook after the task stopped")
+		h.t.Fatal("the guest stayed in the notebook after the task stopped")
 	}
 	h.door.See(func() { h.door.Refuse = "" })
-	if code, body := h.send("POST", TasksPath+"/"+stopped.ID+"/continue", ""); code != 200 {
-		t.Fatalf("continue: %d %s", code, body)
+	return stopped
+}
+
+func (h *hosted) continued(id, body string) madeTask {
+	h.t.Helper()
+	if code, answer := h.send("POST", TasksPath+"/"+id+"/continue", body); code != 200 {
+		h.t.Fatalf("continue: %d %s", code, answer)
 	}
 	h.run()
-	_, body, _ := h.call("GET", TasksPath+"/"+stopped.ID)
-	if !strings.Contains(body, "name the guest there") || strings.Contains(body, "ana@") {
-		t.Fatalf("the task: %s", body)
+	code, answer, _ := h.call("GET", TasksPath+"/"+id)
+	var m madeTask
+	if code != 200 || json.Unmarshal([]byte(answer), &m) != nil || strings.Contains(answer, "@example.com") {
+		h.t.Fatalf("the task: %d %s", code, answer)
+	}
+	return m
+}
+
+func TestAStoppedTaskAsksForItsGuestAgain(t *testing.T) {
+	h := initializer(t)
+	stopped := h.stoppedWithGuest()
+	for _, path := range []string{TasksPath + "/" + stopped.ID, TasksPath} {
+		if _, body, _ := h.call("GET", path); !strings.Contains(body, `"asksGuest":true`) {
+			t.Errorf("%s does not say the guest is to be named again: %s", path, body)
+		}
+	}
+	if code, body := h.send("POST", TasksPath+"/"+stopped.ID+"/continue", `{"guest":"ana"}`); code != 400 {
+		t.Fatalf("a guest that is not an e-mail address: %d %s", code, body)
+	}
+	if done := h.continued(stopped.ID, `{"guest":"bia@example.com"}`); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	h.door.See(func() {
+		if len(h.door.Policies) != 1 || said(t, h.door.Policies[0]["include"]) != `[{"email":{"email":"bia@example.com"}}]` {
+			t.Errorf("the guest list: %v", h.door.Policies)
+		}
+	})
+	if strings.Contains(h.own.Raw(), "bia@") {
+		t.Error("the guest was kept by the console")
+	}
+	if _, body, _ := h.call("GET", TasksPath+"/"+stopped.ID); strings.Contains(body, "asksGuest") {
+		t.Errorf("a task that is done still asks: %s", body)
+	}
+}
+
+func TestAStoppedTaskEndsWithNobodyNamedAgain(t *testing.T) {
+	h := initializer(t)
+	stopped := h.stoppedWithGuest()
+	done := h.continued(stopped.ID, "")
+	if done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	for _, s := range done.Steps {
+		if s.Name == "Put the first guest on the list" && len(s.Made) != 0 {
+			t.Errorf("the step says it made something: %+v", s)
+		}
 	}
 	h.door.See(func() {
 		if len(h.door.Policies) != 0 {
 			t.Errorf("a guest went on the list: %v", h.door.Policies)
 		}
 	})
+}
+
+func TestATaskStoppedAfterItsGuestDoesNotAskAgain(t *testing.T) {
+	h := initializer(t)
+	h.cloud.Denied["/iam.googleapis.com/v1/projects/"+padariaBox+"/serviceAccounts/aleogr-door"] = true
+	code, answer := h.send("POST", TasksPath, withGuest("ana@example.com"))
+	var m madeTask
+	if code != 201 || json.Unmarshal([]byte(answer), &m) != nil {
+		t.Fatalf("starting: %d %s", code, answer)
+	}
+	h.empty()
+	_, body, _ := h.call("GET", TasksPath+"/"+m.ID)
+	if !strings.Contains(body, `"state":"stopped"`) || !strings.Contains(body, "one guest") || strings.Contains(body, "asksGuest") {
+		t.Fatalf("the task: %s", body)
+	}
+}
+
+// empty lets the queue go on for as long as it takes, past the bound of a
+// step that waits.
+func (h *hosted) empty() {
+	h.t.Helper()
+	for n := 0; n < 600; n++ {
+		if len(h.queue()) == 0 {
+			return
+		}
+		h.now = h.now.Add(time.Minute)
+	}
+	h.t.Fatal("the queue never emptied")
+}
+
+const padariaRegistries = "/artifactregistry.googleapis.com/v1/projects/" + padariaBox
+
+func TestInitializeWaitsForThePermissionInABoxJustMade(t *testing.T) {
+	h := initializer(t)
+	h.cloud.Denied[padariaRegistries] = true
+	code, answer := h.send("POST", TasksPath, initializeBody)
+	var m madeTask
+	if code != 201 || json.Unmarshal([]byte(answer), &m) != nil {
+		t.Fatalf("starting: %d %s", code, answer)
+	}
+	for n := 0; n < 30; n++ {
+		h.queue()
+		h.now = h.now.Add(time.Minute)
+	}
+	if _, body, _ := h.call("GET", TasksPath+"/"+m.ID); !strings.Contains(body, `"state":"running"`) || !strings.Contains(body, `"at":5`) {
+		t.Fatalf("while the permission is on its way: %s", body)
+	}
+	delete(h.cloud.Denied, padariaRegistries)
+	h.run()
+	if _, body, _ := h.call("GET", TasksPath+"/"+m.ID); !strings.Contains(body, `"state":"done"`) {
+		t.Fatalf("after it came: %s", body)
+	}
+}
+
+func TestAPermissionThatNeverComesStopsWithWhatTheVendorSaid(t *testing.T) {
+	h := initializer(t)
+	h.cloud.Denied[padariaRegistries] = true
+	_, answer := h.send("POST", TasksPath, initializeBody)
+	var m madeTask
+	if json.Unmarshal([]byte(answer), &m) != nil {
+		t.Fatal(answer)
+	}
+	h.empty()
+	_, body, _ := h.call("GET", TasksPath+"/"+m.ID)
+	if !strings.Contains(body, `"state":"stopped"`) || !strings.Contains(body, "Permission denied on") || !strings.Contains(body, "The vendor refused") {
+		t.Fatalf("the task: %s", body)
+	}
+}
+
+func TestInABoxAlreadyThereARefusalStopsAtOnce(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeBody); done.State != "done" {
+		t.Fatalf("the task: %+v", done)
+	}
+	h.cloud.Denied[padariaRegistries] = true
+	before := h.cloud.Calls[padariaRegistries+"/locations/us-central1/repositories/padaria"]
+	if stopped := h.startTask(initializeBody); stopped.State != "stopped" {
+		t.Fatalf("the task: %+v", stopped)
+	}
+	if n := h.cloud.Calls[padariaRegistries+"/locations/us-central1/repositories/padaria"] - before; n != 1 {
+		t.Errorf("the registry was asked %d times", n)
+	}
 }
 
 // elsewhere puts n schedules in the box of the shared platform, as if they

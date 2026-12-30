@@ -71,6 +71,7 @@ export function Frame({
   steps,
   connections = [],
   readAt,
+  reading = false,
   onReadAgain,
   tasks,
   children,
@@ -79,6 +80,8 @@ export function Frame({
   steps: Step[];
   connections?: Connection[];
   readAt?: Date | null;
+  // The operator asked to read again and it is being read.
+  reading?: boolean;
   onReadAgain?: () => void;
   // How many tasks run and how many need the operator, when any does.
   tasks?: { running: number; needYou: number };
@@ -201,15 +204,18 @@ export function Frame({
             </a>
           )}
           {readAt && (
-            <span className="frame-read">
+            <span className={reading ? "frame-read frame-read-now" : "frame-read"}>
               <span className="frame-read-label">{t("frame.readAt", { time: time(readAt) })}</span>
               <span className="frame-read-bare" aria-hidden="true">
                 {time(readAt)}
               </span>
+              <span className="frame-reading" role="status">
+                {reading ? t("frame.reading") : ""}
+              </span>
             </span>
           )}
           {onReadAgain && (
-            <button type="button" className="frame-button" aria-label={t("frame.again")} title={t("frame.again")} onClick={onReadAgain}>
+            <button type="button" className={reading ? "frame-button frame-again-now" : "frame-button"} aria-label={t("frame.again")} title={t("frame.again")} onClick={onReadAgain}>
               <Icon name="again" />
             </button>
           )}

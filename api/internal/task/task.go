@@ -81,6 +81,9 @@ type Task struct {
 	// GiveBack names the accesses that were raised for this task: they are
 	// given back at the vendor when it ends or stops.
 	GiveBack []string `json:"giveBack,omitempty"`
+	// AsksGuest: stopped, it forgot a guest a step to come would use.
+	// Told to the screen and never kept.
+	AsksGuest bool `json:"asksGuest,omitempty"`
 
 	// What follows never leaves the service.
 
@@ -156,6 +159,9 @@ type StepDef struct {
 	Name   string
 	Vendor string
 	Do     func(ctx context.Context, run *Run) (Result, error)
+	// Guest: the step uses the guest the task took with it. Stopped at it
+	// or before it, the task asks for the guest again.
+	Guest bool
 }
 
 // Plan is a task laid out from its input, before anything is done.

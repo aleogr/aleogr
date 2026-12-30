@@ -65,6 +65,18 @@
   border-left-color: var(--md-warning-container);
 }
 
+/* The guest a stopped task asks for again, under the whole line. */
+.tasks-guest {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--md-outline-variant);
+  padding-top: 16px;
+  margin-top: 8px;
+}
+
+.tasks-guest .new-row {
+  margin-bottom: 0;
+}
+
 .tasks-state {
   display: flex;
   flex-direction: column;
@@ -100,6 +112,13 @@
   background: transparent;
   color: var(--md-primary);
   cursor: pointer;
+}
+
+a.tasks-button {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  text-decoration: none;
 }
 
 .tasks-button:disabled {

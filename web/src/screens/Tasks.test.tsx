@@ -348,3 +348,53 @@ test("continuing without the access to write offers to raise it for the task, an
   );
   await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(before + 1));
 });
+
+test("a stopped task that forgot its guest asks for it again, and sends it with Continue", async () => {
+  let state: Task = { ...stopped, asksGuest: true };
+  const calls = service({
+    [`${TASKS_API}/t-stop`]: () => ({ body: state }),
+    [`POST ${TASKS_API}/t-stop/continue`]: () => {
+      state = { ...running, id: "t-stop" };
+      return { body: state };
+    },
+  });
+  openOne("t-stop");
+  const field = await screen.findByLabelText(en["initialize.guest"]);
+  expect(screen.getByText(en["tasks.guest.about"])).toBeTruthy();
+  const button = screen.getByRole("button", { name: en["tasks.continue"] }) as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  fireEvent.change(field, { target: { value: "ana" } });
+  expect(button.disabled).toBe(true);
+  expect(screen.getByText(en["initialize.guest.wrong"])).toBeTruthy();
+  fireEvent.change(field, { target: { value: " ana@example.com " } });
+  fireEvent.click(button);
+  await screen.findByText(en["tasks.state.running"]);
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([JSON.stringify({ guest: "ana@example.com" })]);
+  expect(screen.queryByLabelText(en["initialize.guest"])).toBeNull();
+});
+
+test("a task that asks for no guest shows no field", async () => {
+  service({ [`${TASKS_API}/t-stop`]: () => ({ body: stopped }) });
+  openOne("t-stop");
+  await screen.findByRole("button", { name: en["tasks.continue"] });
+  expect(screen.queryByLabelText(en["initialize.guest"])).toBeNull();
+});
+
+test("on the list, a task that asks for its guest is continued on its own screen", async () => {
+  service({ [TASKS_API]: list([{ ...stopped, asksGuest: true }]) });
+  open();
+  const link = await screen.findByRole("link", { name: en["tasks.continue"] });
+  expect(link.getAttribute("href")).toBe(taskPath("t-stop"));
+  expect(screen.queryByRole("button", { name: en["tasks.continue"] })).toBeNull();
+});
+
+test("back from raising the access, a task that asks for its guest waits for it", async () => {
+  const calls = service({ [`${TASKS_API}/t-stop`]: () => ({ body: { ...stopped, asksGuest: true } }) });
+  render(
+    <I18nProvider>
+      <TaskScreen id="t-stop" search="?continue=1&github=raised" every={60000} />
+    </I18nProvider>,
+  );
+  await screen.findByLabelText(en["initialize.guest"]);
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
