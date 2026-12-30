@@ -434,8 +434,8 @@ from the first so that reading never carries the power to write.
    guest off a list (roadmap step 2.9), "Access: Users: Edit" (the last
    sign-ins and the seats) and "Access: Organizations, Identity Providers,
    and Groups: Revoke" (signing one guest out). No end date. A token that
-   exists can be edited to take more permissions; that its value stays the
-   same is not stated on the pages read, and is settled at the first edit.
+   exists can be edited to take more permissions and keeps its value (seen on 30
+   December 2026); "Roll" is what changes the value.
 
 2. Store it as a second secret, under a name of the operator's choice (`S`
    below), typed into a prompt that does not show it, and let the service's

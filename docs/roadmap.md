@@ -240,7 +240,7 @@ requests in its repository, before each piece is checked live.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | Done on 30 December 2026: a version went from `dev` to `uat` by the button, and both screens say the same |
-| 2.9 | Guest lists per environment (per tenant: with the tenants, in step 2.11) | A guest opens the closed address and someone outside the list does not | Doing |
+| 2.9 | Guest lists per environment (per tenant: with the tenants, in step 2.11) | A guest opens the closed address and someone outside the list does not | Done on 30 December 2026: a guest opened the `uat`, someone outside the list got no code, and a guest taken off was out in about a minute |
 | 2.11 | Tenants in the shared model | A tenant's address opens the same program; its status shows apart | To do |
 
 Step 2.10 is built in four pieces, approved by the operator on 29 December
@@ -261,8 +261,8 @@ check it on before.
 |---|---|---|---|
 | G1. On paper | What the vendor allows, with the sources, and the change it asks of the layout: the last sign-in of a guest in place of the date they were added | None | Done |
 | G2. See and add | The part "Guests" on the screen of a closed environment: each guest, the seats in use, "Add guest" | None, up to 50 guests in all | Done. Adding is one step in place and no task, so the e-mail never passes by the notebook. Rules made at the vendor that are not one e-mail are counted and said. Without the permission of G3, the list shows and the last sign-ins and seats are said as not read. On 30 December 2026 the operator went on the list of the `uat` of the test project by the screen |
-| G3. Remove | "Remove", with a confirmation: off the list, signed out, and the seat given back when no other list has them. The operator adds two permissions to the second token | None | Doing: built and tested with a vendor made of nothing. What could not be done after the list is said by name, and asked again only that is done. An emptied list left at the vendor never brings back who was on it |
-| G4. The live check | The operator goes on the list of the `uat` of the test project and opens its page; someone outside the list tries and does not | None | Doing. On 30 December 2026 the operator opened the page of the `uat`, in the version promoted in step 2.10 and with the name of its own database; with an e-mail outside the list, no code arrived. Left: taking a guest off |
+| G3. Remove | "Remove", with a confirmation: off the list, signed out, and the seat given back when no other list has them. The operator adds two permissions to the second token | None | Done. What could not be done after the list is said by name, and asked again only that is done. An emptied list left at the vendor never brings back who was on it |
+| G4. The live check | The operator goes on the list of the `uat` of the test project and opens its page; someone outside the list tries and does not | None | Done. On 30 December 2026 the operator opened the page of the `uat`, in the version promoted in step 2.10 and with the name of its own database; with an e-mail outside the list, no code arrived. With the two permissions added to the token, the last sign-in and the seats showed. Taken off the list with the page open, the guest met the sign-in page at the next reload, about a minute later at most; the seat stayed while the list of `dev` had them, and came back when they left that one too. Not seen: a removal that stops in the middle, a list of several people, a rule made at the vendor |
 
 ### 2.E Acceptance
 

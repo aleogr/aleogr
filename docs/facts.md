@@ -1364,11 +1364,21 @@ Read on the vendor's pages on 30 December 2026, by a helper.
 | Erasing a policy | `DELETE /accounts/{account}/access/policies/{policy}`, accepted with "Access: Apps and Policies Write". What happens while an application uses it is not stated, so the console takes it off the application first | [Delete](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/delete/) |
 | Changing a policy | `PUT` of the same address; whether a field left out is cleared is not stated, so what narrows a list (`exclude`, `require`) is sent back as it came | [Update](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/update/) |
 
-Not confirmed on the pages read, and settled by the first free removal: that
-the two permissions are enough; how fast the guest is out; what signing out
-someone who never came in answers; that editing a token keeps its value.
-Whether a policy may have an empty list is not stated, so the console does
-not keep one.
+Not stated on the pages read, and seen in the first free removals, on 30
+December 2026:
+
+- The two permissions are enough. On the dashboard they are "Access: Users"
+  with "Edit" and "Access: Organizations, Identity Providers, and Groups"
+  with "Revoke".
+- Editing a token keeps its value: the service went on with the same secret,
+  with no restart.
+- One who is signed out meets the sign-in page at the next reload, about a
+  minute later at most. A page already open stays on the screen until then.
+- The last sign-in is one per person, for every address of the account.
+
+Still not known: what signing out someone who never came in answers (the
+console takes any answer as done). Whether a policy may have an empty list is
+not stated, so the console does not keep one.
 
 ## Not confirmed, and where each is settled
 
@@ -1386,7 +1396,7 @@ not keep one.
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |
 | Which permission each call of the proposal asks of an app | Settled in step 2.8: the permissions the two apps already have are enough. Which call asks for which is still not written on the pages read |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
-| What happens to an open page when the 24-hour guest session ends | Step 2.9 |
+| What happens to an open page when the 24-hour guest session ends | Seen in step 2.9 for a guest signed out: the page stays, and the next reload shows the sign-in page. The end of the 24 hours itself was not waited for |
 | Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | Settled in step 2.10: yes to both. The job was changed, not run |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
 | One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
