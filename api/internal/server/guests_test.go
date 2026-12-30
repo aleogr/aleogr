@@ -44,3 +44,23 @@ func TestAGuestIsPutOnTheListAndReadBack(t *testing.T) {
 		t.Errorf("refused: %d %s", code, body)
 	}
 }
+
+func TestAGuestIsTakenOffTheList(t *testing.T) {
+	h := newHosted(t)
+	h.enter()
+	ctx := context.Background()
+	h.vendors.Door.EnsureList(ctx, "aleogr-dev-loja", "loja-dev."+doortest.Domain)
+	h.vendors.Door.EnsureGuest(ctx, "aleogr-dev-loja", "ana@example.com")
+	ana := `{"project":"loja","environment":"dev","email":"ana@example.com"}`
+	h.door.See(func() { h.door.Refuse = "/access/users" })
+	if code, body := h.send("POST", GuestsPath+"/remove", ana); code != 200 || !strings.Contains(body, `"guests":[]`) || !strings.Contains(body, `"left":["sign out","seat"]`) {
+		t.Errorf("without the permission: %d %s", code, body)
+	}
+	h.door.See(func() { h.door.Refuse = "" })
+	if code, body := h.send("POST", GuestsPath+"/remove", ana); code != 200 || strings.Contains(body, `"left"`) {
+		t.Errorf("asked again: %d %s", code, body)
+	}
+	if code, _ := h.send("POST", GuestsPath+"/remove", `{"project":"loja","environment":"dev","email":"ana"}`); code != 400 {
+		t.Errorf("not an e-mail: %d", code)
+	}
+}

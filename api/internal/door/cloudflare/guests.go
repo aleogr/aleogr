@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,6 +72,7 @@ func (c *Cloudflare) policies(ctx context.Context, account string) ([]policy, er
 
 type user struct {
 	Email   string `json:"email"`
+	Seat    string `json:"seat_uid"`
 	Access  bool   `json:"access_seat"`
 	Gateway bool   `json:"gateway_seat"`
 	Last    string `json:"last_successful_login"`
@@ -113,7 +115,8 @@ func (c *Cloudflare) GuestsOf(ctx context.Context, name string) (Guests, error) 
 			out.Others++
 			continue
 		}
-		if policies[i].Decision != "allow" {
+		if policies[i].Name != name || policies[i].Decision != "allow" {
+			// Not the console's: it cannot take anyone off it.
 			out.Others++
 			continue
 		}
@@ -150,4 +153,100 @@ func (c *Cloudflare) GuestsOf(ctx context.Context, name string) (Guests, error) 
 		}
 	}
 	return out, nil
+}
+
+// What may be left to do for a guest who is already off the list.
+const (
+	NotErased    = "erase"    // the emptied policy is still at the vendor, in front of nothing
+	NotSignedOut = "sign out" // a session of theirs may still be open
+	NotFreed     = "seat"     // they still take a seat
+)
+
+// RemoveGuest takes one guest off the list of a door, signs them out and
+// gives their seat back when no other list names them. The list comes
+// first, so that a stop in the middle never leaves the door open to them.
+// What could not be done after it comes back by name; asked again, only
+// what is missing is done.
+func (c *Cloudflare) RemoveGuest(ctx context.Context, name, guest string) ([]string, error) {
+	left, err := c.removeGuest(ctx, name, guest)
+	return left, quiet(err)
+}
+
+func (c *Cloudflare) removeGuest(ctx context.Context, name, guest string) ([]string, error) {
+	account, _, err := c.place(ctx)
+	switch {
+	case err != nil:
+		return nil, err
+	case !doorName.MatchString(name) || !Mail(guest):
+		return nil, &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
+	}
+	app, err := c.list(ctx, account, name)
+	if err != nil {
+		return nil, err
+	}
+	policies, err := c.policies(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	left := []string{}
+	elsewhere := false
+	for _, p := range policies {
+		if p.Name != name {
+			elsewhere = elsewhere || p.Decision == "allow" && p.lets(guest)
+			continue
+		}
+		if p.Decision != "allow" {
+			return nil, &family.Error{Kind: family.Refused, Detail: "the policy " + name + " does not let guests in; the console does not change it"}
+		}
+		at := "/accounts/" + account + "/access/policies/" + url.PathEscape(p.ID)
+		stay := slices.DeleteFunc(slices.Clone(p.Include), func(raw json.RawMessage) bool { return isGuest(raw, guest) })
+		switch {
+		case app.has(p.ID) && len(stay) == len(p.Include):
+			// Not on it.
+		case app.has(p.ID) && len(stay) > 0:
+			if err := c.call(ctx, c.cfg.Token, http.MethodPut, at, p.with(stay), nil); err != nil {
+				return nil, err
+			}
+		default:
+			// Nobody stays: the list goes back to how it is born.
+			if app.has(p.ID) {
+				ids := []string{}
+				for _, on := range app.Policies {
+					if on.ID != p.ID {
+						ids = append(ids, on.ID)
+					}
+				}
+				if err := c.stand(ctx, account, app, ids); err != nil {
+					return nil, err
+				}
+			}
+			if c.call(ctx, c.cfg.Token, http.MethodDelete, at, nil, nil) != nil {
+				left = append(left, NotErased)
+			}
+		}
+	}
+
+	users, unread := c.users(ctx, account)
+	who := slices.IndexFunc(users, func(u user) bool { return strings.EqualFold(u.Email, guest) })
+	spelled := guest
+	if who >= 0 {
+		spelled = users[who].Email
+	}
+	out := false
+	err = c.call(ctx, c.cfg.Token, http.MethodPost, "/accounts/"+account+"/access/organizations/revoke_user", map[string]any{"email": spelled}, &out)
+	if (err != nil || !out) && (unread != nil || who >= 0) {
+		// One who never came in has nothing to be signed out of.
+		left = append(left, NotSignedOut)
+	}
+	switch {
+	case elsewhere:
+	case unread != nil:
+		left = append(left, NotFreed)
+	case who >= 0 && users[who].Access && !users[who].Gateway:
+		if c.call(ctx, c.cfg.Token, http.MethodPatch, "/accounts/"+account+"/access/seats",
+			[]map[string]any{{"seat_uid": users[who].Seat, "access_seat": false, "gateway_seat": false}}, nil) != nil {
+			left = append(left, NotFreed)
+		}
+	}
+	return left, nil
 }

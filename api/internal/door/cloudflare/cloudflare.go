@@ -252,6 +252,32 @@ type policy struct {
 	Name     string            `json:"name"`
 	Decision string            `json:"decision"`
 	Include  []json.RawMessage `json:"include"`
+	// What narrows the list, made at the vendor: sent back as it came,
+	// because leaving it out could let more people in.
+	Exclude []json.RawMessage `json:"exclude"`
+	Require []json.RawMessage `json:"require"`
+}
+
+// with is the policy as it is sent back, with another list of people.
+func (p policy) with(include []json.RawMessage) map[string]any {
+	body := map[string]any{"name": p.Name, "decision": p.Decision, "include": include}
+	if len(p.Exclude) > 0 {
+		body["exclude"] = p.Exclude
+	}
+	if len(p.Require) > 0 {
+		body["require"] = p.Require
+	}
+	return body
+}
+
+// lets tells whether the policy names this one person.
+func (p policy) lets(guest string) bool {
+	return slices.ContainsFunc(p.Include, func(raw json.RawMessage) bool { return isGuest(raw, guest) })
+}
+
+func isGuest(raw json.RawMessage, guest string) bool {
+	var r rule
+	return json.Unmarshal(raw, &r) == nil && r.Email != nil && strings.EqualFold(r.Email.Email, guest)
 }
 
 // EnsureGuest puts one guest on the list of a door, beside whoever is
@@ -297,16 +323,15 @@ func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error 
 		return &family.Error{Kind: family.Refused, Detail: "the policy " + name + " at the vendor does not allow guests in; the console does not change it"}
 	default:
 		id = found.ID
-		on := false
-		for _, raw := range found.Include {
-			var r rule
-			if json.Unmarshal(raw, &r) == nil && r.Email != nil && strings.EqualFold(r.Email.Email, guest) {
-				on = true
-			}
+		include := found.Include
+		if !app.has(id) {
+			// Left behind by a removal that stopped in the middle: whoever
+			// is on it was taken off, and must not come back with this one.
+			include = nil
 		}
-		if !on {
+		if len(include) == 0 || !found.lets(guest) {
 			if err := c.call(ctx, c.cfg.Token, http.MethodPut, "/accounts/"+account+"/access/policies/"+url.PathEscape(id),
-				map[string]any{"name": name, "decision": "allow", "include": append(slices.Clone(found.Include), entry)}, nil); err != nil {
+				found.with(append(slices.Clone(include), entry)), nil); err != nil {
 				return err
 			}
 		}
@@ -314,17 +339,32 @@ func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error 
 	if id == "" {
 		return &family.Error{Kind: family.Unavailable, Detail: "the vendor did not name the policy of the guest list"}
 	}
+	if app.has(id) {
+		return nil
+	}
+	ids := []string{}
 	for _, p := range app.Policies {
-		if p.ID == id {
-			return nil
+		ids = append(ids, p.ID)
+	}
+	return c.stand(ctx, account, app, append(ids, id))
+}
+
+func (a application) has(policy string) bool {
+	for _, p := range a.Policies {
+		if p.ID == policy {
+			return true
 		}
 	}
-	// The whole application is sent back, with the policy added.
+	return false
+}
+
+// stand says which policies let people in at an application. The whole
+// application is sent back.
+func (c *Cloudflare) stand(ctx context.Context, account string, app *application, policies []string) error {
 	of := []map[string]any{}
-	for i, p := range app.Policies {
-		of = append(of, map[string]any{"id": p.ID, "precedence": i + 1})
+	for i, id := range policies {
+		of = append(of, map[string]any{"id": id, "precedence": i + 1})
 	}
-	of = append(of, map[string]any{"id": id, "precedence": len(of) + 1})
 	destinations := []map[string]string{}
 	for _, d := range app.Destinations {
 		destinations = append(destinations, map[string]string{"type": d.Type, "uri": d.URI})

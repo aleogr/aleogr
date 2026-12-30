@@ -45,6 +45,7 @@ type Vendor struct {
 	Scripts  map[string]*Script
 	Domains  map[string]string // address → the Worker that holds it
 	Users    []map[string]any  // who signed in, with their seats
+	Out      []string          // who was signed out
 	Calls    []string          // every call that was not a reading
 	// Refuse answers 403 to the calls whose path has this in it.
 	Refuse string
@@ -96,6 +97,26 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 	rest, ok := strings.CutPrefix(path, "/accounts/"+Account)
 	if !ok || token != Token {
 		refuse(w, http.StatusForbidden, "Authentication error")
+		return
+	}
+	if rest == "/access/seats" && r.Method == http.MethodPatch {
+		var seats []struct {
+			UID     string `json:"seat_uid"`
+			Access  *bool  `json:"access_seat"`
+			Gateway *bool  `json:"gateway_seat"`
+		}
+		if json.NewDecoder(r.Body).Decode(&seats) != nil {
+			refuse(w, http.StatusBadRequest, "not a list of seats")
+			return
+		}
+		for _, s := range seats {
+			for _, u := range v.Users {
+				if u["seat_uid"] == s.UID && s.Access != nil && s.Gateway != nil {
+					u["access_seat"], u["gateway_seat"] = *s.Access, *s.Gateway
+				}
+			}
+		}
+		answer(w, []any{})
 		return
 	}
 	var body map[string]any
@@ -157,6 +178,35 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, v.Users)
+	case rest == "/access/organizations/revoke_user" && r.Method == http.MethodPost:
+		email, _ := body["email"].(string)
+		for _, u := range v.Users {
+			if u["email"] == email {
+				v.Out = append(v.Out, email)
+				answer(w, true)
+				return
+			}
+		}
+		refuse(w, http.StatusNotFound, "no such user")
+	case strings.HasPrefix(rest, "/access/policies/") && r.Method == http.MethodDelete:
+		id := strings.TrimPrefix(rest, "/access/policies/")
+		for _, a := range v.Apps {
+			on, _ := a["policies"].([]any)
+			for _, p := range on {
+				if p.(map[string]any)["id"] == id {
+					refuse(w, http.StatusConflict, "the policy is in use")
+					return
+				}
+			}
+		}
+		for i, p := range v.Policies {
+			if p["id"] == id {
+				v.Policies = append(v.Policies[:i:i], v.Policies[i+1:]...)
+				answer(w, map[string]any{"id": id})
+				return
+			}
+		}
+		refuse(w, http.StatusNotFound, "no such policy")
 	case rest == "/access/policies" && r.Method == http.MethodPost:
 		body["id"] = v.id()
 		v.Policies = append(v.Policies, body)
@@ -164,6 +214,10 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(rest, "/access/policies/") && r.Method == http.MethodPut:
 		for i, p := range v.Policies {
 			if p["id"] == strings.TrimPrefix(rest, "/access/policies/") {
+				if include, _ := body["include"].([]any); len(include) == 0 {
+					refuse(w, http.StatusBadRequest, "a policy with nobody")
+					return
+				}
 				body["id"] = p["id"]
 				v.Policies[i] = body
 				answer(w, body)

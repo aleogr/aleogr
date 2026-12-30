@@ -1361,10 +1361,14 @@ Read on the vendor's pages on 30 December 2026, by a helper.
 | Giving a seat back | `PATCH /accounts/{account}/access/seats` with `seat_uid` and both seats `false`; accepted with "Access: Users Write". It "does not prevent users from accessing resources": the list does. One who signs in again takes a seat again | [Seats](https://developers.cloudflare.com/api/resources/zero_trust/subresources/seats/methods/edit/), [Seat management](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/seat-management/) |
 | Someone outside the list asks for a code | "blocked users will not receive an email. The login page will always say A code has been emailed to you" | [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) |
 | How long a code lasts | 10 minutes, used once; a new one cancels the one before | same |
+| Erasing a policy | `DELETE /accounts/{account}/access/policies/{policy}`, accepted with "Access: Apps and Policies Write". What happens while an application uses it is not stated, so the console takes it off the application first | [Delete](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/delete/) |
+| Changing a policy | `PUT` of the same address; whether a field left out is cleared is not stated, so what narrows a list (`exclude`, `require`) is sent back as it came | [Update](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/update/) |
 
 Not confirmed on the pages read, and settled by the first free removal: that
-the two permissions are enough; how fast the guest is out. Whether a policy
-may have an empty list is not stated, so the console does not keep one.
+the two permissions are enough; how fast the guest is out; what signing out
+someone who never came in answers; that editing a token keeps its value.
+Whether a policy may have an empty list is not stated, so the console does
+not keep one.
 
 ## Not confirmed, and where each is settled
 

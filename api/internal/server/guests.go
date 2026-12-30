@@ -24,25 +24,30 @@ func (c *connections) guestsAble(w http.ResponseWriter) bool {
 	return false
 }
 
-func (c *connections) guestsAnswer(w http.ResponseWriter, r *http.Request, name string) {
+func (c *connections) guestsAnswer(w http.ResponseWriter, r *http.Request, name string, left []string) {
 	guests, err := c.Door.GuestsOf(r.Context(), name)
 	if err != nil {
 		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, guests)
+	writeJSON(w, http.StatusOK, struct {
+		doorcf.Guests
+		// Left is what could not be done for the guest just taken off.
+		Left []string `json:"left,omitempty"`
+	}{guests, left})
 }
 
 func (c *connections) guests(w http.ResponseWriter, r *http.Request) {
 	if c.guestsAble(w) {
-		c.guestsAnswer(w, r, door.Name(r.URL.Query().Get("project"), r.URL.Query().Get("environment")))
+		c.guestsAnswer(w, r, door.Name(r.URL.Query().Get("project"), r.URL.Query().Get("environment")), nil)
 	}
 }
 
-func (c *connections) guestAdd(w http.ResponseWriter, r *http.Request) {
+// guestAsked reads whom a call is about, and answers when it cannot.
+func (c *connections) guestAsked(w http.ResponseWriter, r *http.Request) (name, email string, ok bool) {
 	if !c.guestsAble(w) {
-		return
+		return "", "", false
 	}
 	var asked struct {
 		Project     string `json:"project"`
@@ -51,12 +56,34 @@ func (c *connections) guestAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&asked) != nil || !doorcf.Mail(asked.Email) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "not the e-mail address of a guest"})
+		return "", "", false
+	}
+	return door.Name(asked.Project, asked.Environment), asked.Email, true
+}
+
+func (c *connections) guestAdd(w http.ResponseWriter, r *http.Request) {
+	name, email, ok := c.guestAsked(w, r)
+	if !ok {
 		return
 	}
-	name := door.Name(asked.Project, asked.Environment)
-	if err := c.Door.EnsureGuest(r.Context(), name, asked.Email); err != nil {
+	if err := c.Door.EnsureGuest(r.Context(), name, email); err != nil {
 		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
 		return
 	}
-	c.guestsAnswer(w, r, name)
+	c.guestsAnswer(w, r, name, nil)
+}
+
+// guestRemove takes a guest off the list. The screen asked for
+// confirmation; asked twice, it does only what is missing.
+func (c *connections) guestRemove(w http.ResponseWriter, r *http.Request) {
+	name, email, ok := c.guestAsked(w, r)
+	if !ok {
+		return
+	}
+	left, err := c.Door.RemoveGuest(r.Context(), name, email)
+	if err != nil {
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		return
+	}
+	c.guestsAnswer(w, r, name, left)
 }

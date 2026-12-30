@@ -428,9 +428,14 @@ list, [decisions 56 and 65](decisions.md)) with a second token, kept apart
 from the first so that reading never carries the power to write.
 
 1. At Cloudflare, "API tokens", "Create token", "Start from scratch", a
-   policy of the account. Tick three permissions and nothing else: "Workers
-   Scripts: Edit", "Access: Apps and Policies: Edit" and "Access:
-   Organizations, Identity Providers, and Groups: Read". No end date.
+   policy of the account. Tick five permissions and nothing else: "Workers
+   Scripts: Edit", "Access: Apps and Policies: Edit", "Access:
+   Organizations, Identity Providers, and Groups: Read", and, to take a
+   guest off a list (roadmap step 2.9), "Access: Users: Edit" (the last
+   sign-ins and the seats) and "Access: Organizations, Identity Providers,
+   and Groups: Revoke" (signing one guest out). No end date. A token that
+   exists can be edited to take more permissions; that its value stays the
+   same is not stated on the pages read, and is settled at the first edit.
 
 2. Store it as a second secret, under a name of the operator's choice (`S`
    below), typed into a prompt that does not show it, and let the service's

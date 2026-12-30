@@ -260,9 +260,9 @@ check it on before.
 | Piece | What it brings | Expected cost | Status |
 |---|---|---|---|
 | G1. On paper | What the vendor allows, with the sources, and the change it asks of the layout: the last sign-in of a guest in place of the date they were added | None | Done |
-| G2. See and add | The part "Guests" on the screen of a closed environment: each guest, the seats in use, "Add guest" | None, up to 50 guests in all | Doing: built and tested with a vendor made of nothing. Adding is one step in place and no task, so the e-mail never passes by the notebook. Rules made at the vendor that are not one e-mail are counted and said. Without the permission of G3, the list shows and the last sign-ins and seats are said as not read. Seen live in G4 |
-| G3. Remove | "Remove", with a confirmation: off the list, signed out, and the seat given back when no other list has them. The operator adds two permissions to the second token | None | To do |
-| G4. The live check | The operator goes on the list of the `uat` of the test project and opens its page; someone outside the list tries and does not | None | To do |
+| G2. See and add | The part "Guests" on the screen of a closed environment: each guest, the seats in use, "Add guest" | None, up to 50 guests in all | Done. Adding is one step in place and no task, so the e-mail never passes by the notebook. Rules made at the vendor that are not one e-mail are counted and said. Without the permission of G3, the list shows and the last sign-ins and seats are said as not read. On 30 December 2026 the operator went on the list of the `uat` of the test project by the screen |
+| G3. Remove | "Remove", with a confirmation: off the list, signed out, and the seat given back when no other list has them. The operator adds two permissions to the second token | None | Doing: built and tested with a vendor made of nothing. What could not be done after the list is said by name, and asked again only that is done. An emptied list left at the vendor never brings back who was on it |
+| G4. The live check | The operator goes on the list of the `uat` of the test project and opens its page; someone outside the list tries and does not | None | Doing. On 30 December 2026 the operator opened the page of the `uat`, in the version promoted in step 2.10 and with the name of its own database; with an e-mail outside the list, no code arrived. Left: taking a guest off |
 
 ### 2.E Acceptance
 
