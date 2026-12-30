@@ -21,7 +21,7 @@ import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Reso
 import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
-import { tenantAddressPath, tenantPath } from "./TenantAddress";
+import { MakeAddress, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
 import { databaseOf, saidOf } from "./said";
@@ -449,26 +449,16 @@ export function Environment({
   // In the shared model a tenant has nothing of its own but its address,
   // which goes through the door of the environment.
   const tenantDoor = (x: Tenant) => (ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, x.address) : undefined);
-  const tenantShares = (x: Tenant) => {
-    const absent = ours && doors.state === "read" && !tenantDoor(x);
-    return (
-      <>
-        <span className="tenant-wide">{t("environment.tenant.shares")}</span>
-        {absent && (
-          <>
-            <span className="environment-small">{t("environment.tenant.noAddress")}</span>
-            {/* It comes after the address of the environment, which
-                "Initialize again" makes together with the ones of the tenants. */}
-            {door?.closed && closedInFile && (
-              <a className="automation-button tenant-make" href={tenantAddressPath(project, environment, x.name)}>
-                {t("tenant.address.make")}
-              </a>
-            )}
-          </>
-        )}
-      </>
-    );
-  };
+  const noAddress = (x: Tenant) => x.inFile && !!inCloud && !!ours && doors.state === "read" && !tenantDoor(x);
+  // It comes after the address of the environment, which "Initialize again"
+  // makes together with the ones of the tenants.
+  const canMake = (x: Tenant) => noAddress(x) && !!door?.closed && closedInFile;
+  const tenantShares = (x: Tenant) => (
+    <>
+      <span className="tenant-wide">{t("environment.tenant.shares")}</span>
+      {noAddress(x) && <span className={`environment-small${canMake(x) ? " tenant-wide" : ""}`}>{t("environment.tenant.noAddress")}</span>}
+    </>
+  );
   for (const x of tenants) {
     const at = tenantDoor(x);
     if (at && !at.closed && closedInFile) attention.push({ key: `open ${x.name}`, text: t("environment.attention.open", { address: at.address }) });
@@ -615,6 +605,7 @@ export function Environment({
                         ) : (
                           (x.address ?? t("overview.unknown"))
                         )}
+                        {canMake(x) && <MakeAddress project={project} environment={environment} tenant={x.name} />}
                       </td>
                       <td className="tenant-wide">
                         {x.inFile ? t("environment.model", { services: x.services || t("overview.unknown"), database: x.database || t("overview.unknown") }) : t("overview.unknown")}

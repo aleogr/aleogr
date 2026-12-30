@@ -27,9 +27,22 @@
 }
 
 .tenant-make {
-  margin-top: 8px;
-  padding: 5px 14px;
+  display: table;
+  margin-top: 4px;
+  padding: 4px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--md-primary);
+  text-decoration: none;
   white-space: nowrap;
+}
+
+.tenant-make:hover {
+  text-decoration: underline;
+}
+
+.environment-small.tenant-narrow {
+  display: none;
 }
 
 .environment .tenant-full {
@@ -45,8 +58,13 @@
   }
 
   .environment-scroll.tenant-list thead,
-  .environment-scroll.tenant-list .tenant-wide {
+  .environment-scroll.tenant-list .tenant-wide,
+  .environment-scroll.tenant-parts .tenant-wide {
     display: none;
+  }
+
+  .environment-scroll .environment-small.tenant-narrow {
+    display: block;
   }
 
   .environment-scroll.tenant-list tbody,

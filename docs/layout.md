@@ -551,7 +551,10 @@ sketch):
   on the right; "Next" shows the "Before it starts" piece. The task proposes
   the tenant in the project file, in a pull request, as "Add environment"
   does. Once merged, the tenant shows in the table with its address not made
-  yet and the button that makes it, "Make the address". It leads to a page of
+  yet and, right under the address, "Make the address", in the form of the
+  "Remove" of a guest (chosen by the operator on 30 December 2026 among three
+  sketches; it was a filled button in the column of the status). It has the
+  same form on the screen of the tenant. It leads to a page of
   its own, as "Initialize" does, with the "Before it starts" piece. The button
   shows once the environment has its own address, which comes first;
   "Initialize again" makes both. With 9 tenants in a closed environment the dashed line

@@ -22,7 +22,7 @@ import { Sign, useRead, versionsOf, type Resource, type Stopped } from "./readin
 import { resourcePath } from "./Resource";
 import { databaseOf, saidOf } from "./said";
 import { StatusOf } from "./StatusOf";
-import { tenantAddressPath } from "./TenantAddress";
+import { MakeAddress } from "./TenantAddress";
 import "./signs.css";
 import "./environment.css";
 import "./automation.css";
@@ -106,6 +106,8 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
   const ofEnvironment = read ? doorOf(read, project, environment, says?.base ?? "") : undefined;
   const closedInFile = word(said?.access) === "closed";
   const open = !!door && !door.closed && closedInFile;
+
+  const canMake = !!read && !door && !!inCloud && !!ofEnvironment?.closed && closedInFile;
 
   const model = (value: unknown) =>
     word(value) === "shared" ? t("tenant.model.shared") : word(value) === "none" ? t("overview.database.none") : word(value) || t("overview.unknown");
@@ -247,7 +249,10 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
             <>
               {address && (
                 <tr>
-                  <th scope="row">{link}</th>
+                  <th scope="row">
+                    {link}
+                    {canMake && <MakeAddress project={project} environment={environment} tenant={tenant} />}
+                  </th>
                   <td>{t("overview.column.address")}</td>
                   <td>{t("environment.whole")}</td>
                   <td>
@@ -256,18 +261,13 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
                     ) : (
                       <>
                         <StatusOf resource={{ status: !door ? "absent" : open ? "needs attention" : "fine" }} />
-                        <span className="environment-small">
+                        <span className={`environment-small${canMake ? " tenant-wide" : ""}`}>
                           {door
                             ? t(door.closed ? "environment.address.closed" : "environment.address.open")
                             : ofEnvironment?.closed && closedInFile
                               ? t("environment.tenant.noAddress")
                               : t("tenant.address.absent", { environment })}
                         </span>
-                        {!door && ofEnvironment?.closed && closedInFile && inCloud && (
-                          <a className="automation-button tenant-make" href={tenantAddressPath(project, environment, tenant)}>
-                            {t("tenant.address.make")}
-                          </a>
-                        )}
                       </>
                     )}
                   </td>

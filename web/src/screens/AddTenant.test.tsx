@@ -160,6 +160,6 @@ test("a tenant whose address is not made says so", async () => {
   const door = (address: string) => ({ address, name: "aleogr-uat-loja", project: "loja", environment: "uat", closed: true });
   open(project(["acme", "beta"]), { doors: [door("loja-uat.aleogr.dev"), door("acme-loja-uat.aleogr.dev")] });
   const row = async (name: string) => within((await screen.findByRole("rowheader", { name })).closest("tr")!);
-  await waitFor(async () => expect((await row("beta")).queryByText(en["environment.tenant.noAddress"])).toBeTruthy());
+  await waitFor(async () => expect((await row("beta")).queryAllByText(en["environment.tenant.noAddress"]).length).toBeGreaterThan(0));
   expect((await row("acme")).queryByText(en["environment.tenant.noAddress"])).toBeNull();
 });
