@@ -23,7 +23,7 @@ before work on them starts.
 | 0 | Design | Done |
 | 1 | Delivery 1, **See**: login and read-only dashboard | Done |
 | 2 | Delivery 2, **Create**: wizard and "initialize environment" | Done on 30 December 2026: accepted by the operator, with the three corrections the acceptance asked for |
-| 3 | Delivery 3, **Change and remove** | To do |
+| 3 | Delivery 3, **Change and remove** | Doing |
 | — | Reserved: built when a real project needs it | Reserved |
 
 ## Phase 0: design
@@ -307,16 +307,73 @@ one closed environment:
 
 ## Phase 3: delivery 3, Change and remove
 
-Detailed when delivery 2 is accepted.
+The console removes and changes what it made, and launches a first real
+project on its own domain.
 
-| # | Step | Status |
+Steps 3.7 to 3.13 were added with the plan (step 3.1); a number says when a
+step entered the roadmap, the tables say the order.
+
+### The plan and its cost
+
+The order was agreed with the operator on 30 December 2026: remove first,
+because the test projects are there to be removed and each cleaning is still
+done by hand; change next; launch last. The amounts are expectations; step 3.7
+checks each one against the vendor's documentation, and nothing that costs
+money is created before the operator sees the checked amount and says yes.
+
+| Block | Steps | Expected cost |
 |---|---|---|
-| 3.1 | Plan of delivery 3. It brings the proposal of the rule that skips the `default` networks (step 2.15) | To do |
-| 3.2 | Change a project: components, environments, properties, by pull request to the project file | To do |
-| 3.3 | Launch a project: environment on its own domain, costs shown before | To do |
-| 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | To do |
-| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal | To do |
-| 3.6 | The shared platform no longer tied to one cloud: one per cloud on its screen (decision 26), the place, the role that is missing and the way to give it said by the representative, and its tasks written against the cloud contract instead of calling Google's representative. Before the first second cloud (reserved, decision 10) | To do |
+| A. Preparation | 3.1, 3.7, 3.8, 3.9 | None |
+| B. Remove | 3.10, 3.5 | None. Checking the removal of a database takes the shared instance on for some minutes, about one US cent, shown before |
+| C. Change | 3.2, 3.4 | None to build. The automatic start costs the hours the instance stays on; the amount is shown before it is enabled, and it is born disabled |
+| D. Launch | 3.11, 3.3 | None: a static site with no database, on a domain the operator already owns, is expected to fit the free amounts |
+| E. Acceptance | 3.12, 3.13 | None |
+
+**The first real project** is a personal page of the operator: one line of
+plain text, a static site with no database, on a domain the operator already
+owns, whose DNS is at the vendor the console already speaks with. That domain
+receives the operator's e-mail: its records were made outside the console and
+are never touched.
+
+Left out of what is proved live, until a project asks for it: a database of
+the environment's own and tenants on a project's own domain.
+
+### 3.A Preparation
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 3.1 | Plan of delivery 3, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Doing |
+| 3.7 | Check the facts delivery 3 depends on: how each vendor removes each thing the console makes, what stays behind, for how long, and whether it can be brought back; how an open address reaches a closed service with no guest; a second domain at the DNS vendor and the access it asks for; the cost of an open address that robots visit; the schedule that starts the instance; the rule that skips the `default` networks | Each fact has its source written in `docs/facts.md`, or a free test result | To do |
+| 3.8 | The part of the family contracts that removes and changes, and the open door, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
+| 3.9 | Layout of the delivery 3 screens: removing with its confirmation, changing, launching, and the automatic start | The layout is recorded in `docs/layout.md` | To do |
+
+### 3.B Remove
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 3.10 | What the checks of delivery 2 left to correct: the task of the shared platform waits for a permission that is still arriving, as "Initialize" does; the time a task shows does not count the time it was stopped; what asks for no action leaves "Needs attention"; the rule that skips the `default` networks (step 2.15), set by the operator by hand if they agree | Each one was seen in the hosted console, or is covered by a test and said so | To do |
+| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | To do |
+
+### 3.C Change
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 3.2 | Change a project: components, environments, properties, by pull request to the project file | A component is added and a property is changed from the screen, and the environment runs as the file says | To do |
+| 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | The schedule is enabled with its cost shown before, the instance starts by itself once, and the schedule is disabled again | To do |
+
+### 3.D Launch
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 3.11 | The first real project, created by the operator with the wizard and seen at a closed address | The page answers at its closed address | To do |
+| 3.3 | Launch a project: an open environment on its own domain, costs shown before | Anyone opens the page at the project's own domain, with a valid certificate; the records of that domain made outside the console are the same as before | To do |
+
+### 3.E Acceptance
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 3.12 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided about each item; nothing unknown is left | To do |
+| 3.13 | Acceptance by the operator | The operator changed, launched and removed a project at `aleogr.dev/console` and said it is right | To do |
 
 ## Reserved
 
@@ -331,6 +388,8 @@ Each has its place in the design and is built when a real project needs it.
 | One shared instance per region | 26 |
 | Native projects: the app component, distribution and device fleet families | 54 |
 | Other vendors in each family (AWS, Azure, GitLab…) | 10 |
+| The shared platform no longer tied to one cloud (step 3.6 until the plan of delivery 3): one per cloud on its screen, the place, the role that is missing and the way to give it said by the representative, and its tasks written against the cloud contract instead of calling Google's representative. Before the first second cloud | 10, 26 |
+| A project's own domain with tenants; a database of the environment's own, seen live | 18, 29 |
 | The operator's own login provider in place of the provisional one | 5 |
 
 ## Apart from the roadmap
