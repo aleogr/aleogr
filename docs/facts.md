@@ -1330,12 +1330,21 @@ Read on 29 December 2026, before the step was designed.
 | Who may read one registry | `:getIamPolicy` by `GET` and `:setIamPolicy` by `POST`, on the repository | [setIamPolicy](https://docs.cloud.google.com/artifact-registry/docs/reference/rest/v1/projects.locations.repositories/setIamPolicy) |
 | The agent and jobs | "When you create a new job, the Cloud Run service agent needs to be able to access the container, which is the case by default." An image of another box is not named | [Create jobs](https://docs.cloud.google.com/run/docs/create-jobs) |
 
-Not confirmed on the pages read, and settled by the first promotion: that a
-job takes an image of another box; how long the vendor takes to know a
-permission just given, and the words it refuses with until then (the console
-tries again for about two minutes). An image named with a tag and a digest
-together is not mentioned, so the console does not use one: the version is
-kept in a label ([naming.md](naming.md)).
+Seen live on the test project on 30 December 2026, at the first promotion (two
+services and a job, 7 steps, 31 seconds, no cost):
+
+| What | Seen |
+|---|---|
+| A service takes an image of another box, by its digest, with the reader role on that one registry | Yes, twice |
+| A job takes one the same way | Yes: the job was changed and the vendor calls it ready. It was not run |
+| How long the vendor takes to know a permission just given | The first change of version, right after it, ended in 9 seconds |
+| The version alone changes | The variables of the database were still there |
+
+Not seen: the words the vendor refuses with while a permission is not known yet
+(the console tries again for about two minutes); a job running with an image of
+another box. An image named with a tag and a digest together is not mentioned on
+the pages read, so the console does not use one: the version is kept in a label
+([naming.md](naming.md)).
 
 ## Not confirmed, and where each is settled
 
@@ -1354,7 +1363,7 @@ kept in a label ([naming.md](naming.md)).
 | Which permission each call of the proposal asks of an app | Settled in step 2.8: the permissions the two apps already have are enough. Which call asks for which is still not written on the pages read |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
-| Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | The first free promotion of step 2.10 |
+| Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | Settled in step 2.10: yes to both. The job was changed, not run |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
 | One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
