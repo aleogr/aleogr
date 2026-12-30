@@ -270,7 +270,7 @@ Step 2.11 is built in five pieces, approved by the operator on 30 December
 | Piece | What it brings | Expected cost | Status |
 |---|---|---|---|
 | T1. On paper | What the vendors allow, with the sources; how many tenants an environment takes (decision 69); how the lists of the environment and of a tenant stand together | None | Done |
-| T2. "Add tenant" | The form on the Environment screen, and the task that proposes the tenant in the project file, for the operator to merge | None | To do |
+| T2. "Add tenant" | The form on the Environment screen, and the task that proposes the tenant in the project file, for the operator to merge | None | Doing: built, not used live yet |
 | T3. The address | The task that makes the closed address of a tenant the file has and the cloud does not; "Initialize" takes care of the tenants too | None | To do |
 | T4. The Tenant screen | Its address, the status of each resource for it, and "Guests of this tenant" | None | To do |
 | T5. The live check | A tenant in the `uat` of the test project: its guest opens its address, and opens neither the address of the environment nor the one of another tenant | None, with the shared instance stopped | To do |

@@ -76,7 +76,9 @@ export function useStart({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
   const returned = useRef(backFrom(search));
-  const before = useRef(returned.current ? kept(storage) : null);
+  // Two parts of one screen may each start a task: the return of another
+  // vendor's access is not about this one.
+  const before = useRef(returned.current?.vendor === vendor ? kept(storage) : null);
 
   const start = (body: string) => {
     setBusy(true);
@@ -116,7 +118,7 @@ export function useStart({
     const body = before.current;
     keep(storage, null);
     if (!body) return;
-    if (returned.current.vendor === vendor && returned.current.how === "raised") start(body);
+    if (returned.current.how === "raised") start(body);
     else setFailed({ key: returned.current.how === "cancelled" ? "starting.failed.cancelled" : "starting.failed.raise" });
     // Once, on arriving.
   }, []);

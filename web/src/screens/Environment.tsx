@@ -18,6 +18,7 @@ import {
   type ProjectsAnswer,
 } from "./Overview";
 import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
+import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
 import { Promote, promotable, promotionOf } from "./Promote";
@@ -462,6 +463,18 @@ export function Environment({
     }
   }
 
+  // In the shared model a tenant has nothing of its own but its address,
+  // which goes through the door of the environment.
+  const tenantShares = (x: Tenant) => {
+    const absent = ours && doors.state === "read" && !doorOf(doors.answer.doors ?? [], project, environment, x.address);
+    return (
+      <>
+        {t("environment.tenant.shares")}
+        {absent && <span className="environment-small">{t("environment.tenant.noAddress")}</span>}
+      </>
+    );
+  };
+
   return (
     <main className="environment">
       {promotion && inCloud && found ? (
@@ -605,7 +618,7 @@ export function Environment({
                           : cloud.state !== "read"
                             ? t("overview.status.unread")
                             : inCloud
-                              ? t("environment.tenant.shares")
+                              ? tenantShares(x)
                               : t("overview.status.absent")}
                       </td>
                     </tr>
@@ -613,6 +626,20 @@ export function Environment({
                 </tbody>
               </table>
             </div>
+          )}
+          {said && found?.file.valid && project !== PLATFORM && (
+            <AddTenant
+              project={project}
+              environment={environment}
+              repository={{ owner: found.repository.owner, name: found.repository.name }}
+              closed={closedInFile}
+              tenants={tenants.filter((x) => x.inFile).map((x) => x.name)}
+              components={list(content.components).map((c) => word(record(c).name))}
+              address={(name) => says?.tenant(name) ?? null}
+              connections={connections}
+              search={search}
+              leave={leave}
+            />
           )}
           {dedicated
             .filter((d) => (d.resources ?? []).length > 0)

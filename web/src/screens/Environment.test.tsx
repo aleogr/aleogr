@@ -227,7 +227,7 @@ test("tenants are apart: one row each, and what is dedicated to one has its own 
   expect(cells(rows[2])).toEqual([
     "bazar-loja-uat.aleogr.dev",
     text("environment.model", { services: "shared", database: "shared" }),
-    en["environment.tenant.shares"],
+    en["environment.tenant.shares"] + en["environment.tenant.noAddress"],
   ]);
   expect(tenants.getByRole("heading", { name: text("environment.tenant.only", { name: "acme" }) })).toBeTruthy();
   expect(tenants.getByRole("link", { name: "loja-acme-api" })).toBeTruthy();
