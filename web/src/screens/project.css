@@ -159,3 +159,10 @@
     max-width: 150px;
   }
 }
+
+/* The dashed block that adds an environment, under the table. */
+.project-add {
+  margin-top: 12px;
+  height: auto;
+  justify-content: flex-start;
+}

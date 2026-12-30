@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { AddEnvironmentBlock, templatesLeft } from "./AddEnvironment";
 import { AutomationPart } from "./Automation";
 import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
@@ -345,6 +346,12 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
               </tbody>
             </table>
           </div>
+        )}
+        {block.repository && block.file?.valid && (
+          <AddEnvironmentBlock
+            project={block.name}
+            left={templatesLeft(block.rows.map((r) => ({ name: r.name, latest: word(record(r.said?.versions).source) === "latest" })))}
+          />
         )}
       </section>
 

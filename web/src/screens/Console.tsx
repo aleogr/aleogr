@@ -4,6 +4,7 @@ import { CONNECTIONS_PATH, Connections, useConnections, type Session } from "./C
 import { COSTS_PATH, Costs } from "./Costs";
 import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
+import { AddEnvironment, addEnvironmentAsked } from "./AddEnvironment";
 import { ProposeAutomation, automationAsked } from "./Automation";
 import { Initialize, initializeAsked } from "./Initialize";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
@@ -112,6 +113,7 @@ function Inside({
   const initialize = initializeAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
+  const adding = addEnvironmentAsked(path);
   const resource = resourceAsked(path, search);
   const dnsRecord = recordAsked(path, search);
   const task = taskAsked(path);
@@ -189,6 +191,9 @@ function Inside({
   } else if (proposal !== null) {
     steps = [overview, { text: proposal, path: projectPath(proposal) }, { text: t("automation.title") }];
     screen = <ProposeAutomation project={proposal} connections={reading.list} search={search} turn={turn} />;
+  } else if (adding !== null) {
+    steps = [overview, { text: adding.project, path: projectPath(adding.project) }, { text: t("project.add") }];
+    screen = <AddEnvironment project={adding.project} template={adding.template} connections={reading.list} search={search} turn={turn} />;
   } else if (project !== null) {
     steps = [overview, { text: project }];
     screen = <Project project={project} turn={turn} />;

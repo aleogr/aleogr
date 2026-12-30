@@ -253,3 +253,11 @@
 .overview-new {
   margin-bottom: 16px;
 }
+
+/* The dashed card that adds an environment: it takes the free place beside
+   the cards, with no frame of its own. */
+.overview-environments > li.overview-add {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

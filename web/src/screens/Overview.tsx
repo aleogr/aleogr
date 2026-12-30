@@ -456,6 +456,14 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
                   </dl>
                 </li>
               ))}
+              {b.repository && b.file?.valid && ["dev", "uat"].some((name) => !b.rows.some((r) => r.name === name)) && (
+                <li className="overview-add">
+                  <a className="new-dashed" href={`${projectPath(b.name)}#project-add`}>
+                    {"+ "}
+                    {t("project.add")}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         )}
