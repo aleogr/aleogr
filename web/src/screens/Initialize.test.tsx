@@ -166,6 +166,22 @@ test("an environment already in the cloud is completed in the same box", async (
   expect(start().disabled).toBe(false);
 });
 
+test("an environment that receives by promotion says where from, and the page says nothing is made for the automation", async () => {
+  const promoted = { ...file, environments: [file.environments[0], { ...file.environments[1], versions: { source: "promoted", from: "dev", confirm: false } }] };
+  const { calls } = open(
+    { [PROJECTS_API]: () => ({ body: { projects: [{ ...projects.projects[0], file: { found: true, valid: true, content: promoted } }] } }), [CLOUD_API]: () => ({ body: { projects: [] } }) },
+    "uat",
+  );
+  expect(await screen.findByText(text("initialize.about.promoted", { from: "dev" }))).toBeTruthy();
+  await screen.findByText("Service loja-api: closed");
+  expect(JSON.parse(calls.find((c) => c.url === "/api/tasks/plan")?.body ?? "{}").input.from).toBe("dev");
+  // The environment that takes the newest version says nothing of it.
+  cleanup();
+  const plain = open();
+  await screen.findByText("Service loja-api: closed");
+  expect("from" in JSON.parse(plain.calls.find((c) => c.url === "/api/tasks/plan")?.body ?? "{}").input).toBe(false);
+});
+
 test("a box with a name the console does not give is not completed", async () => {
   const odd = { projects: [{ name: "loja", environments: [{ name: "uat", box: { id: "some-other-box" } }] }] };
   const { calls } = open({ [CLOUD_API]: () => ({ body: odd }) }, "uat");

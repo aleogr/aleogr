@@ -475,7 +475,11 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
           <p className="environment-note">{t("environment.absent")}</p>
           {said && project !== PLATFORM && (
             <div className="environment-initialize">
-              <p>{t("environment.initialize.about")}</p>
+              <p>
+                {word(record(said.versions).source) === "promoted"
+                  ? t("environment.initialize.about.promoted", { from: word(record(said.versions).from) })
+                  : t("environment.initialize.about")}
+              </p>
               <a className="automation-button" href={initializePath(project, environment)}>
                 {t("environment.initialize")}
               </a>

@@ -81,6 +81,10 @@ export function Initialize({
     .map(record)
     .find((e) => word(e.name) === environment);
   const region = word(said?.region);
+  // An environment that receives by promotion says where from: nothing is
+  // made there for the automation of the project.
+  const versions = record(said?.versions);
+  const from = word(versions.source) === "promoted" ? word(versions.from) || undefined : undefined;
   const ofKind = (kind: string) =>
     list(content.components)
       .map(record)
@@ -142,7 +146,7 @@ export function Initialize({
   const named = door ? guest.trim() : "";
   const wrong = named !== "" && !MAIL.test(named);
   const has = named !== "" && !wrong ? true : undefined;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has };
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has, from };
   const asked = found && said && cloud.state === "read" && boxEnd && !counting ? { kind: "initialize environment", input } : null;
   // Back from the vendor, what was kept starts as it was; it is laid out
   // without the guest.
@@ -170,7 +174,7 @@ export function Initialize({
     <Screen
       title={t("initialize.title", { environment })}
       under={[displayName, t("connections.vendor.gcp"), region].filter(Boolean).join(" · ")}
-      about={inCloud && boxEnd ? t("initialize.again", { box: inCloud.box.id }) : t("initialize.about")}
+      about={inCloud && boxEnd ? t("initialize.again", { box: inCloud.box.id }) : t(from ? "initialize.about.promoted" : "initialize.about", { from: from ?? "" })}
       note={note}
       planned={planned}
       connections={connections}
