@@ -342,8 +342,8 @@ the environment's own and tenants on a project's own domain.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 3.1 | Plan of delivery 3, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Doing |
-| 3.7 | Check the facts delivery 3 depends on: how each vendor removes each thing the console makes, what stays behind, for how long, and whether it can be brought back; how an open address reaches a closed service with no guest; a second domain at the DNS vendor and the access it asks for; the cost of an open address that robots visit; the schedule that starts the instance; the rule that skips the `default` networks | Each fact has its source written in `docs/facts.md`, or a free test result | To do |
+| 3.1 | Plan of delivery 3, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done: approved on 30 December 2026 |
+| 3.7 | Check the facts delivery 3 depends on: how each vendor removes each thing the console makes, what stays behind, for how long, and whether it can be brought back; how an open address reaches a closed service with no guest; a second domain at the DNS vendor and the access it asks for; the cost of an open address that robots visit; the schedule that starts the instance; the rule that skips the `default` networks | Each fact has its source written in `docs/facts.md`, or a free test result | Doing |
 | 3.8 | The part of the family contracts that removes and changes, and the open door, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | To do |
 | 3.9 | Layout of the delivery 3 screens: removing with its confirmation, changing, launching, and the automatic start | The layout is recorded in `docs/layout.md` | To do |
 
