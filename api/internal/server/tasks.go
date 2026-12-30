@@ -173,7 +173,7 @@ func (c *connections) taskList(w http.ResponseWriter, r *http.Request) {
 		case task.Stopped:
 			answer.NeedYou++
 		}
-		answer.Tasks = append(answer.Tasks, t.Shown())
+		answer.Tasks = append(answer.Tasks, c.shown(t))
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
@@ -184,7 +184,22 @@ func (c *connections) taskGet(w http.ResponseWriter, r *http.Request) {
 		notebookFailed(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, t.Shown())
+	writeJSON(w, http.StatusOK, c.shown(t))
+}
+
+// shown is a task as the screen receives it, with whether it asks for its
+// guest again: a task that stops forgets who it was.
+func (c *connections) shown(t task.Task) task.Task {
+	out := t.Shown()
+	if t.State != task.Stopped {
+		return out
+	}
+	if kind, ok := c.tasks.Kind(t.Kind); ok {
+		if plan, err := kind.Plan(t.Input); err == nil && t.At < len(plan.Steps) {
+			out.AsksGuest = slices.ContainsFunc(plan.Steps[t.At:], func(s task.StepDef) bool { return s.Guest })
+		}
+	}
+	return out
 }
 
 func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +310,14 @@ func (c *connections) taskPlan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
+	// The guest, named again; nothing at all when there is none to name.
+	var asked struct {
+		Guest string `json:"guest"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&asked); err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "the request is not what a task is continued with"})
+		return
+	}
 	t, err := c.tasks.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		notebookFailed(w, err)
@@ -309,6 +332,11 @@ func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "not valid", "detail": "this kind of task is not known to this version of the console"})
 		return
 	}
+	guest := asked.Guest != "" && c.shown(t).AsksGuest
+	if guest && !doorcf.Mail(asked.Guest) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "the first guest is not an e-mail address"})
+		return
+	}
 	needs := slices.Clone(kind.Needs)
 	if plan, err := kind.Plan(t.Input); err == nil {
 		needs = append(needs, plan.Also...)
@@ -316,6 +344,9 @@ func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
 	access, giveBack, ok := c.take(w, r, needs)
 	if !ok {
 		return
+	}
+	if guest {
+		access[task.TheGuest.Key()] = family.Access{Token: asked.Guest}
 	}
 	t, err = c.tasks.Continue(r.Context(), t.ID, access, giveBack...)
 	if err != nil {

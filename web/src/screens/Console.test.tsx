@@ -219,6 +219,21 @@ test("the top bar says when it was read and reads again on request", async () =>
   await waitFor(() => expect(calls.filter((c) => c.url === CONNECTIONS_API).length).toBe(before + 1));
 });
 
+test("reading again says so while it reads, even when nothing on the screen changes", async () => {
+  service(signedIn);
+  open("/console");
+  await screen.findByText(/^Read at /);
+  expect(screen.queryByText(en["frame.reading"])).toBeNull();
+  const button = screen.getByRole("button", { name: en["frame.again"] });
+  fireEvent.click(button);
+  // The answer comes at once: the sign stays long enough to be seen.
+  expect(screen.getByRole("status").textContent).toBe(en["frame.reading"]);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(screen.getByRole("status").textContent).toBe(en["frame.reading"]);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""), { timeout: 2000 });
+  expect(screen.getByText(/^Read at /)).toBeTruthy();
+});
+
 test("a connection that is down warns on every screen and points to Connections", async () => {
   const expired: Connection = { family: "cloud", vendor: "gcp", status: "expired", lastError: { what: "ended", when: "2026-01-01T10:00:00Z" } };
   const fine: Connection = { family: "repository", vendor: "github", status: "connected" };

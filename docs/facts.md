@@ -1422,6 +1422,22 @@ project has them and cost nothing in the month), and what the constraint does
 to a box that exists and has Compute Engine switched on later, which is how
 the console works: to be checked before it is proposed.
 
+## A permission takes minutes to arrive (roadmap step 2.17)
+
+| Fact | What the page says | Source |
+|---|---|---|
+| How long | Access changes are "eventually consistent": an edit of an allow policy takes "typically 2 minutes, potentially 7 minutes or longer". No maximum is given | [Access change propagation](https://docs.cloud.google.com/iam/docs/access-change-propagation), read on 30 December 2026 by a helper |
+| In a project just made | Not stated: the page does not speak of a new project, of inherited roles or of who creates it | — |
+
+Seen live on 30 December 2026: in a box made about 30 seconds before, with its
+services already switched on, the image registry answered 403, "Permission
+'artifactregistry.repositories.get' denied on resource (or it may not exist)".
+Four minutes later the same call, by the same account, was accepted, with
+nothing changed in between. The earlier boxes had not shown it. So, in a box
+the task itself made, "Initialize" takes that refusal as "not ready yet" for
+up to ten minutes, and then stops with what the vendor said. In a box that was
+already there, it stops at once.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |

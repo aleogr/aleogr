@@ -22,7 +22,7 @@ before work on them starts.
 |---|---|---|
 | 0 | Design | Done |
 | 1 | Delivery 1, **See**: login and read-only dashboard | Done |
-| 2 | Delivery 2, **Create**: wizard and "initialize environment" | Doing |
+| 2 | Delivery 2, **Create**: wizard and "initialize environment" | Accepted by the operator on 30 December 2026; step 2.17, what the acceptance found, is left |
 | 3 | Delivery 3, **Change and remove** | To do |
 | — | Reserved: built when a real project needs it | Reserved |
 
@@ -147,7 +147,8 @@ costs, which does not depend on the work, so the two go on side by side. The
 acceptance came on 29 December 2026, after the Costs screen agreed with the
 vendor's report (step 1.38).
 
-Steps 2.12 to 2.16 were added with the plan (step 2.2); a number says when a
+Steps 2.12 to 2.16 were added with the plan (step 2.2) and step 2.17 with the
+acceptance; a number says when a
 step entered the roadmap, the tables say the order.
 
 ### The plan and its cost
@@ -163,7 +164,7 @@ operator sees the checked amount and says yes.
 | B. Ground for writing | 2.14, 2.3 | None: the notebook uses free storage (decision 8) |
 | C. Create | 2.6, 2.8, 2.5, 2.7 | The shared platform is the one thing with a monthly cost: the smallest database instance, charged while it is on, and its disk, charged always; checked in step 2.12: about 9 US dollars a month always on (instance and 10 GB of disk); the automatic shutdown saves close to nothing while the instance has a public address, so it has none (decision 62, read at the start of step 2.5): stopped, it is expected to cost only its disk, about 1.70 US dollars a month, which the first bill confirms. A test project's repository, services, jobs and addresses are expected to fit the free amounts |
 | D. Use | 2.10, 2.9, 2.11 | None beyond block C |
-| E. Acceptance | 2.15, 2.16 | None |
+| E. Acceptance | 2.15, 2.16, 2.17 | None |
 
 What is created in the cloud for the checks belongs to a test project
 (`test: true`), and is removed at the end with a stop before
@@ -280,7 +281,8 @@ Step 2.11 is built in five pieces, approved by the operator on 30 December
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | Done on 30 December 2026: each item was decided, three were removed, and the two environments of the project that stays went on running |
-| 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | To do |
+| 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | Done on 30 December 2026, at no cost. It asked for the three corrections of step 2.17 before delivery 3 |
+| 2.17 | What the acceptance found: "Initialize" waits for a permission that is still arriving in a box it has just made; a stopped task that had a guest asks for the guest again and can end; reading again shows that it reads | The task left stopped by the acceptance ends with "Continue"; the operator sees the sign of reading again. The wait is checked by the tests, and seen live at the next box that is made | Doing |
 
 What the operator decided in step 2.15, on 30 December 2026, after the screens
 Overview and "Not managed" were read against the notes of each step:
@@ -292,6 +294,16 @@ Overview and "Not managed" were read against the notes of each step:
 | The four `default` networks: one in the box of each environment, of the shared platform and of the console itself | Kept: nothing the console makes uses them, and every new box is born with one. A rule of the organization that skips them exists; it is proposed in the plan of delivery 3 |
 | The first test project, with two environments, two tenants and one guest | Kept until delivery 3, which needs something real to remove (step 3.5) |
 | The second test project, made in step 2.6: only a repository, with nothing in the cloud | Removed by hand at GitHub, which can bring it back for 90 days |
+
+What the acceptance showed (step 2.16), with a new project of one service and
+one closed environment:
+
+| Part | What was seen |
+|---|---|
+| "New project" | 5 steps in 13 s. The tests, the development container and the first files of the service were written by the wizard itself, for the first time live, and its tests passed at their first run |
+| "Initialize" | The first run stopped at the image registry, 38 s after it started: the vendor refused the account in the box made seconds before. Started again from the environment, with the same box, it ended in 1 min 33 s, 15 steps, with nothing else changed |
+| Publication | The proposal was opened in 12 s; merged by the operator, the first version ran 1 min 50 s later, at the first try |
+| The address | The operator opened it and saw the program. No code was asked: the browser had signed in at another address a while before, and the guest was on the list of this one. From outside, with no session, it leads to the sign-in page |
 
 ## Phase 3: delivery 3, Change and remove
 

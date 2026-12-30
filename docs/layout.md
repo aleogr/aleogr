@@ -108,7 +108,7 @@ In order:
 | Part | What it holds |
 |---|---|
 | 1. Side navigation (left) | The product name, which leads to the Overview, then the places across projects, icon and name side by side: Overview, a divider, Shared platform, Domain, Not managed, Costs, Connections. The current place is highlighted. A button in the top bar collapses it to the icons alone and opens it again; the choice is remembered in the browser. |
-| 2. Top bar | The path of where the operator is (for example Overview › Loja do Bairro › uat › acme); each step is a link back. On the right: the time of the last reading ("Read at 14:32"), a button to read again, a button that switches between the light and the dark theme, and the preferences (language, theme, sign out). |
+| 2. Top bar | The path of where the operator is (for example Overview › Loja do Bairro › uat › acme); each step is a link back. On the right: the time of the last reading ("Read at 14:32"), a button to read again (while it reads, "Reading…" takes the place of the time and the button turns, for long enough to be seen), a button that switches between the light and the dark theme, and the preferences (language, theme, sign out). |
 | 3. Connection warning | Only when a connection is down or expired: a strip under the top bar, on any screen, saying which connection, since when, and linking to Connections. |
 | 4. Screen area | The content of the current screen. |
 
@@ -324,6 +324,12 @@ In order:
 The step where the task stopped opens a box in the warning color: what the
 vendor answered, whether anything of the step was made, and what to do before
 "Continue". Steps that are done are kept and nothing is made twice.
+
+A stopped task that named a first guest has forgotten who it was. When the
+step that uses the guest has not been done, the State part gains the field
+"First guest", as on "Initialize": optional, and left empty the task goes on
+and puts nobody on the list. On Tasks, "Continue" of such a task leads to its
+screen.
 
 Narrow (by the width of the screen area, as on Tasks): what a step made goes
 under its name, and the time it took stays at the right of the name.

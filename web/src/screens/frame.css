@@ -156,6 +156,30 @@
   color: var(--md-on-surface-variant);
   white-space: nowrap;
   padding: 0 4px;
+  position: relative;
+}
+
+/* While it reads again, "Reading…" takes the place of the time, which
+   keeps its room: nothing beside it moves. */
+.frame-read-now .frame-read-label,
+.frame-read-now .frame-read-bare {
+  visibility: hidden;
+}
+
+.frame-reading {
+  position: absolute;
+  right: 4px;
+  top: 0;
+}
+
+.frame-again-now .frame-icon {
+  animation: frame-turn 700ms linear infinite;
+}
+
+@keyframes frame-turn {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .frame-tasks {
@@ -328,6 +352,10 @@
     display: none;
   }
 
+  .frame-reading {
+    right: 0;
+  }
+
   .frame-here,
   .frame-read-bare {
     display: inline;
@@ -356,5 +384,9 @@
 @media (prefers-reduced-motion: reduce) {
   .frame-side {
     transition: none;
+  }
+
+  .frame-again-now .frame-icon {
+    animation: none;
   }
 }

@@ -1037,6 +1037,20 @@ type turnedOff struct{ said family.Error }
 func (e *turnedOff) Error() string { return e.said.Error() }
 func (e *turnedOff) Unwrap() error { return &e.said }
 
+// denied is the vendor saying the account may not do it.
+type denied struct{ said family.Error }
+
+func (e *denied) Error() string { return e.said.Error() }
+func (e *denied) Unwrap() error { return &e.said }
+
+// Denied tells whether the vendor said the account may not do it. In a box
+// made a moment ago it may be only that the permission has not arrived yet
+// at every service of the vendor (docs/facts.md).
+func Denied(err error) bool {
+	var d *denied
+	return errors.As(err, &d)
+}
+
 // get reads one address into v.
 func (g *GCP) get(ctx context.Context, token, address string, v any) (int, error) {
 	return g.call(ctx, token, http.MethodGet, address, nil, v)
@@ -1110,6 +1124,7 @@ func (g *GCP) call(ctx context.Context, token, method, address string, body, v a
 				return res.StatusCode, &turnedOff{family.Error{Kind: kind, Detail: detail}}
 			}
 		}
+		return res.StatusCode, &denied{family.Error{Kind: kind, Detail: detail}}
 	case http.StatusNotFound:
 		kind = family.NotFound
 	case http.StatusBadRequest, http.StatusConflict, http.StatusPreconditionFailed:

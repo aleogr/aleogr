@@ -50,16 +50,18 @@ const borrowed = (c: Connection) => c.vendor !== "cloudflare";
 
 // One reading of the connections, shared by the frame (for its warning and
 // its reading time) and by this screen.
-export type Reading = { list: Connection[] | null; failed: boolean; readAt: Date | null; again(): void };
+export type Reading = { list: Connection[] | null; failed: boolean; readAt: Date | null; busy: boolean; again(): void };
 
 export function useConnections(): Reading {
   const [list, setList] = useState<Connection[] | null>(null);
   const [readAt, setReadAt] = useState<Date | null>(null);
   const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [turn, setTurn] = useState(0);
 
   useEffect(() => {
     let current = true;
+    setBusy(true);
     fetch(CONNECTIONS_API, { credentials: "same-origin" })
       .then((answer) => (answer.ok ? answer.json() : Promise.reject()))
       .then((body: { connections: Connection[] }) => {
@@ -68,13 +70,14 @@ export function useConnections(): Reading {
         setReadAt(new Date());
         setFailed(false);
       })
-      .catch(() => current && setFailed(true));
+      .catch(() => current && setFailed(true))
+      .finally(() => current && setBusy(false));
     return () => {
       current = false;
     };
   }, [turn]);
 
-  return { list, failed, readAt, again: () => setTurn((n) => n + 1) };
+  return { list, failed, readAt, busy, again: () => setTurn((n) => n + 1) };
 }
 
 export function Connections({

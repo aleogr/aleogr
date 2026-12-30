@@ -530,7 +530,8 @@ Representative built first: `cloudflare`.
   the list's own screen, never in a log or a repository, and never in the
   notebook, save sealed, like an access, while the task that puts it on the
   list is running; it is forgotten when that task ends or stops (agreed
-  with the operator on 19 December 2026).
+  with the operator on 19 December 2026). A stopped task asks for it again
+  before "Continue" (step 2.17).
 - **Components by path** (decision 28) are destinations of the same door.
   The door takes the path of the component off before it hands the visit
   on: a visit to `/api/orders` reaches the component as `/orders`, so a

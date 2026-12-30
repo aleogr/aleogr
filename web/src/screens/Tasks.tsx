@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom } from "./Connections";
+import { MAIL } from "./Initialize";
+import { Field } from "./NewProject";
 import { environmentPath, projectPath } from "./Overview";
 import "./resource.css";
 import "./tasks.css";
@@ -37,6 +39,8 @@ export type Task = {
   cost?: string;
   costNote?: string;
   giveBack?: string[];
+  // Stopped, it forgot the guest a step to come would use.
+  asksGuest?: boolean;
 };
 export type TasksAnswer = { tasks?: Task[]; running?: number; needYou?: number; kept?: string; more?: boolean };
 // How many tasks run and how many need the operator: the sign in the top bar.
@@ -120,8 +124,9 @@ function useWritten() {
 // the connection whose access has to go up comes with it.
 type Refusal = "connection" | "write" | "failed" | `write ${string}`;
 
-function continueTask(id: string): Promise<Refusal | null> {
-  return fetch(`${TASKS_API}/${encodeURIComponent(id)}/continue`, { method: "POST", credentials: "same-origin" })
+function continueTask(id: string, guest = ""): Promise<Refusal | null> {
+  const named = guest ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guest }) } : {};
+  return fetch(`${TASKS_API}/${encodeURIComponent(id)}/continue`, { method: "POST", credentials: "same-origin", ...named })
     .then((answer): Promise<Refusal | null> | null => {
       if (answer.ok) return null;
       if (answer.status !== 409) return Promise.resolve("failed");
@@ -170,16 +175,23 @@ function Refused({ why, id }: { why: Refusal; id: string }) {
 }
 
 // The state of a task: the word, and "Continue" under it when it stopped.
-function State({ task, onContinue, busy }: { task: Task; onContinue: () => void; busy: boolean }) {
+// With no onContinue it leads to the screen of the task, where what the
+// task asks for is written.
+function State({ task, onContinue, busy }: { task: Task; onContinue?: () => void; busy: boolean }) {
   const { t } = useI18n();
   return (
     <div className={`tasks-state tasks-state-${task.state}`}>
       <span className="tasks-word">{t(`tasks.state.${task.state}` as TextKey)}</span>
-      {task.state === "stopped" && (
-        <button type="button" className="tasks-button" disabled={busy} onClick={onContinue}>
-          {t("tasks.continue")}
-        </button>
-      )}
+      {task.state === "stopped" &&
+        (onContinue ? (
+          <button type="button" className="tasks-button" disabled={busy} onClick={onContinue}>
+            {t("tasks.continue")}
+          </button>
+        ) : (
+          <a className="tasks-button" href={taskPath(task.id)}>
+            {t("tasks.continue")}
+          </a>
+        ))}
     </div>
   );
 }
@@ -308,7 +320,7 @@ export function Tasks({
               <ul className="tasks-lines">
                 {now.map((task) => (
                   <li key={task.id} className={`tasks-line tasks-line-${task.state}`}>
-                    <State task={task} busy={busy === task.id} onContinue={() => go(task.id)} />
+                    <State task={task} busy={busy === task.id} onContinue={task.asksGuest ? undefined : () => go(task.id)} />
                     <div className="tasks-what">
                       <a href={taskPath(task.id)}>{titleOf(task)}</a>
                       {task.state === "stopped" && task.reason && <span className="tasks-reason">{task.reason}</span>}
@@ -459,10 +471,15 @@ export function TaskScreen({
     // Told when the state changes.
   }, [state]);
 
+  // The guest a stopped task forgot, named again.
+  const [guest, setGuest] = useState("");
+  const asks = task?.state === "stopped" && task.asksGuest === true;
+  const named = asks ? guest.trim() : "";
+  const wrong = named !== "" && !MAIL.test(named);
   const go = () => {
     setBusy(true);
     setRefused(null);
-    continueTask(id).then((why) => {
+    continueTask(id, named).then((why) => {
       setBusy(false);
       setRefused(why);
       again();
@@ -472,7 +489,8 @@ export function TaskScreen({
   useEffect(() => {
     if (resumed.current || state !== "stopped") return;
     resumed.current = true;
-    if (new URLSearchParams(search).get("continue") === "1" && backFrom(search)?.how === "raised") go();
+    // One that asks for its guest waits for who it is.
+    if (new URLSearchParams(search).get("continue") === "1" && backFrom(search)?.how === "raised" && !asks) go();
     // Once, when the task is first read.
   }, [state]);
 
@@ -497,7 +515,7 @@ export function TaskScreen({
     <main className="resource tasks">
       <h1>{title}</h1>
       <section aria-label={t("tasks.state")} className={`tasks-line tasks-line-${task.state} tasks-one`}>
-        <State task={task} busy={busy} onContinue={go} />
+        <State task={task} busy={busy || wrong} onContinue={go} />
         <div className="tasks-what">
           {task.state === "stopped" && task.reason && <span className="tasks-reason">{task.reason}</span>}
           <span className="tasks-when">{t("tasks.started", { when: when(task.started) })}</span>
@@ -516,6 +534,25 @@ export function TaskScreen({
           {refused && <Refused why={refused} id={task.id} />}
         </div>
         <Progress task={task} />
+        {asks && (
+          <div className="tasks-guest">
+            <Field
+              label={t("initialize.guest")}
+              note={
+                <>
+                  {wrong && (
+                    <span className="new-note new-wrong" role="alert">
+                      {t("initialize.guest.wrong")}
+                    </span>
+                  )}
+                  <span className="new-note">{t("tasks.guest.about")}</span>
+                </>
+              }
+            >
+              <input type="text" inputMode="email" autoComplete="off" spellCheck={false} placeholder={t("initialize.guest.example")} value={guest} onChange={(e) => setGuest(e.target.value)} />
+            </Field>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="tasks-steps">
