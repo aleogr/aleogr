@@ -50,7 +50,7 @@ export type CloudAnswer = {
 };
 
 // One environment of a project: what the project file says and whether it
-// is in the cloud. inCloud is null when the cloud was not read.
+// is in the cloud. inCloud is null while the cloud is not read.
 export type Row = {
   name: string;
   inFile: boolean;
@@ -331,7 +331,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
     );
   };
   const status = (r: Row): ReactNode => {
-    if (r.inCloud === null) return t("overview.status.unread");
+    if (r.inCloud === null) return t(cloud.state === "reading" ? "overview.reading" : "overview.status.unread");
     if (!r.inCloud) {
       return (
         <>

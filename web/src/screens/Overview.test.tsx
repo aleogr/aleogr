@@ -261,6 +261,16 @@ test("an expired connection is told apart from one that is missing", async () =>
   expect((await part(en["overview.projects"]).findByRole("alert")).textContent).toContain(text("overview.unread.expired", { vendor: "GitHub" }));
 });
 
+test("while the cloud is being read the environments say so, and not that it was not read", async () => {
+  service(everything);
+  const answers = globalThis.fetch as unknown as (url: string) => Promise<unknown>;
+  vi.stubGlobal("fetch", (url: string) => (url === CLOUD_API ? new Promise(() => {}) : answers(url)));
+  open();
+  const loja = await projectBlock("Loja do Bairro");
+  expect(loja.getAllByText(en["overview.reading"]).length).toBe(3);
+  expect(loja.queryByText(en["overview.status.unread"])).toBeNull();
+});
+
 test("without the cloud the projects still show, and nothing is said to be missing from it", async () => {
   service({ ...everything, [CLOUD_API]: { status: 409, body: { error: "not connected" } }, [COSTS_API]: { status: 409, body: { error: "not connected" } } });
   open([connected[0], { ...connected[1], status: "not connected" }, connected[2]]);
