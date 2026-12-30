@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { GUESTS_API, Guests, guestsApi, type GuestsAnswer } from "./Guests";
@@ -93,4 +93,48 @@ test("a list that was not read says so and offers nothing", async () => {
   open();
   expect((await screen.findByRole("alert")).textContent).toContain(en["guests.unread"]);
   expect(screen.queryByRole("button", { name: new RegExp(en["guests.add"]) })).toBeNull();
+});
+
+const ana = { ...empty, guests: [{ email: "ana@example.com" }, { email: "bia@example.com" }], used: 2 };
+const removeAna = () => screen.findByRole("button", { name: text("guests.remove.whom", { email: "ana@example.com" }) });
+
+test("a guest is taken off only after the confirmation", async () => {
+  const sent = service({ body: ana }, { body: { ...empty, guests: [{ email: "bia@example.com" }], used: 1 } });
+  open();
+  fireEvent.click(await removeAna());
+  const box = screen.getByRole("group", { name: text("guests.remove.confirm", { email: "ana@example.com" }) });
+  fireEvent.click(within(box).getByRole("button", { name: en["guests.cancel"] }));
+  expect(screen.queryByRole("group")).toBeNull();
+  expect(sent).toHaveLength(0);
+  fireEvent.click(await removeAna());
+  fireEvent.click(button("guests.remove.yes"));
+  expect(await screen.findByText(text("guests.removed", { email: "ana@example.com" }))).toBeTruthy();
+  expect(sent).toEqual([{ url: `${GUESTS_API}/remove`, body: JSON.stringify({ project: "loja", environment: "uat", email: "ana@example.com" }) }]);
+  expect(within(screen.getByRole("list", { name: en.guests })).getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("what could not be done after the list is said, and may be asked again", async () => {
+  const added: { body: unknown } = { body: { ...empty, left: ["sign out", "seat"] } };
+  const sent = service({ body: ana }, added);
+  open();
+  fireEvent.click(await removeAna());
+  fireEvent.click(button("guests.remove.yes"));
+  const said = await screen.findByRole("alert");
+  expect(said.textContent).toContain(en["guests.left.signOut"]);
+  expect(said.textContent).toContain(en["guests.left.seat"]);
+  added.body = empty;
+  fireEvent.click(button("guests.left.again"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+});
+
+test("a removal that failed keeps the guest and says so", async () => {
+  service({ body: ana }, { status: 502, body: {} });
+  open();
+  fireEvent.click(await removeAna());
+  fireEvent.click(button("guests.remove.yes"));
+  expect((await screen.findByRole("alert")).textContent).toBe(en["guests.remove.failed"]);
+  expect(within(screen.getByRole("list", { name: en.guests })).getAllByRole("listitem")).toHaveLength(2);
 });

@@ -17,11 +17,17 @@ export type GuestsAnswer = {
   signIns: boolean;
   used: number;
   seats: number;
+  // What could not be done for the guest just taken off the list.
+  left?: ("erase" | "sign out" | "seat")[];
 };
 
 export const guestsApi = (project: string, environment: string) =>
   `${GUESTS_API}?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}`;
 
+const LEFT = { erase: "guests.left.erase", "sign out": "guests.left.signOut", seat: "guests.left.seat" } as const;
+
+type Removing = { email: string; busy: boolean; failed: boolean };
+type Removed = { email: string; left: NonNullable<GuestsAnswer["left"]>; busy: boolean };
 type Adding = { email: string; busy: boolean; failed: TextKey | null };
 
 export function Guests({ project, environment, address, turn }: { project: string; environment: string; address: string; turn: number }) {
@@ -30,29 +36,56 @@ export function Guests({ project, environment, address, turn }: { project: strin
   const [list, setList] = useState<Read<GuestsAnswer>>({ state: "reading" });
   const [adding, setAdding] = useState<Adding | null>(null);
   const [added, setAdded] = useState("");
+  const [removing, setRemoving] = useState<Removing | null>(null);
+  const [removed, setRemoved] = useState<Removed | null>(null);
   useEffect(() => {
     let current = true;
     setList({ state: "reading" });
     setAdded("");
+    setRemoving(null);
+    setRemoved(null);
     ask<GuestsAnswer>(url).then((r) => current && setList(r));
     return () => {
       current = false;
     };
   }, [url, turn]);
 
-  const add = (email: string) => {
-    if (!MAIL.test(email)) return setAdding({ email, busy: false, failed: "initialize.guest.wrong" });
-    setAdding({ email, busy: true, failed: null });
-    fetch(GUESTS_API, {
+  const send = (to: string, email: string): Promise<GuestsAnswer> =>
+    fetch(to, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ project, environment, email }),
-    })
+    }).then((answer) => {
+      if (!answer.ok) throw new Error();
+      return answer.json() as Promise<GuestsAnswer>;
+    });
+
+  // Asked again, the service does only what is missing.
+  const remove = (email: string) => {
+    setRemoving({ email, busy: true, failed: false });
+    send(`${GUESTS_API}/remove`, email)
       .then((answer) => {
-        if (!answer.ok) throw new Error();
-        return answer.json() as Promise<GuestsAnswer>;
+        setList({ state: "read", answer });
+        setRemoving(null);
+        setRemoved({ email, left: answer.left ?? [], busy: false });
       })
+      .catch(() => setRemoving({ email, busy: false, failed: true }));
+  };
+  const finish = (was: Removed) => {
+    setRemoved({ ...was, busy: true });
+    send(`${GUESTS_API}/remove`, was.email)
+      .then((answer) => {
+        setList({ state: "read", answer });
+        setRemoved({ email: was.email, left: answer.left ?? [], busy: false });
+      })
+      .catch(() => setRemoved({ ...was, busy: false }));
+  };
+
+  const add = (email: string) => {
+    if (!MAIL.test(email)) return setAdding({ email, busy: false, failed: "initialize.guest.wrong" });
+    setAdding({ email, busy: true, failed: null });
+    send(GUESTS_API, email)
       .then((answer) => {
         setList({ state: "read", answer });
         setAdding(null);
@@ -96,6 +129,40 @@ export function Guests({ project, environment, address, turn }: { project: strin
                     <span className="environment-small">
                       {g.lastSignIn ? t("guests.last", { when: when(g.lastSignIn) }) : t("guests.last.never")}
                     </span>
+                  )}
+                  <button
+                    type="button"
+                    className="guests-remove"
+                    aria-label={t("guests.remove.whom", { email: g.email })}
+                    aria-expanded={removing?.email === g.email}
+                    disabled={!!removing?.busy}
+                    onClick={() => {
+                      setAdded("");
+                      setRemoved(null);
+                      setRemoving({ email: g.email, busy: false, failed: false });
+                    }}
+                  >
+                    {t("guests.remove")}
+                  </button>
+                  {removing?.email === g.email && (
+                    <div className="guests-confirm" role="group" aria-label={t("guests.remove.confirm", { email: g.email })}>
+                      <p>
+                        <strong>{t("guests.remove.confirm", { email: g.email })}</strong> {t("guests.remove.about", { address })}
+                      </p>
+                      {removing.failed && (
+                        <p className="guests-failed" role="alert">
+                          {t("guests.remove.failed")}
+                        </p>
+                      )}
+                      <div className="automation-actions">
+                        <button type="button" className="automation-button" disabled={removing.busy} onClick={() => remove(g.email)}>
+                          {t(removing.busy ? "guests.removing" : "guests.remove.yes")}
+                        </button>
+                        <button type="button" className="automation-button automation-tonal" disabled={removing.busy} onClick={() => setRemoving(null)}>
+                          {t("guests.cancel")}
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </li>
               ))}
@@ -149,6 +216,7 @@ export function Guests({ project, environment, address, turn }: { project: strin
               className="new-dashed guests-add"
               onClick={() => {
                 setAdded("");
+                setRemoved(null);
                 setAdding({ email: "", busy: false, failed: null });
               }}
             >
@@ -157,7 +225,21 @@ export function Guests({ project, environment, address, turn }: { project: strin
           )}
           <p className="environment-note" role="status">
             {added && t("guests.added", { email: added, address })}
+            {removed && t("guests.removed", { email: removed.email })}
           </p>
+          {removed && removed.left.length > 0 && (
+            <div className="guests-left" role="alert">
+              <p>{t("guests.left")}</p>
+              <ul>
+                {removed.left.map((what) => (
+                  <li key={what}>{t(LEFT[what])}</li>
+                ))}
+              </ul>
+              <button type="button" className="automation-button automation-tonal" disabled={removed.busy} onClick={() => finish(removed)}>
+                {t(removed.busy ? "guests.removing" : "guests.left.again")}
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>
