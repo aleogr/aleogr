@@ -25,7 +25,7 @@ here as an example of an environment the operator describes.
 
 | Property | Options | `dev` template | `uat`, an example | `prd` template |
 |---|---|---|---|---|
-| How it receives versions | Always the newest, or promoted from another environment | Newest | Promoted from `dev` | Promoted from `uat`, with its own confirmation |
+| How it receives versions | Always the newest, or promoted from another environment | Newest | Promoted from `dev` | Promoted from the environment chosen when launching, with its own confirmation |
 | Database | Shared instance (stops at night and on weekends) or its own (always on) | Shared | Shared | Own |
 | Access | Closed (guests) or open | Closed | Closed | Open |
 | Address | Under `aleogr.dev` or on its own domain | `aleogr.dev` | `aleogr.dev` | Own domain |
