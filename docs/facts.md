@@ -1463,9 +1463,12 @@ page it came from. "Not stated" means the pages read do not say it.
 What follows from it, for the design of step 3.8:
 
 - A promoted version runs from the registry of the environment it came from
-  (decision 68). So removing an environment whose registry another one uses
-  takes away the images that other one runs, and the console has to look for
-  this before.
+  (decision 68). The vendor keeps its own copy while that version serves, so
+  the other environment goes on running; but once the registry is gone, that
+  image cannot be put to run again there, nor a promotion be repeated. The
+  console has to look for this before removing.
+- Removing a box takes everything inside it, also what the console did not
+  make. The console has to look for that before too.
 - A database, unlike a box, has no stated way back: a last copy is the only
   one.
 - Inside a removed box, everything goes and comes back with it. What sits
