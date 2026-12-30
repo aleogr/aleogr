@@ -1407,6 +1407,21 @@ Not stated on the pages read: how many providers a pool takes, which decides
 how decision 69 grows; what a field left out of an application's `PUT` does,
 so the console sends the whole application back.
 
+## The `default` network of a box (roadmap step 2.15)
+
+Read on the vendor's pages on 30 December 2026, by a helper.
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Why it is there | "Unless you create an organizational policy that prohibits it, new projects start with a default network" | [VPC networks](https://docs.cloud.google.com/vpc/docs/vpc) |
+| What it lets in | It comes "with ingress rules allowing protocols such as RDP and SSH"; they reach machines in that network, and the console makes none | VPC networks |
+| How to do without it | The constraint `compute.skipDefaultNetworkCreation`: "Projects that inherit this policy won't have a default network" | VPC networks |
+
+Not stated on the pages read: that an empty network costs nothing (the test
+project has them and cost nothing in the month), and what the constraint does
+to a box that exists and has Compute Engine switched on later, which is how
+the console works: to be checked before it is proposed.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
