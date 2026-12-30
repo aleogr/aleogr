@@ -64,3 +64,30 @@ func TestAGuestIsTakenOffTheList(t *testing.T) {
 		t.Errorf("not an e-mail: %d", code)
 	}
 }
+
+func TestTheListOfATenantIsApart(t *testing.T) {
+	h := newHosted(t)
+	h.enter()
+	ctx := context.Background()
+	h.vendors.Door.EnsureList(ctx, "aleogr-dev-loja", "loja-dev."+doortest.Domain)
+	if _, err := h.vendors.Door.EnsureTenantList(ctx, "aleogr-dev-loja", "acme", "acme-loja-dev."+doortest.Domain); err != nil {
+		t.Fatal(err)
+	}
+	h.vendors.Door.EnsureGuest(ctx, "aleogr-dev-loja", "ana@example.com")
+	bia := `{"project":"loja","environment":"dev","tenant":"acme","email":"bia@example.com"}`
+	if code, body := h.send("POST", GuestsPath, bia); code != 200 || !strings.Contains(body, "bia@") || strings.Contains(body, "ana@") || !strings.Contains(body, `"environment":1`) {
+		t.Errorf("added: %d %s", code, body)
+	}
+	if code, body, _ := h.call("GET", guestsOfDev); code != 200 || strings.Contains(body, "bia@") {
+		t.Errorf("of the environment: %d %s", code, body)
+	}
+	if code, body := h.send("POST", GuestsPath+"/remove", bia); code != 200 || !strings.Contains(body, `"guests":[]`) {
+		t.Errorf("removed: %d %s", code, body)
+	}
+	if code, body, _ := h.call("GET", guestsOfDev+"&tenant=acme"); code != 200 || strings.Contains(body, "bia@") {
+		t.Errorf("of the tenant: %d %s", code, body)
+	}
+	if code, _, _ := h.call("GET", guestsOfDev+"&tenant=bistro"); code != 404 {
+		t.Errorf("a tenant with no address: %d", code)
+	}
+}

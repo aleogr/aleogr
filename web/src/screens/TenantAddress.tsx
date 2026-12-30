@@ -5,6 +5,10 @@ import { Screen } from "./PlatformTasks";
 import { useRead, type Stopped } from "./readings";
 import { usePlan, useStart } from "./starting";
 
+// The screen of a tenant. "tenant" is in the path so that no name of one is
+// taken for another screen of the environment.
+export const tenantPath = (project: string, environment: string, tenant: string) => `${environmentPath(project, environment)}/tenant/${encodeURIComponent(tenant)}`;
+
 // "Make the address" of a tenant (docs/layout.md, "Tenants"): the page that
 // shows what it creates, before the task starts. The tenant is in the
 // project file and its address is not in the cloud yet. It costs nothing.
@@ -12,11 +16,11 @@ const KIND = "make tenant address";
 export const TENANT_ADDRESS_KEY = "aleogr.tenantAddress";
 
 export const tenantAddressPath = (project: string, environment: string, tenant: string) =>
-  `${environmentPath(project, environment)}/${encodeURIComponent(tenant)}/address`;
+  `${tenantPath(project, environment, tenant)}/address`;
 
-// What the page was asked for: /console/projects/loja/uat/acme/address.
+// What the page was asked for: /console/projects/loja/uat/tenant/acme/address.
 export function tenantAddressAsked(path: string): { project: string; environment: string; tenant: string } | null {
-  const found = /^\/console\/projects\/([^/]+)\/([^/]+)\/([^/]+)\/address$/.exec(path);
+  const found = /^\/console\/projects\/([^/]+)\/([^/]+)\/tenant\/([^/]+)\/address$/.exec(path);
   if (!found) return null;
   try {
     return { project: decodeURIComponent(found[1]), environment: decodeURIComponent(found[2]), tenant: decodeURIComponent(found[3]) };

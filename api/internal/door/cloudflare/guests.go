@@ -25,12 +25,15 @@ type Guest struct {
 	LastSignIn *time.Time `json:"lastSignIn,omitempty"`
 }
 
-// Guests is the guest list of an environment.
+// Guests is the guest list of an environment, or of a tenant of it.
 type Guests struct {
 	Guests []Guest `json:"guests"`
 	// Others counts what else lets people in at the vendor and is not one
 	// e-mail: the console did not write it, and says it is there.
 	Others int `json:"others"`
+	// Environment counts, on the list of a tenant, the guests of its
+	// environment: they stand at this address too, and are on their own list.
+	Environment int `json:"environment,omitempty"`
 	// SignIns: the last sign-ins and the seats were read. They take a
 	// permission the token may not have; the list is read without them.
 	SignIns bool `json:"signIns"`
@@ -38,10 +41,10 @@ type Guests struct {
 	Seats   int  `json:"seats"`
 }
 
-// list finds the guest list of a door, made by the console.
+// list finds a guest list made by the console, by its name.
 func (c *Cloudflare) list(ctx context.Context, account, name string) (*application, error) {
-	if !doorName.MatchString(name) {
-		return nil, &family.Error{Kind: family.Refused, Detail: "not the name of a door"}
+	if !listName.MatchString(name) {
+		return nil, &family.Error{Kind: family.Refused, Detail: "not the name of a guest list"}
 	}
 	apps, err := c.applications(ctx, account)
 	if err != nil {
@@ -115,6 +118,10 @@ func (c *Cloudflare) GuestsOf(ctx context.Context, name string) (Guests, error) 
 			out.Others++
 			continue
 		}
+		if strings.HasPrefix(name, policies[i].Name+"-") && doorName.MatchString(policies[i].Name) && policies[i].Decision == "allow" {
+			out.Environment += len(policies[i].Include)
+			continue
+		}
 		if policies[i].Name != name || policies[i].Decision != "allow" {
 			// Not the console's: it cannot take anyone off it.
 			out.Others++
@@ -177,8 +184,8 @@ func (c *Cloudflare) removeGuest(ctx context.Context, name, guest string) ([]str
 	switch {
 	case err != nil:
 		return nil, err
-	case !doorName.MatchString(name) || !Mail(guest):
-		return nil, &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
+	case !listName.MatchString(name) || !Mail(guest):
+		return nil, &family.Error{Kind: family.Refused, Detail: "not the name of a guest list and the e-mail of a guest"}
 	}
 	apps, err := c.applications(ctx, account)
 	if err != nil {

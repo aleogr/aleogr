@@ -157,3 +157,45 @@ func TestTheDoorKeepsTheTenantsThatStandAtIt(t *testing.T) {
 		t.Errorf("too much: %v", err)
 	}
 }
+
+func TestAGuestOfATenantOpensOnlyItsAddress(t *testing.T) {
+	c, v := client(t)
+	ctx := context.Background()
+	c.EnsureList(ctx, name, address)
+	c.EnsureTenantList(ctx, name, "acme", acmeAt)
+	c.EnsureTenantList(ctx, name, "bistro", "bistro-"+address)
+	if err := c.EnsureGuest(ctx, name, "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EnsureGuest(ctx, acmeList, "bia@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if got := standing(v); got[name] != 1 || got[acmeList] != 2 || got[name+"-bistro"] != 1 {
+		t.Fatalf("where the lists stand: %v", got)
+	}
+	// Each list says its own guests; the tenant's counts the others.
+	acme, err := c.GuestsOf(ctx, acmeList)
+	if err != nil || len(acme.Guests) != 1 || acme.Guests[0].Email != "bia@example.com" || acme.Environment != 1 || acme.Others != 0 {
+		t.Errorf("of the tenant: %+v %v", acme, err)
+	}
+	own, err := c.GuestsOf(ctx, name)
+	if err != nil || len(own.Guests) != 1 || own.Guests[0].Email != "ana@example.com" || own.Environment != 0 || own.Others != 0 {
+		t.Errorf("of the environment: %+v %v", own, err)
+	}
+	// Taken off the tenant, the guests of the environment stay everywhere.
+	if left, err := c.RemoveGuest(ctx, acmeList, "bia@example.com"); err != nil || len(left) != 0 {
+		t.Fatalf("%v %v", left, err)
+	}
+	if got := standing(v); got[name] != 1 || got[acmeList] != 1 || got[name+"-bistro"] != 1 {
+		t.Errorf("after the removal: %v", got)
+	}
+	if acme, err := c.GuestsOf(ctx, acmeList); err != nil || len(acme.Guests) != 0 || acme.Environment != 1 {
+		t.Errorf("the list of the tenant after: %+v %v", acme, err)
+	}
+	// The address made again keeps the list of the tenant as it is.
+	c.EnsureGuest(ctx, acmeList, "bia@example.com")
+	c.EnsureTenantList(ctx, name, "acme", acmeAt)
+	if got := standing(v); got[acmeList] != 2 {
+		t.Errorf("made again: %v", got)
+	}
+}

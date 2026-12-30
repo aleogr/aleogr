@@ -271,8 +271,8 @@ Step 2.11 is built in five pieces, approved by the operator on 30 December
 |---|---|---|---|
 | T1. On paper | What the vendors allow, with the sources; how many tenants an environment takes (decision 69); how the lists of the environment and of a tenant stand together | None | Done |
 | T2. "Add tenant" | The form on the Environment screen, and the task that proposes the tenant in the project file, for the operator to merge | None | Done. On 30 December 2026 the operator added a tenant to the `uat` of the test project: the pull request changed only the project file, and once merged the tenant showed in the table with its address not made yet. Not seen live: a name refused, a full environment, the access refused at GitHub, a phone |
-| T3. The address | The task that makes the closed address of a tenant the file has and the cloud does not; "Initialize" takes care of the tenants too | None | Doing: built, not used live yet |
-| T4. The Tenant screen | Its address, the status of each resource for it, and "Guests of this tenant" | None | To do |
+| T3. The address | The task that makes the closed address of a tenant the file has and the cloud does not; "Initialize" takes care of the tenants too | None | Done. On 30 December 2026 the task made the address of a tenant in the `uat` of the test project in 20 seconds, the trust at Google widened included; from outside, the address answered with the sign-in page, as the ones of `uat` and `dev` still did; a guest of the `uat` signed in at it and opened the program. Not seen live: a second tenant, "Initialize again" with tenants, a refusal, a stop in the middle, a phone |
+| T4. The Tenant screen | Its address, the status of each resource for it, and "Guests of this tenant" | None | Doing: built, not used live yet |
 | T5. The live check | A tenant in the `uat` of the test project: its guest opens its address, and opens neither the address of the environment nor the one of another tenant | None, with the shared instance stopped | To do |
 
 ### 2.E Acceptance

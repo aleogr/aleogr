@@ -12,7 +12,7 @@ beforeEach(() => window.sessionStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 const text = (key: keyof typeof en, values: Record<string, string | number> = {}) => en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
-const at = "/console/projects/loja/uat/acme/address";
+const at = "/console/projects/loja/uat/tenant/acme/address";
 const projects = {
   projects: [
     {
