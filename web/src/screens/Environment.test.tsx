@@ -258,7 +258,8 @@ test("an environment that is not in the cloud shows what the file says and why t
   open("prd");
   expect(await screen.findByText(en["environment.absent"])).toBeTruthy();
   // "Initialize" is here, once, with what it creates.
-  expect(screen.getByText(en["environment.initialize.about"])).toBeTruthy();
+  // It receives by promotion: nothing is promised for the automation.
+  expect(screen.getByText(en["environment.initialize.about.promoted"].replace("{from}", "uat"))).toBeTruthy();
   expect(screen.getByRole("link", { name: en["environment.initialize"] }).getAttribute("href")).toBe("/console/projects/loja/prd/initialize");
   expect(value(en["environment.versions"])).toBe(text("environment.versions.promoted.confirm", { from: "uat" }));
   expect(value(en["overview.column.address"])).toBe("loja.com.br");

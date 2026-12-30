@@ -144,6 +144,11 @@ type initializeInput struct {
 	// Guest tells that the address of a first guest comes beside this
 	// input. It says only that there is one, never who.
 	Guest bool `json:"guest,omitempty"`
+	// From names the environment this one receives its versions from, when
+	// it receives them by promotion. The automation of the project never
+	// publishes here, so nothing is made to let it in. Absent: the
+	// environment takes the newest version by itself.
+	From string `json:"from,omitempty"`
 }
 
 // at names the vendor a step is shown under, when it is not the one whose
@@ -353,6 +358,11 @@ func (c *connections) initializeTask() task.Kind {
 
 		// The screens write the environment and the project beside the name.
 		plan := task.Plan{Name: "Initialize", Project: in.Project, Environment: in.Environment}
+		// What ends the sample: the automation, or a promotion.
+		until := "the project publishes its first version"
+		if in.From != "" {
+			until = "a version is promoted from " + in.From
+		}
 		plan.Before = []task.Line{
 			{What: "Folder " + in.Project + ": holds the boxes of this project. Created only if it is not there yet", Where: "Google Cloud"},
 			{What: "Box " + box + ": holds everything of this environment", Where: "Google Cloud"},
@@ -360,12 +370,12 @@ func (c *connections) initializeTask() task.Kind {
 		}
 		for _, s := range services {
 			plan.Before = append(plan.Before, task.Line{
-				What:  "Service " + in.Project + "-" + s + ": closed, asleep while nobody calls it, running the vendor's sample page until the project publishes its first version",
+				What:  "Service " + in.Project + "-" + s + ": closed, asleep while nobody calls it, running the vendor's sample page until " + until,
 				Where: where})
 		}
 		for _, s := range sites {
 			plan.Before = append(plan.Before, task.Line{
-				What:  "Static site " + in.Project + "-" + s + ": a small service that hands out the files of the site. Closed, asleep while nobody calls it, showing the vendor's sample page until the project publishes its first version",
+				What:  "Static site " + in.Project + "-" + s + ": a small service that hands out the files of the site. Closed, asleep while nobody calls it, showing the vendor's sample page until " + until,
 				Where: where})
 		}
 		for _, j := range jobs {
@@ -374,7 +384,7 @@ func (c *connections) initializeTask() task.Kind {
 				starts = "Its schedule starts it"
 			}
 			plan.Before = append(plan.Before, task.Line{
-				What:  "Job " + in.Project + "-" + j + ": a program that runs, ends and stops. It is made and not started here, holding the vendor's sample until the project publishes its first version. " + starts,
+				What:  "Job " + in.Project + "-" + j + ": a program that runs, ends and stops. It is made and not started here, holding the vendor's sample until " + until + ". " + starts,
 				Where: where})
 		}
 		// Each schedule past the third of the billing account is charged,
@@ -413,10 +423,12 @@ func (c *connections) initializeTask() task.Kind {
 		if len(jobs) > 0 {
 			publishes += " and jobs"
 		}
-		plan.Before = append(plan.Before,
-			task.Line{What: "Trust in GitHub: lets in the repository " + full + " alone, and only from its main line. No key is stored anywhere", Where: "Google Cloud"},
-			task.Line{What: "Account " + publisherName + ": what the automation of the project acts as. It may only write to this registry and " + publishes,
-				Where: "Google Cloud"})
+		if in.From == "" {
+			plan.Before = append(plan.Before,
+				task.Line{What: "Trust in GitHub: lets in the repository " + full + " alone, and only from its main line. No key is stored anywhere", Where: "Google Cloud"},
+				task.Line{What: "Account " + publisherName + ": what the automation of the project acts as. It may only write to this registry and " + publishes,
+					Where: "Google Cloud"})
+		}
 		plan.Cost = "No cost"
 		plan.CostNote = "A folder, a box and an identity cost nothing. The registry is born empty, and the first 0.5 GB kept are free. " +
 			"A service that sleeps costs nothing; the sample page is called by nobody, since the service is closed."
@@ -732,34 +744,36 @@ func (c *connections) initializeTask() task.Kind {
 						}))
 			}
 		}
-		plan.Steps = append(plan.Steps,
-			c.cloudStep("Let the repository "+full+" in: only it, only from its main line", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					pool, ready, err := g.EnsureTrust(ctx, write, gcp.Trust{Box: box, Pool: trustPool, Provider: trustProvider, Issuer: githubIssuer, Mark: mark,
-						Mapping: map[string]string{"google.subject": "assertion.sub", "attribute.repository_id": "assertion.repository_id"},
-						Condition: "assertion.repository_id == '" + run.Note("repository") + "' && assertion.repository_owner_id == '" + run.Note("owner") +
-							"' && assertion.ref == 'refs/heads/" + run.Note("main line") + "'"})
-					if ready {
-						run.SetNote("pool", pool)
-					}
-					ready, err = patient(run, "the trust in the repository", ready, err)
-					return ready, []task.Item{{Name: trustPool, Kind: "trust"}}, err
-				}),
-			c.cloudStep("Create the account "+publisherName+", which may only publish here", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					named := func(of []string) []string {
-						out := make([]string, len(of))
-						for i, s := range of {
-							out[i] = in.Project + "-" + s
+		if in.From == "" {
+			plan.Steps = append(plan.Steps,
+				c.cloudStep("Let the repository "+full+" in: only it, only from its main line", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						pool, ready, err := g.EnsureTrust(ctx, write, gcp.Trust{Box: box, Pool: trustPool, Provider: trustProvider, Issuer: githubIssuer, Mark: mark,
+							Mapping: map[string]string{"google.subject": "assertion.sub", "attribute.repository_id": "assertion.repository_id"},
+							Condition: "assertion.repository_id == '" + run.Note("repository") + "' && assertion.repository_owner_id == '" + run.Note("owner") +
+								"' && assertion.ref == 'refs/heads/" + run.Note("main line") + "'"})
+						if ready {
+							run.SetNote("pool", pool)
 						}
-						return out
-					}
-					ready, err := g.EnsurePublisher(ctx, write, gcp.Publisher{Box: box, Name: publisherName, Region: in.Region, Registry: in.Project,
-						Services: named(runs), Jobs: named(jobs), Mark: mark,
-						Member: "principalSet://iam.googleapis.com/" + run.Note("pool") + "/attribute.repository_id/" + run.Note("repository")})
-					ready, err = patient(run, "the account "+publisherName, ready, err)
-					return ready, []task.Item{{Name: publisherName, Kind: "account"}}, err
-				}))
+						ready, err = patient(run, "the trust in the repository", ready, err)
+						return ready, []task.Item{{Name: trustPool, Kind: "trust"}}, err
+					}),
+				c.cloudStep("Create the account "+publisherName+", which may only publish here", waitShort,
+					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+						named := func(of []string) []string {
+							out := make([]string, len(of))
+							for i, s := range of {
+								out[i] = in.Project + "-" + s
+							}
+							return out
+						}
+						ready, err := g.EnsurePublisher(ctx, write, gcp.Publisher{Box: box, Name: publisherName, Region: in.Region, Registry: in.Project,
+							Services: named(runs), Jobs: named(jobs), Mark: mark,
+							Member: "principalSet://iam.googleapis.com/" + run.Note("pool") + "/attribute.repository_id/" + run.Note("repository")})
+						ready, err = patient(run, "the account "+publisherName, ready, err)
+						return ready, []task.Item{{Name: publisherName, Kind: "account"}}, err
+					}))
+		}
 		if withDoor {
 			// What the guest list signs its tokens for and where the guests
 			// sign in are read again by each step that uses them: they are

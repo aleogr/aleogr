@@ -103,6 +103,41 @@ func TestThePlanOfInitializeShowsEachThingAndNoCost(t *testing.T) {
 	}
 }
 
+// An environment that receives by promotion gets nothing that lets the
+// automation of the project in: the repository never publishes there.
+func TestAPromotedEnvironmentLetsNoAutomationIn(t *testing.T) {
+	h := newHosted(t)
+	body := strings.Replace(initializeBody, `"input":{`, `"input":{"from":"dev",`, 1)
+	if body == initializeBody {
+		t.Fatal("the input was not found")
+	}
+	var plain, promoted struct {
+		Before []struct{ What string }
+		Steps  []string
+	}
+	for body, into := range map[string]any{initializeBody: &plain, body: &promoted} {
+		if code, answer := h.send("POST", TasksPath+"/plan", body); code != 200 || json.Unmarshal([]byte(answer), into) != nil {
+			t.Fatalf("plan: %d %s", code, answer)
+		}
+	}
+	if len(promoted.Before) != len(plain.Before)-2 || len(promoted.Steps) != len(plain.Steps)-2 {
+		t.Fatalf("before %d of %d, steps %d of %d", len(promoted.Before), len(plain.Before), len(promoted.Steps), len(plain.Steps))
+	}
+	for _, line := range promoted.Before {
+		if strings.Contains(line.What, "Trust in GitHub") || strings.Contains(line.What, publisherName) || strings.Contains(line.What, "publishes") {
+			t.Errorf("a line for the automation: %s", line.What)
+		}
+	}
+	if !strings.HasSuffix(promoted.Before[3].What, "until a version is promoted from dev") {
+		t.Errorf("the service: %s", promoted.Before[3].What)
+	}
+	for _, step := range promoted.Steps {
+		if strings.Contains(step, "Let the repository") || strings.Contains(step, publisherName) {
+			t.Errorf("a step for the automation: %s", step)
+		}
+	}
+}
+
 func TestAnEnvironmentIsInitializedAndReadBack(t *testing.T) {
 	h := initializer(t)
 	h.cloud.Slow = 1
