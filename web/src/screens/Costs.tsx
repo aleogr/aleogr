@@ -18,6 +18,8 @@ export type CostsAnswer = {
   able: boolean;
   from?: string;
   to?: string;
+  // The time zone in which the month starts and ends: the vendor's.
+  zone?: string;
   countedUntil?: string;
   // Up to when the vendor has counted, in any month.
   lastCounted?: string;
@@ -187,8 +189,9 @@ export function Costs({ search = "", turn = 0, today = new Date() }: { search?: 
   // gets there, the column says up to which day it goes.
   const last = now.lastCounted ?? before.lastCounted;
   const whole = (a: CostsAnswer) => Boolean(last && a.to && new Date(last) >= new Date(a.to));
+  // A day is the vendor's day: the month turns in the vendor's time zone.
   const day = (value: string) =>
-    new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
+    new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: now.zone ?? before.zone ?? "UTC" }).format(new Date(value));
   const past = (a: CostsAnswer, m: string) => {
     if (whole(a)) return t("costs.month.whole", { month: monthName(m) });
     return a.countedUntil

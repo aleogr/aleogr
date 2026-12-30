@@ -23,9 +23,10 @@ func (h *hosted) readCosts(query string) costsAnswer {
 }
 
 // spend puts usage in January 2026 (the month of the test clock) and in
-// December 2025.
+// December 2025. A month turns when the vendor's own report says it does:
+// at midnight in the vendor's zone, eight hours after UTC in winter.
 func (h *hosted) spend() {
-	jan := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	jan := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	h.cloud.Usage = []gcptest.Usage{
 		{Box: uatBox, Currency: "BRL", Cost: 2_000_000, Credit: -500_000, Start: jan.Add(time.Hour)},
 		{Box: "aleogr-dev-loja-b7c1", Currency: "BRL", Cost: 300_000, Start: jan.Add(2 * time.Hour)},
@@ -143,8 +144,36 @@ func TestAMonthWithNothingCountedAnswersEmptyLists(t *testing.T) {
 		t.Errorf("a time counted until, with nothing counted: %s", body)
 	}
 	// The export itself goes further: the screen can say the month is whole.
-	if !strings.Contains(body, `"lastCounted":"2026-01-01T04:00:00Z"`) {
+	if !strings.Contains(body, `"lastCounted":"2026-01-01T12:00:00Z"`) {
 		t.Errorf("up to when the export goes is missing from %s", body)
+	}
+}
+
+// The vendor's own report turns the month at midnight in its own zone.
+// The console counts the same way, so that the two show the same amounts:
+// usage in the first hours of January by UTC is still December there.
+func TestAMonthTurnsWhenTheVendorsReportSaysItDoes(t *testing.T) {
+	h := newHosted(t)
+	h.connectCloud()
+	h.landscape()
+	h.cloud.Usage = []gcptest.Usage{
+		{Box: uatBox, Currency: "BRL", Cost: 1_000_000, Start: time.Date(2026, 1, 1, 7, 0, 0, 0, time.UTC)},
+		{Box: uatBox, Currency: "BRL", Cost: 20_000_000, Start: time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)},
+	}
+	january, december := h.readCosts(""), h.readCosts("?month=2025-12")
+	if january.Zone != "America/Los_Angeles" || !january.From.Equal(time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)) {
+		t.Errorf("january: zone %q from %v", january.Zone, january.From)
+	}
+	if len(january.Total) != 1 || january.Total[0].Net != 20_000_000 {
+		t.Errorf("january: %+v", january.Total)
+	}
+	if len(december.Total) != 1 || december.Total[0].Net != 1_000_000 {
+		t.Errorf("december: %+v", december.Total)
+	}
+	// A month with daylight saving at its start is an hour shorter in UTC.
+	july := h.readCosts("?month=2025-07")
+	if !july.From.Equal(time.Date(2025, 7, 1, 7, 0, 0, 0, time.UTC)) || !july.To.Equal(time.Date(2025, 8, 1, 7, 0, 0, 0, time.UTC)) {
+		t.Errorf("july: %v to %v", july.From, july.To)
 	}
 }
 

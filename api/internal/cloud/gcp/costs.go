@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata" // the vendor's zone is known wherever the console runs
 
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/family"
@@ -50,6 +51,20 @@ const costsQuery = "SELECT project.id AS box, currency," +
 	" UNION ALL SELECT NULL, '', 0, 0," +
 	" FORMAT_TIMESTAMP('%%Y-%%m-%%dT%%H:%%M:%%SZ', MAX(usage_end_time))" +
 	" FROM `%[1]s`"
+
+// The vendor's own report of costs counts a day, and so a month, from
+// midnight to midnight in this zone (docs/facts.md).
+var costsZone = func() *time.Location {
+	zone, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		panic(err)
+	}
+	return zone
+}()
+
+// CostsZone is the zone in which the vendor's report of costs turns the
+// month. The console counts a month the same way, so that the two agree.
+func (g *GCP) CostsZone() *time.Location { return costsZone }
 
 // CanReadCosts tells whether the operator turned the billing export on and
 // told the console where it is. Without it there is no cost to read.

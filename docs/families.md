@@ -164,7 +164,10 @@ Fields by kind:
   component its label says, or to the environment as a whole. A managed box
   without those labels is shown as mislabelled; everything without the mark
   is shown apart, as not managed.
-- **Costs**: asked for a period, by the time of the usage. Each amount comes
+- **Costs**: asked for a period, by the time of the usage. A month starts and
+  ends when the vendor's own report of costs says it does, in the time zone
+  the representative names, so that the screen and that report show the same
+  amounts. Each amount comes
   in its own currency, never added to another, as what was charged, the
   credits and the two together. A cost may belong to no box (the vendor does
   not tie everything to one). The answer says up to when the vendor had
