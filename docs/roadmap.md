@@ -190,7 +190,7 @@ each removal, or kept if the operator wants it.
 | 2.6 | The wizard: create a project from scratch (repository, project file, components) | A test project is created by the wizard; its file passes the schema and shows on the Overview | Done |
 | 2.8 | The automation of a project: reusable workflows here, and the first files and the tests in the repository of each project (decision 61; composite actions and devcontainer features of our own wait until needed) | The repository the wizard created builds and tests itself on a pull request | Done |
 | 2.5 | The shared platform, created by the operator on its own screen (decisions 26 and 62): the box, the private network, the instance with no public address, its automatic shutdown, the backup bucket, the spending alert, and the buttons that turn the instance on and off; after the comparison of decision 15 (adopt what exists or recreate) and after the operator sees the cost and says yes | The Shared platform screen shows the instance on and stopped, who uses it and the cost, matching the vendor's console | Done |
-| 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | Doing |
+| 2.7 | "Initialize environment": box, services, jobs, static sites, database, addresses, labels | The `dev` environment of the test project answers at its address; everything created carries the labels and shows as managed | Done, checked live part by part; the last piece on 29 December 2026 |
 
 Step 2.7 is built in five parts, approved by the operator on 18 December
 2026, each ending in a pull request and a live check on the test project.
@@ -222,7 +222,7 @@ Part E is built in four pieces, approved by the operator on 19 December
 | E1. Site and job | "Initialize" makes each static site (a small service, decision 57) and each job, made and not started; the door leads to the site; the automation publishes the version of a site and of a job | None | Done, checked live on 19 December 2026 |
 | E2. The schedule of a job | The job starts by itself at the time the project file tells | None up to the third schedule of the billing account; then 0.10 US dollars a month each | Done, checked live on 20 and 21 December 2026 |
 | E3. The database | The database of the environment in the shared instance, the box attached to the private network, the service reaching it | The instance on during the check: 0.0105 US dollars an hour | Done, checked live on 28 December 2026 |
-| E4. The nightly copy | Shortly before the automatic shutdown, a copy of each database goes to the backup bucket (decision 66) | None within the free amounts | Doing: built; its first live run is left |
+| E4. The nightly copy | Shortly before the automatic shutdown, a copy of each database goes to the backup bucket (decision 66) | None within the free amounts | Done, checked live on 29 December 2026 |
 
 The schedules count: the billing account has three free ones. The automatic
 shutdown holds the first; the nightly copy and the job of the test project
