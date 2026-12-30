@@ -1179,11 +1179,25 @@ the workflow ended, as the page that names only the scope
 `cloud-platform` suggested: the screen first asked that, and was changed
 to read the bucket.
 
-To verify during construction, each settled by the first night with the
-instance on: that the schedule's call with an empty body starts the
-workflow; that a copy works on an instance with a private address only,
-and with the instance's account allowed only to create objects; that the
-access that reads lists the objects of the bucket.
+Seen the same night, in the test project. At 21:30 the schedule started
+the workflow by itself, with the instance stopped: the run ended
+"SUCCEEDED" in under a minute, with nothing copied. With the instance on
+and "RUNNABLE", the schedule was started by hand at the vendor, the same
+call it makes each night: the run ended "SUCCEEDED" in fifteen seconds
+and said the one database it copied, the one of the test environment and
+not `postgres`. So a copy works on an instance with a private address
+only, with the instance's account allowed only to create objects, and
+the schedule's call with an empty body starts the workflow. The Shared
+platform screen, with the access that reads, said "No copy in the backup
+bucket yet." before and the newest copy of that database, with its time,
+after. The instance was on for half an hour and then for twenty-three
+minutes.
+
+Not seen: a night with the instance on at 21:30 by itself (the two halves
+were seen apart); a copy of more than one database; a copy brought back
+into a database; the rule of the bucket erasing a copy after 30 days; a
+run that fails, which the screen no longer says: the date of the newest
+copy is the sign.
 
 ### The database of an environment, with no password (piece E3)
 
