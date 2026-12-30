@@ -239,9 +239,19 @@ requests in its repository, before each piece is checked live.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | To do |
+| 2.10 | Promotion: all components or one alone, with confirmation where the environment asks | A version goes from `dev` to `uat` by the button; the version shown matches what is running | Doing |
 | 2.9 | Guest lists per environment; per tenant if the test of step 2.1 allows | A guest opens the closed address and someone outside the list does not | To do |
 | 2.11 | Tenants in the shared model | A tenant's address opens the same program; its status shows apart | To do |
+
+Step 2.10 is built in four pieces, approved by the operator on 29 December
+2026, each ending in a pull request and a live check on the test project:
+
+| Piece | What it brings | Expected cost | Status |
+|---|---|---|---|
+| P1. On paper | Where a promoted version lives (decision 68) and the facts behind it, read on the vendor's pages | None | Done |
+| P2. The `uat` of the test project | `uat` written in the project file and made by "Initialize", with nothing published to it by itself | None, with no schedule in it: a fourth schedule of the billing account costs 0.10 US dollars a month | To do |
+| P3. The button | "Promote from dev" on the environment that receives: the box with each component and its two versions, "Before it starts", and the task that lets the environment read the registry, changes the version and reads it back | None | To do |
+| P4. The live check | A version goes from `dev` to `uat` by the button | None | To do |
 
 ### 2.E Acceptance
 
