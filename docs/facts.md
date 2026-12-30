@@ -1315,6 +1315,18 @@ A limit, with or without a password: the vendor's interface does not keep
 a user of one database from the others of the instance; that takes
 statements inside the database, which the console does not reach.
 
+## Promotion (roadmap step 2.10)
+
+Read on 29 December 2026, before the step was designed.
+
+| Fact | What the page says | Source |
+|---|---|---|
+| An image of another box | "you or your administrator must grant the deployer account and the Cloud Run service agent the required IAM roles": Artifact Registry Reader, which may be given on the one repository ("For stronger security, grant access to the Artifact Registry repository"). The agent "might not exist yet" before the first service of the box. Jobs are not named | [Deploying](https://docs.cloud.google.com/run/docs/deploying), [Access control](https://docs.cloud.google.com/artifact-registry/docs/access-control) |
+| The vendor's own copy | "The container image is imported by Cloud Run when deployed." "Cloud Run keeps this copy of the container image as long as it is used by a serving revision", "so new Cloud Run instances start without pulling the image from your container repository" | [Deploying](https://docs.cloud.google.com/run/docs/deploying) |
+| Naming the exact image | An image is named "with a tag" or "with an exact digest"; "If you deploy from a container image tag, it will be resolved to a digest and the revision will always serve this particular digest" | same |
+| Copying an image to another registry | "You can use the `gcrane` tool to copy images between Docker repositories in Artifact Registry"; no call of the vendor and no command of its own tool is named. It runs on a machine, with a reader's role on one side and a writer's on the other | [Copy images](https://docs.cloud.google.com/artifact-registry/docs/docker/copy-images) |
+| Changing only the image | The vendor's example sends `PATCH` with only the template's container and its image; `updateMask` is "the list of fields to be updated". Whether a mask on the image alone is taken is not said | [services.patch](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/patch), [Deploying](https://docs.cloud.google.com/run/docs/deploying) |
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -1332,6 +1344,7 @@ statements inside the database, which the console does not reach.
 | Which permission each call of the proposal asks of an app | Settled in step 2.8: the permissions the two apps already have are enough. Which call asks for which is still not written on the pages read |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
 | What happens to an open page when the 24-hour guest session ends | Step 2.9 |
+| Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | The first free promotion of step 2.10 |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
 | One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
