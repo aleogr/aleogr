@@ -22,7 +22,7 @@ before work on them starts.
 |---|---|---|
 | 0 | Design | Done |
 | 1 | Delivery 1, **See**: login and read-only dashboard | Done |
-| 2 | Delivery 2, **Create**: wizard and "initialize environment" | Accepted by the operator on 30 December 2026; step 2.17, what the acceptance found, is left |
+| 2 | Delivery 2, **Create**: wizard and "initialize environment" | Done on 30 December 2026: accepted by the operator, with the three corrections the acceptance asked for |
 | 3 | Delivery 3, **Change and remove** | To do |
 | — | Reserved: built when a real project needs it | Reserved |
 
@@ -282,7 +282,7 @@ Step 2.11 is built in five pieces, approved by the operator on 30 December
 |---|---|---|---|
 | 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | Done on 30 December 2026: each item was decided, three were removed, and the two environments of the project that stays went on running |
 | 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | Done on 30 December 2026, at no cost. It asked for the three corrections of step 2.17 before delivery 3 |
-| 2.17 | What the acceptance found: "Initialize" waits for a permission that is still arriving in a box it has just made; a stopped task that had a guest asks for the guest again and can end; reading again shows that it reads | The task left stopped by the acceptance ends with "Continue"; the operator sees the sign of reading again. The wait is checked by the tests, and seen live at the next box that is made | Doing |
+| 2.17 | What the acceptance found: "Initialize" waits for a permission that is still arriving in a box it has just made; a stopped task that had a guest asks for the guest again and can end; reading again shows that it reads | The task left stopped by the acceptance ends with "Continue"; the operator sees the sign of reading again. The wait is checked by the tests, and seen live at the next box that is made | Done on 30 December 2026, at no cost. The stopped task ended with "Continue", its 15 steps done, with the guest named again; "Reading…" was seen in place of the time. Not seen live: the wait for a permission, which only a new box can show |
 
 What the operator decided in step 2.15, on 30 December 2026, after the screens
 Overview and "Not managed" were read against the notes of each step:
