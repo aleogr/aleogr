@@ -1,0 +1,46 @@
+package server
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	doortest "github.com/aleogr/aleogr/api/internal/door/cloudflare/cloudflaretest"
+)
+
+const guestsOfDev = GuestsPath + "?project=loja&environment=dev"
+
+func TestAGuestIsPutOnTheListAndReadBack(t *testing.T) {
+	h := newHosted(t)
+	h.enter()
+	if code, body, _ := h.call("GET", guestsOfDev); code != 404 {
+		t.Errorf("with no list: %d %s", code, body)
+	}
+	if code, _ := h.send("POST", GuestsPath, `{"project":"loja","environment":"dev","email":"ana@example.com"}`); code != 404 {
+		t.Errorf("a guest on a list that is not there: %d", code)
+	}
+	if _, err := h.vendors.Door.EnsureList(context.Background(), "aleogr-dev-loja", "loja-dev."+doortest.Domain); err != nil {
+		t.Fatal(err)
+	}
+	if code, body, _ := h.call("GET", guestsOfDev); code != 200 || !strings.Contains(body, `"guests":[]`) {
+		t.Errorf("empty: %d %s", code, body)
+	}
+	for _, bad := range []string{`{`, `{"project":"loja","environment":"dev","email":"ana"}`} {
+		if code, body := h.send("POST", GuestsPath, bad); code != 400 || strings.Contains(body, "ana") {
+			t.Errorf("%s: %d %s", bad, code, body)
+		}
+	}
+	code, body := h.send("POST", GuestsPath, `{"project":"loja","environment":"dev","email":"ana@example.com"}`)
+	if code != 200 || !strings.Contains(body, `"email":"ana@example.com"`) || strings.Contains(body, doortest.Token) {
+		t.Errorf("added: %d %s", code, body)
+	}
+	// It is no task, so nothing of it is in the notebook.
+	if _, body, _ := h.call("GET", TasksPath); strings.Contains(body, "ana") || !strings.Contains(body, `"tasks":[]`) {
+		t.Errorf("tasks: %s", body)
+	}
+	// Refused by the vendor: the answer does not carry who it was.
+	h.door.See(func() { h.door.Refuse = "/access/policies" })
+	if code, body := h.send("POST", GuestsPath, `{"project":"loja","environment":"dev","email":"bia@example.com"}`); code != 403 || strings.Contains(body, "bia") {
+		t.Errorf("refused: %d %s", code, body)
+	}
+}

@@ -5,6 +5,7 @@ import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API } from "./Costs";
 import { Environment, environmentAsked } from "./Environment";
+import { guestsApi } from "./Guests";
 import { CLOUD_API, DOORS_API, PROJECTS_API } from "./Overview";
 import { counted, summarized, type Resource } from "./readings";
 
@@ -363,9 +364,10 @@ test("a component lists its variables and secrets by name, never a value", async
 const theDoor = { address: "loja-uat.aleogr.dev", name: "aleogr-uat-loja", project: "loja", environment: "uat", closed: true };
 
 test("the address is a link once its door stands, and a row of the whole environment says it is closed", async () => {
-  service({ ...everything, [DOORS_API]: { body: { doors: [theDoor] } } });
+  const list = { guests: [{ email: "ana@example.com" }], others: 0, signIns: true, used: 0, seats: 50 };
+  service({ ...everything, [DOORS_API]: { body: { doors: [theDoor] } }, [guestsApi("loja", "uat")]: { body: list } });
   open();
-  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(await screen.findByText("ana@example.com")).toBeTruthy();
   const inHeader = screen.getByText(en["overview.column.address"], { selector: "dt" }).nextElementSibling!.querySelector("a")!;
   expect(inHeader.getAttribute("href")).toBe("https://loja-uat.aleogr.dev");
   const row = part(en["environment.whole"]).getAllByRole("row")[1];
@@ -389,6 +391,8 @@ test("an address that is not made yet says so, and is no link", async () => {
   const cells = within(part(en["environment.whole"]).getAllByRole("row")[1]).getAllByRole("cell");
   expect(cells[1].textContent).toBe(en["status.absent"]);
   expect(cells[2].textContent).toBe(en["environment.address.absent"]);
+  // No list to show guests of.
+  expect(screen.queryByRole("heading", { name: en.guests })).toBeNull();
 });
 
 test("a door without a guest list, in an environment the file closes, asks for attention", async () => {

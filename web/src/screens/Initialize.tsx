@@ -36,7 +36,7 @@ export function initializeAsked(path: string): { project: string; environment: s
 export type InitializeReady = { folder?: "yes" | "no" | "unknown"; schedules?: number };
 
 // The shape of an e-mail address, as the service checks it.
-const MAIL = /^[^\s@<>"',;]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+export const MAIL = /^[^\s@<>"',;]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 function withoutGuest(body: string): string {
   try {

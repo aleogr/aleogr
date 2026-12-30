@@ -1,0 +1,102 @@
+/* The part "Guests" of the Environment screen. */
+.guests-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 32px 0 8px;
+}
+
+.environment .guests-heading h2 {
+  margin: 0;
+}
+
+.guests-seats {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+}
+
+.guests-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+
+/* One line; on a phone, two short ones. */
+.guests-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 24px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.guests-list li:last-child {
+  border-bottom: 0;
+}
+
+.guests-who {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .guests-list li {
+    flex-direction: column;
+  }
+}
+
+.environment .guests-note {
+  margin: 8px 0 0;
+}
+
+.guests-add {
+  margin-top: 12px;
+  height: auto;
+}
+
+.guests-form {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1.5px dashed var(--md-outline);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.guests-form label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.guests-form input {
+  font: inherit;
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--md-outline);
+  border-radius: 8px;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+}
+
+.guests-form p {
+  margin: 8px 0 0;
+  color: var(--md-on-surface-variant);
+}
+
+.guests-form p.guests-failed {
+  color: var(--md-error);
+}
+
+.guests-form .automation-actions {
+  margin-top: 16px;
+}

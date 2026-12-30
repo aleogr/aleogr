@@ -18,6 +18,7 @@ import {
   type ProjectsAnswer,
 } from "./Overview";
 import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
+import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
@@ -626,6 +627,8 @@ export function Environment({
             ))}
         </section>
       )}
+
+      {inCloud && door?.closed && <Guests project={project} environment={environment} address={door.address} turn={turn} />}
 
       {inCloud && (inCloud.notManaged ?? []).length > 0 && (
         <section aria-labelledby="environment-outside">
