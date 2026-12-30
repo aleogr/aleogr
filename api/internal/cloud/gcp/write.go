@@ -699,14 +699,18 @@ func (g *GCP) EnsurePlugged(ctx context.Context, access family.Access, p Plugged
 		return false, nil
 	}
 	// What the vendor writes by itself is not sent back.
-	for _, own := range []string{"uid", "generation", "createTime", "updateTime", "deleteTime", "expireTime", "creator", "lastModifier",
-		"observedGeneration", "terminalCondition", "conditions", "latestReadyRevision", "latestCreatedRevision", "trafficStatuses",
-		"uri", "urls", "reconciling", "satisfiesPzs", "etag", "executionCount", "latestCreatedExecution"} {
+	for _, own := range vendorsOwn {
 		delete(now, own)
 	}
 	_, err := g.call(ctx, access.Token, http.MethodPatch, address, now, nil)
 	return false, settling(waiting(err))
 }
+
+// vendorsOwn are the fields of a service or a job the vendor writes by
+// itself.
+var vendorsOwn = []string{"uid", "generation", "createTime", "updateTime", "deleteTime", "expireTime", "creator", "lastModifier",
+	"observedGeneration", "terminalCondition", "conditions", "latestReadyRevision", "latestCreatedRevision", "trafficStatuses",
+	"uri", "urls", "reconciling", "satisfiesPzs", "etag", "executionCount", "latestCreatedExecution"}
 
 // Turn turns a database instance on or off. Only one the console manages.
 func (g *GCP) Turn(ctx context.Context, access family.Access, box, name string, on bool) (bool, error) {

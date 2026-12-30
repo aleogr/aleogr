@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
-import { CONNECTIONS_PATH } from "./Connections";
+import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
 import {
   CLOUD_API,
@@ -19,6 +19,7 @@ import {
 } from "./Overview";
 import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
 import { initializePath } from "./Initialize";
+import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
 import { saidOf } from "./said";
 import "./signs.css";
@@ -44,7 +45,21 @@ export function environmentAsked(path: string): { project: string; environment: 
 // to it in the cloud.
 type Tenant = { name: string; inFile: boolean; address: string | null; services: string; database: string; resources: Resource[] };
 
-export function Environment({ project, environment, turn = 0 }: { project: string; environment: string; turn?: number }) {
+export function Environment({
+  project,
+  environment,
+  turn = 0,
+  connections = null,
+  search = "",
+  leave,
+}: {
+  project: string;
+  environment: string;
+  turn?: number;
+  connections?: Connection[] | null;
+  search?: string;
+  leave?: (to: string) => void;
+}) {
   const { t, language } = useI18n();
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
@@ -72,6 +87,13 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
   const inCloud: CloudEnvironment | undefined =
     cloud.state === "read" && project !== PLATFORM
       ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment)
+      : undefined;
+
+  // Where its versions come from, when it receives them by promotion.
+  const promotion = promotionOf(said);
+  const source =
+    cloud.state === "read" && promotion
+      ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === promotion.from)
       : undefined;
 
   const heading = (
@@ -441,7 +463,23 @@ export function Environment({ project, environment, turn = 0 }: { project: strin
 
   return (
     <main className="environment">
-      {heading}
+      {promotion && inCloud && found ? (
+        <Promote
+          project={project}
+          environment={environment}
+          from={promotion.from}
+          region={word(said?.region)}
+          confirm={promotion.confirm}
+          repository={{ owner: found.repository.owner, name: found.repository.name }}
+          lines={promotable(project, list(content.components), inCloud, source)}
+          connections={connections}
+          search={search}
+          leave={leave}
+          heading={heading}
+        />
+      ) : (
+        heading
+      )}
       {unread(projects.state, "github")}
       {unread(cloud.state, "gcp")}
 

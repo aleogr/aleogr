@@ -15,6 +15,9 @@ const (
 	LabelComponent   = "aleogr-component"
 	LabelTenant      = "aleogr-tenant"
 	LabelManaged     = "aleogr-managed"
+	// LabelVersion is the name people know a promoted version by: its image
+	// is named by a digest.
+	LabelVersion = "aleogr-version"
 )
 
 // Managed tells whether labels carry the mark of the console.

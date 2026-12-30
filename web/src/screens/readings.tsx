@@ -141,6 +141,12 @@ export function versionsOf(resources: Resource[]): string[] {
   const all = new Set<string>();
   for (const r of resources) {
     const images = typeof r.fields?.version === "string" ? r.fields.version : "";
+    // A promoted version is named by a digest; its label keeps the name it
+    // had where it came from, so the two screens say the same.
+    if (typeof r.fields?.versionName === "string" && images.includes("@sha256:")) {
+      all.add(versionWritten(`:${r.fields.versionName}`));
+      continue;
+    }
     for (const image of images.split(", ")) {
       const version = versionWritten(image);
       if (version) all.add(version);

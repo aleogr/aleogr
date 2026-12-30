@@ -120,19 +120,19 @@ func TestAPromotedEnvironmentLetsNoAutomationIn(t *testing.T) {
 			t.Fatalf("plan: %d %s", code, answer)
 		}
 	}
-	if len(promoted.Before) != len(plain.Before)-2 || len(promoted.Steps) != len(plain.Steps)-2 {
+	if len(promoted.Before) != len(plain.Before)-3 || len(promoted.Steps) != len(plain.Steps)-3 {
 		t.Fatalf("before %d of %d, steps %d of %d", len(promoted.Before), len(plain.Before), len(promoted.Steps), len(plain.Steps))
 	}
 	for _, line := range promoted.Before {
-		if strings.Contains(line.What, "Trust in GitHub") || strings.Contains(line.What, publisherName) || strings.Contains(line.What, "publishes") {
+		if strings.Contains(line.What, "Trust in GitHub") || strings.Contains(line.What, publisherName) || strings.Contains(line.What, "publishes") || strings.Contains(line.What, "registry") {
 			t.Errorf("a line for the automation: %s", line.What)
 		}
 	}
-	if !strings.HasSuffix(promoted.Before[3].What, "until a version is promoted from dev") {
-		t.Errorf("the service: %s", promoted.Before[3].What)
+	if !strings.HasSuffix(promoted.Before[2].What, "until a version is promoted from dev") {
+		t.Errorf("the service: %s", promoted.Before[2].What)
 	}
 	for _, step := range promoted.Steps {
-		if strings.Contains(step, "Let the repository") || strings.Contains(step, publisherName) {
+		if strings.Contains(step, "Let the repository") || strings.Contains(step, "registry") || strings.Contains(step, publisherName) {
 			t.Errorf("a step for the automation: %s", step)
 		}
 	}
