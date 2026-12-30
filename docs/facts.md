@@ -145,6 +145,11 @@ same and the report turns the day, and the month, at midnight in the vendor's
 zone. The console now counts a month the same way; the invoice may still
 differ, and the screen says so.
 
+Seen the same day, after the change was published: the hosted Costs screen
+showed that month with the usage and the credits of the vendor's report, to
+the cent, and what is left to pay one cent above the report's subtotal and
+equal to its total; the vendor rounds each line before adding.
+
 ### Borrowed access to read the cloud
 
 | Fact | Value | Source |

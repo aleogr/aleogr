@@ -134,7 +134,7 @@ screen of the dashboard sits inside the frame.
 | 1.35 | The tables of the Shared platform screen fold on a narrow window instead of scrolling sideways, as the ones of the Domain screen do (asked for at the acceptance) | No window width shows a sideways scroll bar on the screen, seen in screenshots with made-up data; the real platform only exists from step 2.5 on | Done |
 | 1.36 | A project whose deletion was asked at the vendor is no longer shown as a box: Google keeps listing it for 30 days, and the console counted it as existing (found when the boxes of the previous project were cleaned) | The "Not managed" screen of the hosted console shows only the boxes that exist | Done |
 | 1.37 | What was not read in a box is said plainly: a service not switched on in the box and a part read in every region but one are not shown as failures, and the vendor's long message is left out (asked for at the acceptance) | The two sentences were seen on the "Not managed" screen of the hosted console | Done |
-| 1.38 | The Costs screen counts a month as the vendor's own report does, from midnight to midnight in the vendor's time zone and not in UTC, so that the two show the same amounts (asked for at the acceptance) | A whole month on the Costs screen of the hosted console shows the same amounts as the vendor's report | Doing: built; seeing it live is left |
+| 1.38 | The Costs screen counts a month as the vendor's own report does, from midnight to midnight in the vendor's time zone and not in UTC, so that the two show the same amounts (asked for at the acceptance) | A whole month on the Costs screen of the hosted console shows the same amounts as the vendor's report | Done, seen live on 29 December 2026 |
 
 ## Phase 2: delivery 2, Create
 
