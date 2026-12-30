@@ -1399,7 +1399,9 @@ Read on the vendors' pages on 30 December 2026, by a helper.
 Seen live on 30 December 2026: the `PATCH` of the provider with
 `updateMask=oidc.allowedAudiences` was accepted, and a token signed for the
 second list was let in minutes later. The guest came in at an address that
-shares the door of another one.
+shares the door of another one. With a second tenant at the same door, the
+first went on opening; a guest on the list of the first alone got no code at
+the address of the second, nor at the one of the environment.
 
 Not stated on the pages read: how many providers a pool takes, which decides
 how decision 69 grows; what a field left out of an application's `PUT` does,
@@ -1424,7 +1426,7 @@ so the console sends the whole application back.
 | What happens to an open page when the 24-hour guest session ends | Seen in step 2.9 for a guest signed out: the page stays, and the next reload shows the sign-in page. The end of the 24 hours itself was not waited for |
 | Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | Settled in step 2.10: yes to both. The job was changed, not run |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
-| One Worker and one pool serving many addresses, with a list per tenant | On paper in step 2.11: possible, up to 9 tenants per environment. Settled live at the end of that step |
+| One Worker and one pool serving many addresses, with a list per tenant | On paper in step 2.11: possible, up to 9 tenants per environment. Settled live in the same step, with two tenants: each address has its own list. The limit of 9 was not reached |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |

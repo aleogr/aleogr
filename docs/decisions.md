@@ -166,7 +166,7 @@ Stated from memory or not yet proven. Check each one before building on it.
    like the dedicated tenant. **Checked in step 2.1 for the login: a one-time
    code by e-mail, then the Worker is let in by Google without a key. The list
    per tenant address was designed on paper in step 2.11 (decision 69 and
-   [families.md](families.md)); it is proved live at the end of that step.**
+   [families.md](families.md)) and proved live in the same step.**
 3. Cloudflare's free certificate covers `*.domain` (one level). **Checked:
    confirmed; see [facts.md](facts.md).**
 4. Cloud Run publishes a test revision of a service at no cost while idle. **Checked:
