@@ -44,6 +44,7 @@ type Vendor struct {
 	Tags     []string
 	Scripts  map[string]*Script
 	Domains  map[string]string // address → the Worker that holds it
+	Users    []map[string]any  // who signed in, with their seats
 	Calls    []string          // every call that was not a reading
 	// Refuse answers 403 to the calls whose path has this in it.
 	Refuse string
@@ -145,7 +146,17 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		refuse(w, http.StatusNotFound, "no such application")
 	case rest == "/access/policies" && r.Method == http.MethodGet:
+		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
+			answer(w, []any{})
+			return
+		}
 		answer(w, v.Policies)
+	case rest == "/access/users" && r.Method == http.MethodGet:
+		if r.URL.Query().Get("page") != "1" {
+			answer(w, []any{})
+			return
+		}
+		answer(w, v.Users)
 	case rest == "/access/policies" && r.Method == http.MethodPost:
 		body["id"] = v.id()
 		v.Policies = append(v.Policies, body)

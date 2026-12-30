@@ -269,21 +269,12 @@ func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error 
 	case !doorName.MatchString(name) || !Mail(guest):
 		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
 	}
-	apps, err := c.applications(ctx, account)
+	app, err := c.list(ctx, account, name)
 	if err != nil {
 		return err
 	}
-	var app *application
-	for i := range apps {
-		if apps[i].Name == name && slices.Contains(apps[i].Tags, Tag) {
-			app = &apps[i]
-		}
-	}
-	if app == nil {
-		return &family.Error{Kind: family.NotFound, Detail: "the guest list " + name + " is not there"}
-	}
-	var policies []policy
-	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/access/policies?per_page=100", nil, &policies); err != nil {
+	policies, err := c.policies(ctx, account)
+	if err != nil {
 		return err
 	}
 	entry, _ := json.Marshal(map[string]any{"email": map[string]string{"email": guest}})

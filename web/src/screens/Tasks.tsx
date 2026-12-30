@@ -92,7 +92,7 @@ function usePolled<T>(url: string, turn: number, moving: (answer: T) => boolean,
 }
 
 // A short explanation beside a title, shown on hover and on focus.
-function Tip({ text }: { text: string }) {
+export function Tip({ text }: { text: string }) {
   const { t } = useI18n();
   return (
     <span className="tasks-tip">
