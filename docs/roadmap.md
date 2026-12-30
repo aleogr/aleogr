@@ -279,7 +279,7 @@ Step 2.11 is built in five pieces, approved by the operator on 30 December
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | Doing: decided item by item, the check on the screens is left |
+| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | Done on 30 December 2026: each item was decided, two were removed, and the two environments went on running with one resource less each |
 | 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | To do |
 
 What the operator decided in step 2.15, on 30 December 2026, after the screens
