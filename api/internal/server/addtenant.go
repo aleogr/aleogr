@@ -132,10 +132,11 @@ func (c *connections) addTenantTask() task.Kind {
 		return c.proposal(proposed{
 			Owner: in.Owner, Name: in.Name, Project: in.Project, Environment: in.Environment,
 			Branch: tenantBranch + in.Environment + "-" + in.Tenant,
+			Task:   "Add the tenant " + in.Tenant,
 			Title:  "Add the tenant " + in.Tenant + " to " + in.Environment,
 			Writes: "Write the tenant " + in.Tenant + " in the environment " + in.Environment + " of the project file (" + repository.ProjectFilePath +
 				"): it shares the services, the version and the database of the environment",
-			After: "the address of the tenant is made afterwards",
+			After: "the address of the tenant is made afterwards, from the screen of the environment",
 			Text: "The console proposes one more tenant for `" + in.Environment + "`: `" + in.Tenant + "`, written in `" + repository.ProjectFilePath + "`. " +
 				"It shares the services, the version and the database of the environment.\n\n" +
 				"Nothing is made in the cloud by this. Once it is merged, the console shows the tenant, with its address not made yet.",

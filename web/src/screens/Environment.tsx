@@ -21,6 +21,7 @@ import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, t
 import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
+import { tenantAddressPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
 import { saidOf } from "./said";
@@ -465,15 +466,31 @@ export function Environment({
 
   // In the shared model a tenant has nothing of its own but its address,
   // which goes through the door of the environment.
+  const tenantDoor = (x: Tenant) => (ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, x.address) : undefined);
   const tenantShares = (x: Tenant) => {
-    const absent = ours && doors.state === "read" && !doorOf(doors.answer.doors ?? [], project, environment, x.address);
+    const absent = ours && doors.state === "read" && !tenantDoor(x);
     return (
       <>
         {t("environment.tenant.shares")}
-        {absent && <span className="environment-small">{t("environment.tenant.noAddress")}</span>}
+        {absent && (
+          <>
+            <span className="environment-small">{t("environment.tenant.noAddress")}</span>
+            {/* It comes after the address of the environment, which
+                "Initialize again" makes together with the ones of the tenants. */}
+            {door?.closed && closedInFile && (
+              <a className="automation-button tenant-make" href={tenantAddressPath(project, environment, x.name)}>
+                {t("tenant.address.make")}
+              </a>
+            )}
+          </>
+        )}
       </>
     );
   };
+  for (const x of tenants) {
+    const at = tenantDoor(x);
+    if (at && !at.closed && closedInFile) attention.push({ key: `open ${x.name}`, text: t("environment.attention.open", { address: at.address }) });
+  }
 
   return (
     <main className="environment">
@@ -608,7 +625,15 @@ export function Environment({
                         {x.name}
                         {!x.inFile && <span className="environment-small">{t("overview.status.notInFile")}</span>}
                       </th>
-                      <td>{x.address ?? t("overview.unknown")}</td>
+                      <td>
+                        {tenantDoor(x) ? (
+                          <a href={`https://${x.address}`} target="_blank" rel="noreferrer">
+                            {x.address}
+                          </a>
+                        ) : (
+                          (x.address ?? t("overview.unknown"))
+                        )}
+                      </td>
                       <td>
                         {x.inFile ? t("environment.model", { services: x.services || t("overview.unknown"), database: x.database || t("overview.unknown") }) : t("overview.unknown")}
                       </td>

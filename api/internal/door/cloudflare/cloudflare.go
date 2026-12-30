@@ -32,6 +32,10 @@ const Tag = "aleogrmanaged"
 // The date of the runtime the door was written for.
 const compatibility = "2025-01-01"
 
+// settingSize is what one setting of a Worker holds on the free plan
+// (docs/facts.md).
+const settingSize = 5000
+
 // Config is what the console needs to make doors. It comes from the
 // service's settings, never from the repository.
 type Config struct {
@@ -54,6 +58,8 @@ var (
 	zoneID   = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	hostname = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 	doorName = regexp.MustCompile(`^aleogr-[a-z0-9]+-[a-z0-9]+$`)
+	// A guest list is of an environment, as its door, or of a tenant of it.
+	listName = regexp.MustCompile(`^aleogr-[a-z0-9]+-[a-z0-9]+(-[a-z0-9]+)?$`)
 	mail     = regexp.MustCompile(`^[^\s@<>"',;]+@[a-z0-9.-]+\.[a-z]{2,}$`)
 )
 
@@ -136,18 +142,20 @@ type List struct {
 	Made     bool   // made by this call
 }
 
+type destination struct {
+	Type string `json:"type"`
+	URI  string `json:"uri"`
+}
+
 type application struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Audience     string   `json:"aud"`
-	Type         string   `json:"type"`
-	Domain       string   `json:"domain"`
-	Tags         []string `json:"tags"`
-	Destinations []struct {
-		Type string `json:"type"`
-		URI  string `json:"uri"`
-	} `json:"destinations"`
-	Policies []struct {
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Audience     string        `json:"aud"`
+	Type         string        `json:"type"`
+	Domain       string        `json:"domain"`
+	Tags         []string      `json:"tags"`
+	Destinations []destination `json:"destinations"`
+	Policies     []struct {
 		ID string `json:"id"`
 	} `json:"policies"`
 }
@@ -187,7 +195,7 @@ func (c *Cloudflare) EnsureList(ctx context.Context, name, address string) (List
 	switch {
 	case err != nil:
 		return List{}, err
-	case !doorName.MatchString(name) || !under(address, domain):
+	case !listName.MatchString(name) || !under(address, domain):
 		return List{}, &family.Error{Kind: family.Refused, Detail: "not the name of a door and an address under the domain"}
 	}
 	apps, err := c.applications(ctx, account)
@@ -239,6 +247,89 @@ func (c *Cloudflare) EnsureList(ctx context.Context, name, address string) (List
 		return List{}, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say what the guest list signs its tokens for"}
 	}
 	return List{ID: made.ID, Audience: made.Audience, Made: true}, nil
+}
+
+// ofDoor finds every guest list the console made for the environment of a
+// door: its own first, then the ones of its tenants.
+func ofDoor(apps []application, name string) (own *application, tenants []*application) {
+	for i := range apps {
+		if !slices.Contains(apps[i].Tags, Tag) || !listName.MatchString(apps[i].Name) {
+			continue
+		}
+		if apps[i].Name == name {
+			own = &apps[i]
+		} else if strings.HasPrefix(apps[i].Name, name+"-") {
+			tenants = append(tenants, &apps[i])
+		}
+	}
+	return own, tenants
+}
+
+// EnsureTenantList closes the address of a tenant: a guest list of its own,
+// where the guests of the environment also stand, as at every address of it
+// (docs/families.md, "Tenants"). The list of the environment comes first.
+func (c *Cloudflare) EnsureTenantList(ctx context.Context, name, tenant, address string) (List, error) {
+	if !doorName.MatchString(name) || !listName.MatchString(name+"-"+tenant) {
+		return List{}, &family.Error{Kind: family.Refused, Detail: "not the name of a door and of a tenant"}
+	}
+	list, err := c.EnsureList(ctx, name+"-"+tenant, address)
+	if err != nil {
+		return List{}, err
+	}
+	account, _, err := c.place(ctx)
+	if err != nil {
+		return List{}, err
+	}
+	apps, err := c.applications(ctx, account)
+	if err != nil {
+		return List{}, err
+	}
+	own, tenants := ofDoor(apps, name)
+	if own == nil {
+		return List{}, &family.Error{Kind: family.NotFound, Detail: "the guest list " + name + " is not there"}
+	}
+	// One just made may not show among the others yet: it is as it was born.
+	of := &application{ID: list.ID, Name: name + "-" + tenant, Domain: address, Tags: []string{Tag}}
+	of.Destinations = append(of.Destinations, destination{Type: "public", URI: address})
+	if i := slices.IndexFunc(tenants, func(a *application) bool { return a.ID == list.ID }); i >= 0 {
+		of = tenants[i]
+	}
+	policies, err := c.policies(ctx, account)
+	if err != nil {
+		return List{}, err
+	}
+	for _, p := range policies {
+		// One off the list of the environment was left behind by a removal:
+		// who is on it was taken off.
+		if p.Name == name && p.Decision == "allow" && own.has(p.ID) {
+			if err := c.join(ctx, account, of, p.ID); err != nil {
+				return List{}, err
+			}
+		}
+	}
+	return list, nil
+}
+
+// Signed answers what each guest list the console made for the environment
+// of a door signs its tokens for, by the name of the list.
+func (c *Cloudflare) Signed(ctx context.Context, name string) (map[string]string, error) {
+	account, _, err := c.place(ctx)
+	if err != nil {
+		return nil, err
+	}
+	apps, err := c.applications(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	own, all := ofDoor(apps, name)
+	if own != nil {
+		all = append(all, own)
+	}
+	out := map[string]string{}
+	for _, a := range all {
+		out[a.Name] = a.Audience
+	}
+	return out, nil
 }
 
 type rule struct {
@@ -295,9 +386,13 @@ func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error 
 	case !doorName.MatchString(name) || !Mail(guest):
 		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
 	}
-	app, err := c.list(ctx, account, name)
+	apps, err := c.applications(ctx, account)
 	if err != nil {
 		return err
+	}
+	app, tenants := ofDoor(apps, name)
+	if app == nil {
+		return &family.Error{Kind: family.NotFound, Detail: "the guest list " + name + " is not there"}
 	}
 	policies, err := c.policies(ctx, account)
 	if err != nil {
@@ -339,14 +434,39 @@ func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error 
 	if id == "" {
 		return &family.Error{Kind: family.Unavailable, Detail: "the vendor did not name the policy of the guest list"}
 	}
-	if app.has(id) {
+	// Who is on the list of the environment opens every address of it.
+	for _, a := range append([]*application{app}, tenants...) {
+		if err := c.join(ctx, account, a, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// join lets a policy in at an application, beside the ones that are there.
+func (c *Cloudflare) join(ctx context.Context, account string, app *application, policy string) error {
+	if app.has(policy) {
 		return nil
 	}
 	ids := []string{}
 	for _, p := range app.Policies {
 		ids = append(ids, p.ID)
 	}
-	return c.stand(ctx, account, app, append(ids, id))
+	return c.stand(ctx, account, app, append(ids, policy))
+}
+
+// part takes a policy off an application; the others stay.
+func (c *Cloudflare) part(ctx context.Context, account string, app *application, policy string) error {
+	if !app.has(policy) {
+		return nil
+	}
+	ids := []string{}
+	for _, p := range app.Policies {
+		if p.ID != policy {
+			ids = append(ids, p.ID)
+		}
+	}
+	return c.stand(ctx, account, app, ids)
 }
 
 func (a application) has(policy string) bool {
@@ -386,8 +506,12 @@ func quiet(err error) error {
 
 // Door is what a door is made of.
 type Door struct {
-	Name     string
-	Routes   door.Routes
+	Name   string
+	Routes door.Routes
+	// Also are the addresses of tenants: each leads where Same, one of the
+	// addresses of Routes, does.
+	Also     []string
+	Same     string
 	Provider string // what the closed services trust the guest tokens through
 	Account  string // who the door acts as when it calls them
 }
@@ -403,7 +527,14 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 	if !doorName.MatchString(d.Name) || len(d.Routes) == 0 || d.Provider == "" || d.Account == "" {
 		return &family.Error{Kind: family.Refused, Detail: "not a door: it takes a name, where it leads and who it acts as"}
 	}
+	if len(d.Also) > 0 && d.Routes[d.Same] == nil {
+		return &family.Error{Kind: family.Refused, Detail: "the address of a tenant leads where one of the door does"}
+	}
+	addresses := slices.Clone(d.Also)
 	for address := range d.Routes {
+		addresses = append(addresses, address)
+	}
+	for _, address := range addresses {
 		if !under(address, domain) {
 			return &family.Error{Kind: family.Refused, Detail: address + " is not an address under " + domain}
 		}
@@ -420,7 +551,33 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 			return &family.Error{Kind: family.MadeOutside, Detail: "a Worker named " + d.Name + " exists at the vendor and was not made by the console; it is never touched"}
 		}
 	}
-	routes, _ := json.Marshal(d.Routes.Sorted())
+	// The program is sent whole: the address of a tenant that stands at this
+	// door already goes on answering, whoever asked for this.
+	leads := map[string]any{}
+	if d.Same != "" {
+		var held []struct {
+			Hostname string `json:"hostname"`
+			Service  string `json:"service"`
+		}
+		if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?zone_id="+c.cfg.ZoneID, nil, &held); err != nil {
+			return err
+		}
+		for _, h := range held {
+			if h.Service == d.Name && under(h.Hostname, domain) && strings.HasSuffix(h.Hostname, "-"+d.Same) {
+				leads[h.Hostname] = d.Same
+			}
+		}
+		for _, address := range d.Also {
+			leads[address] = d.Same
+		}
+	}
+	for address, routes := range d.Routes.Sorted() {
+		leads[address] = routes
+	}
+	routes, _ := json.Marshal(leads)
+	if len(routes) > settingSize {
+		return &family.Error{Kind: family.Refused, Detail: "the places this door leads to do not fit in one setting of the vendor (5 KB)"}
+	}
 	metadata, _ := json.Marshal(map[string]any{
 		"main_module":        door.WorkerFile,
 		"compatibility_date": compatibility,
@@ -449,10 +606,6 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 	// address the vendor gives every Worker would go around the list.
 	if err := c.call(ctx, c.cfg.Token, http.MethodPost, script+"/subdomain", map[string]any{"enabled": false, "previews_enabled": false}, nil); err != nil {
 		return err
-	}
-	addresses := make([]string, 0, len(d.Routes))
-	for address := range d.Routes {
-		addresses = append(addresses, address)
 	}
 	slices.Sort(addresses)
 	for _, address := range addresses {

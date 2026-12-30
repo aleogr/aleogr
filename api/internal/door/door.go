@@ -45,3 +45,9 @@ func (r Routes) Sorted() Routes {
 func Name(project, environment string) string {
 	return "aleogr-" + environment + "-" + project
 }
+
+// TenantList is the name of the guest list of a tenant, at its own address
+// of the door of its environment (docs/naming.md).
+func TenantList(project, environment, tenant string) string {
+	return Name(project, environment) + "-" + tenant
+}

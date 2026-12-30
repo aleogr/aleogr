@@ -49,6 +49,7 @@ func (c *connections) startTasks() {
 	c.tasks.Register(automationKind, c.automationTask())
 	c.tasks.Register(addEnvironmentKind, c.addEnvironmentTask())
 	c.tasks.Register(addTenantKind, c.addTenantTask())
+	c.tasks.Register(tenantAddressKind, c.tenantAddressTask())
 	c.tasks.Register(platformKind, c.platformTask())
 	c.tasks.Register(turnKind, c.turnTask())
 	c.tasks.Register(copyKind, c.copyTask())

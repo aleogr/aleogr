@@ -1112,7 +1112,16 @@ type Trust struct {
 	// Audiences are what a signature must be signed for. Empty: the
 	// vendor's default, the trust itself.
 	Audiences []string
+	// Known are the signatures the console knows as its own for this trust.
+	// With them a trust that is there, and lets in nothing else, takes the
+	// Audiences it lacks: the one case in which who is let in changes
+	// (docs/families.md, "Door family"). Empty: a trust is never changed.
+	Known []string
 }
+
+// trustAudiences is how many signatures one trust takes at the vendor
+// (docs/facts.md).
+const trustAudiences = 10
 
 // EnsureTrust creates the pool and its one provider. Ready, it answers
 // the vendor's full name of the pool, which names who comes through it.
@@ -1171,6 +1180,23 @@ func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (p
 	case said.State == "DELETED":
 		return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider +
 			" was removed at the vendor, which keeps its name for 30 days; restore it there, then continue"}
+	case said.Condition == t.Condition && said.OIDC.Issuer == t.Issuer && t.mayGrow(said.OIDC.Audiences):
+		all := slices.Clone(said.OIDC.Audiences)
+		for _, a := range t.Audiences {
+			if !slices.Contains(all, a) {
+				all = append(all, a)
+			}
+		}
+		switch {
+		case len(all) == len(said.OIDC.Audiences):
+			return pool, said.State == "ACTIVE", nil
+		case len(all) > trustAudiences:
+			return "", false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider + " takes " +
+				strconv.Itoa(trustAudiences) + " guest lists at the vendor, and this would be one more"}
+		}
+		_, err := g.call(ctx, access.Token, http.MethodPatch, providers+"/"+url.PathEscape(t.Provider)+"?updateMask=oidc.allowedAudiences",
+			map[string]any{"oidc": map[string]any{"issuerUri": t.Issuer, "allowedAudiences": all}}, nil)
+		return "", false, waiting(err)
 	case said.Condition != t.Condition || said.OIDC.Issuer != t.Issuer || !slices.Equal(said.OIDC.Audiences, t.Audiences):
 		// It lets in something else than what was shown: never widened here.
 		other := "another repository or another line than this one"
@@ -1181,6 +1207,13 @@ func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (p
 			" lets in " + other + "; the console does not change who is let in"}
 	}
 	return pool, said.State == "ACTIVE", nil
+}
+
+// mayGrow tells whether a trust that lets in what there lists may take what
+// it lacks: it holds the first of the Audiences, and nothing unknown.
+func (t Trust) mayGrow(there []string) bool {
+	return len(t.Known) > 0 && len(t.Audiences) > 0 && slices.Contains(there, t.Audiences[0]) &&
+		!slices.ContainsFunc(there, func(a string) bool { return !slices.Contains(t.Known, a) })
 }
 
 // Publisher is the account the automation of a project acts as. It may
