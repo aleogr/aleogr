@@ -1,0 +1,31 @@
+/* "Add tenant" on the Environment screen. A container, as the pages that
+   start a task are: on a phone their tables stack by its width. */
+.tenant-form {
+  container-type: inline-size;
+}
+
+.environment .tenant-form h3 {
+  margin: 0 0 8px;
+}
+
+.tenant-facts {
+  margin: 16px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.tenant-facts dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--md-on-surface-variant);
+}
+
+.tenant-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.environment .tenant-full {
+  margin-top: 12px;
+}

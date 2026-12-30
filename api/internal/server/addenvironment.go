@@ -2,13 +2,10 @@ package server
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
-	"strconv"
 
-	"github.com/aleogr/aleogr/api/internal/family"
 	"github.com/aleogr/aleogr/api/internal/project"
 	"github.com/aleogr/aleogr/api/internal/repository"
 	"github.com/aleogr/aleogr/api/internal/task"
@@ -33,53 +30,54 @@ type addEnvironmentInput struct {
 	Template string `json:"template"`
 }
 
-// listed finds the list of environments in the project file: where its
-// value starts, and where its first element starts and its last one ends,
-// counted from there. The file is not rewritten: one thing is put into it.
-func listed(file []byte) (start, first, last int, elements []json.RawMessage, err error) {
-	d := json.NewDecoder(bytes.NewReader(file))
+// span is one element of a list in the project file, and where it stands.
+type span struct {
+	start, end int
+	raw        json.RawMessage
+}
+
+// elements finds a list of an object in the project file: where the list
+// starts and ends, and where each of its elements does, counted from the
+// start of the object. The file is not rewritten: one thing is put into it.
+func elements(object []byte, key string) (start, end int, all []span, err error) {
+	d := json.NewDecoder(bytes.NewReader(object))
 	if open, err := d.Token(); err != nil || open != json.Delim('{') {
-		return 0, 0, 0, nil, errors.New("the project file is not an object")
+		return 0, 0, nil, errors.New("the project file is not an object")
 	}
 	var list json.RawMessage
 	for d.More() {
-		key, err := d.Token()
+		name, err := d.Token()
 		if err != nil {
-			return 0, 0, 0, nil, err
+			return 0, 0, nil, err
 		}
 		var value json.RawMessage
 		if err := d.Decode(&value); err != nil {
-			return 0, 0, 0, nil, err
+			return 0, 0, nil, err
 		}
-		if key == "environments" {
-			list, start = value, int(d.InputOffset())-len(value)
+		if name == key {
+			list, end = value, int(d.InputOffset())
+			start = end - len(value)
 		}
 	}
 	if _, err := d.Token(); err != nil {
-		return 0, 0, 0, nil, err
+		return 0, 0, nil, err
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return 0, 0, 0, nil, errors.New("there is text after the end of the project file")
+		return 0, 0, nil, errors.New("there is text after the end of the project file")
 	}
 	in := json.NewDecoder(bytes.NewReader(list))
 	if open, err := in.Token(); err != nil || open != json.Delim('[') {
-		return 0, 0, 0, nil, errors.New("the project file has no environments to stand beside")
+		return 0, 0, nil, errors.New("it has no list of " + key)
 	}
 	for in.More() {
 		var element json.RawMessage
 		if err := in.Decode(&element); err != nil {
-			return 0, 0, 0, nil, err
+			return 0, 0, nil, err
 		}
-		last = int(in.InputOffset())
-		if len(elements) == 0 {
-			first = last - len(element)
-		}
-		elements = append(elements, element)
+		to := start + int(in.InputOffset())
+		all = append(all, span{to - len(element), to, element})
 	}
-	if len(elements) == 0 {
-		return 0, 0, 0, nil, errors.New("the project file has no environments to stand beside")
-	}
-	return start, first, last, elements, nil
+	return start, end, all, nil
 }
 
 // withEnvironment returns the project file with one environment more, made
@@ -92,9 +90,12 @@ func withEnvironment(file []byte, template string) ([]byte, error) {
 	if template != "dev" && template != "uat" {
 		return nil, errors.New("not a template of environment: dev or uat")
 	}
-	start, first, last, list, err := listed(file)
+	start, _, list, err := elements(file, "environments")
 	if err != nil {
 		return nil, errors.New("the project file cannot be read: " + err.Error())
+	}
+	if len(list) == 0 {
+		return nil, errors.New("the project file has no environments to stand beside")
 	}
 	type existing struct {
 		Name     string `json:"name"`
@@ -105,9 +106,9 @@ func withEnvironment(file []byte, template string) ([]byte, error) {
 		Database json.RawMessage `json:"database"`
 	}
 	var beside *existing
-	for _, raw := range list {
+	for _, one := range list {
 		var e existing
-		if err := json.Unmarshal(raw, &e); err != nil {
+		if err := json.Unmarshal(one.raw, &e); err != nil {
 			return nil, errors.New("the project file cannot be read")
 		}
 		if e.Name == template {
@@ -153,7 +154,8 @@ func withEnvironment(file []byte, template string) ([]byte, error) {
 	}
 	// The new environment comes after the last one, set apart as the first
 	// one is from the opening of the list, and indented as it is.
-	apart := file[start+1 : start+first]
+	apart := file[start+1 : list[0].start]
+	last := list[len(list)-1].end
 	var text bytes.Buffer
 	text.WriteByte(',')
 	text.Write(apart)
@@ -165,9 +167,9 @@ func withEnvironment(file []byte, template string) ([]byte, error) {
 		text.Write(added)
 	}
 	var out bytes.Buffer
-	out.Write(file[:start+last])
+	out.Write(file[:last])
 	out.Write(text.Bytes())
-	out.Write(file[start+last:])
+	out.Write(file[last:])
 	if problems := project.Check(out.Bytes()); len(problems) > 0 {
 		p := problems[0]
 		return nil, errors.New("with " + template + " the project file would not be valid: " + p.Where + ": " + p.What)
@@ -176,8 +178,7 @@ func withEnvironment(file []byte, template string) ([]byte, error) {
 }
 
 func (c *connections) addEnvironmentTask() task.Kind {
-	reads, writes := task.Need{Vendor: "github"}, task.Need{Vendor: "github", Write: true}
-	return task.Kind{Needs: []task.Need{reads, writes}, Plan: func(raw json.RawMessage) (task.Plan, error) {
+	return task.Kind{Needs: proposalNeeds, Plan: func(raw json.RawMessage) (task.Plan, error) {
 		var in addEnvironmentInput
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return task.Plan{}, errors.New("a new environment takes the repository, the project and the template")
@@ -190,110 +191,20 @@ func (c *connections) addEnvironmentTask() task.Kind {
 		case in.Template != "dev" && in.Template != "uat":
 			return task.Plan{}, errors.New("not a template of environment: dev or uat")
 		}
-		full := in.Owner + "/" + in.Name
-		tokens := func(run *task.Run) (string, string, error) {
-			if c.GitHub == nil || c.GitHubWrite == nil {
-				return "", "", &family.Error{Kind: family.NotConnected, Detail: "the console was not given the app that writes"}
-			}
-			r, err := run.Access(reads)
-			if err != nil {
-				return "", "", err
-			}
-			w, err := run.Access(writes)
-			return r.Token, w.Token, err
-		}
-		// written reads the project file of the main line and returns it
-		// with the environment added.
-		written := func(ctx context.Context, read string) ([]byte, error) {
-			file, err := c.GitHub.ProjectFile(ctx, read, in.Owner, in.Name)
-			if err != nil {
-				return nil, err
-			}
-			if file == nil {
-				return nil, &family.Error{Kind: family.NotFound, Detail: "there is no project file in " + full}
-			}
-			if len(project.Check(file.Content)) > 0 {
-				return nil, &family.Error{Kind: family.Refused, Detail: "the project file is not valid; an environment is added to a valid one"}
-			}
-			var has struct {
-				Name string `json:"name"`
-			}
-			_ = json.Unmarshal(file.Content, &has)
-			if has.Name != in.Project {
-				return nil, &family.Error{Kind: family.Refused, Detail: full + " is not the repository of the project " + in.Project}
-			}
-			out, err := withEnvironment(file.Content, in.Template)
-			if err != nil {
-				return nil, &family.Error{Kind: family.Refused, Detail: err.Error()}
-			}
-			return out, nil
-		}
-		branch := func(run *task.Run) string { return environmentBranch + in.Template + "-" + run.Task.ID }
-		title := "Add the environment " + in.Template
-
 		receives := "it always runs the newest version"
 		if in.Template == "uat" {
 			receives = "it receives a version when you promote one"
 		}
-		plan := task.Plan{Name: title, Project: in.Project, Environment: in.Template}
-		plan.Before = []task.Line{
-			{What: "Write the environment " + in.Template + " in the project file (" + repository.ProjectFilePath + "): " + receives +
-				"; closed, under the console's domain; region and database as the environment beside it", Where: "GitHub · " + full + ", a new branch"},
-			{What: "Open a pull request to the main line, for you to merge. Nothing is made in the cloud: \"Initialize\" does that, after the merge", Where: "GitHub · " + full},
-		}
-		plan.Steps = []task.StepDef{
-			{Name: "Read the project file", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				read, _, err := tokens(run)
-				if err != nil {
-					return task.Result{}, err
-				}
-				_, err = written(ctx, read)
-				return task.Result{}, err
-			}},
-			{Name: "Create the branch", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				_, write, err := tokens(run)
-				if err != nil {
-					return task.Result{}, err
-				}
-				if err := c.GitHubWrite.Branch(ctx, write, in.Owner, in.Name, branch(run)); err != nil {
-					return task.Result{}, err
-				}
-				return task.Result{Made: []task.Item{{Name: branch(run), Kind: "branch"}}}, nil
-			}},
-			{Name: "Write the project file in the branch", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				read, write, err := tokens(run)
-				if err != nil {
-					return task.Result{}, err
-				}
-				if run.Note("written") != "" {
-					return task.Result{}, nil
-				}
-				file, err := written(ctx, read)
-				if err != nil {
-					return task.Result{}, err
-				}
-				done, err := c.GitHubWrite.Commit(ctx, write, in.Owner, in.Name, branch(run), title,
-					[]repository.File{{Path: repository.ProjectFilePath, Content: file}})
-				if err != nil {
-					return task.Result{}, err
-				}
-				run.SetNote("written", done.Commit)
-				return task.Result{Made: []task.Item{{Name: repository.ProjectFilePath, Kind: "file"}}}, nil
-			}},
-			{Name: "Open the pull request", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				_, write, err := tokens(run)
-				if err != nil {
-					return task.Result{}, err
-				}
-				text := "The console proposes one more environment for this project: `" + in.Template + "`, written in `" + repository.ProjectFilePath + "`; " + receives + ".\n\n" +
-					"Nothing here changes the cloud. Once this is merged, the console shows the environment as not in the cloud yet, with the button that makes it. You merge."
-				made, err := c.GitHubWrite.Propose(ctx, write, in.Owner, in.Name, repository.Proposal{Branch: branch(run), Title: title, Text: text})
-				if err != nil {
-					return task.Result{}, err
-				}
-				return task.Result{Made: []task.Item{{Name: "Pull request #" + strconv.Itoa(made.Number), Kind: "pull request", Link: made.Link}}}, nil
-			}},
-		}
-		return plan, nil
+		return c.proposal(proposed{
+			Owner: in.Owner, Name: in.Name, Project: in.Project, Environment: in.Template,
+			Branch: environmentBranch + in.Template,
+			Title:  "Add the environment " + in.Template,
+			Writes: "Write the environment " + in.Template + " in the project file (" + repository.ProjectFilePath + "): " + receives +
+				"; closed, under the console's domain; region and database as the environment beside it",
+			After: "\"Initialize\" does that, after the merge",
+			Text: "The console proposes one more environment for this project: `" + in.Template + "`, written in `" + repository.ProjectFilePath + "`; " + receives + ".\n\n" +
+				"Nothing is made in the cloud by this. Once it is merged, the console shows the environment as not in the cloud yet, with the button that makes it.",
+			Change: func(file []byte) ([]byte, error) { return withEnvironment(file, in.Template) },
+		}), nil
 	}}
 }

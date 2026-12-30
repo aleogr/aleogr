@@ -53,7 +53,10 @@ export function Before({ plan, connections }: { plan: Plan; connections: Connect
           </thead>
           <tbody>
             {(connections ?? []).map((c) => {
-              const need = plan.needs.find((n) => n.vendor === c.vendor);
+              // A task may ask for both accesses of a vendor: writing is the one
+              // that has to go up.
+              const needs = plan.needs.filter((n) => n.vendor === c.vendor);
+              const need = needs.find((n) => n.write) ?? needs[0];
               const now = c.status !== "connected" ? t("new.access.none") : t(c.access === "write" ? "new.access.write" : "new.access.read");
               return (
                 <tr key={c.vendor}>

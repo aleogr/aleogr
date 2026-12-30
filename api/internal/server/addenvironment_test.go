@@ -29,7 +29,7 @@ func TestAnEnvironmentIsAddedByAPullRequest(t *testing.T) {
 
 	code, body := h.send("POST", TasksPath+"/plan", addEnvironmentBody("uat"))
 	if code != 200 || !strings.Contains(body, "Write the environment uat in the project file") || !strings.Contains(body, "it receives a version when you promote one") ||
-		!strings.Contains(body, "Nothing is made in the cloud") || !strings.Contains(body, `"environment":"uat"`) {
+		!strings.Contains(body, "Nothing is made in the cloud") || !strings.Contains(body, "merging also publishes the main line again") || !strings.Contains(body, `"environment":"uat"`) {
 		t.Fatalf("%d %s", code, body)
 	}
 	if code, body := h.send("POST", TasksPath+"/plan", addEnvironmentBody("prd")); code != 400 || !strings.Contains(body, "dev or uat") {
@@ -43,7 +43,7 @@ func TestAnEnvironmentIsAddedByAPullRequest(t *testing.T) {
 	}
 	branch := environmentBranch + "uat-" + done.ID
 	pulls := h.writer.Pulls["operator/padaria"]
-	if len(pulls) != 1 || pulls[0].Head != branch || pulls[0].Base != "main" || !strings.Contains(pulls[0].Body, "Nothing here changes the cloud") {
+	if len(pulls) != 1 || pulls[0].Head != branch || pulls[0].Base != "main" || !strings.Contains(pulls[0].Body, "Nothing is made in the cloud by this. ") {
 		t.Fatalf("pull requests %+v", pulls)
 	}
 	if len(h.writer.Commits["operator/padaria"]) != main || h.vendor.Written["operator/padaria"][repository.ProjectFilePath] != before {
