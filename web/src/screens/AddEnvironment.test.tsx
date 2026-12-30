@@ -29,7 +29,7 @@ const projects = (environments: string[]) => ({
   projects: [
     {
       repository: { owner: "example-org", name: "loja", link: "https://github.example/example-org/loja" },
-      file: { found: true, valid: true, content: { name: "loja", environments: environments.map((name) => ({ name })) } },
+      file: { found: true, valid: true, content: { name: "loja", environments: environments.map((name) => ({ name, versions: { source: name === "uat" ? "promoted" : "latest" } })) } },
     },
   ],
 });
@@ -42,12 +42,12 @@ const plan = {
   steps: ["a", "b", "c", "d"],
   needs: [{ vendor: "github", write: true }],
 };
-function add(answers: Parameters<typeof service>[0], search = "", environments = ["dev"]) {
+function add(answers: Parameters<typeof service>[0], search = "", environments = ["dev"], template: "dev" | "uat" | null = "uat") {
   const calls = service({ [PROJECTS_API]: () => ({ body: projects(environments) }), "POST /api/tasks/plan": () => ({ body: plan }), ...answers });
   const leave = vi.fn();
   render(
     <I18nProvider>
-      <AddEnvironment project="loja" template="uat" connections={[github()]} search={search} leave={leave} />
+      <AddEnvironment project="loja" template={template ?? undefined} connections={[github()]} search={search} leave={leave} />
     </I18nProvider>,
   );
   return { calls, leave };
@@ -57,7 +57,8 @@ const wanted = JSON.stringify({ kind: "add environment", input: { owner: "exampl
 test("the address of the screen names the project and a template, and no other", () => {
   expect(addEnvironmentAsked(addEnvironmentPath("loja", "uat"))).toEqual({ project: "loja", template: "uat" });
   expect(addEnvironmentAsked("/console/add-environment/loja/prd")).toBeNull();
-  expect(addEnvironmentAsked("/console/add-environment/loja")).toBeNull();
+  expect(addEnvironmentAsked("/console/add-environment/loja")).toEqual({ project: "loja" });
+  expect(addEnvironmentPath("loja")).toBe("/console/add-environment/loja");
 });
 
 test("a project is offered the templates it does not have; uat only beside an environment that takes the newest version", () => {
@@ -69,8 +70,7 @@ test("a project is offered the templates it does not have; uat only beside an en
       <AddEnvironmentBlock project="loja" left={["uat"]} />
     </I18nProvider>,
   );
-  expect(screen.getByRole("group", { name: en["project.add"] })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "uat" }).getAttribute("href")).toBe("/console/add-environment/loja/uat");
+  expect(screen.getByRole("link", { name: `+ ${en["project.add"]}` }).getAttribute("href")).toBe("/console/add-environment/loja");
   cleanup();
   const { container } = render(
     <I18nProvider>
@@ -111,4 +111,20 @@ test("an environment the project already has is not proposed again", async () =>
   expect(await screen.findByText(text("environment.add.there", { name: "uat" }))).toBeTruthy();
   expect(screen.queryByRole("button", { name: en["automation.start"] })).toBeNull();
   expect(calls.some((c) => c.url === "/api/tasks/plan")).toBe(false);
+});
+
+test("with no template in the address, the only one left is the one proposed", async () => {
+  const { calls } = add({}, "", ["dev"], null);
+  expect(await screen.findByText("Write the environment uat in the project file")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: text("environment.add.title", { name: "uat" }), level: 1 })).toBeTruthy();
+  expect(calls.find((c) => c.url === "/api/tasks/plan")!.body).toBe(wanted);
+});
+
+test("with more than one template left the screen asks which, and with none it says so", async () => {
+  const first = add({}, "", ["stage"], null);
+  expect((await screen.findByRole("link", { name: "dev" })).getAttribute("href")).toBe("/console/add-environment/loja/dev");
+  expect(first.calls.some((c) => c.url === "/api/tasks/plan")).toBe(false);
+  cleanup();
+  add({}, "", ["dev", "uat"], null);
+  expect(await screen.findByText(en["environment.add.none"])).toBeTruthy();
 });

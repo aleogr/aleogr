@@ -458,7 +458,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
               ))}
               {b.repository && b.file?.valid && ["dev", "uat"].some((name) => !b.rows.some((r) => r.name === name)) && (
                 <li className="overview-add">
-                  <a className="new-dashed" href={`${projectPath(b.name)}#project-add`}>
+                  <a className="new-dashed" href={`/console/add-environment/${encodeURIComponent(b.name)}`}>
                     {"+ "}
                     {t("project.add")}
                   </a>
