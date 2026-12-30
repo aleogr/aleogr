@@ -1380,6 +1380,26 @@ Still not known: what signing out someone who never came in answers (the
 console takes any answer as done). Whether a policy may have an empty list is
 not stated, so the console does not keep one.
 
+## Tenants in the shared model (roadmap step 2.11)
+
+Read on the vendors' pages on 30 December 2026, by a helper.
+
+| Fact | What the page says | Source |
+|---|---|---|
+| One policy at several applications | "reuse policies across multiple applications"; it goes in the `policies` of each one, by `id` and `precedence`. A change "is now in effect for all associated Access applications" | [Manage policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/policy-management/) |
+| Two policies that allow, at one application | "Once a user matches an Allow or Block policy, evaluation stops": either one lets the guest in | [Policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) |
+| Erasing a policy in use | It is to be taken off all its applications first | Manage policies |
+| Each application signs for itself | "a unique AUD tag to each application", which "will never change unless you delete or recreate the Access application" | [Validate JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) |
+| One sign-in for several addresses | The global session "prevents a user from needing to log in to each application"; each application checks its own policies and gives its own token | [Authorization cookie](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/) |
+| How many lists a trust at Google accepts | `allowedAudiences`: "A maximum of 10 audiences may be configured", up to 256 characters each | [Providers](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools.providers) |
+| Changing a trust | `PATCH` of the provider with `updateMask`; asks for `iam.workloadIdentityPoolProviders.update` | [providers.patch](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools.providers/patch) |
+| Limits of Access | 500 applications, 500 reusable policies, 50 domains per application | [Account limits](https://developers.cloudflare.com/cloudflare-one/account-limits/) |
+| Limits of a door | 100 custom domains per zone; on the free plan, 64 variables per Worker, 5 KB each | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
+
+Not stated on the pages read: how many providers a pool takes, which decides
+how decision 69 grows; what a field left out of an application's `PUT` does,
+so the console sends the whole application back.
+
 ## Not confirmed, and where each is settled
 
 | Fact | Settled in |
@@ -1399,7 +1419,7 @@ not stated, so the console does not keep one.
 | What happens to an open page when the 24-hour guest session ends | Seen in step 2.9 for a guest signed out: the page stays, and the next reload shows the sign-in page. The end of the 24 hours itself was not waited for |
 | Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | Settled in step 2.10: yes to both. The job was changed, not run |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |
-| One Worker and one pool serving many addresses, with a list per tenant | The design of step 2.9, on paper first |
+| One Worker and one pool serving many addresses, with a list per tenant | On paper in step 2.11: possible, up to 9 tenants per environment. Settled live at the end of that step |
 | Whether taking an access back at GitHub also ends its renewal | Not needed: the renewal is erased from the browser at the same moment, and only the service could use it |
 | Storage of workflow artifacts in a public repository | Not needed: no artifacts are kept |
 | What the Material Design site says about Expressive on the web | Step 1.7 |

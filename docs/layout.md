@@ -548,7 +548,12 @@ sketch):
   field typed, checked as free in the environment; the address, made from the
   name and closed as the environment is; the model, "Shared", fixed, with a
   tip saying that the dedicated one is reserved. "Cancel" on the left, "Next"
-  on the right; "Next" shows the "Before it starts" piece.
+  on the right; "Next" shows the "Before it starts" piece. The task proposes
+  the tenant in the project file, in a pull request, as "Add environment"
+  does. Once merged, the tenant shows in the table with its address not made
+  yet and the button that makes it. With 9 tenants the dashed line gives
+  place to a sentence saying that the environment is full (decision 69;
+  agreed with the operator on 30 December 2026).
 - **Guests**, a new part right after Tenants, on a closed environment. One
   line per guest: e-mail, the last sign-in, and "Remove", which asks for
   confirmation. The vendor does not keep when a guest was added; the last
@@ -604,8 +609,9 @@ sketch):
 - A tip beside the title says that these guests open only the addresses of
   this tenant.
 - This part depends on closing each tenant address apart when one service
-  answers all tenants, which was not tested (decisions, open points). If it
-  cannot be done, the list per tenant stays reserved and this part waits.
+  answers all tenants: possible on paper ([families.md](families.md), "Door
+  family"), proved live at the end of roadmap step 2.11. If it fails there,
+  the list per tenant stays reserved and this part waits.
 
 ### 7. Resource
 

@@ -557,6 +557,24 @@ Representative built first: `cloudflare`.
   the address of a Worker with the name and the tag, and takes the project
   and the environment from that name. The list of Workers returns their tags
   (the vendor's API reference, read on 19 December 2026).
+- **Tenants (`cloudflare`)**: each tenant address is one more address of the
+  door of its environment, with an application of its own, named
+  `aleogr-<environment>-<project>-<tenant>` and with the same tag. Two
+  policies stand at it: the one of the environment, the same one that stands
+  at the environment's address, and the one of the tenant, named as its
+  application. Whoever is on either gets in; a guest of the tenant is on no
+  other application. So the environment's policy stands at every address of
+  the environment or at none: made with the first guest, it goes to all;
+  erased with the last one, it leaves all first.
+- **What the closed services trust**: the signature of each list, by name.
+  With a tenant, the console adds the list of the tenant to the trust of the
+  environment, and only a list it made for that environment. It is the one
+  case in which it changes who a trust lets in; anything else it finds there
+  is left alone, and said. At most 10 lists (decision 69).
+- **A tenant leads where its environment leads**: the door keeps the places
+  once, for the environment, and each tenant address only points to it. The
+  setting where a door keeps them holds 5 KB. The program reads which address
+  was visited in `X-Forwarded-Host`, which the door always writes itself.
 - **Limits (`cloudflare`, free plans)**: 50 guests in all, 100 Workers, 100
   custom domains per domain, 500 applications and 500 policies.
 - **Access (`cloudflare`)**: a token made by the operator, kept in the secret
