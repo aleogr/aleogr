@@ -155,7 +155,7 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
     </tr>
   );
   const table = (label: string, version: boolean, rows: ReactNode) => (
-    <div className="environment-scroll tenant-parts" role="group" aria-label={label} tabIndex={0}>
+    <div className={`environment-scroll tenant-parts${version ? "" : " tenant-own"}`} role="group" aria-label={label} tabIndex={0}>
       <table>
         <thead>
           <tr>

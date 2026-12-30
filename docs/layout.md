@@ -614,8 +614,8 @@ sketch):
 - Removing a guest here says that they still open the address when they are
   also a guest of the environment.
 - Narrow: a resource of the two tables becomes its name with its status
-  beside it, and under them its kind, component and version. Nothing scrolls
-  sideways.
+  beside it, and under them its kind, component and version. An address takes a
+  line, and its status the last one. Nothing scrolls sideways.
 - This part depends on closing each tenant address apart when one service
   answers all tenants: possible on paper ([families.md](families.md), "Door
   family"), proved live at the end of roadmap step 2.11. If it fails there,

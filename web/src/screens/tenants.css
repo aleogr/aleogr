@@ -39,34 +39,34 @@
 /* On a phone a tenant is two short lines, its name and its address; the
    model shows only on its screen. */
 @media (max-width: 480px) {
-  .tenant-list table {
+  .environment-scroll.tenant-list table {
     display: block;
     min-width: 0;
   }
 
-  .tenant-list thead,
-  .tenant-list .tenant-wide {
+  .environment-scroll.tenant-list thead,
+  .environment-scroll.tenant-list .tenant-wide {
     display: none;
   }
 
-  .tenant-list tbody,
-  .tenant-list tr,
-  .tenant-list tbody th,
-  .tenant-list tbody td {
+  .environment-scroll.tenant-list tbody,
+  .environment-scroll.tenant-list tr,
+  .environment-scroll.tenant-list tbody th,
+  .environment-scroll.tenant-list tbody td {
     display: block;
     border: 0;
     padding: 0;
   }
 
-  .tenant-list tbody td:not(:empty) {
+  .environment-scroll.tenant-list tbody td:not(:empty) {
     margin-top: 2px;
   }
 
-  .tenant-list tbody tr {
+  .environment-scroll.tenant-list tbody tr {
     padding: 12px 16px;
   }
 
-  .tenant-list tbody tr + tr {
+  .environment-scroll.tenant-list tbody tr + tr {
     border-top: 1px solid var(--md-outline-variant);
   }
 }
@@ -74,7 +74,7 @@
 /* On a phone a resource of a tenant is its name with its status beside it,
    and under them what it is: the status never hides at the side. */
 @media (max-width: 480px) {
-  .tenant-parts table {
+  .environment-scroll.tenant-parts table {
     display: block;
     min-width: 0;
   }
@@ -83,23 +83,23 @@
     display: none;
   }
 
-  .tenant-parts tbody {
+  .environment-scroll.tenant-parts tbody {
     display: block;
   }
 
-  .tenant-parts tbody tr {
+  .environment-scroll.tenant-parts tbody tr {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 12px;
     padding: 12px 16px;
   }
 
-  .tenant-parts tbody tr + tr {
+  .environment-scroll.tenant-parts tbody tr + tr {
     border-top: 1px solid var(--md-outline-variant);
   }
 
-  .tenant-parts tbody th,
-  .tenant-parts tbody td {
+  .environment-scroll.tenant-parts tbody th,
+  .environment-scroll.tenant-parts tbody td {
     order: 3;
     border: 0;
     padding: 0;
@@ -107,19 +107,29 @@
     color: var(--md-on-surface-variant);
   }
 
-  .tenant-parts tbody td:empty {
+  .environment-scroll.tenant-parts tbody td:empty {
     display: none;
   }
 
-  .tenant-parts tbody th,
-  .tenant-parts tbody td:nth-child(4) {
+  .environment-scroll.tenant-parts tbody th,
+  .environment-scroll.tenant-parts tbody td:nth-child(4) {
     order: 1;
-    flex: 1 1 55%;
+    flex: 0 0 calc(62% - 12px);
     font-size: 14px;
     color: var(--md-on-surface);
   }
 
-  .tenant-parts tbody td:nth-child(4) {
-    flex-basis: 30%;
+  .environment-scroll.tenant-parts tbody td:nth-child(4) {
+    flex-basis: 38%;
+  }
+
+  /* An address is long, and its status says more: a line for each. */
+  .environment-scroll.tenant-own tbody th,
+  .environment-scroll.tenant-own tbody td:nth-child(4) {
+    flex-basis: 100%;
+  }
+
+  .environment-scroll.tenant-own tbody td:nth-child(4) {
+    order: 4;
   }
 }
