@@ -127,7 +127,7 @@ screen of the dashboard sits inside the frame.
 | 1.31 | A real sign-in with Google, end to end, on the hosted console (the operator creates the credential, with guidance; no cost) | The operator signs in with Google and lands on `/console`; the secret is in the service configuration only | Done |
 | 1.24 | Publication by workflow on merge | A merge publishes the new version with no manual step | Done |
 | 1.25 | `aleogr.dev` points to the service | The address opens the public presentation with a valid certificate | Done |
-| 1.26 | Acceptance by the operator | The operator logged in at `aleogr.dev/console`, saw the real state and said it is right | Doing |
+| 1.26 | Acceptance by the operator | The operator logged in at `aleogr.dev/console`, saw the real state and said it is right | Done: accepted by the operator on 29 December 2026 |
 | 1.32 | Adjustments to the frame asked for at the acceptance: the navigation collapses, the top bar switches light and dark, the page has the mark as its icon, the product name leads to the Overview | Each of the four is seen on the hosted console | Done |
 | 1.33 | The Overview shows the environments of a project as cards, not as a table (asked for at the acceptance): the cards wrap and stretch to fill the block, each up to half of it; the four items of the summary go four in a row, two and two, then one | No window width shows a sideways scroll bar on the Overview; seen on the hosted console | Done |
 | 1.34 | Four more adjustments asked for at the acceptance: the tables of the Domain screen fold on a narrow window instead of scrolling sideways (name, type and "managed" side by side, the content on a line below, the rest left for the screen of the record); the note on the Costs screen about amounts not all counted is a warning (yellow), not an error (red); the explained fields of a resource and of a DNS record are a list instead of a table, after a long value squeezed the sentence beside it; on the Domain screen, what a record is for is a tip on its name instead of a column | The four are seen on the hosted console | Done |
@@ -143,7 +143,9 @@ environment to life. Every task is followed on screen and kept in a history.
 
 **Started before the acceptance of delivery 1, by decision of the operator
 (2026-12-16):** step 1.26 waits for the vendor to finish counting a month of
-costs, which does not depend on the work, so the two go on side by side.
+costs, which does not depend on the work, so the two go on side by side. The
+acceptance came on 29 December 2026, after the Costs screen agreed with the
+vendor's report (step 1.38).
 
 Steps 2.12 to 2.16 were added with the plan (step 2.2); a number says when a
 step entered the roadmap, the tables say the order.
