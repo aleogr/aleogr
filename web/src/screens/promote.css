@@ -1,0 +1,56 @@
+/* "Promote" on the Environment screen: the button beside the title and the
+   box under the header. */
+.promote-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+/* A container, as the pages that start a task are: on a phone their tables
+   stack by its width. */
+.promote-box {
+  container-type: inline-size;
+  margin: 16px 0 0;
+  padding: 4px 16px 16px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+}
+
+.environment .promote-box h2 {
+  margin-top: 12px;
+}
+
+/* Three narrow columns: they fit a phone with no sideways scroll. */
+.promote-box .environment-scroll table {
+  min-width: 0;
+}
+
+.promote-box .environment-scroll td {
+  overflow-wrap: normal;
+}
+
+@media (max-width: 480px) {
+  .promote-box .environment-scroll :is(th, td) {
+    padding: 10px;
+  }
+}
+
+.promote-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.promote-mark:has(input:disabled) {
+  cursor: default;
+}
+
+.promote-mark input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--md-primary);
+}

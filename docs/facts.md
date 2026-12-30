@@ -1326,6 +1326,16 @@ Read on 29 December 2026, before the step was designed.
 | Naming the exact image | An image is named "with a tag" or "with an exact digest"; "If you deploy from a container image tag, it will be resolved to a digest and the revision will always serve this particular digest" | same |
 | Copying an image to another registry | "You can use the `gcrane` tool to copy images between Docker repositories in Artifact Registry"; no call of the vendor and no command of its own tool is named. It runs on a machine, with a reader's role on one side and a writer's on the other | [Copy images](https://docs.cloud.google.com/artifact-registry/docs/docker/copy-images) |
 | Changing only the image | The vendor's example sends `PATCH` with only the template's container and its image; `updateMask` is "the list of fields to be updated". Whether a mask on the image alone is taken is not said | [services.patch](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/patch), [Deploying](https://docs.cloud.google.com/run/docs/deploying) |
+| From a tag to its digest | `GET …/packages/*/tags/*` answers `name` and `version`, "The name of the version the tag refers to, for example: projects/p1/locations/us-central1/repositories/repo1/packages/pkg1/versions/sha256:5243811" (read on 30 December 2026) | [tags](https://docs.cloud.google.com/artifact-registry/docs/reference/rest/v1/projects.locations.repositories.packages.tags) |
+| Who may read one registry | `:getIamPolicy` by `GET` and `:setIamPolicy` by `POST`, on the repository | [setIamPolicy](https://docs.cloud.google.com/artifact-registry/docs/reference/rest/v1/projects.locations.repositories/setIamPolicy) |
+| The agent and jobs | "When you create a new job, the Cloud Run service agent needs to be able to access the container, which is the case by default." An image of another box is not named | [Create jobs](https://docs.cloud.google.com/run/docs/create-jobs) |
+
+Not confirmed on the pages read, and settled by the first promotion: that a
+job takes an image of another box; how long the vendor takes to know a
+permission just given, and the words it refuses with until then (the console
+tries again for about two minutes). An image named with a tag and a digest
+together is not mentioned, so the console does not use one: the version is
+kept in a label ([naming.md](naming.md)).
 
 ## Not confirmed, and where each is settled
 

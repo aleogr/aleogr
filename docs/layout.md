@@ -524,8 +524,11 @@ sketch):
   version, saying where it comes from ("Promote from dev"). Absent on an
   environment that always takes the newest version. It opens a box under the
   header: one line per component with the version here and the version there,
-  and a mark on each one that goes (all marked at first). "Cancel" closes it;
-  "Next" shows the "Before it starts" piece.
+  and a mark on each one that goes (all marked at first). One that already
+  runs the same version, or has no version there, has no mark to give.
+  "Cancel" closes it; "Next" shows the "Before it starts" piece in the same
+  box. When the project file asks for the environment's own confirmation, a
+  switch gives it, and "Start" waits for it.
 - **Initialize.** On an environment that is in the project file and not in the
   cloud, the short explanation that takes the place of parts 3 to 6 says what
   "Initialize" creates and carries the button, once; the header has no second

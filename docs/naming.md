@@ -108,6 +108,7 @@ A component's address kind is one of:
 | `aleogr-component` | `api` | Which component, when it belongs to one only |
 | `aleogr-tenant` | `acme` | Which tenant, when it is dedicated to one (reserved) |
 | `aleogr-managed` | `true` | Created by the console, which may change it |
+| `aleogr-version` | the commit of the version | The name of a promoted version, on the service or job that runs it: its image is named by a digest, which tells nobody which version it is |
 
 A resource without these labels is "made outside": it is shown and never
 touched.

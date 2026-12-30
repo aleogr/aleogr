@@ -151,7 +151,7 @@ function Inside({
     screen = <Initialize project={initialize.project} environment={initialize.environment} connections={reading.list} search={search} turn={turn} />;
   } else if (asked) {
     steps = [overview, { text: asked.project, path: projectPath(asked.project) }, { text: asked.environment }];
-    screen = <Environment project={asked.project} environment={asked.environment} turn={turn} />;
+    screen = <Environment project={asked.project} environment={asked.environment} connections={reading.list} search={search} turn={turn} />;
   } else if (path === NOT_MANAGED_PATH) {
     steps = [{ text: t("place.notManaged") }];
     screen = <NotManaged turn={turn} />;

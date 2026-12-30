@@ -120,15 +120,15 @@
   border-radius: 0 0 12px 12px;
 }
 
-.environment table {
+.environment-scroll table {
   width: 100%;
   min-width: 620px;
   border-collapse: collapse;
   font-size: 14px;
 }
 
-.environment th,
-.environment td {
+.environment-scroll th,
+.environment-scroll td {
   padding: 10px 16px;
   text-align: left;
   vertical-align: top;
@@ -137,19 +137,19 @@
   overflow-wrap: anywhere;
 }
 
-.environment tbody tr:last-child th,
-.environment tbody tr:last-child td {
+.environment-scroll tbody tr:last-child th,
+.environment-scroll tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.environment thead th {
+.environment-scroll thead th {
   white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
   color: var(--md-on-surface-variant);
 }
 
-.environment tbody th {
+.environment-scroll tbody th {
   min-width: 96px;
   overflow-wrap: break-word;
   font-weight: 500;

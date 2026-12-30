@@ -688,6 +688,15 @@ func program(fields map[string]any, containers []container) {
 	fields["version"], fields["variables"], fields["secrets"] = strings.Join(images, ", "), variables, secrets
 }
 
+// named adds the name a promoted version is known by, which its digest does
+// not tell. An image named by a tag already says it.
+func named(fields map[string]any, labels map[string]string) {
+	image, _ := fields["version"].(string)
+	if name := labels[cloud.LabelVersion]; name != "" && strings.Contains(image, "@sha256:") {
+		fields["versionName"] = name
+	}
+}
+
 func conditionStatus(c condition) string {
 	switch c.State {
 	case "CONDITION_SUCCEEDED":
@@ -727,6 +736,7 @@ func (g *GCP) service(box string, raw json.RawMessage) (cloud.Resource, error) {
 	}
 	fields := map[string]any{"addresses": s.URLs, "access": open, "ingress": s.Ingress, "lastDeployment": s.Updated}
 	program(fields, s.Template.Containers)
+	named(fields, s.Labels)
 	return cloud.Resource{ID: s.Name, Kind: cloud.Service, VendorKind: "Cloud Run service", Name: name, Region: region,
 		Status: conditionStatus(s.Terminal), Said: s.Terminal.State, Labels: s.Labels, Fields: fields,
 		Link: consoleURL + "/run/detail/" + url.PathEscape(region) + "/" + url.PathEscape(name) + "?project=" + url.QueryEscape(box)}, nil
@@ -754,6 +764,7 @@ func (g *GCP) job(box string, raw json.RawMessage) (cloud.Resource, error) {
 		fields["lastRun"] = j.Last
 	}
 	program(fields, j.Template.Template.Containers)
+	named(fields, j.Labels)
 	return cloud.Resource{ID: j.Name, Kind: cloud.Job, VendorKind: "Cloud Run job", Name: name, Region: region,
 		Status: conditionStatus(j.Terminal), Said: j.Terminal.State, Labels: j.Labels, Fields: fields,
 		Link: consoleURL + "/run/jobs/details/" + url.PathEscape(region) + "/" + url.PathEscape(name) + "?project=" + url.QueryEscape(box)}, nil

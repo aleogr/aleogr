@@ -366,7 +366,11 @@ func (c *connections) initializeTask() task.Kind {
 		plan.Before = []task.Line{
 			{What: "Folder " + in.Project + ": holds the boxes of this project. Created only if it is not there yet", Where: "Google Cloud"},
 			{What: "Box " + box + ": holds everything of this environment", Where: "Google Cloud"},
-			{What: "Image registry " + in.Project + ": where the versions of this environment are kept. Born empty", Where: where},
+		}
+		// A promoted version stays in the registry it came from (decision 68).
+		if in.From == "" {
+			plan.Before = append(plan.Before,
+				task.Line{What: "Image registry " + in.Project + ": where the versions of this environment are kept. Born empty", Where: where})
 		}
 		for _, s := range services {
 			plan.Before = append(plan.Before, task.Line{
@@ -430,8 +434,11 @@ func (c *connections) initializeTask() task.Kind {
 					Where: "Google Cloud"})
 		}
 		plan.Cost = "No cost"
-		plan.CostNote = "A folder, a box and an identity cost nothing. The registry is born empty, and the first 0.5 GB kept are free. " +
-			"A service that sleeps costs nothing; the sample page is called by nobody, since the service is closed."
+		plan.CostNote = "A folder, a box and an identity cost nothing. "
+		if in.From == "" {
+			plan.CostNote += "The registry is born empty, and the first 0.5 GB kept are free. "
+		}
+		plan.CostNote += "A service that sleeps costs nothing; the sample page is called by nobody, since the service is closed."
 		if len(sites) > 0 {
 			plan.CostNote += " A static site is one more such service."
 		}
@@ -599,12 +606,14 @@ func (c *connections) initializeTask() task.Kind {
 					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices(len(scheduled) > 0, len(using) > 0))
 					return ready, nil, err
 				}),
-			c.cloudStep("Create the image registry "+in.Project, waitShort,
+		}
+		if in.From == "" {
+			plan.Steps = append(plan.Steps, c.cloudStep("Create the image registry "+in.Project, waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureRegistry(ctx, write, gcp.Registry{Box: box, Name: in.Project, Region: in.Region, Labels: labels})
 					ready, err = patient(run, "the image registry "+in.Project, ready, err)
 					return ready, []task.Item{{Name: in.Project, Kind: cloud.ImageRegistry}}, err
-				}),
+				}))
 		}
 		for _, s := range runs {
 			name, of := in.Project+"-"+s, map[string]string{cloud.LabelComponent: s}
@@ -892,7 +901,7 @@ func (c *connections) initializeTask() task.Kind {
 					}
 				}
 				var lost []string
-				if !seen[cloud.ImageRegistry+" "+in.Project] {
+				if in.From == "" && !seen[cloud.ImageRegistry+" "+in.Project] {
 					lost = append(lost, "the image registry "+in.Project)
 				}
 				for _, s := range runs {
