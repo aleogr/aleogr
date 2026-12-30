@@ -620,9 +620,8 @@ sketch):
   beside it, and under them its kind, component and version. An address takes a
   line, and its status the last one. Nothing scrolls sideways.
 - This part depends on closing each tenant address apart when one service
-  answers all tenants: possible on paper ([families.md](families.md), "Door
-  family"), proved live at the end of roadmap step 2.11. If it fails there,
-  the list per tenant stays reserved and this part waits.
+  answers all tenants ([families.md](families.md), "Door family"): proved live
+  in roadmap step 2.11.
 
 ### 7. Resource
 
