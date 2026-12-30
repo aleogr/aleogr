@@ -548,7 +548,7 @@
   "costs.refused": "The account connected to Google Cloud may not read the billing export.",
   "costs.counted": "counted up to {when}",
   "costs.notCounted": "nothing counted for this month yet",
-  "costs.delay": "The vendor counts costs about a day late, sometimes more. The amounts are by the time of the usage (UTC); the invoice may differ.",
+  "costs.delay": "The vendor counts costs about a day late, sometimes more. A month is counted as the vendor's own report counts it, by the time of the usage in the vendor's time zone; the invoice may differ.",
   "costs.months": "Months",
   "costs.earlier": "Earlier month",
   "costs.later": "Later month",

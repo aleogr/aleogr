@@ -131,6 +131,20 @@ Answer to item 6: costs can be read with borrowed access, with a delay of about
 a day, if the operator turns the billing export on. Without the export there
 is no cost to read.
 
+#### When a month turns (step 1.26)
+
+Seen on 29 December 2026, at the acceptance. For a whole month already
+counted, the Costs screen and the vendor's report of costs differed by about
+one in a hundred, in the usage, in the credits and in what is left to pay.
+One question asked of the export, free, added the month up three ways. By
+the time of the usage in UTC, the amounts were the ones of the console, to
+the cent. By the time of the usage in the vendor's zone (`America/Los_Angeles`),
+they were the ones of the report, to the cent. By the month of the invoice
+(`invoice.month`), they were a third pair, close to both. So the data is the
+same and the report turns the day, and the month, at midnight in the vendor's
+zone. The console now counts a month the same way; the invoice may still
+differ, and the screen says so.
+
 ### Borrowed access to read the cloud
 
 | Fact | Value | Source |

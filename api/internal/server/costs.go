@@ -15,11 +15,13 @@ const CostsPath = CloudPath + "/costs"
 
 // The vendor counts late and promises nothing (docs/facts.md); the screen
 // says so beside every amount.
-const costsDelay = "The vendor counts costs about a day late, sometimes more. The amounts are what it had counted up to the time said here, by the time of the usage (UTC); the invoice may differ."
+const costsDelay = "The vendor counts costs about a day late, sometimes more. The amounts are what it had counted up to the time said here. A month is counted as the vendor's own report counts it, by the time of the usage in the vendor's time zone; the invoice may differ."
 
 // costReader is the declared ability of the cloud family to read costs.
 type costReader interface {
 	CanReadCosts() bool
+	// The zone in which the vendor's own report turns the month.
+	CostsZone() *time.Location
 	Costs(ctx context.Context, access family.Access, from, to time.Time) (cloud.Costs, error)
 }
 
@@ -77,8 +79,10 @@ type costsAnswer struct {
 	Able bool   `json:"able"`
 	Why  string `json:"why,omitempty"`
 
-	From         *time.Time `json:"from,omitempty"`
-	To           *time.Time `json:"to,omitempty"` // not included
+	From *time.Time `json:"from,omitempty"`
+	To   *time.Time `json:"to,omitempty"` // not included
+	// The time zone in which the month starts and ends: the vendor's.
+	Zone         string     `json:"zone,omitempty"`
 	CountedUntil *time.Time `json:"countedUntil,omitempty"`
 	// LastCounted: up to when the vendor has counted, in any month. A
 	// month that ends after it is not whole yet.
@@ -111,9 +115,13 @@ func (c *connections) costs(w http.ResponseWriter, r *http.Request) {
 			Why: "The billing export is not turned on at the vendor, or the console was not told where it is. Without it there is no cost to read."})
 		return
 	}
-	from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	// A month starts and ends when the vendor's own report says it does,
+	// so that the screen and that report show the same amounts.
+	zone := reader.CostsZone()
+	there := now.In(zone)
+	from := time.Date(there.Year(), there.Month(), 1, 0, 0, 0, 0, zone)
 	if asked := r.URL.Query().Get("month"); asked != "" {
-		month, err := time.Parse("2006-01", asked)
+		month, err := time.ParseInLocation("2006-01", asked, zone)
 		if err != nil || month.After(from) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad month", "detail": "month is written as 2026-01 and is not in the future"})
 			return
@@ -136,7 +144,9 @@ func (c *connections) costs(w http.ResponseWriter, r *http.Request) {
 		c.gcp.refuse(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, groupCosts(list, spent, now))
+	answer := groupCosts(list, spent, now)
+	answer.Zone = zone.String()
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func groupCosts(boxes []cloud.Box, spent cloud.Costs, at time.Time) costsAnswer {
