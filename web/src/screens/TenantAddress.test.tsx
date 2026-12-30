@@ -92,7 +92,10 @@ test("the page is asked for under the environment", () => {
 test("a tenant with no address leads to the page that makes it; one that has it is a link to it", async () => {
   const without = await table([own]);
   expect((await without.findByRole("link", make)).getAttribute("href")).toBe(at);
-  expect(without.getByText(en["environment.tenant.noAddress"])).toBeTruthy();
+  // Under the address, which is what it makes; the status says it is absent.
+  const cells = without.getAllByRole("cell");
+  expect(within(cells[0]).getByRole("link", make)).toBeTruthy();
+  expect(within(cells[2]).getByText(en["environment.tenant.noAddress"])).toBeTruthy();
   cleanup();
   const having = await table([own, { ...own, address: "acme-loja-uat.aleogr.dev" }]);
   expect((await having.findByRole("link", { name: "acme-loja-uat.aleogr.dev" })).getAttribute("href")).toBe("https://acme-loja-uat.aleogr.dev");

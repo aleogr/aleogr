@@ -18,6 +18,20 @@ export const TENANT_ADDRESS_KEY = "aleogr.tenantAddress";
 export const tenantAddressPath = (project: string, environment: string, tenant: string) =>
   `${tenantPath(project, environment, tenant)}/address`;
 
+// Under the address of a tenant that is not made yet: what makes it. On a
+// phone it also says so, right there; on a wide window the status does.
+export function MakeAddress({ project, environment, tenant }: { project: string; environment: string; tenant: string }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <span className="environment-small tenant-narrow">{t("environment.tenant.noAddress")}</span>
+      <a className="tenant-make" href={tenantAddressPath(project, environment, tenant)}>
+        {t("tenant.address.make")}
+      </a>
+    </>
+  );
+}
+
 // What the page was asked for: /console/projects/loja/uat/tenant/acme/address.
 export function tenantAddressAsked(path: string): { project: string; environment: string; tenant: string } | null {
   const found = /^\/console\/projects\/([^/]+)\/([^/]+)\/tenant\/([^/]+)\/address$/.exec(path);
