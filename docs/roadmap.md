@@ -279,7 +279,7 @@ Step 2.11 is built in five pieces, approved by the operator on 30 December
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | Done on 30 December 2026: each item was decided, two were removed, and the two environments went on running with one resource less each |
+| 2.15 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided for each item; nothing unknown is left. Among them: the `default` network the vendor makes by itself in a box where Compute Engine is switched on, seen in the shared platform's box in step 2.5 | Done on 30 December 2026: each item was decided, three were removed, and the two environments of the project that stays went on running |
 | 2.16 | Acceptance by the operator | The operator created a project from scratch at `aleogr.dev/console`, saw it running and said it is right | To do |
 
 What the operator decided in step 2.15, on 30 December 2026, after the screens
@@ -290,7 +290,8 @@ Overview and "Not managed" were read against the notes of each step:
 | The schedule of the job of the test project's `dev`, no longer in the project file | Removed by hand. The job stays; one of the three free schedules is free again |
 | The empty image registry of the test project's `uat`, made before decision 68 was built | Removed by hand, after it was seen empty |
 | The four `default` networks: one in the box of each environment, of the shared platform and of the console itself | Kept: nothing the console makes uses them, and every new box is born with one. A rule of the organization that skips them exists; it is proposed in the plan of delivery 3 |
-| The two test projects, with two environments, two tenants and one guest | Kept until delivery 3, which needs something real to remove (step 3.5) |
+| The first test project, with two environments, two tenants and one guest | Kept until delivery 3, which needs something real to remove (step 3.5) |
+| The second test project, made in step 2.6: only a repository, with nothing in the cloud | Removed by hand at GitHub, which can bring it back for 90 days |
 
 ## Phase 3: delivery 3, Change and remove
 
