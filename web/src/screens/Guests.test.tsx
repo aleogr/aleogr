@@ -138,3 +138,16 @@ test("a removal that failed keeps the guest and says so", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe(en["guests.remove.failed"]);
   expect(within(screen.getByRole("list", { name: en.guests })).getAllByRole("listitem")).toHaveLength(2);
 });
+
+test("a guest of an environment with tenants is told to open their addresses too", async () => {
+  service({ body: empty }, { body: { ...empty, guests: [{ email: "ana@example.com" }] } });
+  render(
+    <I18nProvider>
+      <Guests project="loja" environment="uat" address={address} turn={0} tenants />
+    </I18nProvider>,
+  );
+  fireEvent.click(await addButton());
+  type("ana@example.com");
+  fireEvent.click(button("guests.add.do"));
+  expect(await screen.findByText(text("guests.added.tenants", { email: "ana@example.com", address }))).toBeTruthy();
+});

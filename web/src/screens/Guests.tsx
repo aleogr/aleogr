@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_PATH } from "./Connections";
 import { MAIL } from "./Initialize";
+import { environmentPath } from "./Overview";
 import { ask, type Read } from "./readings";
 import { Tip } from "./Tasks";
 import "./newproject.css";
@@ -17,12 +18,16 @@ export type GuestsAnswer = {
   signIns: boolean;
   used: number;
   seats: number;
+  // On the list of a tenant: how many guests its environment has.
+  environment?: number;
   // What could not be done for the guest just taken off the list.
   left?: ("erase" | "sign out" | "seat")[];
 };
 
-export const guestsApi = (project: string, environment: string) =>
-  `${GUESTS_API}?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}`;
+export const guestsApi = (project: string, environment: string, tenant = "") =>
+  `${GUESTS_API}?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}${tenant ? `&tenant=${encodeURIComponent(tenant)}` : ""}`;
+// The part "Guests" of the Environment screen, for a link that leads to it.
+const PART = "environment-guests";
 
 const LEFT = { erase: "guests.left.erase", "sign out": "guests.left.signOut", seat: "guests.left.seat" } as const;
 
@@ -30,9 +35,25 @@ type Removing = { email: string; busy: boolean; failed: boolean };
 type Removed = { email: string; left: NonNullable<GuestsAnswer["left"]>; busy: boolean };
 type Adding = { email: string; busy: boolean; failed: TextKey | null };
 
-export function Guests({ project, environment, address, turn }: { project: string; environment: string; address: string; turn: number }) {
+// Of an environment, or of one of its tenants when one is named. tenants:
+// the environment has addresses of tenants, which its guests open too.
+export function Guests({
+  project,
+  environment,
+  tenant,
+  tenants = false,
+  address,
+  turn,
+}: {
+  project: string;
+  environment: string;
+  tenant?: string;
+  tenants?: boolean;
+  address: string;
+  turn: number;
+}) {
   const { t, language } = useI18n();
-  const url = guestsApi(project, environment);
+  const url = guestsApi(project, environment, tenant);
   const [list, setList] = useState<Read<GuestsAnswer>>({ state: "reading" });
   const [adding, setAdding] = useState<Adding | null>(null);
   const [added, setAdded] = useState("");
@@ -50,12 +71,19 @@ export function Guests({ project, environment, address, turn }: { project: strin
     };
   }, [url, turn]);
 
+  // Led here by a link: the list is read after the page is in place.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isRead = list.state === "read";
+  useEffect(() => {
+    if (isRead && window.location.hash === `#${PART}`) heading.current?.scrollIntoView?.();
+  }, [isRead]);
+
   const send = (to: string, email: string): Promise<GuestsAnswer> =>
     fetch(to, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ project, environment, email }),
+      body: JSON.stringify({ project, environment, tenant, email }),
     }).then((answer) => {
       if (!answer.ok) throw new Error();
       return answer.json() as Promise<GuestsAnswer>;
@@ -98,10 +126,12 @@ export function Guests({ project, environment, address, turn }: { project: strin
   const read = list.state === "read" ? list.answer : null;
 
   return (
-    <section aria-labelledby="environment-guests" className="guests">
+    <section aria-labelledby={PART} className="guests">
       <div className="guests-heading">
-        <h2 id="environment-guests">{t("guests")}</h2>
-        <Tip text={t("guests.tip")} />
+        <h2 id={PART} ref={heading}>
+          {t(tenant ? "guests.tenant" : "guests")}
+        </h2>
+        <Tip text={tenant ? t("guests.tenant.tip", { name: tenant }) : t("guests.tip")} />
         {read?.signIns && <span className="guests-seats">{t("guests.seats", { used: read.used, seats: read.seats })}</span>}
       </div>
 
@@ -147,7 +177,7 @@ export function Guests({ project, environment, address, turn }: { project: strin
                   {removing?.email === g.email && (
                     <div className="guests-confirm" role="group" aria-label={t("guests.remove.confirm", { email: g.email })}>
                       <p>
-                        <strong>{t("guests.remove.confirm", { email: g.email })}</strong> {t("guests.remove.about", { address })}
+                        <strong>{t("guests.remove.confirm", { email: g.email })}</strong> {t(tenant ? "guests.tenant.remove.about" : "guests.remove.about", { address, environment })}
                       </p>
                       {removing.failed && (
                         <p className="guests-failed" role="alert">
@@ -220,11 +250,17 @@ export function Guests({ project, environment, address, turn }: { project: strin
                 setAdding({ email: "", busy: false, failed: null });
               }}
             >
-              <span aria-hidden="true">{t("new.plus")}</span> {t("guests.add")}
+              <span aria-hidden="true">{t("new.plus")}</span> {t(tenant && read.guests.length === 0 ? "guests.tenant.add.first" : "guests.add")}
             </button>
           )}
+          {tenant && (
+            <p className="environment-note guests-note">
+              {t(read.environment ? "guests.tenant.environment" : "guests.tenant.environment.none", { environment, count: read.environment ?? 0 })}{" "}
+              <a href={`${environmentPath(project, environment)}#${PART}`}>{t("guests.tenant.environment.link", { environment })}</a>
+            </p>
+          )}
           <p className="environment-note" role="status">
-            {added && t("guests.added", { email: added, address })}
+            {added && t(tenants ? "guests.added.tenants" : "guests.added", { email: added, address })}
             {removed && t("guests.removed", { email: removed.email })}
           </p>
           {removed && removed.left.length > 0 && (

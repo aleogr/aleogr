@@ -17,21 +17,22 @@ import {
   type DoorsAnswer,
   type ProjectsAnswer,
 } from "./Overview";
-import { Sign, counted, signOf, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
+import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped, unreadPart } from "./readings";
 import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
-import { tenantAddressPath } from "./TenantAddress";
+import { tenantAddressPath, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
-import { saidOf } from "./said";
+import { databaseOf, saidOf } from "./said";
+import { StatusOf } from "./StatusOf";
 import "./signs.css";
 import "./environment.css";
 import "./automation.css";
 
 const PLATFORM = "shared";
 const PLATFORM_PATH = "/console/platform";
-const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
+export const KINDS = ["service", "job", "scheduled job", "static site", "database instance", "storage bucket", "secret", "image registry"];
 
 // What the screen of an environment was asked for: /console/projects/loja/uat.
 export function environmentAsked(path: string): { project: string; environment: string } | null {
@@ -209,17 +210,7 @@ export function Environment({
     attention.push({ key: `unread ${n.what}`, text: unreadPart(t, n) });
   }
 
-  const status = (r: Resource) => {
-    const sign = signOf(r.status);
-    const known = ["fine", "needs attention", "stopped", "absent"].includes(r.status);
-    return (
-      <>
-        {sign && <Sign kind={sign} />}
-        {t(`status.${known ? r.status : "unknown"}` as TextKey)}
-        {r.said && <span className="environment-small">{t("environment.said", { said: r.said })}</span>}
-      </>
-    );
-  };
+  const status = (r: Resource) => <StatusOf resource={r} />;
   const summary = (c: Counted) => {
     const s = summarized(c);
     return (
@@ -301,21 +292,12 @@ export function Environment({
   // shared instance, in the box of the platform: its name is the one the
   // console gives it (docs/naming.md), and what is inside the instance is
   // read only while it is on.
-  const platform = cloud.state === "read" ? (cloud.answer.projects ?? []).find((p) => p.name === PLATFORM)?.environments?.[0] : undefined;
-  const instance = [...(platform?.shared ?? []), ...(platform?.components ?? []).flatMap((c) => c.resources ?? [])].find(
-    (r) => r.kind === "database instance",
-  );
-  const usesShared = word(record(said?.database).instance) === "shared";
-  const boxEnd = inCloud ? inCloud.box.id.slice(inCloud.box.id.lastIndexOf("-") + 1) : "";
-  const databaseName = `${project}_${environment}_${boxEnd}`;
-  const inside = Array.isArray(instance?.fields?.databases) ? list(instance?.fields?.databases).map(word) : null;
+  const { uses: usesShared, name: databaseName, instance, on: instanceOn, inside, made } = databaseOf(cloud.state === "read" ? cloud.answer : null, project, environment, said, inCloud);
   // Who signs in: the accounts of this box among the users of the instance.
   const signsIn = list(instance?.fields?.databaseUsers)
     .map(word)
     .filter((u) => inCloud && u.endsWith(`@${inCloud.box.id}.iam`))
     .map((u) => u.slice(0, u.indexOf("@")).replace(`${project}-`, ""));
-  const instanceOn = instance ? instance.fields?.on !== false && instance.status !== "stopped" : false;
-  const made = inside?.includes(databaseName) ?? false;
   const databaseRow =
     !usesShared || !inCloud ? null : (
       <tr key="database">
@@ -471,7 +453,7 @@ export function Environment({
     const absent = ours && doors.state === "read" && !tenantDoor(x);
     return (
       <>
-        {t("environment.tenant.shares")}
+        <span className="tenant-wide">{t("environment.tenant.shares")}</span>
         {absent && (
           <>
             <span className="environment-small">{t("environment.tenant.noAddress")}</span>
@@ -608,7 +590,7 @@ export function Environment({
           {tenants.length === 0 ? (
             <p className="environment-note">{t("environment.tenants.none")}</p>
           ) : (
-            <div className="environment-scroll" role="group" aria-label={t("overview.column.tenants")} tabIndex={0}>
+            <div className="environment-scroll tenant-list" role="group" aria-label={t("overview.column.tenants")} tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -622,7 +604,7 @@ export function Environment({
                   {tenants.map((x) => (
                     <tr key={x.name}>
                       <th scope="row">
-                        {x.name}
+                        <a href={tenantPath(project, environment, x.name)}>{x.name}</a>
                         {!x.inFile && <span className="environment-small">{t("overview.status.notInFile")}</span>}
                       </th>
                       <td>
@@ -634,7 +616,7 @@ export function Environment({
                           (x.address ?? t("overview.unknown"))
                         )}
                       </td>
-                      <td>
+                      <td className="tenant-wide">
                         {x.inFile ? t("environment.model", { services: x.services || t("overview.unknown"), database: x.database || t("overview.unknown") }) : t("overview.unknown")}
                       </td>
                       <td>
@@ -680,7 +662,7 @@ export function Environment({
         </section>
       )}
 
-      {inCloud && door?.closed && <Guests project={project} environment={environment} address={door.address} turn={turn} />}
+      {inCloud && door?.closed && <Guests project={project} environment={environment} address={door.address} turn={turn} tenants={tenants.some((x) => tenantDoor(x))} />}
 
       {inCloud && (inCloud.notManaged ?? []).length > 0 && (
         <section aria-labelledby="environment-outside">

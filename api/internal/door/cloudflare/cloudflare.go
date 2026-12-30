@@ -371,8 +371,8 @@ func isGuest(raw json.RawMessage, guest string) bool {
 	return json.Unmarshal(raw, &r) == nil && r.Email != nil && strings.EqualFold(r.Email.Email, guest)
 }
 
-// EnsureGuest puts one guest on the list of a door, beside whoever is
-// there. The address of the guest is someone's personal data: it goes to
+// EnsureGuest puts one guest on the list of an environment, or of a tenant
+// of it, beside whoever is there. The address of the guest is someone's personal data: it goes to
 // the vendor and nowhere else, and no error carries it.
 func (c *Cloudflare) EnsureGuest(ctx context.Context, name, guest string) error {
 	return quiet(c.ensureGuest(ctx, name, guest))
@@ -383,8 +383,8 @@ func (c *Cloudflare) ensureGuest(ctx context.Context, name, guest string) error 
 	switch {
 	case err != nil:
 		return err
-	case !doorName.MatchString(name) || !Mail(guest):
-		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and the e-mail of a guest"}
+	case !listName.MatchString(name) || !Mail(guest):
+		return &family.Error{Kind: family.Refused, Detail: "not the name of a guest list and the e-mail of a guest"}
 	}
 	apps, err := c.applications(ctx, account)
 	if err != nil {

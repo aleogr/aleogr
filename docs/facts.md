@@ -1396,6 +1396,11 @@ Read on the vendors' pages on 30 December 2026, by a helper.
 | Limits of Access | 500 applications, 500 reusable policies, 50 domains per application | [Account limits](https://developers.cloudflare.com/cloudflare-one/account-limits/) |
 | Limits of a door | 100 custom domains per zone; on the free plan, 64 variables per Worker, 5 KB each | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
 
+Seen live on 30 December 2026: the `PATCH` of the provider with
+`updateMask=oidc.allowedAudiences` was accepted, and a token signed for the
+second list was let in minutes later. The guest came in at an address that
+shares the door of another one.
+
 Not stated on the pages read: how many providers a pool takes, which decides
 how decision 69 grows; what a field left out of an application's `PUT` does,
 so the console sends the whole application back.

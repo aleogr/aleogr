@@ -1,5 +1,6 @@
 import type { TextKey } from "../i18n/I18nProvider";
-import { DOMAIN, record, word } from "./Overview";
+import { DOMAIN, list, record, word, type CloudAnswer, type CloudEnvironment } from "./Overview";
+import type { Resource } from "./readings";
 
 type T = (key: TextKey, values?: Record<string, string | number>) => string;
 
@@ -30,4 +31,22 @@ export function saidOf(t: T, project: string, environment: string, said: Record<
     tenant: (name: string) => (!base ? null : word(address.kind) === "own" ? `${name}.${base}` : `${name}-${base}`),
     alias: said.alias === true ? t("environment.alias.yes", { address: `${project}.${DOMAIN}` }) : t("environment.alias.no"),
   };
+}
+
+// The database of an environment kept in the shared instance: it lives in
+// the box of the platform, under the name the console gives it
+// (docs/naming.md), and what is inside the instance is read only while it
+// is on.
+export function databaseOf(cloud: CloudAnswer | null, project: string, environment: string, said: Record<string, unknown> | undefined, inCloud: CloudEnvironment | undefined) {
+  const platform = (cloud?.projects ?? []).find((p) => p.name === "shared")?.environments?.[0];
+  const instance: Resource | undefined = [...(platform?.shared ?? []), ...(platform?.components ?? []).flatMap((c) => c.resources ?? [])].find(
+    (r) => r.kind === "database instance",
+  );
+  const end = inCloud ? inCloud.box.id.slice(inCloud.box.id.lastIndexOf("-") + 1) : "";
+  const name = `${project}_${environment}_${end}`;
+  const inside = Array.isArray(instance?.fields?.databases) ? list(instance?.fields?.databases).map(word) : null;
+  const on = instance ? instance.fields?.on !== false && instance.status !== "stopped" : false;
+  const made = inside?.includes(name) ?? false;
+  const status = !instance ? "unknown" : !on ? "stopped" : inside === null ? "unknown" : made ? "fine" : "absent";
+  return { uses: word(record(said?.database).instance) === "shared", name, instance, on, inside, made, status } as const;
 }

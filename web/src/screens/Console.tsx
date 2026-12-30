@@ -7,7 +7,8 @@ import { Environment, environmentAsked } from "./Environment";
 import { AddEnvironment, addEnvironmentAsked } from "./AddEnvironment";
 import { ProposeAutomation, automationAsked } from "./Automation";
 import { Initialize, initializeAsked } from "./Initialize";
-import { TenantAddress, tenantAddressAsked } from "./TenantAddress";
+import { Tenant, tenantAsked } from "./Tenant";
+import { TenantAddress, tenantAddressAsked, tenantPath } from "./TenantAddress";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
@@ -113,6 +114,7 @@ function Inside({
   const asked = environmentAsked(path);
   const initialize = initializeAsked(path);
   const addressOf = tenantAddressAsked(path);
+  const ofTenant = tenantAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
   const adding = addEnvironmentAsked(path);
@@ -156,9 +158,18 @@ function Inside({
       overview,
       { text: addressOf.project, path: projectPath(addressOf.project) },
       { text: addressOf.environment, path: environmentPath(addressOf.project, addressOf.environment) },
+      { text: addressOf.tenant, path: tenantPath(addressOf.project, addressOf.environment, addressOf.tenant) },
       { text: t("tenant.address.title", { name: addressOf.tenant }) },
     ];
     screen = <TenantAddress {...addressOf} connections={reading.list} search={search} turn={turn} />;
+  } else if (ofTenant) {
+    steps = [
+      overview,
+      { text: ofTenant.project, path: projectPath(ofTenant.project) },
+      { text: ofTenant.environment, path: environmentPath(ofTenant.project, ofTenant.environment) },
+      { text: ofTenant.tenant },
+    ];
+    screen = <Tenant {...ofTenant} turn={turn} />;
   } else if (asked) {
     steps = [overview, { text: asked.project, path: projectPath(asked.project) }, { text: asked.environment }];
     screen = <Environment project={asked.project} environment={asked.environment} connections={reading.list} search={search} turn={turn} />;
