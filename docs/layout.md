@@ -288,6 +288,30 @@ project:
 
 - Narrow: each line of the tables becomes a block, one value under another.
 
+### Changing (from delivery 3)
+
+Approved by the operator on 31 December 2026, from sketches. It follows the
+same order as a removal: the project file first, the cloud after.
+
+- **"Change"** is an outlined button in the header, between "Remove" and the
+  main action. For a component it is a link beside its "Remove". It opens a
+  page of its own, with the form the thing was created with, filled in.
+- What cannot change is shown as text, not as a field, and a line says why
+  and what to do instead: the name and the region of an environment, the kind
+  of a component.
+- **"What changes"**: a table with the property, now and after, only with what
+  was touched. Then "Before it starts", with the pull request as the only
+  thing done. Narrow: each value carries its title, "Now" or "After".
+- **After merging**, when the cloud does not have it yet, the screen of the
+  environment says so under "Needs attention", naming what is missing, with
+  "Apply the change", which opens "Before it starts" with the work in the
+  cloud and its cost. A change that touches nothing in the cloud ends at the
+  pull request.
+- **"Add component"** is at the end of the list of components, on the Project
+  screen. Its page has the form of a component of the New project wizard, and
+  says that the console does not write the code of the component, and in
+  which folder it goes. It reaches each environment by "Apply the change".
+
 ### Choices in a form
 
 Approved by the operator on 16 December 2026, from a sketch.
