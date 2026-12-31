@@ -23,6 +23,9 @@ const (
 	// MadeOutside: the item exists and is not the console's; nothing was
 	// changed (docs/families.md, "The writing part").
 	MadeOutside Kind = "made outside"
+	// InUse: something still depends on the item, and nothing was removed
+	// (docs/families.md, "The part that removes, changes and opens").
+	InUse Kind = "in use"
 	// LimitReached: the vendor's quota or plan does not allow one more.
 	LimitReached Kind = "limit reached"
 )

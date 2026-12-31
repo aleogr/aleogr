@@ -13,7 +13,10 @@ export const CLOUD_API = "/api/cloud";
 // stand at the vendor.
 export const DOORS_API = "/api/doors";
 export type Door = { address: string; name: string; project: string; environment: string; closed: boolean };
-export type DoorsAnswer = { doors?: Door[] };
+// lists: the guest lists of tenants, which may stand with no address left
+// when a removal stopped in the middle.
+export type TenantList = { project: string; environment: string; tenant: string; address: string };
+export type DoorsAnswer = { doors?: Door[]; lists?: TenantList[] };
 // The door of an environment, when it stands at the address the file tells.
 export function doorOf(doors: Door[], project: string, environment: string, address: string | null): Door | undefined {
   return doors.find((d) => d.project === project && d.environment === environment && d.address.toLowerCase() === (address ?? "").toLowerCase());

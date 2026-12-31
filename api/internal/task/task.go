@@ -45,6 +45,10 @@ type Line struct {
 	Where string `json:"where"`
 	// Cost is the amount, written; empty: it costs nothing.
 	Cost string `json:"cost,omitempty"`
+	// Back says, of what goes, whether it can come back; Until, of what
+	// stays, for how long (docs/layout.md, "Removing").
+	Back  string `json:"back,omitempty"`
+	Until string `json:"until,omitempty"`
 }
 
 // Step is one step of a task, as the notebook keeps it.
@@ -79,6 +83,8 @@ type Task struct {
 	Idle int64 `json:"idle,omitempty"`
 	// Before is what was shown before it started.
 	Before []Line `json:"before,omitempty"`
+	// Stays is what a removal said would not go.
+	Stays []Line `json:"stays,omitempty"`
 	// Cost is the total that was shown with it, and CostNote where the
 	// prices came from. Empty: the kind gave none.
 	Cost     string `json:"cost,omitempty"`
@@ -177,6 +183,8 @@ type Plan struct {
 	// Before is what the task will create or change, for the operator to
 	// see before it starts.
 	Before []Line
+	// Stays is, for a removal, what does not go.
+	Stays []Line
 	// Cost is what all of it costs, when it costs: shown under the lines.
 	// CostNote says where the prices came from.
 	Cost     string

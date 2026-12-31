@@ -181,7 +181,14 @@ func (c *connections) doors(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"vendor": "cloudflare", "doors": doors, "readAt": c.Now().UTC()})
+	// A removal that stopped in the middle leaves the list of a tenant with
+	// no address: it is said, for the screen to finish it.
+	lists, err := c.Door.TenantLists(r.Context())
+	if err != nil {
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"vendor": "cloudflare", "doors": doors, "lists": lists, "readAt": c.Now().UTC()})
 }
 
 // statusOf is how an error in common words is answered to the screen.

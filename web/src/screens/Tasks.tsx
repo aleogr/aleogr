@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { Removal, type Line } from "./Before";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom } from "./Connections";
 import { MAIL } from "./Initialize";
 import { Field } from "./NewProject";
@@ -37,7 +38,9 @@ export type Task = {
   // For how many seconds it was stopped before it was continued.
   idle?: number;
   // What was shown before it started, and the accesses raised for it.
-  before?: { what: string; where: string; cost?: string }[];
+  before?: Line[];
+  // What a removal said would stay.
+  stays?: Line[];
   cost?: string;
   costNote?: string;
   giveBack?: string[];
@@ -216,7 +219,8 @@ function State({ task, onContinue, onGiveUp, busy }: { task: Task; onContinue?: 
 
 // What giving up means for a kind of task: whether the same action, started
 // again, goes on from what this one made.
-const PROPOSALS = ["automation", "add environment", "add tenant"];
+const PROPOSALS = ["automation", "add environment", "add tenant", "take tenant out"];
+const REMOVALS = ["remove tenant"];
 const BY_HAND = ["new project", "shared platform"];
 
 // Asks before a task is given up: it erases nothing, so no name is typed.
@@ -225,6 +229,7 @@ function GiveUp({ task, onKeep, onGiven }: { task: Task; onKeep: () => void; onG
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const made = task.steps.flatMap((s) => s.made ?? []).map((item) => item.name);
+  const removal = REMOVALS.includes(task.kind);
   const what = task.environment || task.project;
   const costs = made.length > 0 && (task.before ?? []).some((line) => line.cost);
   const give = () => {
@@ -239,9 +244,21 @@ function GiveUp({ task, onKeep, onGiven }: { task: Task; onKeep: () => void; onG
     <section aria-labelledby="tasks-giveup" className="tasks-giveup">
       <h2 id="tasks-giveup">{t("tasks.giveUp.ask")}</h2>
       <p>{what ? t("tasks.giveUp.free", { what }) : t("tasks.giveUp.ends")}</p>
-      <p>{made.length > 0 ? t("tasks.giveUp.stays", { made: made.join(", ") }) : t("tasks.giveUp.nothing")}</p>
+      <p>{removal ? t("tasks.giveUp.gone") : made.length > 0 ? t("tasks.giveUp.stays", { made: made.join(", ") }) : t("tasks.giveUp.nothing")}</p>
       {costs && <p>{t("tasks.giveUp.cost", { cost: task.cost || (task.before ?? []).map((l) => l.cost).filter(Boolean).join(" + ") })}</p>}
-      <p>{t(PROPOSALS.includes(task.kind) ? "tasks.giveUp.proposal" : BY_HAND.includes(task.kind) && made.length > 0 ? "tasks.giveUp.byHand" : "tasks.giveUp.again")}</p>
+      <p>
+        {t(
+          removal
+            ? "tasks.giveUp.removal"
+            : made.length === 0
+              ? "tasks.giveUp.anew"
+              : PROPOSALS.includes(task.kind)
+                ? "tasks.giveUp.proposal"
+                : BY_HAND.includes(task.kind)
+                  ? "tasks.giveUp.byHand"
+                  : "tasks.giveUp.again",
+        )}
+      </p>
       {failed && (
         <p className="tasks-refused" role="alert">
           {t("tasks.giveUp.failed")}
@@ -676,36 +693,40 @@ export function TaskScreen({
       {task.before && task.before.length > 0 && (
         <details className="tasks-before">
           <summary>{t("tasks.before")}</summary>
-          <table className="new-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("new.column.what")}</th>
-                <th scope="col">{t("new.column.where")}</th>
-                <th scope="col">{t("new.column.cost")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {task.before.map((line, n) => (
-                <tr key={n} className={line.cost ? "new-line-cost" : undefined}>
-                  <td>{line.what}</td>
-                  <td className="new-where">{line.where}</td>
-                  <td className="new-cost">{line.cost || t("new.cost.none")}</td>
-                </tr>
-              ))}
-            </tbody>
-            {task.cost && (
-              <tfoot>
+          {task.stays ? (
+            <Removal goes={task.before} stays={task.stays} />
+          ) : (
+            <table className="new-table">
+              <thead>
                 <tr>
-                  <td>
-                    {t("new.total", { n: task.steps.length })}
-                    {task.costNote && <span className="new-note new-total-note">{task.costNote}</span>}
-                  </td>
-                  <td className="new-where" />
-                  <td className="new-cost">{task.cost}</td>
+                  <th scope="col">{t("new.column.what")}</th>
+                  <th scope="col">{t("new.column.where")}</th>
+                  <th scope="col">{t("new.column.cost")}</th>
                 </tr>
-              </tfoot>
-            )}
-          </table>
+              </thead>
+              <tbody>
+                {task.before.map((line, n) => (
+                  <tr key={n} className={line.cost ? "new-line-cost" : undefined}>
+                    <td>{line.what}</td>
+                    <td className="new-where">{line.where}</td>
+                    <td className="new-cost">{line.cost || t("new.cost.none")}</td>
+                  </tr>
+                ))}
+              </tbody>
+              {task.cost && (
+                <tfoot>
+                  <tr>
+                    <td>
+                      {t("new.total", { n: task.steps.length })}
+                      {task.costNote && <span className="new-note new-total-note">{task.costNote}</span>}
+                    </td>
+                    <td className="new-where" />
+                    <td className="new-cost">{task.cost}</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          )}
           {(task.giveBack ?? []).length > 0 && (
             <p className="resource-note">
               {t("tasks.before.raised", {

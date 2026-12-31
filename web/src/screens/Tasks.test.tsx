@@ -496,3 +496,29 @@ test("Continue beside another task that runs on the same thing says to wait for 
   expect(await screen.findByText(en["tasks.continue.held"])).toBeTruthy();
   expect(screen.queryByRole("link", { name: en["frame.warning.link"] })).toBeNull();
 });
+
+test("a removal says that nothing comes back, and shows what it said would stay", async () => {
+  const one = {
+    ...stopped,
+    kind: "remove tenant",
+    before: [{ what: "Address acme-loja-uat", where: "Cloudflare", back: "Never again" }],
+    stays: [{ what: "The data of acme", where: "Google Cloud", until: "While uat exists" }],
+  };
+  service({ [`${TASKS_API}/t-stop`]: () => ({ body: one }) });
+  openOne("t-stop");
+  fireEvent.click(await screen.findByRole("button", { name: en["tasks.giveUp"] }));
+  const asked = part(en["tasks.giveUp.ask"]);
+  expect(asked.getByText(en["tasks.giveUp.gone"])).toBeTruthy();
+  expect(asked.getByText(en["tasks.giveUp.removal"])).toBeTruthy();
+  expect(screen.getByText("Never again")).toBeTruthy();
+  expect(screen.getByText("While uat exists")).toBeTruthy();
+});
+
+test("giving up a task that made nothing does not speak of what is made", async () => {
+  service({ [`${TASKS_API}/t-stop`]: () => ({ body: { ...stopped, steps: [step("Create the box", "stopped")] } }) });
+  openOne("t-stop");
+  fireEvent.click(await screen.findByRole("button", { name: en["tasks.giveUp"] }));
+  const asked = part(en["tasks.giveUp.ask"]);
+  expect(asked.getByText(en["tasks.giveUp.nothing"])).toBeTruthy();
+  expect(asked.getByText(en["tasks.giveUp.anew"])).toBeTruthy();
+});

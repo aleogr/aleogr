@@ -31,6 +31,7 @@ type proposed struct {
 	Title                string // of the commit and of the pull request
 	Writes               string // what is written, on the screen before the start
 	After                string // what makes it in the cloud, once merged
+	Cloud                string // what a removal says of the cloud, in the place of After
 	Text                 string // of the pull request
 	Change               func(file []byte) ([]byte, error)
 }
@@ -80,10 +81,14 @@ func (c *connections) proposal(p proposed) task.Plan {
 	if name == "" {
 		name = p.Title
 	}
+	cloud := p.Cloud
+	if cloud == "" {
+		cloud = "Nothing is made in the cloud: " + p.After
+	}
 	plan := task.Plan{Name: name, Project: p.Project, Environment: p.Environment}
 	plan.Before = []task.Line{
 		{What: p.Writes, Where: "GitHub · " + full + ", a new branch"},
-		{What: "Open a pull request to the main line, for you to merge. Nothing is made in the cloud: " + p.After + ". " + mergePublishes, Where: "GitHub · " + full},
+		{What: "Open a pull request to the main line, for you to merge. " + cloud + ". " + mergePublishes, Where: "GitHub · " + full},
 	}
 	plan.Steps = []task.StepDef{
 		{Name: "Read the project file", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {

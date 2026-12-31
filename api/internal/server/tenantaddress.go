@@ -28,13 +28,8 @@ func (c *connections) tenantAddressTask() task.Kind {
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return task.Plan{}, errors.New("the address of a tenant takes the repository, the project, the environment and the tenant")
 		}
-		switch {
-		case !accountName.MatchString(in.Owner) || !repositoryName.MatchString(in.Name) || in.Name == "." || in.Name == "..":
-			return task.Plan{}, errors.New("not a repository at GitHub")
-		case !shortName.MatchString(in.Project) || !shortName.MatchString(in.Environment) || len(in.Project)+len(in.Environment) > 17:
-			return task.Plan{}, errors.New("not the short names of a project and of an environment")
-		case !shortName.MatchString(in.Tenant):
-			return task.Plan{}, errors.New("not the name of a tenant")
+		if err := wrongTenant(in); err != nil {
+			return task.Plan{}, err
 		}
 		full := in.Owner + "/" + in.Name
 		short := in.Project + "-" + in.Environment

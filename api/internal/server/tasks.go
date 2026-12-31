@@ -50,6 +50,8 @@ func (c *connections) startTasks() {
 	c.tasks.Register(addEnvironmentKind, c.addEnvironmentTask())
 	c.tasks.Register(addTenantKind, c.addTenantTask())
 	c.tasks.Register(tenantAddressKind, c.tenantAddressTask())
+	c.tasks.Register(tenantOutKind, c.tenantOutTask())
+	c.tasks.Register(removeTenantKind, c.removeTenantTask())
 	c.tasks.Register(platformKind, c.platformTask())
 	c.tasks.Register(turnKind, c.turnTask())
 	c.tasks.Register(copyKind, c.copyTask())
@@ -260,6 +262,7 @@ type planned struct {
 	Before      []task.Line `json:"before"`
 	Cost        string      `json:"cost,omitempty"`
 	CostNote    string      `json:"costNote,omitempty"`
+	Stays       []task.Line `json:"stays,omitempty"`
 	Steps       []string    `json:"steps"`
 	Needs       []needed    `json:"needs"`
 }
@@ -290,7 +293,7 @@ func (c *connections) taskPlan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 		return
 	}
-	answer := planned{Name: plan.Name, Project: plan.Project, Environment: plan.Environment, Before: plan.Before,
+	answer := planned{Name: plan.Name, Project: plan.Project, Environment: plan.Environment, Before: plan.Before, Stays: plan.Stays,
 		Cost: plan.Cost, CostNote: plan.CostNote, Steps: []string{}, Needs: []needed{}}
 	if answer.Before == nil {
 		answer.Before = []task.Line{}

@@ -166,6 +166,15 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		refuse(w, http.StatusNotFound, "no such application")
+	case strings.HasPrefix(rest, "/access/apps/") && r.Method == http.MethodDelete:
+		for i, a := range v.Apps {
+			if id := strings.TrimPrefix(rest, "/access/apps/"); a["id"] == id {
+				v.Apps = append(v.Apps[:i:i], v.Apps[i+1:]...)
+				answer(w, map[string]any{"id": id})
+				return
+			}
+		}
+		refuse(w, http.StatusNotFound, "no such application")
 	case rest == "/access/policies" && r.Method == http.MethodGet:
 		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
 			answer(w, []any{})
@@ -245,14 +254,24 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		list := []any{}
 		if asked := r.URL.Query().Get("hostname"); asked != "" {
 			if holder, held := v.Domains[asked]; held {
-				list = append(list, map[string]any{"hostname": asked, "service": holder})
+				list = append(list, map[string]any{"id": "at-" + asked, "hostname": asked, "service": holder})
 			}
 		} else if r.URL.Query().Get("zone_id") == Zone {
 			for address, holder := range v.Domains {
-				list = append(list, map[string]any{"hostname": address, "service": holder})
+				list = append(list, map[string]any{"id": "at-" + address, "hostname": address, "service": holder})
 			}
 		}
 		answer(w, list)
+	case strings.HasPrefix(rest, "/workers/domains/at-") && r.Method == http.MethodDelete:
+		address := strings.TrimPrefix(rest, "/workers/domains/at-")
+		if _, held := v.Domains[address]; !held {
+			refuse(w, http.StatusNotFound, "no such domain")
+			return
+		}
+		delete(v.Domains, address)
+		// The vendor answers with no result at all.
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "errors": []any{}, "messages": []any{}})
 	case rest == "/workers/domains" && r.Method == http.MethodPut:
 		address, _ := body["hostname"].(string)
 		service, _ := body["service"].(string)

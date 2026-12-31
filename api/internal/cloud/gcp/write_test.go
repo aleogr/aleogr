@@ -264,3 +264,35 @@ func TestATrustGrowsOnlyWithWhatIsKnown(t *testing.T) {
 		t.Errorf("the trust was changed: %d", count())
 	}
 }
+
+// A list that leaves is taken off the trust alone, and the trust never ends
+// up with none: the vendor would then take any signature for itself.
+func TestATrustLosesOnlyTheListThatLeaves(t *testing.T) {
+	v, g, access := writer(t)
+	lets := gcp.Trust{Box: shared, Pool: "door", Provider: "access", Issuer: "https://team.example.com", Mark: mark,
+		Mapping: map[string]string{"google.subject": "assertion.sub"}, Audiences: []string{"aud-env", "aud-acme"}, Known: []string{"aud-env", "aud-acme"}}
+	narrow := func(audience string) func() (bool, error) {
+		return func() (bool, error) { return g.NarrowTrust(t.Context(), access, lets, audience) }
+	}
+	// Where there is no trust there is nothing to take off.
+	until(t, "nothing", narrow("aud-acme"))
+	until(t, "the trust", func() (bool, error) { _, ready, err := g.EnsureTrust(t.Context(), access, lets); return ready, err })
+	at := "/iam.googleapis.com/v1/projects/" + shared + "/locations/global/workloadIdentityPools/door/providers/access"
+	there := func() []any { return v.Made(at)["oidc"].(map[string]any)["allowedAudiences"].([]any) }
+	until(t, "without acme", narrow("aud-acme"))
+	if got := there(); len(got) != 1 || got[0] != "aud-env" {
+		t.Fatalf("the trust lets in %v", got)
+	}
+	wrote := len(v.Writes)
+	until(t, "again", narrow("aud-acme"))
+	if _, err := narrow("aud-env")(); family.KindOf(err) != family.Refused {
+		t.Errorf("the last one: %v", err)
+	}
+	v.Made(at)["description"] = "by hand"
+	if _, err := narrow("aud-env")(); family.KindOf(err) != family.MadeOutside {
+		t.Errorf("no mark: %v", err)
+	}
+	if len(v.Writes) != wrote {
+		t.Errorf("something was written: %v", v.Writes[wrote:])
+	}
+}
