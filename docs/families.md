@@ -3,7 +3,7 @@
 What the console asks of each family, whatever the vendor (decision 10). This
 file has the **reading part**, built in delivery 1, and the **writing part**,
 for delivery 2 (roadmap step 2.4): what the console may create and change.
-What it may remove is written with delivery 3.
+The **part that removes, changes and opens** is for delivery 3 (step 3.8).
 
 A contract is on paper here: what is asked and what comes back, in plain
 words. The code follows it. Before each contract was closed, it was checked
@@ -605,6 +605,175 @@ cost stay something the representative declares. A load balancer that signs
 visitors in exists too, with a fixed monthly cost, which is why the contract
 asks for a door and not for a kind of product.
 
+## The part that removes, changes and opens
+
+For delivery 3 (roadmap step 3.8). It adds operations to the families above;
+no family is new. The rules of the writing part hold here too.
+
+### What every removal has in common
+
+| Rule | Meaning |
+|---|---|
+| The file first | What is removed leaves the project file by a pull request, and only then the cloud (decision 73). A removal in the cloud takes only what the file no longer names |
+| Said before | What goes, what stays, what is lost for good and until when each thing can be brought back. The name is typed to confirm (decision 75) |
+| Refused when something depends on it | An environment another one takes its versions from is not removed (decision 70). The console looks at the file and at what runs |
+| Read again right before | The cloud is read again as the task starts; anything different from what was shown stops it before the first removal (decision 75) |
+| Never the unmarked | A representative removes only what it answers "managed" for, and of that owner. A box holding anything else is refused as a whole (decision 72) |
+| Safe to repeat | Removing what is already gone is done, not an error: that is what lets "Continue" go on |
+| Gone means read as gone | A step ends when the vendor no longer lists the item, or says it is marked for removal, not when it accepts the call |
+| One task at a time | A task holds its environment, or the project or the shared platform when it touches them, until it ends. A stopped task goes on holding it, until it is continued or the operator gives it up |
+
+One more error, in common words:
+
+| Error | Meaning |
+|---|---|
+| In use | The vendor refuses because something still depends on the item; nothing was removed, and the answer names what, when the vendor says it |
+
+### Repository family, removing and changing
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| Take files out of a branch | The files and one sentence; in the same point of history as the files that change | The files taken out and the newest point |
+
+- **A change is a proposal** like the ones of delivery 2: a branch, the
+  files, the pull request. The operator merges it.
+- **What leaves the file leaves the workflows** in the same pull request, so
+  that nothing is published to what is being removed (decision 73).
+- **The repository is kept** (decision 76): the last pull request of a
+  project takes out the project file and the console's workflows. Archiving
+  and removing are not asked of this family.
+- **Access**: the same as to write.
+
+**How AWS would fit (CodeCommit).** Files can be taken out in the same call
+that writes others. Nothing else is asked.
+
+### Cloud family, removing and changing
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| What stands in the way of removing a box | The box and its owner | Everything in it that is not of that owner, each with its link; and the kinds the representative cannot see |
+| Remove a box | A managed box, with nothing in the way | Marked for removal, and until when it can be brought back |
+| Remove the place of a project | A managed place with no box left in it | Nothing |
+| Remove a service, a job, the schedule of a job | The item | Nothing |
+| Take back what a program was given | The program, and what it was given: the database, the network, the automation, the door's way in | Nothing |
+| Take a box off the shared network | The box | Nothing |
+| Copy a database now | The database, the bucket | The copy: where it is, its size, and until when it is kept |
+| Bring a copy back | The copy, and an empty database to receive it | The database |
+| Remove a database and its users | The database, and a copy of it made by this same task (decision 74) | Nothing |
+| Remove a database instance | An instance of one environment, never the shared one | Nothing |
+| Change a service or a job | What changes; a variable or a reference taken off is named | The service or job, in the version it was in |
+| Open or close a service | The service | The service, open or closed |
+| Put a ceiling on a service | The service, and how many instances at most | The service |
+| Create, change or remove the automatic start of a database instance | The instance, when, the time zone | The start |
+
+- **An environment leaves in the order of decision 75**: the copy, the
+  address and the guest list, the database and then its users, the network,
+  and the box, which takes the rest with it. The place of the project goes
+  when its last box is gone.
+- **What stands in the way (`gcp`)**: every resource the representative reads
+  in the box without the marks of that environment. The network named
+  `default` is listed and does not count (decision 72). The kinds not read
+  (virtual machines, for one) are said on the screen.
+- **A removed box (`gcp`)** can be brought back for 30 days, at the vendor,
+  by the operator; it does not come back with its database, its address or
+  its guests. The console does not offer to bring it back.
+- **The network (`gcp`)**: the console takes off the permission it gave on
+  the part of the network, and then detaches the box. The vendor asks for the
+  detaching before a box is removed; the role is the one that shares it.
+  When it refuses because programs are still plugged in, those are removed
+  first, which the removal of the box would do anyway.
+- **The database** needs the instance on: a task that finds it stopped says
+  what turning it on costs and asks, before anything is removed.
+- **A component that leaves** takes its service or job, its schedule, its
+  path or hostname at the door and what it was given. Its images stay in the
+  registry of the environment, and its data stays in the database, which
+  belongs to the environment. Its user of the database is removed when it owns
+  nothing there; when it does, it stays, and the screen says so: it belonged
+  to an identity that no longer exists, and nobody enters with it.
+- **A tenant that leaves** (shared model, decision 45) is an address, a guest
+  list and that list's place in what the closed services trust. Its data is
+  the program's, in the database of the environment: the console neither sees
+  nor erases it, and the screen says so.
+- **What cannot change** is removed and made again: the kind of a component,
+  the region of an environment, the vendor. The screen offers no change that
+  is one of these. A name does not change (decision 19).
+- **Open** is only for a launched environment (decision 77), with a ceiling
+  always given together: a service is never open without one. `gcp` turns off
+  the check of who calls. Its own address at the vendor then answers too.
+- **The automatic start (`gcp`)** is one scheduled call, as the shutdown is.
+  It is created when switched on and removed when switched off, because a
+  paused schedule is charged the same ([facts.md](facts.md)).
+- **Access (`gcp`)**: `cloud-platform`, borrowed for the task and given back
+  at its end.
+
+**How AWS would fit.** Closing an account is "remove a box": it stays 90 days
+as suspended, and there is a limit of how many are closed in a month, which is
+"limit reached". Detaching from the network turns around: the owner stops
+sharing after what plugs into it is gone, so the order inside a representative
+is its own. A database inside an instance is not an item of the vendor's
+interface there: a representative makes, copies and removes it by a small
+program next to it, which is why the contract asks for "a copy that can be
+brought back" and not for a kind of file. A bucket has to be emptied before
+it is removed. Opening a service, a ceiling and a schedule that starts an
+instance all exist.
+
+### DNS family, removing
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| Remove a record | A managed record | Nothing |
+| Which domains the access reaches | — | Each domain, and whether it can be written |
+
+- **A project's own domain** is one more domain of the same vendor's account.
+  The operator adds it to the token, by hand, once. Records made outside the
+  console on it, e-mail above all, are never touched: they are read before and
+  after a launch, and both readings have to be the same.
+- The record of an address with a door leaves with the door's address.
+- **Access (`cloudflare`)**: "DNS Write", for each domain by name.
+
+**How AWS would fit (Route 53).** Removing a record asks for its exact
+content, which the representative reads first. Each domain is a zone of its
+own with a small price a month, declared before.
+
+### Door family, removing and opening
+
+| Asked | Needs | Comes back |
+|---|---|---|
+| Take an address off a door | A managed door and the address | The door |
+| Remove a door | A managed door with no address left | Nothing |
+| Remove a guest list | A managed list | Nothing; the seats that no other list uses are freed |
+| Open an address with no guest list | The address, an open service to lead to, the owner | The door |
+| Lead an address to another | The address, and where it sends the visitor | The door |
+
+- **The order when closing**: the address stops answering first, then its
+  guest list goes. The other way round there would be a moment with an address
+  and no list.
+- **An open address** is asked in words of its own and never comes from a list
+  that is missing: a closed address whose list is not found is refused.
+- **Never open under the console's domain**: an open address sits on the
+  project's own domain ([naming.md](naming.md)).
+- **The clean alias** (decision 23) is one more address of the door of the
+  environment it points to, behind the same guest list. When that environment
+  is on its own domain, it sends the visitor there. Moving it takes it off one
+  door and puts it on the other; meanwhile it does not answer. It leaves with
+  its environment.
+- **The domain itself (`cloudflare`)**, with nothing in front of it, may be an
+  address of a Worker, beside the e-mail records of that name.
+- **Access (`cloudflare`)**: the same token as to write, with the project's
+  domain added to it.
+
+**How AWS would fit.** A distribution is switched off and waited for before
+it is removed, some minutes: "gone means read as gone" already covers it. An
+open address is the plain case there. The domain itself, with nothing in
+front, asks for the DNS of the same vendor.
+
+### Seen only at the first time
+
+What the vendors do not say and the first removal or launch shows is listed in
+[facts.md](facts.md): the record of an address taken off a door, detaching a
+box whose services reached the network directly, a database removed with open
+connections, and a door at the root of a domain made outside the console.
+
 ## Stated from memory about AWS
 
 The AWS side of these checks was done from memory, which is enough to shape
@@ -622,3 +791,11 @@ documentation when an AWS representative is built:
 8. A role can be assumed with a token signed by an outside issuer.
 9. A user directory for guests has a free amount and then a price per guest;
    a load balancer that signs visitors in has a fixed monthly cost.
+10. How many accounts may be closed in a month, and that a closed one stays
+    suspended for 90 days.
+11. A database inside an instance is made and removed by a program that signs
+    in to it, not by the vendor's interface.
+12. A distribution has to be switched off before it is removed; a bucket has
+    to be empty.
+13. A DNS zone has a price a month, and removing a record asks for its exact
+    content.
