@@ -226,6 +226,41 @@ Rules:
 - The amounts in the sketch were made up; the real cost of the instance is
   researched before roadmap step 2.5.
 
+### Removing (from delivery 3)
+
+Approved by the operator on 31 December 2026, from sketches, for an
+environment. It follows decisions 70 and 72 to 75.
+
+- **"Remove"** is an outlined button in the header of what it removes, before
+  the main action. It opens a page of its own ("Overview › loja › uat ›
+  Remove"), which says "Step 1 of 2" or "Step 2 of 2" on its first line.
+- **Step 1, the project file**: "Before it starts" as in every task, with the
+  pull request as the only thing done. It says that nothing changes in the
+  cloud yet, and that closing the pull request gives up.
+- **Between the two**: the screen of the environment says, under "Needs
+  attention", that it is in the cloud and not in the project file, and under
+  it that it goes on running and may cost, with "Finish the removal". What
+  the cloud still has of it, its address and its database too, goes on being
+  shown.
+- **Step 2, the cloud**, in order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | What goes | One line per thing: what, where, and whether it can come back, until when |
+| 2 | What stays | One line per thing: what, where, until when |
+| 3 | In the box and not made by the console | What is there and does not stop the removal; that the console does not see every kind of thing; a link to the box |
+| 4 | Cost | Only when there is one, with its switch. An instance turned on for the last copy is stopped again when the task ends |
+| 5 | Access this needs | As in "Before it starts" |
+| 6 | The name | Typed to confirm; the button stays off until it is right |
+| 7 | Foot | "Remove uat", in the error color, and "Cancel" |
+
+- **Refused**: the page says that it cannot be removed now and that nothing
+  was changed, then "What is in the way": what, why, and what to do, with a
+  link to do it; "Read again" and "Back". It comes at step 1, and again at
+  step 2 when something changed.
+- The error color is only on the last button.
+- Narrow: each line of the tables becomes a block, one value under another.
+
 ### Choices in a form
 
 Approved by the operator on 16 December 2026, from a sketch.
