@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { Before } from "./Before";
-import { type Connection } from "./Connections";
+import { type Connection, type Vendor } from "./Connections";
 import { Field, Switch } from "./NewProject";
 import { CLOUD_API, word, type CloudAnswer } from "./Overview";
 import { useRead, type Resource, type Stopped } from "./readings";
@@ -91,16 +91,18 @@ export function Screen({
   ready,
   busy,
   onStart,
+  danger,
+  vendor = "gcp",
   back = PLATFORM_PATH,
   backText = "platform.back",
 }: {
   title: string;
   under: string;
-  about: string;
+  about: ReactNode;
   note: { text: string; alert?: boolean } | null;
   planned: Planned;
   connections: Connection[] | null;
-  not: string;
+  not: string | null;
   // What is asked before the plan, and stays while the plan is asked again.
   top?: React.ReactNode;
   children?: React.ReactNode;
@@ -108,6 +110,10 @@ export function Screen({
   ready: boolean;
   busy: boolean;
   onStart: () => void;
+  // What the button of a removal says, in the color of an error.
+  danger?: string;
+  // The vendor whose access may have to go up.
+  vendor?: Vendor;
   // Where "Cancel" leads, and what the link says when there is no plan.
   back?: string;
   backText?: TextKey;
@@ -130,7 +136,7 @@ export function Screen({
       </div>
       <p className="resource-note">{under}</p>
       <section className="new-body" aria-label={title}>
-        <p className="new-about">{about}</p>
+        {about && <p className="new-about">{about}</p>}
         {top}
         {said && (
           <p className={said.alert ? "new-refused" : "resource-note"} role={said.alert ? "alert" : undefined}>
@@ -140,19 +146,19 @@ export function Screen({
         {plan && (
           <>
             <Before plan={plan} connections={connections} />
-            <p className="new-not">{not}</p>
+            {not && <p className="new-not">{not}</p>}
             {children}
           </>
         )}
         {failed && (
           <p className="new-refused" role="alert">
-            <WhyNot failed={failed} vendor="gcp" />
+            <WhyNot failed={failed} vendor={vendor} />
           </p>
         )}
         <div className="automation-actions">
           {plan && (
-            <button type="button" className="automation-button" disabled={!ready || busy} onClick={onStart}>
-              {t("automation.start")}
+            <button type="button" className={`automation-button${danger ? " automation-danger" : ""}`} disabled={!ready || busy} onClick={onStart}>
+              {danger ?? t("automation.start")}
             </button>
           )}
           <a className="automation-button automation-tonal" href={back}>

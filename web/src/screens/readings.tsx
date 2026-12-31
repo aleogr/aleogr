@@ -22,12 +22,14 @@ export function ask<T>(url: string): Promise<Read<T>> {
     .catch((): Read<T> => ({ state: "failed" }));
 }
 
-// One reading of an address of the service, read again at each turn.
+// One reading of an address of the service, read again at each turn. With no
+// address nothing is asked.
 export function useRead<T>(url: string, turn: number): Read<T> {
   const [read, setRead] = useState<Read<T>>({ state: "reading" });
   useEffect(() => {
     let current = true;
     setRead({ state: "reading" });
+    if (!url) return;
     ask<T>(url).then((r) => current && setRead(r));
     return () => {
       current = false;

@@ -57,6 +57,13 @@
   color: var(--md-primary);
 }
 
+/* The last button of a removal, and nothing else (docs/layout.md). */
+.automation-danger {
+  border-color: var(--md-error);
+  background: var(--md-error);
+  color: var(--md-on-error);
+}
+
 .automation-actions {
   display: flex;
   flex-wrap: wrap;

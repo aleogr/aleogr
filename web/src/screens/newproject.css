@@ -714,3 +714,23 @@
     border-radius: 0 0 12px 12px;
   }
 }
+
+/* What goes and what stays, in a removal: on a phone, one value under
+   another, each with its title. */
+@container (max-width: 620px) {
+  .new-table.new-leaves tr,
+  .new-table.new-leaves td {
+    display: block;
+  }
+
+  .new-table.new-leaves td + td {
+    margin-top: 6px;
+  }
+
+  .new-table.new-leaves td[data-title]::before {
+    content: attr(data-title);
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+  }
+}

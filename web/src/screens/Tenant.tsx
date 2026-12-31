@@ -20,13 +20,15 @@ import {
 } from "./Overview";
 import { Sign, useRead, versionsOf, type Resource, type Stopped } from "./readings";
 import { resourcePath } from "./Resource";
-import { databaseOf, saidOf } from "./said";
+import { atDoor, databaseOf, saidOf } from "./said";
 import { StatusOf } from "./StatusOf";
+import { removeTenantPath } from "./RemoveTenant";
 import { MakeAddress } from "./TenantAddress";
 import "./signs.css";
 import "./environment.css";
 import "./automation.css";
 import "./tenants.css";
+import "./promote.css";
 
 // What answers a tenant and is one and the same for all of them. An image
 // registry or a secret serves the programs, not the tenant.
@@ -62,13 +64,24 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
     cloud.state === "read" ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment) : undefined;
   const dedicated = (inCloud?.tenants ?? []).find((x) => x.name === tenant)?.resources ?? [];
 
+  // What still stands of one that left the file: the removal is not over.
+  const left = !inFile && doors.state === "read" ? atDoor(doors.answer, project, environment).find((x) => x.name === tenant) : undefined;
+  const remove = removeTenantPath(project, environment, tenant);
+
   const heading = (
-    <>
-      <h1>{tenant}</h1>
-      <p className="environment-of">{t("tenant.of", { environment, project: word(content.displayName) || project })}</p>
-    </>
+    <div className="promote-heading">
+      <div>
+        <h1>{tenant}</h1>
+        <p className="environment-of">{t("tenant.of", { environment, project: word(content.displayName) || project })}</p>
+      </div>
+      {found?.file.valid && inFile && (
+        <a className="automation-button automation-tonal" href={remove}>
+          {t("remove")}
+        </a>
+      )}
+    </div>
   );
-  if (projects.state === "reading" || cloud.state === "reading") {
+  if (projects.state === "reading" || cloud.state === "reading" || (!inFile && doors.state === "reading")) {
     return (
       <main className="environment">
         {heading}
@@ -88,19 +101,20 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
         )}
       </p>
     );
-  if (projects.state === "read" && cloud.state === "read" && !inFile && dedicated.length === 0) {
+  if (projects.state === "read" && cloud.state === "read" && !inFile && dedicated.length === 0 && !left) {
     return (
       <main className="environment">
         {heading}
         <p className="environment-note">{t("tenant.none")}</p>
+        {doors.state !== "reading" && unread(doors.state, "cloudflare", "environment.address.unread")}
       </main>
     );
   }
 
   const says = said && inFile ? saidOf(t, project, environment, said) : null;
-  const address = says?.tenant(tenant) ?? "";
+  const address = says?.tenant(tenant) ?? left?.address ?? "";
   // Only an address under the console's domain has a door it reads.
-  const ours = word(record(said?.address).kind) === "aleogr";
+  const ours = !!left || word(record(said?.address).kind) === "aleogr";
   const read = ours && doors.state === "read" ? (doors.answer.doors ?? []) : null;
   const door = read ? doorOf(read, project, environment, address) : undefined;
   const ofEnvironment = read ? doorOf(read, project, environment, says?.base ?? "") : undefined;
@@ -132,7 +146,7 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
   }
 
   const attention: string[] = [];
-  if (projects.state === "read" && !inFile) attention.push(t("tenant.notInFile"));
+  if (projects.state === "read" && !inFile) attention.push(t(left ? "remove.tenant.left" : "tenant.notInFile", { name: tenant }));
   if (open) attention.push(t("environment.attention.open", { address }));
   for (const r of dedicated) {
     if (r.status === "needs attention") attention.push(t("environment.attention.resource", { name: r.name, said: r.said || t("status.needs attention") }));
@@ -223,6 +237,14 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
               </li>
             ))}
           </ul>
+          {left && found?.file.valid && (
+            <div className="environment-initialize">
+              <p>{t(left.stands ? "remove.tenant.goesOn" : "remove.tenant.list")}</p>
+              <a className="automation-button" href={remove}>
+                {t("remove.finish")}
+              </a>
+            </div>
+          )}
         </section>
       )}
 
@@ -280,7 +302,7 @@ export function Tenant({ project, environment, tenant, turn = 0 }: { project: st
         </section>
       )}
 
-      {door?.closed && <Guests project={project} environment={environment} tenant={tenant} address={address} turn={turn} />}
+      {(door?.closed || (left && !left.stands)) && <Guests project={project} environment={environment} tenant={tenant} address={address} turn={turn} />}
 
       <p className="environment-note environment-again">
         <a href={environmentPath(project, environment)}>{t("tenant.back", { environment })}</a>

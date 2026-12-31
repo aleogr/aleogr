@@ -8,6 +8,7 @@ import { AddEnvironment, addEnvironmentAsked } from "./AddEnvironment";
 import { ProposeAutomation, automationAsked } from "./Automation";
 import { Initialize, initializeAsked } from "./Initialize";
 import { Tenant, tenantAsked } from "./Tenant";
+import { RemoveTenant, removeTenantAsked } from "./RemoveTenant";
 import { TenantAddress, tenantAddressAsked, tenantPath } from "./TenantAddress";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
@@ -127,6 +128,7 @@ function Inside({
   const initialize = initializeAsked(path);
   const addressOf = tenantAddressAsked(path);
   const ofTenant = tenantAsked(path);
+  const removing = removeTenantAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
   const adding = addEnvironmentAsked(path);
@@ -174,6 +176,15 @@ function Inside({
       { text: t("tenant.address.title", { name: addressOf.tenant }) },
     ];
     screen = <TenantAddress {...addressOf} connections={reading.list} search={search} turn={turn} />;
+  } else if (removing) {
+    steps = [
+      overview,
+      { text: removing.project, path: projectPath(removing.project) },
+      { text: removing.environment, path: environmentPath(removing.project, removing.environment) },
+      { text: removing.tenant, path: tenantPath(removing.project, removing.environment, removing.tenant) },
+      { text: t("remove") },
+    ];
+    screen = <RemoveTenant {...removing} connections={reading.list} search={search} turn={turn} />;
   } else if (ofTenant) {
     steps = [
       overview,

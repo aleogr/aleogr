@@ -1,5 +1,5 @@
 import type { TextKey } from "../i18n/I18nProvider";
-import { DOMAIN, list, record, word, type CloudAnswer, type CloudEnvironment } from "./Overview";
+import { DOMAIN, list, record, word, type CloudAnswer, type CloudEnvironment, type DoorsAnswer } from "./Overview";
 import type { Resource } from "./readings";
 
 type T = (key: TextKey, values?: Record<string, string | number>) => string;
@@ -49,4 +49,21 @@ export function databaseOf(cloud: CloudAnswer | null, project: string, environme
   const made = inside?.includes(name) ?? false;
   const status = !instance ? "unknown" : !on ? "stopped" : inside === null ? "unknown" : made ? "fine" : "absent";
   return { uses: word(record(said?.database).instance) === "shared", name, instance, on, inside, made, status } as const;
+}
+
+// The tenants an environment has at its door, by their addresses and their
+// guest lists, whatever the project file says: one that left the file goes
+// on showing until its removal ends (docs/layout.md, "Removing").
+export function atDoor(answer: DoorsAnswer, project: string, environment: string): { name: string; address: string; stands: boolean; listed: boolean }[] {
+  const end = `-${project}-${environment}.${DOMAIN}`;
+  const here = (x: { project: string; environment: string }) => x.project === project && x.environment === environment;
+  const found = (answer.doors ?? [])
+    .filter((d) => here(d) && d.address.toLowerCase().endsWith(end))
+    .map((d) => ({ name: d.address.slice(0, -end.length).toLowerCase(), address: d.address, stands: true, listed: false }));
+  for (const l of (answer.lists ?? []).filter(here)) {
+    const at = found.find((x) => x.name === l.tenant);
+    if (at) at.listed = true;
+    else found.push({ name: l.tenant, address: l.address, stands: false, listed: true });
+  }
+  return found;
 }

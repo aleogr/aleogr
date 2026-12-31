@@ -3,44 +3,89 @@ import type { Connection } from "./Connections";
 
 // What a task will do, shown before it starts (docs/layout.md, "Before it
 // starts"): each thing with where and its cost, and the access it needs.
-export type Line = { what: string; where: string; cost?: string };
-export type Plan = { name: string; before: Line[]; cost?: string; costNote?: string; steps: string[]; needs: { vendor: string; write: boolean }[] };
+// Of a removal, back says whether what goes can come back, and until how
+// long what stays does.
+export type Line = { what: string; where: string; cost?: string; back?: string; until?: string };
+export type Plan = { name: string; before: Line[]; stays?: Line[]; cost?: string; costNote?: string; steps: string[]; needs: { vendor: string; write: boolean }[] };
+
+// What goes and what stays, in a removal (docs/layout.md, "Removing"). On a
+// phone each value stands under its title.
+export function Removal({ goes, stays }: { goes: Line[]; stays: Line[] }) {
+  const { t } = useI18n();
+  const part = (title: TextKey, last: TextKey, lines: Line[], value: (line: Line) => string | undefined) => (
+    <section aria-label={t(title)}>
+      <h3>{t(title)}</h3>
+      <table className="new-table new-leaves">
+        <thead>
+          <tr>
+            <th scope="col">{t("new.column.what")}</th>
+            <th scope="col">{t("new.column.where")}</th>
+            <th scope="col">{t(last)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.what}>
+              <td>{line.what}</td>
+              <td className="new-where" data-title={t("new.column.where")}>
+                {line.where}
+              </td>
+              <td className="new-where" data-title={t(last)}>
+                {value(line) || t("remove.noEnd")}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+  return (
+    <>
+      {part("remove.goes", "remove.column.back", goes, (l) => l.back)}
+      {part("remove.stays", "remove.column.until", stays, (l) => l.until)}
+    </>
+  );
+}
 
 export function Before({ plan, connections }: { plan: Plan; connections: Connection[] | null }) {
   const { t } = useI18n();
   return (
     <>
-      <section aria-labelledby="new-will">
-        <h3 id="new-will">{t("new.will")}</h3>
-        <table className="new-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("new.column.what")}</th>
-              <th scope="col">{t("new.column.where")}</th>
-              <th scope="col">{t("new.column.cost")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {plan.before.map((line, n) => (
-              <tr key={n} className={line.cost ? "new-line-cost" : undefined}>
-                <td>{line.what}</td>
-                <td className="new-where">{line.where}</td>
-                <td className="new-cost">{line.cost || t("new.cost.none")}</td>
+      {plan.stays ? (
+        <Removal goes={plan.before} stays={plan.stays} />
+      ) : (
+        <section aria-labelledby="new-will">
+          <h3 id="new-will">{t("new.will")}</h3>
+          <table className="new-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("new.column.what")}</th>
+                <th scope="col">{t("new.column.where")}</th>
+                <th scope="col">{t("new.column.cost")}</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td>
-                {t("new.total", { n: plan.steps.length })}
-                {plan.costNote && <span className="new-note new-total-note">{plan.costNote}</span>}
-              </td>
-              <td className="new-where" />
-              <td className="new-cost">{plan.cost || t("new.cost.none")}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              {plan.before.map((line, n) => (
+                <tr key={n} className={line.cost ? "new-line-cost" : undefined}>
+                  <td>{line.what}</td>
+                  <td className="new-where">{line.where}</td>
+                  <td className="new-cost">{line.cost || t("new.cost.none")}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>
+                  {t("new.total", { n: plan.steps.length })}
+                  {plan.costNote && <span className="new-note new-total-note">{plan.costNote}</span>}
+                </td>
+                <td className="new-where" />
+                <td className="new-cost">{plan.cost || t("new.cost.none")}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+      )}
       <section aria-labelledby="new-access">
         <h3 id="new-access">{t("new.access")}</h3>
         <table className="new-table">
@@ -71,6 +116,7 @@ export function Before({ plan, connections }: { plan: Plan; connections: Connect
           </tbody>
         </table>
       </section>
+      {plan.stays && <p className="new-not">{plan.cost || t("new.cost.none")}.</p>}
     </>
   );
 }

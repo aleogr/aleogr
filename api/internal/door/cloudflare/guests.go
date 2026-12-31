@@ -234,13 +234,21 @@ func (c *Cloudflare) removeGuest(ctx context.Context, name, guest string) ([]str
 	}
 
 	users, unread := c.users(ctx, account)
+	return append(left, c.signOut(ctx, account, guest, users, unread, elsewhere)...), nil
+}
+
+// signOut ends the sessions of one who left a list, and gives their seat
+// back when no other list names them. What could not be done comes back by
+// name.
+func (c *Cloudflare) signOut(ctx context.Context, account, guest string, users []user, unread error, elsewhere bool) []string {
+	var left []string
 	who := slices.IndexFunc(users, func(u user) bool { return strings.EqualFold(u.Email, guest) })
 	spelled := guest
 	if who >= 0 {
 		spelled = users[who].Email
 	}
 	out := false
-	err = c.call(ctx, c.cfg.Token, http.MethodPost, "/accounts/"+account+"/access/organizations/revoke_user", map[string]any{"email": spelled}, &out)
+	err := c.call(ctx, c.cfg.Token, http.MethodPost, "/accounts/"+account+"/access/organizations/revoke_user", map[string]any{"email": spelled}, &out)
 	if (err != nil || !out) && (unread != nil || who >= 0) {
 		// One who never came in has nothing to be signed out of.
 		left = append(left, NotSignedOut)
@@ -255,5 +263,5 @@ func (c *Cloudflare) removeGuest(ctx context.Context, name, guest string) ([]str
 			left = append(left, NotFreed)
 		}
 	}
-	return left, nil
+	return left
 }

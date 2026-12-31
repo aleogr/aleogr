@@ -24,7 +24,8 @@ import { initializePath } from "./Initialize";
 import { MakeAddress, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
-import { databaseOf, saidOf } from "./said";
+import { removeTenantPath } from "./RemoveTenant";
+import { atDoor, databaseOf, saidOf } from "./said";
 import { StatusOf } from "./StatusOf";
 import "./signs.css";
 import "./environment.css";
@@ -196,7 +197,7 @@ export function Environment({
   const dedicated = inCloud?.tenants ?? [];
 
   // Part 2: only what asks for action, in this environment.
-  const attention: { key: string; text: string }[] = [];
+  const attention: { key: string; text: string; finish?: string }[] = [];
   if (found && !found.file.valid) attention.push({ key: "file", text: t("overview.attention.invalid", { project: displayName }) });
   if (cloud.state === "read" && !inCloud) attention.push({ key: "absent", text: t("environment.attention.absent") });
   if (projects.state === "read" && inCloud && !said) attention.push({ key: "extra", text: t("environment.attention.notInFile") });
@@ -450,6 +451,15 @@ export function Environment({
     }
   }
 
+  // The ones that left the file and still have an address or a guest list:
+  // their removal is not over.
+  const leaving = said && doors.state === "read" ? atDoor(doors.answer, project, environment).filter((x) => !tenants.some((y) => y.inFile && y.name === x.name)) : [];
+  for (const x of leaving) {
+    const known = tenants.find((y) => y.name === x.name);
+    if (known) known.address = x.address;
+    else tenants.push({ name: x.name, inFile: false, address: x.address, services: "", database: "", resources: [] });
+  }
+
   // In the shared model a tenant has nothing of its own but its address,
   // which goes through the door of the environment.
   const tenantDoor = (x: Tenant) => (ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, x.address) : undefined);
@@ -466,6 +476,10 @@ export function Environment({
   for (const x of tenants) {
     const at = tenantDoor(x);
     if (at && !at.closed && closedInFile) attention.push({ key: `open ${x.name}`, text: t("environment.attention.open", { address: at.address }) });
+  }
+
+  for (const x of leaving) {
+    attention.push({ key: `left ${x.name}`, text: t("remove.tenant.left", { name: x.name }), finish: found?.file.valid ? removeTenantPath(project, environment, x.name) : undefined });
   }
 
   return (
@@ -508,7 +522,15 @@ export function Environment({
             {attention.map((a) => (
               <li key={a.key}>
                 <Sign kind="attention" />
-                {a.text}
+                <span>
+                  {a.text}
+                  {a.finish && (
+                    <>
+                      {" "}
+                      <a href={a.finish}>{t("remove.finish")}</a>
+                    </>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

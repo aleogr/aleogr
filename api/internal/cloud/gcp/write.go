@@ -1212,6 +1212,42 @@ func (g *GCP) EnsureTrust(ctx context.Context, access family.Access, t Trust) (p
 	return pool, said.State == "ACTIVE", nil
 }
 
+// NarrowTrust takes one signature off a trust the console made, when its
+// guest list leaves (docs/families.md, "Door family, removing and opening").
+// Whatever else the trust lets in stays. It is never left with none: the
+// vendor would then take a signature for the trust itself.
+func (g *GCP) NarrowTrust(ctx context.Context, access family.Access, t Trust, audience string) (bool, error) {
+	at := g.at(hostIAM) + "/v1/projects/" + url.PathEscape(t.Box) + "/locations/global/workloadIdentityPools/" + url.PathEscape(t.Pool) +
+		"/providers/" + url.PathEscape(t.Provider)
+	var said struct {
+		State       string `json:"state"`
+		Description string `json:"description"`
+		OIDC        struct {
+			Issuer    string   `json:"issuerUri"`
+			Audiences []string `json:"allowedAudiences"`
+		} `json:"oidc"`
+	}
+	_, err := g.get(ctx, access.Token, at, &said)
+	switch {
+	case missing(err):
+		return true, nil
+	case err != nil:
+		return false, err
+	case !slices.Contains(said.OIDC.Audiences, audience) || said.State == "DELETED":
+		return true, nil
+	case !strings.HasPrefix(said.Description, t.Mark):
+		return false, madeOutside("the trust " + t.Pool + "/" + t.Provider)
+	}
+	stay := slices.DeleteFunc(slices.Clone(said.OIDC.Audiences), func(a string) bool { return a == audience })
+	if len(stay) == 0 {
+		return false, &family.Error{Kind: family.Refused, Detail: "the trust " + t.Pool + "/" + t.Provider + " lets in this guest list alone; it is not left with none"}
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPatch, at+"?updateMask=oidc.allowedAudiences",
+		map[string]any{"oidc": map[string]any{"issuerUri": said.OIDC.Issuer, "allowedAudiences": stay}}, nil)
+	// Gone means read as gone: it is read again.
+	return false, waiting(err)
+}
+
 // mayGrow tells whether a trust that lets in what there lists may take what
 // it lacks: it holds the first of the Audiences, and nothing unknown.
 func (t Trust) mayGrow(there []string) bool {
