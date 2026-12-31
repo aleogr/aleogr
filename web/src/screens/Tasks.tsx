@@ -34,6 +34,8 @@ export type Task = {
   started: string;
   ended?: string;
   continued: number;
+  // For how many seconds it was stopped before it was continued.
+  idle?: number;
   // What was shown before it started, and the accesses raised for it.
   before?: { what: string; where: string; cost?: string }[];
   cost?: string;
@@ -111,8 +113,9 @@ export function Tip({ text }: { text: string }) {
 function useWritten() {
   const { t, language } = useI18n();
   const when = (value: string) => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-  const took = (from: string, to?: string) => {
-    const seconds = Math.max(0, Math.round(((to ? new Date(to).getTime() : Date.now()) - new Date(from).getTime()) / 1000));
+  // idle is what does not count: the seconds a task was stopped.
+  const took = (from: string, to?: string, idle = 0) => {
+    const seconds = Math.max(0, Math.round(((to ? new Date(to).getTime() : Date.now()) - new Date(from).getTime()) / 1000) - idle);
     if (seconds < 60) return t("tasks.took.seconds", { s: seconds });
     if (seconds < 3600) return t("tasks.took.minutes", { m: Math.floor(seconds / 60), s: seconds % 60 });
     return t("tasks.took.hours", { h: Math.floor(seconds / 3600), m: Math.floor((seconds % 3600) / 60) });
@@ -383,7 +386,7 @@ export function Tasks({
                       <td className="tasks-cell-where">{whereOf(task)}</td>
                       <td className="tasks-cell-result">{t(`tasks.result.${task.state}` as TextKey)}</td>
                       <td className="tasks-cell-started">{when(task.started)}</td>
-                      <td className="tasks-took">{task.ended ? took(task.started, task.ended) : ""}</td>
+                      <td className="tasks-took">{task.ended ? took(task.started, task.ended, task.idle) : ""}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -521,7 +524,7 @@ export function TaskScreen({
           <span className="tasks-when">{t("tasks.started", { when: when(task.started) })}</span>
           <span className="tasks-when">
             {t(task.state === "running" ? "tasks.runs" : task.state === "stopped" ? "tasks.stoppedAfter" : "tasks.tookFor", {
-              time: took(task.started, task.state === "running" ? undefined : task.ended),
+              time: took(task.started, task.state === "running" ? undefined : task.ended, task.idle),
             })}
           </span>
           {task.continued > 0 && <span className="tasks-when">{t(task.continued === 1 ? "tasks.continued.one" : "tasks.continued", { n: task.continued })}</span>}

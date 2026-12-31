@@ -1418,9 +1418,17 @@ Read on the vendor's pages on 30 December 2026, by a helper.
 | How to do without it | The constraint `compute.skipDefaultNetworkCreation`: "Projects that inherit this policy won't have a default network" | VPC networks |
 
 Not stated on the pages read: that an empty network costs nothing (the test
-project has them and cost nothing in the month), and what the constraint does
-to a box that exists and has Compute Engine switched on later, which is how
-the console works: to be checked before it is proposed.
+project has them and cost nothing in the month).
+
+Read again on 31 December 2026, by a helper, for step 3.10 (VPC networks, the
+list of constraints, and [secure by default organizations](https://docs.cloud.google.com/resource-manager/docs/secure-by-default-organizations)):
+
+- Not stated: what the constraint does to a box that exists and has Compute
+  Engine switched on later, which is how the console works; and whether it
+  touches the networks that are already there. Only a new box can show it.
+- It is not among the rules a new organization starts with.
+- Setting it takes the role "Organization Policy Administrator" in the
+  organization. A cost is not stated.
 
 ## A permission takes minutes to arrive (roadmap step 2.17)
 

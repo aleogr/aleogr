@@ -192,6 +192,22 @@ test("the test task shows only when the address asks for it, and starts one", as
   expect(sent.input.stop).toBeGreaterThan(0);
 });
 
+test("the time a task shows leaves out the time it was stopped", async () => {
+  // It ran 2 minutes and 5 seconds, and waited 2 minutes for the operator.
+  const waited = { ...done, id: "t-waited", started: "2026-01-01T09:00:00Z", ended: "2026-01-01T09:04:05Z", continued: 1, idle: 120 };
+  service({ [`${TASKS_API}/t-waited`]: () => ({ body: waited }), [TASKS_API]: list([waited]) });
+  const time = text("tasks.took.minutes", { m: 2, s: 5 });
+  const one = render(
+    <I18nProvider>
+      <TaskScreen id="t-waited" every={60000} />
+    </I18nProvider>,
+  );
+  expect(await screen.findByText(text("tasks.tookFor", { time }))).toBeTruthy();
+  one.unmount();
+  open();
+  expect(await screen.findByText(time)).toBeTruthy();
+});
+
 test("the screen of a task shows its state, each step and what it made", async () => {
   const made = { ...done, id: "t-made", project: "loja", environment: "uat", name: "Initialize", continued: 2 };
   made.steps = [step("Create the box", "done", { vendor: "gcp", made: [{ name: "aleogr-loja-uat", link: "/console/resources?x=1" }], started: "2026-01-01T09:00:00Z", ended: "2026-01-01T09:00:07Z" }), step("Point the address", "done", { vendor: "cloudflare" })];

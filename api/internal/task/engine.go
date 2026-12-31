@@ -140,6 +140,9 @@ func (e *Engine) Continue(ctx context.Context, id string, access map[string]fami
 	if t.Access, err = e.sealer.Seal(accessSeal, access); err != nil {
 		return Task{}, err
 	}
+	if t.Ended != nil {
+		t.Idle += int64(e.now().Sub(*t.Ended) / time.Second)
+	}
 	t.State, t.Reason, t.Ended, t.Lease, t.GiveBack = Running, "", nil, time.Time{}, giveBack
 	t.Continued++
 	// The step starts again: the time it waited for the operator is not its own.

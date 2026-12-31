@@ -245,6 +245,24 @@ test("what needs attention is only of this environment", async () => {
   ]);
 });
 
+test("what asks for no action is said under the system, not as something that needs attention", async () => {
+  const quiet = {
+    ...uat,
+    components: [],
+    notRead: [
+      { what: "Cloud SQL instances", kind: "turned off", why: "a long message" },
+      { what: "Cloud Run jobs", kind: "some regions", why: "northamerica-south1" },
+    ],
+  };
+  service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [quiet] }] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(screen.queryByRole("heading", { name: en["overview.attention"] })).toBeNull();
+  const system = part(en["environment.system"]);
+  expect(system.getByText(text("environment.attention.turnedOff", { what: "Cloud SQL instances" }))).toBeTruthy();
+  expect(system.getByText(text("environment.attention.someRegions", { what: "Cloud Run jobs", regions: "northamerica-south1" }))).toBeTruthy();
+});
+
 test("what was made outside, in the box, is shown apart and marked", async () => {
   service(everything);
   open();
