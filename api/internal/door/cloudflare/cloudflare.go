@@ -663,6 +663,10 @@ func (c *Cloudflare) send(ctx context.Context, token, method, path, kind string,
 		return &family.Error{Kind: family.Unavailable, Detail: "the vendor did not answer"}
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNoContent && result == nil {
+		// Done, with nothing to say: a removal may answer so.
+		return nil
+	}
 	answer, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	var envelope struct {
 		Success bool            `json:"success"`

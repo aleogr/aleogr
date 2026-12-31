@@ -269,9 +269,8 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(v.Domains, address)
-		// The vendor answers with no result at all.
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"success": true, "errors": []any{}, "messages": []any{}})
+		// The vendor answers with nothing at all (seen on 31 December 2026).
+		w.WriteHeader(http.StatusNoContent)
 	case rest == "/workers/domains" && r.Method == http.MethodPut:
 		address, _ := body["hostname"].(string)
 		service, _ := body["service"].(string)
