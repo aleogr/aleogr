@@ -345,14 +345,14 @@ the environment's own and tenants on a project's own domain.
 | 3.1 | Plan of delivery 3, step by step, with what each step costs | The operator approved the plan; this roadmap is adjusted to it | Done: approved on 30 December 2026 |
 | 3.7 | Check the facts delivery 3 depends on: how each vendor removes each thing the console makes, what stays behind, for how long, and whether it can be brought back; how an open address reaches a closed service with no guest; a second domain at the DNS vendor and the access it asks for; the cost of an open address that robots visit; the schedule that starts the instance; the rule that skips the `default` networks | Each fact has its source written in `docs/facts.md`, or a free test result | Done on 30 December 2026: read on the vendors' pages; what they do not say is listed in `docs/facts.md` with the step that settles it |
 | 3.8 | The part of the family contracts that removes and changes, and the open door, on paper, with the check of how AWS would fit | Contracts recorded in `docs/families.md` and approved | Done on 31 December 2026: decisions 70 to 77 and the part that removes, changes and opens; the AWS check was done from memory, as before |
-| 3.9 | Layout of the delivery 3 screens: removing with its confirmation, changing, launching, the automatic start, and giving up a stopped task | The layout is recorded in `docs/layout.md` | To do |
+| 3.9 | Layout of the delivery 3 screens: removing with its confirmation, changing, launching, the automatic start, and giving up a stopped task | The layout is recorded in `docs/layout.md` | Done on 31 December 2026: approved screen by screen, from sketches; decision 78 came out of it |
 
 ### 3.B Remove
 
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.10 | What the checks of delivery 2 left to correct: the task of the shared platform waits for a permission that is still arriving, as "Initialize" does; the time a task shows does not count the time it was stopped; what asks for no action leaves "Needs attention"; the rule that skips the `default` networks (step 2.15), set by the operator by hand if they agree | Each one was seen in the hosted console, or is covered by a test and said so | To do |
-| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before. Before the first database is erased, a copy is brought back once, to prove that it serves (decision 74), with the amount shown first | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | To do |
+| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before. Before the first database is erased, a copy is brought back once, to prove that it serves (decision 74), with the amount shown first. With it, one task at a time per environment (decision 75), giving up a stopped task, and a project file that accepts an empty list of environments | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | To do |
 
 ### 3.C Change
 
@@ -366,7 +366,7 @@ the environment's own and tenants on a project's own domain.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.11 | The first real project, created by the operator with the wizard and seen at a closed address | The page answers at its closed address | To do |
-| 3.3 | Launch a project: an open environment on its own domain, costs shown before | Anyone opens the page at the project's own domain, with a valid certificate; the records of that domain made outside the console are the same as before | To do |
+| 3.3 | Launch a project: an open environment on its own domain, costs shown before, with the rules of `prd` and of the clean alias (decision 78) | Anyone opens the page at the project's own domain, with a valid certificate; the records of that domain made outside the console are the same as before | To do |
 
 ### 3.E Acceptance
 

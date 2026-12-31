@@ -77,12 +77,13 @@ Choices made in this map: the seats of the guests (how many of how many) show
 inside the part Guests, with no screen of their own; a door has no screen of
 its own and shows on the Environment screen, as the address does.
 
-### Places kept for delivery 3 (not drawn now)
+### Delivery 3: what the console changes, removes and launches
 
-| Place | Where it fits |
+| Place | Where it is |
 |---|---|
-| Change, launch, remove | Actions inside Project, Environment and Tenant |
-| The schedule that turns the instance on | An action inside Shared platform |
+| Change, launch, remove | Actions inside Project, Environment and Tenant, each with a page of its own; see "Removing", "Changing" and "Launching" |
+| The schedule that turns the instance on | A page inside Shared platform |
+| Giving up a stopped task | An action inside Task |
 
 ### Choices made in the map
 
@@ -226,6 +227,129 @@ Rules:
 - The amounts in the sketch were made up; the real cost of the instance is
   researched before roadmap step 2.5.
 
+### Removing (from delivery 3)
+
+Approved by the operator on 31 December 2026, from sketches, for an
+environment. It follows decisions 70 and 72 to 75.
+
+- **"Remove"** is an outlined button in the header of what it removes, before
+  the main action. It opens a page of its own ("Overview › loja › uat ›
+  Remove"), which says "Step 1 of 2" or "Step 2 of 2" on its first line.
+- **Step 1, the project file**: "Before it starts" as in every task, with the
+  pull request as the only thing done. It says that nothing changes in the
+  cloud yet, and that closing the pull request gives up.
+- **Between the two**: the screen of the environment says, under "Needs
+  attention", that it is in the cloud and not in the project file, and under
+  it that it goes on running and may cost, with "Finish the removal". What
+  the cloud still has of it, its address and its database too, goes on being
+  shown.
+- **Step 2, the cloud**, in order:
+
+| # | Part | What it holds |
+|---|---|---|
+| 1 | What goes | One line per thing: what, where, and whether it can come back, until when |
+| 2 | What stays | One line per thing: what, where, until when |
+| 3 | In the box and not made by the console | What is there and does not stop the removal; that the console does not see every kind of thing; a link to the box |
+| 4 | Cost | Only when there is one, with its switch. An instance turned on for the last copy is stopped again when the task ends |
+| 5 | Access this needs | As in "Before it starts" |
+| 6 | The name | Typed to confirm; the button stays off until it is right |
+| 7 | Foot | "Remove uat", in the error color, and "Cancel" |
+
+- **Refused**: the page says that it cannot be removed now and that nothing
+  was changed, then "What is in the way": what, why, and what to do, with a
+  link to do it; "Read again" and "Back". It comes at step 1, and again at
+  step 2 when something changed.
+- The error color is only on the last button.
+
+Approved on the same day, from sketches, for a tenant, a component and a
+project:
+
+- **Where the button is**: in the header of the Tenant and of the Project
+  screen, aligned with the name; for a component, a link under its
+  properties in the table of the Project screen, because a component has no
+  screen of its own.
+- **Tenant**: its address and its guest list go. Its data stays, and the page
+  says that it belongs to the program and that the console neither sees nor
+  erases it.
+- **Component**: it leaves every environment at once, because the project
+  file has one list of components; one line per environment. Its data, its
+  images and its code stay, each said. The last component is refused: the
+  page says to remove the project instead.
+- **Project**: a page with what is left to do, in order: one line per
+  environment (the ones that take versions from another first), then the
+  project file and the automation. Each line says how it is now and has its
+  own button, off while it waits for another. An environment has its own two
+  steps and its own typed name; nothing removes a whole project at once. The
+  page is where the operator comes back to after stopping. The repository is
+  among what stays, with a link to archive or remove it at the vendor
+  (decision 76).
+- **A project may have no environment**: the project file accepts an empty
+  list from step 3.5 on (it asked for one at least), or the last environment
+  could not leave before the file.
+
+- Narrow: each line of the tables becomes a block, one value under another.
+
+### Changing (from delivery 3)
+
+Approved by the operator on 31 December 2026, from sketches. It follows the
+same order as a removal: the project file first, the cloud after.
+
+- **"Change"** is an outlined button in the header, between "Remove" and the
+  main action. For a component it is a link beside its "Remove". It opens a
+  page of its own, with the form the thing was created with, filled in.
+- What cannot change is shown as text, not as a field, and a line says why
+  and what to do instead: the name and the region of an environment, the kind
+  of a component.
+- **"What changes"**: a table with the property, now and after, only with what
+  was touched. Then "Before it starts", with the pull request as the only
+  thing done. Narrow: each value carries its title, "Now" or "After".
+- **After merging**, when the cloud does not have it yet, the screen of the
+  environment says so under "Needs attention", naming what is missing, with
+  "Apply the change", which opens "Before it starts" with the work in the
+  cloud and its cost. A change that touches nothing in the cloud ends at the
+  pull request.
+- **"Add component"** is at the end of the list of components, on the Project
+  screen. Its page has the form of a component of the New project wizard, and
+  says that the console does not write the code of the component, and in
+  which folder it goes. It reaches each environment by "Apply the change".
+
+### Launching (from delivery 3)
+
+Approved by the operator on 31 December 2026, from sketches. It follows
+decisions 24, 71, 77 and 78.
+
+- **"Launch"** is the main action in the header of the Project screen, after
+  "Remove" and "Change", while the project is in Incubation.
+- It goes in **five parts**, and nobody outside sees anything before the last:
+
+| # | Part | How |
+|---|---|---|
+| 1 | The project file | The form of `prd` and the pull request |
+| 2 | The box, the database and the services | As "Initialize"; what costs starts here |
+| 3 | The first version | Promoted from the environment chosen |
+| 4 | The address on the project's own domain, closed | As "Make the address", with its guest list, so that the operator sees it there first |
+| 5 | Open to everyone | A page of its own, with the domain typed to confirm |
+
+- **The page of the parts** is what "Launch" opens once part 1 started: each
+  part, how it is now and its button, off while it waits for another. The
+  operator may stop between two parts.
+- **The form of part 1**: domain (one the access reaches), region, "Promoted
+  from", with a warning when nothing sits between `prd` and an environment
+  that always runs the newest version, and "Instances, at most" (one for each
+  service, unless changed). As text, not as fields: the name `prd`, that each
+  new version waits for a yes, and where the clean alias will lead.
+- **"Cost each month"**: one line per thing, expected and at worst, and a
+  total; what has no ceiling, such as what is sent out, is said in the total.
+  Shown in parts 1 and 5, with the switch "I saw the cost". Narrow: each
+  amount carries its title.
+- **Part 5** says what changes (now and after): who opens the address, that
+  the services answer at their own address at the vendor too, and the clean
+  alias; and what stays the same: the other records of the domain, how many,
+  read before and after and equal, and the other environments.
+- "Close", on the screen of `prd`, puts the guest list in front again.
+- The switch "Clean alias" of the other environments leaves their forms after
+  launch.
+
 ### Choices in a form
 
 Approved by the operator on 16 December 2026, from a sketch.
@@ -287,7 +411,8 @@ A line of "Now" (always a line, even with one task; cards did not scale):
 
 History:
 
-- Results are "Done" and "Stopped · left as is". Nothing is undone by itself
+- Results are "Done", "Stopped · left as is" and, from delivery 3, "Given up ·
+  left as is". Nothing is undone by itself
   (see `families.md`).
 - Two filters, each a list that opens: "Project" and "Result". A button per
   project was dropped: it does not scale.
@@ -320,6 +445,16 @@ In order:
 | 1 | State | The same form as a line of "Now" on Tasks: the state on the left ("Running", "Stopped" with "Continue" under it, or "Done"), the current step, the progress, when it started, how long it runs or took, how many times it was continued, and the cost the operator approved. Stopped, it also shows the reason in one sentence; done, a link to what it made ("Open the environment uat"). |
 | 2 | Steps | One line per step: its number, in the circle of "Steps (a wizard)" (done keeps the number and gains the mark; the current one is filled; the one that stopped is filled in the warning color; the ones to come are faint), its name, the vendor, what it made (each item a link to its Resource screen) and how long it took. |
 | 3 | What was shown before it started | Closed until opened: the "Before it starts" piece as the operator saw it, and the access raised for the task. |
+
+**Giving up a stopped task** (delivery 3, approved from a sketch on
+31 December 2026): "Give up", outlined, under "Continue". It asks in place,
+without a typed name, because it erases nothing: the task cannot be continued
+after it, and what it held is free for another task; nothing is undone, with
+what was made and whether it costs; and how to go on later (the same action
+again, which keeps what is made) or to take it away. The buttons are "Give up
+the task" and "Keep it stopped". The task leaves "Now" and "need you", and in
+History its result is "Given up · left as is", also in the filter. On Tasks,
+"Give up" of a line leads to the Task screen.
 
 The step where the task stopped opens a box in the warning color: what the
 vendor answered, whether anything of the step was made, and what to do before
@@ -739,8 +874,15 @@ Rules:
   and start on the way back, as every task does. For Google the access
   stays raised until the operator lowers it on Connections; the access
   table of "Before it starts" says so.
-- Place kept for delivery 3: the setting of the automatic start, with its
-  cost shown first.
+- The automatic start (delivery 3, approved from a sketch on 31 December
+  2026): "Change", beside "Off" or its days and time, opens a page of its own
+  with one switch, "Turn on by itself", the days of the week and the time, in
+  São Paulo time. "Cost each month" compares now and after: the hours on, from
+  the time chosen to the automatic shutdown; the schedule itself, free up to
+  the number of schedules the vendor gives, which the page counts; the disk;
+  and the total, with the switch "I saw the cost". It is born off, and turning
+  it off is on the same page, with no cost. It is a task, with no project
+  file: the platform has none.
 
 ### 9. Domain
 

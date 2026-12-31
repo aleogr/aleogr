@@ -29,9 +29,10 @@ here as an example of an environment the operator describes.
 | Database | Shared instance (stops at night and on weekends) or its own (always on) | Shared | Shared | Own |
 | Access | Closed (guests) or open | Closed | Closed | Open |
 | Address | Under `aleogr.dev` or on its own domain | `aleogr.dev` | `aleogr.dev` | Own domain |
-| Clean alias points to it | Yes or no; at most one per project | No | As the operator chooses | Yes, after launch |
+| Clean alias points to it | Yes or no; at most one per project. After launch it is no longer a choice (decision 78) | No | As the operator chooses | Always, once open |
 
-Open access is allowed only on the project's own domain. A project is launched
+`prd` is never set to always run the newest version (decision 78). Open access
+is allowed only on the project's own domain. A project is launched
 when it has an open environment on its own domain.
 
 ## Resource names
