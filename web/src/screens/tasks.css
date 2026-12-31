@@ -65,6 +65,34 @@
   border-left-color: var(--md-warning-container);
 }
 
+/* The question before a stopped task is given up. */
+.tasks-giveup {
+  margin: 16px 0;
+  padding: 16px 20px 20px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+  font-size: 14px;
+}
+
+.tasks .tasks-giveup h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tasks-giveup p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.tasks-giveup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
 /* The guest a stopped task asks for again, under the whole line. */
 .tasks-guest {
   grid-column: 1 / -1;
@@ -112,6 +140,12 @@
   background: transparent;
   color: var(--md-primary);
   cursor: pointer;
+}
+
+.tasks-button-filled {
+  border-color: var(--md-primary);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
 
 a.tasks-button {

@@ -76,6 +76,24 @@ func TestTheListComesNewestFirstAndAnEmptyNotebookIsEmpty(t *testing.T) {
 	}
 }
 
+func TestTheTasksThatHoldSomethingAreFoundHoweverOld(t *testing.T) {
+	v := owntest.New(t)
+	s := New(&own.Identity{BaseURL: v.Srv.URL}, v.Srv.URL)
+	ctx := context.Background()
+	at := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	for id, state := range map[string]string{"a": task.Running, "b": task.Stopped, "c": task.Done, "d": task.GivenUp} {
+		e := entry("20260101t090000-"+id, at)
+		e.State = state
+		if err := s.Create(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open, err := s.Open(ctx)
+	if err != nil || len(open) != 2 || open[0].State != task.Stopped || open[1].State != task.Running {
+		t.Fatalf("the open tasks: %+v, %v", open, err)
+	}
+}
+
 func TestAVendorThatDoesNotAnswerIsSaidWithoutTheRequest(t *testing.T) {
 	v := owntest.New(t)
 	s := New(&own.Identity{BaseURL: v.Srv.URL}, v.Srv.URL)

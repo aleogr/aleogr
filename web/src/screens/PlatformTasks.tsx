@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { Before } from "./Before";
-import { CONNECTIONS_PATH, type Connection } from "./Connections";
+import { type Connection } from "./Connections";
 import { Field, Switch } from "./NewProject";
 import { CLOUD_API, word, type CloudAnswer } from "./Overview";
 import { useRead, type Resource, type Stopped } from "./readings";
 import { usePlan, useStart, type Failed, type Planned } from "./starting";
+import { WhyNot } from "./WhyNot";
 import "./resource.css";
 import "./newproject.css";
 import "./automation.css";
@@ -145,13 +146,7 @@ export function Screen({
         )}
         {failed && (
           <p className="new-refused" role="alert">
-            {t(failed.key, { vendor: t("connections.vendor.gcp") })} {failed.detail}
-            {failed.link && (
-              <>
-                {" "}
-                <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
-              </>
-            )}
+            <WhyNot failed={failed} vendor="gcp" />
           </p>
         )}
         <div className="automation-actions">

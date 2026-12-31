@@ -19,6 +19,8 @@ const (
 	Running = "running"
 	Stopped = "stopped" // it needs the operator; nothing is undone by itself
 	Done    = "done"
+	// GivenUp: the operator will not continue it. What it made stays.
+	GivenUp = "given up"
 )
 
 // The states of a step.
@@ -212,6 +214,14 @@ var (
 	ErrNotStopped = errors.New("task: not stopped")
 )
 
+// Held says that another task holds what this one is about: only one works
+// on an environment at a time (decision 75).
+type Held struct{ By Task }
+
+func (h *Held) Error() string {
+	return "task: \"" + h.By.Name + "\" holds what this one is about"
+}
+
 // Store is the notebook. Erasing it loses nothing about the projects.
 type Store interface {
 	Create(ctx context.Context, t Task) error
@@ -221,6 +231,9 @@ type Store interface {
 	Update(ctx context.Context, t Task, version string) error
 	// List returns the newest entries first.
 	List(ctx context.Context, limit int) ([]Task, error)
+	// Open returns every entry that runs or is stopped, however old, the
+	// newest first.
+	Open(ctx context.Context) ([]Task, error)
 }
 
 // Waker asks for the service to be called again for a step of a task.

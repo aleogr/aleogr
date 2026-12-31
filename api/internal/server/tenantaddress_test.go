@@ -115,6 +115,7 @@ func TestTheAddressOfATenantIsNotMadeWhereItDoesNotBelong(t *testing.T) {
 		if h.door.Wrote() != wrote {
 			t.Errorf("wrote at Cloudflare: %v", h.door.Calls[wrote:])
 		}
+		h.giveUp(stopped.ID)
 	}
 	try("bistro", "no tenant bistro in dev")
 	try("acme", "there are 0 boxes of dev")
@@ -160,9 +161,11 @@ func TestInitializeTakesCareOfTheTenants(t *testing.T) {
 	}
 	merged(t, h, "acme", "bistro")
 	// What was shown did not have them.
-	if stopped := h.startTask(initializeWithDoor); stopped.State != "stopped" || !strings.Contains(said(t, stopped), "the tenants of the environment are no longer the same") {
+	stopped := h.startTask(initializeWithDoor)
+	if stopped.State != "stopped" || !strings.Contains(said(t, stopped), "the tenants of the environment are no longer the same") {
 		t.Fatalf("the task: %+v", stopped)
 	}
+	h.giveUp(stopped.ID)
 	with := strings.Replace(initializeWithDoor, `"door":`, `"tenants":["bistro","acme"],"door":`, 1)
 	code, body := h.send("POST", TasksPath+"/plan", with)
 	if code != 200 || !strings.Contains(body, "of the tenant acme") || !strings.Contains(body, "Close the address bistro-padaria-dev") {

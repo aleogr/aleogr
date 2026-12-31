@@ -27,7 +27,7 @@ export type Task = {
   name: string;
   project?: string;
   environment?: string;
-  state: "running" | "stopped" | "done";
+  state: "running" | "stopped" | "done" | "given up";
   reason?: string;
   steps: TaskStep[];
   at: number;
@@ -125,7 +125,7 @@ function useWritten() {
 
 // What the service said when it would not continue a task. With "write",
 // the connection whose access has to go up comes with it.
-type Refusal = "connection" | "write" | "failed" | `write ${string}`;
+type Refusal = "connection" | "held" | "write" | "failed" | `write ${string}`;
 
 function continueTask(id: string, guest = ""): Promise<Refusal | null> {
   const named = guest ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guest }) } : {};
@@ -143,7 +143,9 @@ function continueTask(id: string, guest = ""): Promise<Refusal | null> {
               : "write"
             : said.error === "not connected" || said.error === "expired"
               ? "connection"
-              : "failed",
+              : said.error === "held"
+                ? "held"
+                : "failed",
         )
         .catch((): Refusal => "failed");
     })
@@ -167,7 +169,7 @@ function Refused({ why, id }: { why: Refusal; id: string }) {
   return (
     <p className="tasks-refused" role="alert">
       {t(`tasks.continue.${why}` as TextKey)}
-      {why !== "failed" && (
+      {why !== "failed" && why !== "held" && (
         <>
           {" "}
           <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
@@ -177,14 +179,17 @@ function Refused({ why, id }: { why: Refusal; id: string }) {
   );
 }
 
-// The state of a task: the word, and "Continue" under it when it stopped.
-// With no onContinue it leads to the screen of the task, where what the
-// task asks for is written.
-function State({ task, onContinue, busy }: { task: Task; onContinue?: () => void; busy: boolean }) {
+// The key and the class of a state: "given up" is written in one word.
+const word = (state: Task["state"]) => state.replace(" ", "");
+
+// The state of a task: the word, and "Continue" and "Give up" under it when
+// it stopped. With no onContinue, or no onGiveUp, the button leads to the
+// screen of the task, where what the task asks for is written.
+function State({ task, onContinue, onGiveUp, busy }: { task: Task; onContinue?: () => void; onGiveUp?: () => void; busy: boolean }) {
   const { t } = useI18n();
   return (
-    <div className={`tasks-state tasks-state-${task.state}`}>
-      <span className="tasks-word">{t(`tasks.state.${task.state}` as TextKey)}</span>
+    <div className={`tasks-state tasks-state-${word(task.state)}`}>
+      <span className="tasks-word">{t(`tasks.state.${word(task.state)}` as TextKey)}</span>
       {task.state === "stopped" &&
         (onContinue ? (
           <button type="button" className="tasks-button" disabled={busy} onClick={onContinue}>
@@ -195,7 +200,62 @@ function State({ task, onContinue, busy }: { task: Task; onContinue?: () => void
             {t("tasks.continue")}
           </a>
         ))}
+      {task.state === "stopped" &&
+        (onGiveUp ? (
+          <button type="button" className="tasks-button" onClick={onGiveUp}>
+            {t("tasks.giveUp")}
+          </button>
+        ) : (
+          <a className="tasks-button" href={`${taskPath(task.id)}?giveup=1`}>
+            {t("tasks.giveUp")}
+          </a>
+        ))}
     </div>
+  );
+}
+
+// What giving up means for a kind of task: whether the same action, started
+// again, goes on from what this one made.
+const PROPOSALS = ["automation", "add environment", "add tenant"];
+const BY_HAND = ["new project", "shared platform"];
+
+// Asks before a task is given up: it erases nothing, so no name is typed.
+function GiveUp({ task, onKeep, onGiven }: { task: Task; onKeep: () => void; onGiven: () => void }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const made = task.steps.flatMap((s) => s.made ?? []).map((item) => item.name);
+  const what = task.environment || task.project;
+  const costs = made.length > 0 && (task.before ?? []).some((line) => line.cost);
+  const give = () => {
+    setBusy(true);
+    setFailed(false);
+    fetch(`${TASKS_API}/${encodeURIComponent(task.id)}/giveup`, { method: "POST", credentials: "same-origin" })
+      .then((answer) => (answer.ok ? onGiven() : setFailed(true)))
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-labelledby="tasks-giveup" className="tasks-giveup">
+      <h2 id="tasks-giveup">{t("tasks.giveUp.ask")}</h2>
+      <p>{what ? t("tasks.giveUp.free", { what }) : t("tasks.giveUp.ends")}</p>
+      <p>{made.length > 0 ? t("tasks.giveUp.stays", { made: made.join(", ") }) : t("tasks.giveUp.nothing")}</p>
+      {costs && <p>{t("tasks.giveUp.cost", { cost: task.cost || (task.before ?? []).map((l) => l.cost).filter(Boolean).join(" + ") })}</p>}
+      <p>{t(PROPOSALS.includes(task.kind) ? "tasks.giveUp.proposal" : BY_HAND.includes(task.kind) && made.length > 0 ? "tasks.giveUp.byHand" : "tasks.giveUp.again")}</p>
+      {failed && (
+        <p className="tasks-refused" role="alert">
+          {t("tasks.giveUp.failed")}
+        </p>
+      )}
+      <div className="tasks-giveup-actions">
+        <button type="button" className="tasks-button tasks-button-filled" disabled={busy} onClick={give}>
+          {t("tasks.giveUp.yes")}
+        </button>
+        <button type="button" className="tasks-button" disabled={busy} onClick={onKeep}>
+          {t("tasks.giveUp.keep")}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -299,7 +359,7 @@ export function Tasks({
     const tasks = answer.tasks ?? [];
     // The ones that need the operator come first.
     const now = [...tasks.filter((x) => x.state === "stopped"), ...tasks.filter((x) => x.state === "running")];
-    const ended = tasks.filter((x) => x.state === "done");
+    const ended = tasks.filter((x) => x.state === "done" || x.state === "given up");
     // "Stopped · left as is" is a result too: a stopped task shows in both parts.
     const history = [...ended, ...tasks.filter((x) => x.state === "stopped")].sort((a, b) => (a.started < b.started ? 1 : -1));
     const projects = [...new Set(history.map((x) => x.project ?? "").filter(Boolean))].sort();
@@ -361,6 +421,7 @@ export function Tasks({
                   <option value="">{t("tasks.filter.all")}</option>
                   <option value="done">{t("tasks.result.done")}</option>
                   <option value="stopped">{t("tasks.result.stopped")}</option>
+                  <option value="given up">{t("tasks.result.givenup")}</option>
                 </select>
               </label>
             </div>
@@ -384,7 +445,7 @@ export function Tasks({
                         <a href={taskPath(task.id)}>{task.name}</a>
                       </td>
                       <td className="tasks-cell-where">{whereOf(task)}</td>
-                      <td className="tasks-cell-result">{t(`tasks.result.${task.state}` as TextKey)}</td>
+                      <td className="tasks-cell-result">{t(`tasks.result.${word(task.state)}` as TextKey)}</td>
                       <td className="tasks-cell-started">{when(task.started)}</td>
                       <td className="tasks-took">{task.ended ? took(task.started, task.ended, task.idle) : ""}</td>
                     </tr>
@@ -488,6 +549,7 @@ export function TaskScreen({
       again();
     });
   };
+  const [giving, setGiving] = useState(() => new URLSearchParams(search).get("giveup") === "1");
   const resumed = useRef(false);
   useEffect(() => {
     if (resumed.current || state !== "stopped") return;
@@ -517,13 +579,13 @@ export function TaskScreen({
   return (
     <main className="resource tasks">
       <h1>{title}</h1>
-      <section aria-label={t("tasks.state")} className={`tasks-line tasks-line-${task.state} tasks-one`}>
-        <State task={task} busy={busy || wrong} onContinue={go} />
+      <section aria-label={t("tasks.state")} className={`tasks-line tasks-line-${word(task.state)} tasks-one`}>
+        <State task={task} busy={busy || wrong} onContinue={go} onGiveUp={() => setGiving(true)} />
         <div className="tasks-what">
-          {task.state === "stopped" && task.reason && <span className="tasks-reason">{task.reason}</span>}
+          {(task.state === "stopped" || task.state === "given up") && task.reason && <span className="tasks-reason">{task.reason}</span>}
           <span className="tasks-when">{t("tasks.started", { when: when(task.started) })}</span>
           <span className="tasks-when">
-            {t(task.state === "running" ? "tasks.runs" : task.state === "stopped" ? "tasks.stoppedAfter" : "tasks.tookFor", {
+            {t(task.state === "running" ? "tasks.runs" : task.state === "stopped" || task.state === "given up" ? "tasks.stoppedAfter" : "tasks.tookFor", {
               time: took(task.started, task.state === "running" ? undefined : task.ended, task.idle),
             })}
           </span>
@@ -558,6 +620,17 @@ export function TaskScreen({
         )}
       </section>
 
+      {giving && task.state === "stopped" && (
+        <GiveUp
+          task={task}
+          onKeep={() => setGiving(false)}
+          onGiven={() => {
+            setGiving(false);
+            again();
+          }}
+        />
+      )}
+
       <section aria-labelledby="tasks-steps">
         <h2 id="tasks-steps">{t("tasks.steps")}</h2>
         <ol className="tasks-steps">
@@ -590,7 +663,7 @@ export function TaskScreen({
                 {step.state === "stopped" && (
                   <div className="tasks-stopped-box" role="alert">
                     <p>{t("tasks.stopped.said", { said: step.detail ?? "" })}</p>
-                    <p>{t("tasks.stopped.next")}</p>
+                    {task.state === "stopped" && <p>{t("tasks.stopped.next")}</p>}
                   </div>
                 )}
               </div>

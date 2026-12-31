@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { Before, type Plan } from "./Before";
-import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom, type Connection } from "./Connections";
+import { CONNECTIONS_API, backFrom, type Connection } from "./Connections";
 import { PROJECTS_API, record, word, type ProjectsAnswer } from "./Overview";
 import { Sign, useRead, type Stopped } from "./readings";
+import { WhyNot } from "./WhyNot";
+import { heldBy, type Failed, type Refusal } from "./starting";
 import "./resource.css";
 import "./newproject.css";
 import "./automation.css";
@@ -215,7 +217,7 @@ export function ProposeAutomation({
   const [read, setRead] = useState<{ state: "reading" | "failed" } | { state: "read"; answer: AutomationAnswer }>({ state: "reading" });
   const [planned, setPlanned] = useState<Planned>({ state: "asking" });
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<{ key: TextKey; detail?: string; link?: boolean } | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
 
   // Back from the vendor, what is started is what was shown before leaving.
   const back = useRef(backFrom(search));
@@ -268,7 +270,7 @@ export function ProposeAutomation({
         Promise.resolve()
           .then(() => answer.json())
           .catch(() => ({}))
-          .then((said: { id?: string; error?: string; detail?: string }) => {
+          .then((said: Refusal) => {
             if (answer.status === 201 && said.id) {
               keep(null);
               return leave(`${TASKS_PATH}/${encodeURIComponent(said.id)}`);
@@ -280,7 +282,7 @@ export function ProposeAutomation({
               keep({ project, sent: body });
               return leave(`${CONNECTIONS_API}/github/raise?for=task&back=${encodeURIComponent(automationPath(project))}`);
             }
-            if (answer.status === 409) return setFailed({ key: "automation.failed.connection", link: true });
+            if (answer.status === 409) return setFailed(heldBy(said) ?? { key: "automation.failed.connection", link: true });
             if (answer.status === 400) return setFailed({ key: "automation.failed.invalid", detail: said.detail });
             setFailed({ key: "automation.failed" });
           }),
@@ -339,13 +341,7 @@ export function ProposeAutomation({
         )}
         {failed && (
           <p className="new-refused" role="alert">
-            {t(failed.key)} {failed.detail}
-            {failed.link && (
-              <>
-                {" "}
-                <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
-              </>
-            )}
+            <WhyNot failed={failed} vendor="github" />
           </p>
         )}
         <div className="automation-actions">

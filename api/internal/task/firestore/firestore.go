@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -158,6 +159,29 @@ func (s *Store) List(ctx context.Context, limit int) ([]task.Task, error) {
 	if limit > 0 {
 		query["limit"] = limit
 	}
+	return s.query(ctx, docs, query)
+}
+
+// Open asks by the state alone and sorts here: asked to sort by another
+// field too, the vendor would want an index made for it.
+func (s *Store) Open(ctx context.Context) ([]task.Task, error) {
+	docs, err := s.documents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := s.query(ctx, docs, map[string]any{
+		"from": []map[string]string{{"collectionId": "tasks"}},
+		"where": map[string]any{"fieldFilter": map[string]any{"field": map[string]string{"fieldPath": "state"}, "op": "IN",
+			"value": map[string]any{"arrayValue": map[string]any{"values": []map[string]string{{"stringValue": task.Running}, {"stringValue": task.Stopped}}}}}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(tasks, func(i, j int) bool { return tasks[i].ID > tasks[j].ID })
+	return tasks, nil
+}
+
+func (s *Store) query(ctx context.Context, docs string, query map[string]any) ([]task.Task, error) {
 	status, body, err := s.identity.Do(ctx, http.MethodPost, docs+":runQuery", map[string]any{"structuredQuery": query})
 	if err != nil {
 		return nil, err

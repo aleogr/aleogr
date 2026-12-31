@@ -352,7 +352,19 @@ the environment's own and tenants on a project's own domain.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.10 | What the checks of delivery 2 left to correct: the task of the shared platform waits for a permission that is still arriving, as "Initialize" does; the time a task shows does not count the time it was stopped; what asks for no action leaves "Needs attention"; the rule that skips the `default` networks (step 2.15), set by the operator by hand if they agree | Each one was seen in the hosted console, or is covered by a test and said so | Done on 31 December 2026, at no cost. Seen in the hosted console: what asks for no action is said under the status of the system. Covered by the tests only: the wait for a permission (the platform is already there), the time left out of a task that was stopped (kept from now on, not for older tasks), and the list of secrets, the last line taken out of "Needs attention". The operator decided to leave the `default` networks as they are, with no rule: the console makes no virtual machine, so nothing sits in them |
-| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before. Before the first database is erased, a copy is brought back once, to prove that it serves (decision 74), with the amount shown first. With it, one task at a time per environment (decision 75), giving up a stopped task, and a project file that accepts an empty list of environments | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | To do |
+| 3.5 | Remove a tenant, a component, an environment, a project, with confirmation before each removal. What is removed, what stays and what is lost for good is shown before. Before the first database is erased, a copy is brought back once, to prove that it serves (decision 74), with the amount shown first. With it, one task at a time per environment (decision 75), giving up a stopped task, and a project file that accepts an empty list of environments | A tenant, a component, an environment and a test project are removed from the console; nothing of them is left that the screen did not say would be | Doing |
+
+Step 3.5 is built in five parts, approved by the operator on 31 December 2026,
+each with its own pull request. Every removal in the cloud waits for the
+operator, who presses the button.
+
+| Part | What it builds | How it is checked | Status |
+|---|---|---|---|
+| R1. Safety | One task at a time per environment, and giving up a stopped task. A task about a whole project, or about the shared platform, holds all of it; one that only uses the shared instance does not hold the platform, so that a task stopped because the instance is off does not prevent turning it on. A task that shows no step for a day was lost, and holds nothing | By the tests, if no task stops until then | Built, not seen in the hosted console yet |
+| R2. Tenant | A tenant leaves the project file, then its address and guest list go | One of the tenants of the test project | To do |
+| R3. Component | A component leaves every environment at once | One component of the test project | To do |
+| R4. Environment without database, and project | The address, the guests and the box go; then the project leaves the console and its repository stays | The second test project, whole | To do |
+| R5. Environment with database | The fresh copy, then the address, the database, its users, the network and the box | The `uat` of the test project, after a copy was brought back once. About one US cent, shown again before | To do |
 
 ### 3.C Change
 

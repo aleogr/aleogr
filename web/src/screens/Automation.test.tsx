@@ -222,3 +222,10 @@ test("a task that is refused says why and nothing leaves the screen", async () =
   expect((await screen.findByText(/too many files for one proposal/)).textContent).toContain(en["automation.failed.invalid"]);
   expect(leave).not.toHaveBeenCalled();
 });
+
+test("when another task works on the project the screen names it and leads to it", async () => {
+  propose({ "POST /api/tasks": () => ({ status: 409, body: { error: "held", task: { id: "t-1", name: "Add tenant acme", state: "running", project: "loja" } } }) });
+  fireEvent.click(await screen.findByRole("button", { name: en["automation.start"] }));
+  expect((await screen.findByRole("alert")).textContent).toContain(en["starting.failed.held"].replace("{what}", "loja"));
+  expect(screen.getByRole("link", { name: en["starting.failed.held.open"].replace("{name}", "Add tenant acme") }).getAttribute("href")).toBe("/console/tasks/t-1");
+});

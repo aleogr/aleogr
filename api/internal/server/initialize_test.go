@@ -950,6 +950,7 @@ func TestASchedulePastWhatWasShownIsNotMade(t *testing.T) {
 	if h.cloud.Made(padariaSchedules+"padaria-cleanup") != nil {
 		t.Error("the schedule was made all the same")
 	}
+	h.giveUp(stopped.ID)
 	// Shown with what is there, it is made: the operator saw the cost.
 	if done := h.startTask(strings.Replace(initializeBody, `"elsewhere":0`, `"elsewhere":3`, 1)); done.State != "done" {
 		t.Fatalf("the task: %+v", done)

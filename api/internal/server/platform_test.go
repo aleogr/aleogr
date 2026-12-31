@@ -50,6 +50,14 @@ func (h *hosted) startTask(body string) madeTask {
 	return m
 }
 
+// giveUp gives up a stopped task, so that another can start in its place.
+func (h *hosted) giveUp(id string) {
+	h.t.Helper()
+	if code, body := h.send("POST", TasksPath+"/"+id+"/giveup", ""); code != http.StatusOK {
+		h.t.Fatalf("giving up: %d %s", code, body)
+	}
+}
+
 func TestThePlanOfThePlatformShowsEachThingAndItsCost(t *testing.T) {
 	h := newHosted(t)
 	code, body := h.send("POST", TasksPath+"/plan", platformBody)

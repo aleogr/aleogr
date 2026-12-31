@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { Before } from "./Before";
-import { CONNECTIONS_PATH, type Connection } from "./Connections";
+import { type Connection } from "./Connections";
 import { record, word } from "./Overview";
 import { usePlan, useStart } from "./starting";
 import { Tip } from "./Tasks";
+import { WhyNot } from "./WhyNot";
 import "./newproject.css";
 import "./guests.css";
 import "./tenants.css";
@@ -173,13 +174,7 @@ export function AddTenant({
       )}
       {failed && (
         <p className="guests-failed" role="alert">
-          {t(failed.key, { vendor: t("connections.vendor.github") })} {failed.detail}
-          {failed.link && (
-            <>
-              {" "}
-              <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
-            </>
-          )}
+          <WhyNot failed={failed} vendor="github" />
         </p>
       )}
       <div className="automation-actions">
