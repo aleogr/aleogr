@@ -1538,7 +1538,7 @@ above what a personal page asks.
 | Whether the attachment to the shared network comes off as soon as the services are gone | The first removal, step 3.5 |
 | What a detached address leaves in the DNS | The first removal, step 3.5 |
 | Whether this organization refuses `allUsers` | It did not for the console's own service, made by hand in step 1.23. Seen again in step 3.3 if that way is chosen |
-| What the rule against `default` networks does to a box that switches Compute Engine on later | Not on the vendor's pages (read again in step 3.10): only a new box shows it, if the operator wants the rule |
+| What the rule against `default` networks does to a box that switches Compute Engine on later | Not needed: the operator decided in step 3.10 to go without the rule |
 
 ## Not confirmed, and where each is settled
 

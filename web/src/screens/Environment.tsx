@@ -207,8 +207,9 @@ export function Environment({
   }
   if (door && !door.closed && closedInFile) attention.push({ key: "open", text: t("environment.attention.open", { address: door.address }) });
   // A part that could not be read asks to be looked at. A service that is
-  // not switched on in the box, or a region that does not answer, does not.
-  const quiet = (inCloud?.notRead ?? []).filter((n) => n.kind === "turned off" || n.kind === "some regions");
+  // not switched on in the box, a region that does not answer, or a part the
+  // console never asks to read, does not.
+  const quiet = (inCloud?.notRead ?? []).filter((n) => ["turned off", "some regions", "not asked"].includes(n.kind));
   for (const n of inCloud?.notRead ?? []) {
     if (!quiet.includes(n)) attention.push({ key: `unread ${n.what}`, text: unreadPart(t, n) });
   }
