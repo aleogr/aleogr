@@ -230,6 +230,12 @@ func (c *connections) taskStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": "the first guest is not an e-mail address"})
 		return
 	}
+	// Asked before any access is raised: a task that has to wait for
+	// another raises nothing.
+	if err := c.tasks.Free(r.Context(), plan); err != nil {
+		notebookFailed(w, err)
+		return
+	}
 	access, giveBack, ok := c.take(w, r, append(slices.Clone(kind.Needs), plan.Also...))
 	if !ok {
 		return
@@ -356,6 +362,17 @@ func (c *connections) taskContinue(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t.Shown())
 }
 
+// taskGiveUp ends a stopped task that will not be continued. It takes no
+// access and touches no vendor.
+func (c *connections) taskGiveUp(w http.ResponseWriter, r *http.Request) {
+	t, err := c.tasks.GiveUp(r.Context(), r.PathValue("id"))
+	if err != nil {
+		notebookFailed(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t.Shown())
+}
+
 // taskWake is the queue's call. It has no session: it is accepted only
 // when what it carries opens with the service's key. Any answer but 2xx
 // makes the queue call again later.
@@ -380,11 +397,16 @@ func (c *connections) taskWake(w http.ResponseWriter, r *http.Request) {
 
 // notebookFailed answers an error of the engine or of the notebook.
 func notebookFailed(w http.ResponseWriter, err error) {
+	var held *task.Held
 	switch {
+	case errors.As(err, &held):
+		by := held.By
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "held", "detail": "another task works on the same thing",
+			"task": map[string]string{"id": by.ID, "name": by.Name, "state": by.State, "project": by.Project, "environment": by.Environment}})
 	case errors.Is(err, task.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	case errors.Is(err, task.ErrNotStopped), errors.Is(err, task.ErrChanged):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "not stopped", "detail": "only a stopped task is continued"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "not stopped", "detail": "only a stopped task is continued or given up"})
 	case errors.Is(err, task.ErrBadInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 	default:

@@ -155,3 +155,12 @@ test("back from raising the access, what starts is what was shown", async () => 
   await waitFor(() => expect(second.leave).toHaveBeenCalledWith("/console/tasks/t1"));
   expect(second.sent.find((s) => s.url === TASKS_API)?.body).toEqual(shown);
 });
+
+test("when another task holds the environment the screen names it and leads to it", async () => {
+  open({ start: { status: 409, body: { error: "held", task: { id: "t-1", name: "Initialize", state: "stopped", project: "loja", environment: "uat" } } } });
+  fireEvent.click(await button(title));
+  fireEvent.click(await button(en["promote.next"]));
+  fireEvent.click(await button(en["automation.start"]));
+  expect((await screen.findByRole("alert")).textContent).toContain(en["starting.failed.held.stopped"].replace("{what}", "uat · loja"));
+  expect(screen.getByRole("link", { name: en["starting.failed.held.open"].replace("{name}", "Initialize") }).getAttribute("href")).toBe("/console/tasks/t-1");
+});

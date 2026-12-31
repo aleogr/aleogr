@@ -128,3 +128,10 @@ test("with more than one template left the screen asks which, and with none it s
   add({}, "", ["dev", "uat"], null);
   expect(await screen.findByText(en["environment.add.none"])).toBeTruthy();
 });
+
+test("when another task holds the project the screen names it and leads to it", async () => {
+  add({ "POST /api/tasks": () => ({ status: 409, body: { error: "held", task: { id: "t-1", name: "Initialize", state: "stopped", project: "loja", environment: "dev" } } }) });
+  fireEvent.click(await screen.findByRole("button", { name: en["automation.start"] }));
+  expect((await screen.findByRole("alert")).textContent).toContain(text("starting.failed.held.stopped", { what: "dev · loja" }));
+  expect(screen.getByRole("link", { name: text("starting.failed.held.open", { name: "Initialize" }) }).getAttribute("href")).toBe("/console/tasks/t-1");
+});

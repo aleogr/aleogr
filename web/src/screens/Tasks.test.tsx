@@ -414,3 +414,85 @@ test("back from raising the access, a task that asks for its guest waits for it"
   await screen.findByLabelText(en["initialize.guest"]);
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
 });
+
+test("a stopped task is given up after asking, and stays only in the history", async () => {
+  const one = { ...stopped, steps: [step("Create the box", "done", { made: [{ name: "aleogr-uat-loja-b5e3", kind: "box" }] }), step("Create the service", "stopped"), step("Point the address", "to come")] };
+  let state: Task = one;
+  const calls = service({
+    [`${TASKS_API}/t-stop`]: () => ({ body: state }),
+    [`POST ${TASKS_API}/t-stop/giveup`]: () => {
+      state = { ...one, state: "given up" };
+      return { body: state };
+    },
+  });
+  openOne("t-stop");
+  fireEvent.click(await screen.findByRole("button", { name: en["tasks.giveUp"] }));
+  const asked = part(en["tasks.giveUp.ask"]);
+  expect(asked.getByText(text("tasks.giveUp.free", { what: "uat" }))).toBeTruthy();
+  expect(asked.getByText(text("tasks.giveUp.stays", { made: "aleogr-uat-loja-b5e3" }))).toBeTruthy();
+  expect(asked.getByText(en["tasks.giveUp.again"])).toBeTruthy();
+  // Nothing is done by asking, and it can be left as it was.
+  fireEvent.click(asked.getByRole("button", { name: en["tasks.giveUp.keep"] }));
+  expect(screen.queryByRole("region", { name: en["tasks.giveUp.ask"] })).toBeNull();
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: en["tasks.giveUp"] }));
+  fireEvent.click(screen.getByRole("button", { name: en["tasks.giveUp.yes"] }));
+  await screen.findByText(en["tasks.state.givenup"]);
+  expect(screen.queryByRole("button", { name: en["tasks.continue"] })).toBeNull();
+  expect(screen.queryByRole("button", { name: en["tasks.giveUp"] })).toBeNull();
+  // The box of the step no longer offers to continue.
+  expect(screen.queryByText(en["tasks.stopped.next"])).toBeNull();
+});
+
+test("giving up says what may go on costing, and when the same action does not go on", async () => {
+  const one = {
+    ...stopped,
+    kind: "shared platform",
+    project: "shared",
+    environment: undefined,
+    before: [{ what: "Its disk", where: "us-central1", cost: "US$1.70 a month, always" }],
+    cost: "US$1.70 a month stopped",
+    steps: [step("Create the box", "done", { made: [{ name: "aleogr-shared-k7m2" }] }), step("Create the network", "stopped"), step("Read it back", "to come")],
+  };
+  service({ [`${TASKS_API}/t-stop`]: () => ({ body: one }) });
+  openOne("t-stop");
+  fireEvent.click(await screen.findByRole("button", { name: en["tasks.giveUp"] }));
+  const asked = part(en["tasks.giveUp.ask"]);
+  expect(asked.getByText(text("tasks.giveUp.cost", { cost: "US$1.70 a month stopped" }))).toBeTruthy();
+  expect(asked.getByText(en["tasks.giveUp.byHand"])).toBeTruthy();
+});
+
+test("on the list, giving up is asked on the task's own screen, and what was given up is a result", async () => {
+  const given = task("t-given", "given up", { project: "acme", started: "2025-12-30T09:00:00Z", ended: "2025-12-30T09:00:40Z" });
+  service({ [TASKS_API]: list([stopped, done, given]) });
+  open();
+  await screen.findByRole("heading", { name: new RegExp(en["tasks.history"]) });
+  const now = part(en["tasks.now"]);
+  expect(now.getAllByRole("listitem")).toHaveLength(1);
+  expect(now.getByRole("link", { name: en["tasks.giveUp"] }).getAttribute("href")).toBe("/console/tasks/t-stop?giveup=1");
+  fireEvent.change(screen.getByLabelText(en["tasks.filter.result"]), { target: { value: "given up" } });
+  const rows = part(en["tasks.history"]).getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(1);
+  expect(within(rows[0]).getByText(en["tasks.result.givenup"])).toBeTruthy();
+});
+
+test("coming from the list to give up, the question is already open", async () => {
+  service({ [`${TASKS_API}/t-stop`]: () => ({ body: stopped }) });
+  render(
+    <I18nProvider>
+      <TaskScreen id="t-stop" search="?giveup=1" every={60000} />
+    </I18nProvider>,
+  );
+  expect(await screen.findByRole("region", { name: en["tasks.giveUp.ask"] })).toBeTruthy();
+});
+
+test("Continue beside another task that runs on the same thing says to wait for it", async () => {
+  service({
+    [`${TASKS_API}/t-stop`]: () => ({ body: stopped }),
+    [`POST ${TASKS_API}/t-stop/continue`]: () => ({ status: 409, body: { error: "held", task: { id: "t-run", name: "Promote", state: "running" } } }),
+  });
+  openOne("t-stop");
+  fireEvent.click(await screen.findByRole("button", { name: en["tasks.continue"] }));
+  expect(await screen.findByText(en["tasks.continue.held"])).toBeTruthy();
+  expect(screen.queryByRole("link", { name: en["frame.warning.link"] })).toBeNull();
+});

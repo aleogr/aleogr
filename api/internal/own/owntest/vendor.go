@@ -187,11 +187,40 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Query struct {
 				Limit int `json:"limit"`
+				Where struct {
+					Field struct {
+						Field struct {
+							Path string `json:"fieldPath"`
+						} `json:"field"`
+						Op    string `json:"op"`
+						Value struct {
+							Array struct {
+								Values []struct {
+									String string `json:"stringValue"`
+								} `json:"values"`
+							} `json:"arrayValue"`
+						} `json:"value"`
+					} `json:"fieldFilter"`
+				} `json:"where"`
 			} `json:"structuredQuery"`
 		}
 		_ = json.Unmarshal(body, &in)
 		ids := []string{}
-		for id := range v.docs {
+		filter := in.Query.Where.Field
+		for id, d := range v.docs {
+			if filter.Op == "IN" {
+				var has map[string]struct {
+					String string `json:"stringValue"`
+				}
+				_ = json.Unmarshal(d.fields, &has)
+				in := false
+				for _, value := range filter.Value.Array.Values {
+					in = in || has[filter.Field.Path].String == value.String
+				}
+				if !in {
+					continue
+				}
+			}
 			ids = append(ids, id)
 		}
 		// Identifiers start with the time, so sorting them backwards is

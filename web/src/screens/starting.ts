@@ -38,7 +38,22 @@ export function usePlan(sent: string): Planned {
   return planned;
 }
 
-export type Failed = { key: TextKey; detail?: string; link?: boolean };
+// held: the task that works on the same thing, when that is why.
+export type Holder = { id: string; name: string; state: string; what: string };
+export type Failed = { key: TextKey; detail?: string; link?: boolean; held?: Holder };
+
+// What the service answers to a task that does not start.
+export type Refusal = { id?: string; error?: string; detail?: string; task?: { id: string; name: string; state: string; project?: string; environment?: string } };
+
+// The failure to show when another task holds what this one is about.
+export function heldBy(said: Refusal): Failed | null {
+  if (said.error !== "held" || !said.task) return null;
+  const { id, name, state, project, environment } = said.task;
+  return {
+    key: state === "stopped" ? "starting.failed.held.stopped" : "starting.failed.held",
+    held: { id, name, state, what: [environment, project].filter(Boolean).join(" · ") },
+  };
+}
 
 function kept(key: string): string | null {
   try {
@@ -88,7 +103,7 @@ export function useStart({
         Promise.resolve()
           .then(() => answer.json())
           .catch(() => ({}))
-          .then((said: { id?: string; error?: string; detail?: string }) => {
+          .then((said: Refusal) => {
             if (answer.status === 201 && said.id) {
               keep(storage, null);
               return leave(`${TASKS_PATH}/${encodeURIComponent(said.id)}`);
@@ -98,7 +113,7 @@ export function useStart({
               keep(storage, body);
               return leave(`${CONNECTIONS_API}/${vendor}/raise?for=task&back=${encodeURIComponent(back)}`);
             }
-            if (answer.status === 409) return setFailed({ key: "starting.failed.connection", link: true });
+            if (answer.status === 409) return setFailed(heldBy(said) ?? { key: "starting.failed.connection", link: true });
             if (answer.status === 400) return setFailed({ key: "starting.failed.invalid", detail: said.detail });
             setFailed({ key: "starting.failed" });
           }),

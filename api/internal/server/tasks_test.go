@@ -353,3 +353,44 @@ func TestWithoutANotebookTheServiceKeepsTasksInMemory(t *testing.T) {
 	}
 	_ = owntest.Project
 }
+
+func TestASecondTaskOnTheSameEnvironmentSaysWhichOneHoldsIt(t *testing.T) {
+	h := initializer(t)
+	code, body := h.send("POST", TasksPath, initializeBody)
+	var first taskAnswer
+	if code != http.StatusCreated || json.Unmarshal([]byte(body), &first) != nil {
+		t.Fatalf("the first: %d %s", code, body)
+	}
+	code, body = h.send("POST", TasksPath, initializeBody)
+	var said struct {
+		Error string
+		Task  struct{ ID, Name, State, Environment, Project string }
+	}
+	if code != http.StatusConflict || json.Unmarshal([]byte(body), &said) != nil || said.Error != "held" ||
+		said.Task.ID != first.ID || said.Task.Name != "Initialize" || said.Task.Environment != "dev" {
+		t.Fatalf("the second: %d %s", code, body)
+	}
+}
+
+func TestAStoppedTaskIsGivenUpFromTheScreen(t *testing.T) {
+	h := newHosted(t)
+	h.connect()
+	made := h.startTest(`{"steps":1,"seconds":0,"stop":1}`)
+	h.run()
+	if got := h.task(made.ID); got.State != "stopped" {
+		t.Fatalf("the task: %+v", got)
+	}
+	code, body := h.send("POST", TasksPath+"/"+made.ID+"/giveup", "")
+	if code != 200 || !strings.Contains(body, `"state":"given up"`) {
+		t.Fatalf("giving up: %d %s", code, body)
+	}
+	if list := h.tasks(); list.NeedYou != 0 || list.Running != 0 || len(list.Tasks) != 1 {
+		t.Errorf("the list: %+v", list)
+	}
+	if code, body := h.send("POST", TasksPath+"/"+made.ID+"/continue", ""); code != http.StatusConflict {
+		t.Errorf("continuing it: %d %s", code, body)
+	}
+	if code, _ := h.send("POST", TasksPath+"/none/giveup", ""); code != http.StatusNotFound {
+		t.Errorf("one that is not there: %d", code)
+	}
+}

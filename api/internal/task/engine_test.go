@@ -298,7 +298,11 @@ func TestWhatCannotBeLaidOutIsNotStarted(t *testing.T) {
 
 func TestTheNewestTasksComeFirst(t *testing.T) {
 	b := newBench(t)
-	first := b.start(`{}`)
+	first := b.start(`{"fail":1}`)
+	_ = b.deliver()
+	if _, err := b.engine.GiveUp(context.Background(), first.ID); err != nil {
+		t.Fatal(err)
+	}
 	b.now = b.now.Add(time.Minute)
 	second := b.start(`{}`)
 	list, err := b.engine.List(context.Background(), 1)

@@ -21,6 +21,9 @@ const (
 	leaseFor = 5 * time.Minute
 	// The name under which a task's access is sealed.
 	accessSeal = "task access"
+	// A task that runs and shows no step for this long was lost by the
+	// queue: it stops holding what it is about.
+	lostAfter = 24 * time.Hour
 )
 
 // Engine starts, continues and advances tasks.
@@ -92,6 +95,77 @@ func (e *Engine) ended(ctx context.Context, t Task, version string) error {
 	return nil
 }
 
+// touch tells whether two tasks are about the same thing: the same
+// environment, or a project and one of its environments. The shared
+// platform is a project of its own here.
+func touch(a, b Task) bool {
+	return a.Project != "" && a.Project == b.Project &&
+		(a.Environment == b.Environment || a.Environment == "" || b.Environment == "")
+}
+
+// lost tells whether a task that says it runs was left by the queue.
+func (e *Engine) lost(t Task) bool {
+	last := t.Started
+	for _, s := range t.Steps {
+		for _, at := range []*time.Time{s.Started, s.Ended} {
+			if at != nil && at.After(last) {
+				last = *at
+			}
+		}
+	}
+	return t.State == Running && e.now().Sub(last) > lostAfter
+}
+
+// free answers a *Held when another task holds what t is about. One that
+// is stopped holds it too, until it is continued or given up; running asks
+// only about the ones that run.
+func (e *Engine) free(ctx context.Context, t Task, running bool) error {
+	if t.Project == "" {
+		return nil
+	}
+	open, err := e.store.Open(ctx)
+	if err != nil {
+		return err
+	}
+	for _, other := range open {
+		if other.ID != t.ID && touch(t, other) && !e.lost(other) && (!running || other.State == Running) {
+			return &Held{By: other}
+		}
+	}
+	return nil
+}
+
+// Free answers a *Held when what a plan is about is held by a task.
+func (e *Engine) Free(ctx context.Context, p Plan) error {
+	return e.free(ctx, Task{Project: p.Project, Environment: p.Environment}, false)
+}
+
+// GiveUp ends a stopped task that will not be continued. Nothing is
+// undone; what it held is free.
+func (e *Engine) GiveUp(ctx context.Context, id string) (Task, error) {
+	t, version, err := e.store.Get(ctx, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if t.State != Stopped {
+		return Task{}, ErrNotStopped
+	}
+	// Ended stays when it stopped: that is how long it worked.
+	t.State, t.Notes = GivenUp, nil
+	return t, e.store.Update(ctx, t, version)
+}
+
+// withdraw gives up a task that was written and not started yet.
+func (e *Engine) withdraw(ctx context.Context, id string) {
+	t, version, err := e.store.Get(ctx, id)
+	if err != nil {
+		return
+	}
+	now := e.now().UTC()
+	t.State, t.Reason, t.Ended = GivenUp, "Another task started on the same thing at the same moment. Nothing was done.", &now
+	_ = e.ended(ctx, t, version)
+}
+
 // Start lays a task out, writes it in the notebook with the access it
 // takes, and asks for its first step.
 // giveBack names the accesses that were raised for it.
@@ -114,10 +188,19 @@ func (e *Engine) Start(ctx context.Context, kind string, input json.RawMessage, 
 	for _, s := range plan.Steps {
 		t.Steps = append(t.Steps, Step{Name: s.Name, Vendor: s.Vendor, State: ToCome, Made: []Item{}})
 	}
+	if err := e.free(ctx, t, false); err != nil {
+		return Task{}, err
+	}
 	if t.Access, err = e.sealer.Seal(accessSeal, access); err != nil {
 		return Task{}, err
 	}
 	if err := e.store.Create(ctx, t); err != nil {
+		return Task{}, err
+	}
+	// Asked again now that it is written: of two started at the same
+	// moment, at least one sees the other here.
+	if err := e.free(ctx, t, false); err != nil {
+		e.withdraw(ctx, t.ID)
 		return Task{}, err
 	}
 	if err := e.waker.Wake(ctx, t.ID, 0, 0); err != nil {
@@ -136,6 +219,9 @@ func (e *Engine) Continue(ctx context.Context, id string, access map[string]fami
 	}
 	if t.State != Stopped {
 		return Task{}, ErrNotStopped
+	}
+	if err := e.free(ctx, t, true); err != nil {
+		return Task{}, err
 	}
 	if t.Access, err = e.sealer.Seal(accessSeal, access); err != nil {
 		return Task{}, err

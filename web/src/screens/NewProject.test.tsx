@@ -289,3 +289,13 @@ test("each way to merge explains itself", () => {
     expect(option.parentElement?.querySelector("[role=tooltip]")?.textContent).toBe(en[`new.merge.${way}.tip`]);
   }
 });
+
+test("when another task works on a project of this name the wizard leads to it", async () => {
+  service({ [`POST ${TASKS_PLAN_API}`]: () => ({ body: plan }), "POST /api/tasks": () => ({ status: 409, body: { error: "held", task: { id: "t-1", name: "Create the project", state: "running", project: "loja" } } }) });
+  at(5);
+  open();
+  await screen.findByText(plan.before[0].what);
+  fireEvent.click(screen.getByRole("button", { name: en["new.create"] }));
+  expect((await screen.findByRole("alert")).textContent).toContain(en["starting.failed.held"].replace("{what}", "loja"));
+  expect(screen.getByRole("link", { name: en["starting.failed.held.open"].replace("{name}", "Create the project") }).getAttribute("href")).toBe("/console/tasks/t-1");
+});

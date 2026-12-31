@@ -2,6 +2,8 @@ import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, ty
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom, type Connection } from "./Connections";
 import { Before, type Plan } from "./Before";
+import { WhyNot } from "./WhyNot";
+import { heldBy, type Failed, type Refusal } from "./starting";
 import "./resource.css";
 import "./tasks.css";
 import "./newproject.css";
@@ -344,7 +346,7 @@ export function NewProject({
   const [open, setOpen] = useState<{ list: "components" | "environments"; at: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<{ key: TextKey; detail?: string; link?: boolean } | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
   const [planned, setPlanned] = useState<Planned>({ state: "asking" });
   const set = (change: Partial<Draft>) => setD((was) => ({ ...was, ...change }));
   useEffect(() => keep(d), [d]);
@@ -391,7 +393,7 @@ export function NewProject({
         Promise.resolve()
           .then(() => answer.json())
           .catch(() => ({}))
-          .then((body: { id?: string; error?: string; detail?: string }) => {
+          .then((body: Refusal) => {
             if (answer.status === 201 && body.id) {
               keep(null);
               return leave(`${TASKS_PATH}/${encodeURIComponent(body.id)}`);
@@ -403,7 +405,7 @@ export function NewProject({
               keep({ ...d, starting: true });
               return leave(`${CONNECTIONS_API}/github/raise?for=task&back=${encodeURIComponent(NEW_PROJECT_PATH)}`);
             }
-            if (answer.status === 409) return setFailed({ key: "new.failed.connection", link: true });
+            if (answer.status === 409) return setFailed(heldBy(body) ?? { key: "new.failed.connection", link: true });
             if (answer.status === 400) return setFailed({ key: "new.failed.invalid", detail: body.detail });
             setFailed({ key: "new.failed" });
           }),
@@ -859,13 +861,7 @@ export function NewProject({
         )}
         {failed && (
           <p className="new-refused" role="alert">
-            {t(failed.key)} {failed.detail}
-            {failed.link && (
-              <>
-                {" "}
-                <a href={CONNECTIONS_PATH}>{t("frame.warning.link")}</a>
-              </>
-            )}
+            <WhyNot failed={failed} vendor="github" />
           </p>
         )}
       </>

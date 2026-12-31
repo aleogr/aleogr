@@ -456,6 +456,10 @@ the task" and "Keep it stopped". The task leaves "Now" and "need you", and in
 History its result is "Given up · left as is", also in the filter. On Tasks,
 "Give up" of a line leads to the Task screen.
 
+**When another task holds the same thing**, a task does not start: the screen
+that would start it says so, names the task and leads to it. "Continue" waits
+only for a task that is running.
+
 The step where the task stopped opens a box in the warning color: what the
 vendor answered, whether anything of the step was made, and what to do before
 "Continue". Steps that are done are kept and nothing is made twice.

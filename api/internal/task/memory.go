@@ -90,6 +90,20 @@ func (m *Memory) List(_ context.Context, limit int) ([]Task, error) {
 	return tasks, nil
 }
 
+func (m *Memory) Open(ctx context.Context) ([]Task, error) {
+	all, err := m.List(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	open := []Task{}
+	for _, t := range all {
+		if t.State == Running || t.State == Stopped {
+			open = append(open, t)
+		}
+	}
+	return open, nil
+}
+
 // Erase empties the notebook.
 func (m *Memory) Erase() {
 	m.mu.Lock()
