@@ -671,7 +671,8 @@ Rules:
   Components show as offline with the "stopped" sign, and nothing enters
   "Needs attention".
 - What was not read because a service of the vendor is not switched on in the
-  box, or because one region did not answer, asks for no action: it is said in
+  box, because one region did not answer, or because the console never asks for
+  the access it takes (the list of secrets), asks for no action: it is said in
   a quiet line under the status of the system, and not in "Needs attention"
   (roadmap step 3.10).
 - An environment that is in the project file and not in the cloud: the header

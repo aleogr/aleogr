@@ -235,6 +235,7 @@
   "environment.database.users": "Signs in with no password: {names}",
   "environment.database.noUsers": "No program of this environment signs in to it.",
   "environment.attention.notRead": "{what}: could not be read ({why})",
+  "environment.attention.notAsked": "{what}: not listed ({why})",
   "environment.attention.someRegions": "{what}: read in every region except {regions}",
   "environment.attention.turnedOff": "{what}: not switched on in this box, so there are none",
   "environment.absent": "Nothing of this environment is in the cloud yet: there are no resources, and so no status, to show. Above is what the project file says.",

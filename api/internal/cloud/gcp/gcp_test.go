@@ -319,7 +319,7 @@ func TestWhatCouldNotBeReadIsSaidBesideWhatCould(t *testing.T) {
 	if n := said["Cloud SQL instances"]; n.Kind != gcp.TurnedOff || !strings.Contains(n.Why, "disabled") {
 		t.Errorf("the turned off service: %+v", r.NotRead)
 	}
-	if n := said["Secret Manager secrets"]; n.Kind != string(family.Refused) {
+	if n := said["Secret Manager secrets"]; n.Kind != gcp.NotAsked {
 		t.Errorf("the secrets are not said to be left unread: %+v", r.NotRead)
 	}
 	if len(r.NotRead) != 2 {

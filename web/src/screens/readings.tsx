@@ -162,5 +162,6 @@ export type NotRead = { what: string; kind: string; why: string };
 export function unreadPart(t: (key: TextKey, values?: Record<string, string | number>) => string, n: NotRead): string {
   if (n.kind === "turned off") return t("environment.attention.turnedOff", { what: n.what });
   if (n.kind === "some regions") return t("environment.attention.someRegions", { what: n.what, regions: n.why });
+  if (n.kind === "not asked") return t("environment.attention.notAsked", { what: n.what, why: n.why });
   return t("environment.attention.notRead", { what: n.what, why: n.why });
 }

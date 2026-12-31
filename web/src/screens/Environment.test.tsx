@@ -252,6 +252,7 @@ test("what asks for no action is said under the system, not as something that ne
     notRead: [
       { what: "Cloud SQL instances", kind: "turned off", why: "a long message" },
       { what: "Cloud Run jobs", kind: "some regions", why: "northamerica-south1" },
+      { what: "Secret Manager secrets", kind: "not asked", why: "listing them takes the full access" },
     ],
   };
   service({ ...everything, [CLOUD_API]: { body: { ...cloud, projects: [{ name: "loja", environments: [quiet] }] } } });
@@ -261,6 +262,7 @@ test("what asks for no action is said under the system, not as something that ne
   const system = part(en["environment.system"]);
   expect(system.getByText(text("environment.attention.turnedOff", { what: "Cloud SQL instances" }))).toBeTruthy();
   expect(system.getByText(text("environment.attention.someRegions", { what: "Cloud Run jobs", regions: "northamerica-south1" }))).toBeTruthy();
+  expect(system.getByText(text("environment.attention.notAsked", { what: "Secret Manager secrets", why: "listing them takes the full access" }))).toBeTruthy();
 });
 
 test("what was made outside, in the box, is shown apart and marked", async () => {

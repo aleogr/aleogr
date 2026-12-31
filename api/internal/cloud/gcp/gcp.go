@@ -49,6 +49,10 @@ const (
 	// SomeRegions is said of a part of a box read in every region but the
 	// ones named: the rest of the part is shown.
 	SomeRegions = "some regions"
+
+	// NotAsked is said of a part the console leaves unread by choice: the
+	// access it would take is never asked for.
+	NotAsked = "not asked"
 )
 
 // The scopes asked of the operator, each with what it means in plain words.
@@ -375,7 +379,7 @@ func (g *GCP) Resources(ctx context.Context, access family.Access, box string) (
 	wait.Wait()
 
 	reading := cloud.Reading{Resources: []cloud.Resource{}, Regions: []string{}, ReadAt: g.cfg.Now().UTC(),
-		NotRead: []cloud.NotRead{{What: "Secret Manager secrets", Kind: string(family.Refused),
+		NotRead: []cloud.NotRead{{What: "Secret Manager secrets", Kind: NotAsked,
 			Why: "listing them takes the full access, which the console does not ask for; their names show with the service that uses them"}}}
 	regions := map[string]bool{}
 	for i, r := range results {
