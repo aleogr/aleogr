@@ -56,7 +56,7 @@ type Place struct {
 	Number       string // the vendor's number of the box
 }
 
-func madeOutside(what string) error {
+func madeOutside(what string) *family.Error {
 	return &family.Error{Kind: family.MadeOutside, Detail: what + " already exists and does not carry the mark of the console"}
 }
 
@@ -831,9 +831,12 @@ func (g *GCP) EnsureBucket(ctx context.Context, access family.Access, b Bucket) 
 	switch {
 	case err == nil && cloud.Managed(said.Labels):
 		return true, nil
-	case err == nil, family.KindOf(err) == family.Refused:
-		// The names of buckets are one list for every customer of the vendor.
+	case err == nil:
 		return false, madeOutside("the bucket " + b.Name)
+	case family.KindOf(err) == family.Refused:
+		// The names of buckets are one list for every customer of the vendor:
+		// this one is of another, or the permission has not arrived yet.
+		return false, &denied{*madeOutside("the bucket " + b.Name)}
 	case !missing(err):
 		return false, err
 	}

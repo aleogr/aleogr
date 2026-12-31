@@ -442,7 +442,7 @@ In order:
 
 | # | Part | What it holds |
 |---|---|---|
-| 1 | State | The same form as a line of "Now" on Tasks: the state on the left ("Running", "Stopped" with "Continue" under it, or "Done"), the current step, the progress, when it started, how long it runs or took, how many times it was continued, and the cost the operator approved. Stopped, it also shows the reason in one sentence; done, a link to what it made ("Open the environment uat"). |
+| 1 | State | The same form as a line of "Now" on Tasks: the state on the left ("Running", "Stopped" with "Continue" under it, or "Done"), the current step, the progress, when it started, how long it runs or took (the time it was stopped does not count), how many times it was continued, and the cost the operator approved. Stopped, it also shows the reason in one sentence; done, a link to what it made ("Open the environment uat"). |
 | 2 | Steps | One line per step: its number, in the circle of "Steps (a wizard)" (done keeps the number and gains the mark; the current one is filled; the one that stopped is filled in the warning color; the ones to come are faint), its name, the vendor, what it made (each item a link to its Resource screen) and how long it took. |
 | 3 | What was shown before it started | Closed until opened: the "Before it starts" piece as the operator saw it, and the access raised for the task. |
 
@@ -670,6 +670,10 @@ Rules:
   because of it and when the instance starts, with a link to Shared platform.
   Components show as offline with the "stopped" sign, and nothing enters
   "Needs attention".
+- What was not read because a service of the vendor is not switched on in the
+  box, or because one region did not answer, asks for no action: it is said in
+  a quiet line under the status of the system, and not in "Needs attention"
+  (roadmap step 3.10).
 - An environment that is in the project file and not in the cloud: the header
   shows what the file says, "Needs attention" says it was not found, and parts
   3 to 6 give way to a short explanation.

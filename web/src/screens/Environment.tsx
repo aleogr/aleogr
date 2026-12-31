@@ -206,8 +206,11 @@ export function Environment({
     }
   }
   if (door && !door.closed && closedInFile) attention.push({ key: "open", text: t("environment.attention.open", { address: door.address }) });
+  // A part that could not be read asks to be looked at. A service that is
+  // not switched on in the box, or a region that does not answer, does not.
+  const quiet = (inCloud?.notRead ?? []).filter((n) => n.kind === "turned off" || n.kind === "some regions");
   for (const n of inCloud?.notRead ?? []) {
-    attention.push({ key: `unread ${n.what}`, text: unreadPart(t, n) });
+    if (!quiet.includes(n)) attention.push({ key: `unread ${n.what}`, text: unreadPart(t, n) });
   }
 
   const status = (r: Resource) => <StatusOf resource={r} />;
@@ -534,6 +537,11 @@ export function Environment({
           <section aria-labelledby="environment-system">
             <h2 id="environment-system">{t("environment.system")}</h2>
             <p className="environment-note">{summary(counted(system))}</p>
+            {quiet.map((n) => (
+              <p key={n.what} className="environment-note">
+                {unreadPart(t, n)}
+              </p>
+            ))}
           </section>
 
           <section aria-labelledby="environment-whole">

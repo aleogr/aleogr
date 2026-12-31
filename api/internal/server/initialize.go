@@ -35,8 +35,9 @@ import (
 // missing.
 const initializeKind = "initialize environment"
 
-// How many times in a row a step of "Initialize" may find its thing not
-// ready: ten minutes of waitShort. A service the vendor has just switched
+// How many times in a row a step of "Initialize", or of the shared
+// platform, may find its thing not ready: ten minutes of waitShort, forty
+// of waitLong. A service the vendor has just switched
 // on answers "not switched on" for a while; one that never comes stops the
 // task with the reason, and "Continue" tries again.
 const initializeRounds = 120

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/cloud/gcp/gcptest"
@@ -135,6 +136,55 @@ func TestThePlatformIsCreatedAndReadBack(t *testing.T) {
 	}
 	if len(h.cloud.Writes) != before {
 		t.Errorf("the refused task changed something: %v", h.cloud.Writes[before:])
+	}
+}
+
+func TestThePlatformWaitsForThePermissionInABoxJustMade(t *testing.T) {
+	// One refusal for each vendor service the steps after the box speak to.
+	for name, denied := range map[string]string{
+		"services": "/serviceusage.googleapis.com/v1/projects/" + sharedBox,
+		"network":  "/compute.googleapis.com/compute/v1/projects/" + sharedBox + "/global/networks",
+		"instance": sharedSQL,
+		"shutdown": "/cloudscheduler.googleapis.com/v1/projects/" + sharedBox,
+		"alert":    "/billingbudgets.googleapis.com/v1/",
+		"bucket":   "/storage.googleapis.com/storage/v1/b/" + sharedBox + "-backups",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := cloudWriter(t)
+			h.cloud.Denied[denied] = true
+			code, answer := h.send("POST", TasksPath, platformBody)
+			var m madeTask
+			if code != 201 || json.Unmarshal([]byte(answer), &m) != nil {
+				t.Fatalf("starting: %d %s", code, answer)
+			}
+			for n := 0; n < 30; n++ {
+				h.queue()
+				h.now = h.now.Add(time.Minute)
+			}
+			if _, body, _ := h.call("GET", TasksPath+"/"+m.ID); !strings.Contains(body, `"state":"running"`) {
+				t.Fatalf("while the permission is on its way: %s", body)
+			}
+			delete(h.cloud.Denied, denied)
+			h.run()
+			if _, body, _ := h.call("GET", TasksPath+"/"+m.ID); !strings.Contains(body, `"state":"done"`) {
+				t.Fatalf("after it came: %s", body)
+			}
+		})
+	}
+}
+
+func TestABucketNameTakenByAnotherCustomerStopsThePlatformInTheEnd(t *testing.T) {
+	h := cloudWriter(t)
+	h.cloud.Denied["/storage.googleapis.com/storage/v1/b/"+sharedBox+"-backups"] = true
+	_, answer := h.send("POST", TasksPath, platformBody)
+	var m madeTask
+	if json.Unmarshal([]byte(answer), &m) != nil {
+		t.Fatal(answer)
+	}
+	h.empty()
+	_, body, _ := h.call("GET", TasksPath+"/"+m.ID)
+	if !strings.Contains(body, `"state":"stopped"`) || !strings.Contains(body, "made outside the console") {
+		t.Fatalf("the task: %s", body)
 	}
 }
 

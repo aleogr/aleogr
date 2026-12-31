@@ -175,8 +175,27 @@ func TestAStepThatFailsStopsTheTaskAndContinueGoesOn(t *testing.T) {
 	if got := strings.Join(b.saw, ","); got != "lent,lent,again,again" {
 		t.Errorf("the steps saw %s: a step that was done ran again, or the access was not taken again", got)
 	}
+	if done.Idle != 0 {
+		t.Errorf("continued at once, it says it was idle for %d seconds", done.Idle)
+	}
 	if _, err := b.engine.Continue(context.Background(), task.ID, nil); err != ErrNotStopped {
 		t.Errorf("continuing a task that is done: %v", err)
+	}
+}
+
+func TestATaskKeepsHowLongItWasStoppedEachTime(t *testing.T) {
+	b := newBench(t)
+	task := b.start(`{}`)
+	for _, hours := range []time.Duration{9, 2} {
+		b.engine.stop(context.Background(), task.ID, "stopped by the test")
+		b.now = b.now.Add(hours * time.Hour)
+		if _, err := b.engine.Continue(context.Background(), task.ID, map[string]family.Access{"github": {Token: "again"}}); err != nil {
+			t.Fatal(err)
+		}
+		b.now = b.now.Add(time.Minute)
+	}
+	if got := b.get(task.ID).Idle; got != 11*60*60 {
+		t.Errorf("idle for %d seconds, want the 9 and the 2 hours", got)
 	}
 }
 

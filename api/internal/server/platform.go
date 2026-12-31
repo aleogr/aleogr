@@ -210,43 +210,51 @@ func (c *connections) platformTask() task.Kind {
 			c.cloudStep("Switch on the services of the vendor the platform uses", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureServices(ctx, write, box, gcp.Services())
+					ready, err = patient(run, "the services of the vendor", ready, err)
 					return ready, nil, err
 				}),
 			c.cloudStep("Create the private network "+platformNetwork, waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureNetwork(ctx, write, network)
+					ready, err = patient(run, "the private network", ready, err)
 					return ready, []task.Item{{Name: platformNetwork, Kind: cloud.PrivateNetwork}}, err
 				}),
 			c.cloudStep("Let the network reach the vendor's databases", waitLong,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureDatabaseReach(ctx, write, network, run.Note("number"))
+					ready, err = patient(run, "the reach of the network", ready, err)
 					return ready, nil, err
 				}),
 			c.cloudStep("Make the network shareable with other boxes", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureShared(ctx, write, box)
+					ready, err = patient(run, "the sharing of the network", ready, err)
 					return ready, nil, err
 				}),
 			c.cloudStep("Create the database instance "+instanceName(), waitLong,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureInstance(ctx, write, gcp.Instance{Box: box, Name: instanceName(), Region: platformRegion,
 						Engine: platformEngine, Size: platformSize, DiskGB: platformDiskGB, Network: platformNetwork, Labels: labels})
+					ready, err = patient(run, "the database instance", ready, err)
 					return ready, []task.Item{{Name: instanceName(), Kind: cloud.DatabaseInstance}}, err
 				}),
 			c.cloudStep("Create the automatic shutdown "+platformStop, waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureShutdown(ctx, write, gcp.Shutdown{Box: box, Region: platformRegion, Name: platformStop,
 						Instance: instanceName(), When: platformStopWhen, Zone: platformZone, Mark: mark})
+					ready, err = patient(run, "the automatic shutdown", ready, err)
 					return ready, []task.Item{{Name: platformStop, Kind: cloud.ScheduledJob}}, err
 				}),
 			c.cloudStep("Create the backup bucket "+bucket, waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureBucket(ctx, write, gcp.Bucket{Box: box, Name: bucket, Region: platformRegion, Days: platformKeepDays, Labels: labels})
+					ready, err = patient(run, "the backup bucket", ready, err)
 					return ready, []task.Item{{Name: bucket, Kind: cloud.StorageBucket}}, err
 				}),
 			c.cloudStep("Create the spending alert", waitShort,
 				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 					ready, err := g.EnsureAlert(ctx, write, gcp.Alert{Payer: run.Note("payer"), Box: box, Number: run.Note("number"), Name: box, Amount: in.Alert})
+					ready, err = patient(run, "the spending alert", ready, err)
 					return ready, []task.Item{{Name: box, Kind: "spending alert"}}, err
 				}),
 			c.cloudStep("Read the platform back, as its screen will", waitShort,

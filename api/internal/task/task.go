@@ -72,6 +72,9 @@ type Task struct {
 	Started   time.Time  `json:"started"`
 	Ended     *time.Time `json:"ended,omitempty"`
 	Continued int        `json:"continued"`
+	// Idle is for how many seconds it was stopped before it was continued,
+	// all the times together: that time is not the task's own.
+	Idle int64 `json:"idle,omitempty"`
 	// Before is what was shown before it started.
 	Before []Line `json:"before,omitempty"`
 	// Cost is the total that was shown with it, and CostNote where the
