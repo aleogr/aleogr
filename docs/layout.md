@@ -77,12 +77,13 @@ Choices made in this map: the seats of the guests (how many of how many) show
 inside the part Guests, with no screen of their own; a door has no screen of
 its own and shows on the Environment screen, as the address does.
 
-### Places kept for delivery 3 (not drawn now)
+### Delivery 3: what the console changes, removes and launches
 
-| Place | Where it fits |
+| Place | Where it is |
 |---|---|
-| Change, launch, remove | Actions inside Project, Environment and Tenant |
-| The schedule that turns the instance on | An action inside Shared platform |
+| Change, launch, remove | Actions inside Project, Environment and Tenant, each with a page of its own; see "Removing", "Changing" and "Launching" |
+| The schedule that turns the instance on | A page inside Shared platform |
+| Giving up a stopped task | An action inside Task |
 
 ### Choices made in the map
 
@@ -410,7 +411,8 @@ A line of "Now" (always a line, even with one task; cards did not scale):
 
 History:
 
-- Results are "Done" and "Stopped · left as is". Nothing is undone by itself
+- Results are "Done", "Stopped · left as is" and, from delivery 3, "Given up ·
+  left as is". Nothing is undone by itself
   (see `families.md`).
 - Two filters, each a list that opens: "Project" and "Result". A button per
   project was dropped: it does not scale.
@@ -443,6 +445,16 @@ In order:
 | 1 | State | The same form as a line of "Now" on Tasks: the state on the left ("Running", "Stopped" with "Continue" under it, or "Done"), the current step, the progress, when it started, how long it runs or took, how many times it was continued, and the cost the operator approved. Stopped, it also shows the reason in one sentence; done, a link to what it made ("Open the environment uat"). |
 | 2 | Steps | One line per step: its number, in the circle of "Steps (a wizard)" (done keeps the number and gains the mark; the current one is filled; the one that stopped is filled in the warning color; the ones to come are faint), its name, the vendor, what it made (each item a link to its Resource screen) and how long it took. |
 | 3 | What was shown before it started | Closed until opened: the "Before it starts" piece as the operator saw it, and the access raised for the task. |
+
+**Giving up a stopped task** (delivery 3, approved from a sketch on
+31 December 2026): "Give up", outlined, under "Continue". It asks in place,
+without a typed name, because it erases nothing: the task cannot be continued
+after it, and what it held is free for another task; nothing is undone, with
+what was made and whether it costs; and how to go on later (the same action
+again, which keeps what is made) or to take it away. The buttons are "Give up
+the task" and "Keep it stopped". The task leaves "Now" and "need you", and in
+History its result is "Given up · left as is", also in the filter. On Tasks,
+"Give up" of a line leads to the Task screen.
 
 The step where the task stopped opens a box in the warning color: what the
 vendor answered, whether anything of the step was made, and what to do before
@@ -862,8 +874,15 @@ Rules:
   and start on the way back, as every task does. For Google the access
   stays raised until the operator lowers it on Connections; the access
   table of "Before it starts" says so.
-- Place kept for delivery 3: the setting of the automatic start, with its
-  cost shown first.
+- The automatic start (delivery 3, approved from a sketch on 31 December
+  2026): "Change", beside "Off" or its days and time, opens a page of its own
+  with one switch, "Turn on by itself", the days of the week and the time, in
+  São Paulo time. "Cost each month" compares now and after: the hours on, from
+  the time chosen to the automatic shutdown; the schedule itself, free up to
+  the number of schedules the vendor gives, which the page counts; the disk;
+  and the total, with the switch "I saw the cost". It is born off, and turning
+  it off is on the same page, with no cost. It is a task, with no project
+  file: the platform has none.
 
 ### 9. Domain
 
