@@ -128,6 +128,8 @@ The console checks these itself, on a file the schema accepts:
   no loop.
 - At most one environment has `alias: true`.
 - No two environments share the same own domain.
+- `prd` has `versions.source: "promoted"` with `confirm: true`, and is the one
+  with `alias: true` (decision 78; checked from roadmap steps 3.2 and 3.3 on).
 
 ## Provider values
 

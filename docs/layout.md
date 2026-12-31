@@ -312,6 +312,43 @@ same order as a removal: the project file first, the cloud after.
   says that the console does not write the code of the component, and in
   which folder it goes. It reaches each environment by "Apply the change".
 
+### Launching (from delivery 3)
+
+Approved by the operator on 31 December 2026, from sketches. It follows
+decisions 24, 71, 77 and 78.
+
+- **"Launch"** is the main action in the header of the Project screen, after
+  "Remove" and "Change", while the project is in Incubation.
+- It goes in **five parts**, and nobody outside sees anything before the last:
+
+| # | Part | How |
+|---|---|---|
+| 1 | The project file | The form of `prd` and the pull request |
+| 2 | The box, the database and the services | As "Initialize"; what costs starts here |
+| 3 | The first version | Promoted from the environment chosen |
+| 4 | The address on the project's own domain, closed | As "Make the address", with its guest list, so that the operator sees it there first |
+| 5 | Open to everyone | A page of its own, with the domain typed to confirm |
+
+- **The page of the parts** is what "Launch" opens once part 1 started: each
+  part, how it is now and its button, off while it waits for another. The
+  operator may stop between two parts.
+- **The form of part 1**: domain (one the access reaches), region, "Promoted
+  from", with a warning when nothing sits between `prd` and an environment
+  that always runs the newest version, and "Instances, at most" (one for each
+  service, unless changed). As text, not as fields: the name `prd`, that each
+  new version waits for a yes, and where the clean alias will lead.
+- **"Cost each month"**: one line per thing, expected and at worst, and a
+  total; what has no ceiling, such as what is sent out, is said in the total.
+  Shown in parts 1 and 5, with the switch "I saw the cost". Narrow: each
+  amount carries its title.
+- **Part 5** says what changes (now and after): who opens the address, that
+  the services answer at their own address at the vendor too, and the clean
+  alias; and what stays the same: the other records of the domain, how many,
+  read before and after and equal, and the other environments.
+- "Close", on the screen of `prd`, puts the guest list in front again.
+- The switch "Clean alias" of the other environments leaves their forms after
+  launch.
+
 ### Choices in a form
 
 Approved by the operator on 16 December 2026, from a sketch.
