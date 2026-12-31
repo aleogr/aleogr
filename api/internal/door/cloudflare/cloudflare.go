@@ -504,6 +504,42 @@ func quiet(err error) error {
 	return &family.Error{Kind: family.KindOf(err), Detail: "the guest list could not be changed at the vendor"}
 }
 
+// upload writes the program of a door whole, with where it leads: by
+// hostname, a list of places or the name of the address it follows.
+func (c *Cloudflare) upload(ctx context.Context, account, name string, leads map[string]any, provider, acts string) error {
+	routes, _ := json.Marshal(leads)
+	if len(routes) > settingSize {
+		return &family.Error{Kind: family.Refused, Detail: "the places this door leads to do not fit in one setting of the vendor (5 KB)"}
+	}
+	metadata, _ := json.Marshal(map[string]any{
+		"main_module":        door.WorkerFile,
+		"compatibility_date": compatibility,
+		"tags":               []string{Tag},
+		"bindings": []map[string]string{
+			{"type": "plain_text", "name": "ROUTES", "text": string(routes)},
+			{"type": "plain_text", "name": "PROVIDER", "text": provider},
+			{"type": "plain_text", "name": "ACCOUNT", "text": acts},
+		},
+	})
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, _ := form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="metadata"`}, "Content-Type": {"application/json"}})
+	_, _ = part.Write(metadata)
+	part, _ = form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="` + door.WorkerFile + `"; filename="` + door.WorkerFile + `"`},
+		"Content-Type":        {"application/javascript+module"}})
+	_, _ = part.Write(door.Worker)
+	_ = form.Close()
+	script := "/accounts/" + account + "/workers/scripts/" + url.PathEscape(name)
+	if err := c.send(ctx, c.cfg.Token, http.MethodPut, script, form.FormDataContentType(), body.Bytes(), nil); err != nil {
+		return err
+	}
+	// The door answers only at its addresses, behind their guest list: the
+	// address the vendor gives every Worker would go around the list.
+	return c.call(ctx, c.cfg.Token, http.MethodPost, script+"/subdomain", map[string]any{"enabled": false, "previews_enabled": false}, nil)
+}
+
 // Door is what a door is made of.
 type Door struct {
 	Name   string
@@ -574,37 +610,7 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 	for address, routes := range d.Routes.Sorted() {
 		leads[address] = routes
 	}
-	routes, _ := json.Marshal(leads)
-	if len(routes) > settingSize {
-		return &family.Error{Kind: family.Refused, Detail: "the places this door leads to do not fit in one setting of the vendor (5 KB)"}
-	}
-	metadata, _ := json.Marshal(map[string]any{
-		"main_module":        door.WorkerFile,
-		"compatibility_date": compatibility,
-		"tags":               []string{Tag},
-		"bindings": []map[string]string{
-			{"type": "plain_text", "name": "ROUTES", "text": string(routes)},
-			{"type": "plain_text", "name": "PROVIDER", "text": d.Provider},
-			{"type": "plain_text", "name": "ACCOUNT", "text": d.Account},
-		},
-	})
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	part, _ := form.CreatePart(textproto.MIMEHeader{
-		"Content-Disposition": {`form-data; name="metadata"`}, "Content-Type": {"application/json"}})
-	_, _ = part.Write(metadata)
-	part, _ = form.CreatePart(textproto.MIMEHeader{
-		"Content-Disposition": {`form-data; name="` + door.WorkerFile + `"; filename="` + door.WorkerFile + `"`},
-		"Content-Type":        {"application/javascript+module"}})
-	_, _ = part.Write(door.Worker)
-	_ = form.Close()
-	script := "/accounts/" + account + "/workers/scripts/" + url.PathEscape(d.Name)
-	if err := c.send(ctx, c.cfg.Token, http.MethodPut, script, form.FormDataContentType(), body.Bytes(), nil); err != nil {
-		return err
-	}
-	// The door answers only at its addresses, behind their guest list: the
-	// address the vendor gives every Worker would go around the list.
-	if err := c.call(ctx, c.cfg.Token, http.MethodPost, script+"/subdomain", map[string]any{"enabled": false, "previews_enabled": false}, nil); err != nil {
+	if err := c.upload(ctx, account, d.Name, leads, d.Provider, d.Account); err != nil {
 		return err
 	}
 	slices.Sort(addresses)

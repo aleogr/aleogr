@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/aleogr/aleogr/api/internal/door"
 	"github.com/aleogr/aleogr/api/internal/family"
 )
 
@@ -189,4 +190,133 @@ func (c *Cloudflare) TenantLists(ctx context.Context) ([]TenantList, error) {
 	}
 	slices.SortFunc(out, func(a, b TenantList) int { return strings.Compare(a.Address, b.Address) })
 	return out, nil
+}
+
+// written is a door as it was uploaded: where it leads, by hostname (a
+// list of places, or the name of the address it follows), what the closed
+// services trust and who it acts as. Not there: leads is nil.
+type written struct {
+	leads          map[string]any
+	provider, acts string
+}
+
+// readDoor reads back the settings of a door made by the console.
+func (c *Cloudflare) readDoor(ctx context.Context, account, name string) (written, error) {
+	var out written
+	if !doorName.MatchString(name) {
+		return out, &family.Error{Kind: family.Refused, Detail: "not the name of a door"}
+	}
+	var scripts []struct {
+		ID   string   `json:"id"`
+		Tags []string `json:"tags"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/scripts", nil, &scripts); err != nil {
+		return out, err
+	}
+	there := false
+	for _, s := range scripts {
+		if s.ID != name {
+			continue
+		}
+		if !slices.Contains(s.Tags, Tag) {
+			return out, &family.Error{Kind: family.MadeOutside, Detail: "the Worker " + name + " was not made by the console; it is never touched"}
+		}
+		there = true
+	}
+	if !there {
+		return out, nil
+	}
+	var said struct {
+		Bindings []struct {
+			Name string `json:"name"`
+			Text string `json:"text"`
+		} `json:"bindings"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/scripts/"+url.PathEscape(name)+"/settings", nil, &said); err != nil {
+		return out, err
+	}
+	var raw map[string]json.RawMessage
+	for _, b := range said.Bindings {
+		switch b.Name {
+		case "ROUTES":
+			_ = json.Unmarshal([]byte(b.Text), &raw)
+		case "PROVIDER":
+			out.provider = b.Text
+		case "ACCOUNT":
+			out.acts = b.Text
+		}
+	}
+	unread := &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say where the door " + name + " leads"}
+	if len(raw) == 0 || out.provider == "" || out.acts == "" {
+		return written{}, unread
+	}
+	out.leads = map[string]any{}
+	for address, value := range raw {
+		var follows string
+		var routes []door.Route
+		switch {
+		case json.Unmarshal(value, &follows) == nil:
+			out.leads[address] = follows
+		case json.Unmarshal(value, &routes) == nil:
+			out.leads[address] = routes
+		default:
+			return written{}, unread
+		}
+	}
+	return out, nil
+}
+
+// Leads reads the places a door leads to. No such door: none.
+func (c *Cloudflare) Leads(ctx context.Context, name string) ([]door.Route, error) {
+	account, _, err := c.place(ctx)
+	if err != nil {
+		return nil, err
+	}
+	at, err := c.readDoor(ctx, account, name)
+	if err != nil {
+		return nil, err
+	}
+	var out []door.Route
+	for _, value := range at.leads {
+		routes, _ := value.([]door.Route)
+		for _, r := range routes {
+			if !slices.Contains(out, r) {
+				out = append(out, r)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b door.Route) int { return strings.Compare(a.Path, b.Path) })
+	return out, nil
+}
+
+// Unlead takes one place off a door; everything else in it stays as it
+// was. The last place is never taken: the address would lead nowhere.
+func (c *Cloudflare) Unlead(ctx context.Context, name, path string) error {
+	account, _, err := c.place(ctx)
+	if err != nil {
+		return err
+	}
+	at, err := c.readDoor(ctx, account, name)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for address, value := range at.leads {
+		routes, ok := value.([]door.Route)
+		if !ok {
+			continue
+		}
+		stay := slices.DeleteFunc(slices.Clone(routes), func(r door.Route) bool { return r.Path == path })
+		if len(stay) == len(routes) {
+			continue
+		}
+		if len(stay) == 0 {
+			return &family.Error{Kind: family.Refused, Detail: address + " leads only to " + path + ", and without it leads nowhere"}
+		}
+		at.leads[address], changed = stay, true
+	}
+	if !changed {
+		return nil
+	}
+	return c.upload(ctx, account, name, at.leads, at.provider, at.acts)
 }

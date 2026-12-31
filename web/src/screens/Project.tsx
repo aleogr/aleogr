@@ -17,6 +17,7 @@ import {
   type ProjectsAnswer,
   type Row,
 } from "./Overview";
+import { removeComponentPath } from "./RemoveComponent";
 import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
 import { saidOf } from "./said";
 import "./signs.css";
@@ -189,6 +190,10 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
     .filter((c) => word(c.name));
   const names = inFile.map((c) => word(c.name));
   for (const r of columns) for (const c of r.box?.components ?? []) if (!names.includes(c.name)) names.push(c.name);
+  // Only with a valid file in its repository can a component leave: the
+  // removal starts there. One the file no longer has is halfway out.
+  const removable = Boolean(block.repository && block.file?.valid);
+  const leaving = removable ? names.slice(inFile.length) : [];
   const properties = (c: Record<string, unknown> | undefined): string[] => {
     if (!c) return [t("project.component.notInFile")];
     const lines: string[] = [];
@@ -270,7 +275,7 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
       </p>
       {unread(cloud.state, "gcp")}
 
-      {attention.length > 0 && (
+      {attention.length + leaving.length > 0 && (
         <section aria-labelledby="project-attention">
           <h2 id="project-attention">{t("overview.attention")}</h2>
           <ul className="project-attention">
@@ -284,6 +289,13 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
                 ) : (
                   a.text
                 )}
+              </li>
+            ))}
+            {leaving.map((name) => (
+              <li key={`leaving ${name}`}>
+                <Sign kind="attention" />
+                {t("remove.component.left", { name })} <span>{t("remove.component.goesOn")}</span>{" "}
+                <a href={removeComponentPath(block.name, name)}>{t("remove.finish")}</a>
               </li>
             ))}
           </ul>
@@ -337,6 +349,11 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
                           {line}
                         </span>
                       ))}
+                      {removable && !leaving.includes(name) && (
+                        <a className="project-remove" href={removeComponentPath(block.name, name)} aria-label={t("remove.title", { name })}>
+                          {t("remove")}
+                        </a>
+                      )}
                     </th>
                     {columns.map((r) => (
                       <td key={r.name}>{cell(r, name)}</td>

@@ -162,3 +162,56 @@ func TestTheListsOfTenantsAreRead(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 }
+
+func TestADoorStopsLeadingToOnePlace(t *testing.T) {
+	c, v := withTenants(t)
+	ctx := context.Background()
+	three := []door.Route{{Path: "/", Origin: "https://web.example"}, {Path: "/api", Origin: "https://api.example"}, {Path: "/help", Origin: "https://help.example"}}
+	if err := c.EnsureDoor(ctx, cloudflare.Door{Name: name, Routes: door.Routes{address: three}, Same: address, Provider: "//provider", Account: "door@example"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Leads(ctx, name)
+	if err != nil || !slices.Equal(got, three) {
+		t.Fatalf("%v %v", got, err)
+	}
+	if err := c.Unlead(ctx, name, "/help"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Leads(ctx, name); err != nil || !slices.Equal(got, three[:2]) {
+		t.Fatalf("%v %v", got, err)
+	}
+	v.See(func() {
+		s := v.Scripts[name]
+		// The tenants still lead where the environment does, and the rest of
+		// the door is as it was.
+		if !strings.Contains(s.Bindings["ROUTES"], `"`+acmeAt+`":"`+address+`"`) || s.Bindings["PROVIDER"] != "//provider" || s.Bindings["ACCOUNT"] != "door@example" ||
+			s.Subdomain || !slices.Contains(s.Tags, cloudflare.Tag) || len(v.Domains) != 3 {
+			t.Errorf("the door: %+v %v", s.Bindings, v.Domains)
+		}
+	})
+	wrote := v.Wrote()
+	if err := c.Unlead(ctx, name, "/help"); err != nil || v.Wrote() != wrote {
+		t.Errorf("again: %v", err)
+	}
+	if err := c.Unlead(ctx, name, "/"); err != nil {
+		t.Fatal(err)
+	}
+	// The last place is not taken: the address would lead nowhere.
+	if err := c.Unlead(ctx, name, "/api"); family.KindOf(err) != family.Refused {
+		t.Errorf("the last: %v", err)
+	}
+	// No door, nothing to do; one made outside is neither read nor touched.
+	if got, err := c.Leads(ctx, "aleogr-prd-loja"); err != nil || got != nil {
+		t.Errorf("no door: %v %v", got, err)
+	}
+	if err := c.Unlead(ctx, "aleogr-prd-loja", "/"); err != nil {
+		t.Errorf("no door: %v", err)
+	}
+	v.See(func() { v.Scripts[name].Tags = nil })
+	if _, err := c.Leads(ctx, name); family.KindOf(err) != family.MadeOutside {
+		t.Errorf("made outside: %v", err)
+	}
+	if err := c.Unlead(ctx, name, "/api"); family.KindOf(err) != family.MadeOutside {
+		t.Errorf("made outside: %v", err)
+	}
+}

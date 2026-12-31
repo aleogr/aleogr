@@ -240,6 +240,17 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			list = append(list, map[string]any{"id": name, "tags": s.Tags})
 		}
 		answer(w, list)
+	case strings.HasPrefix(rest, "/workers/scripts/") && strings.HasSuffix(rest, "/settings") && r.Method == http.MethodGet:
+		s := v.Scripts[strings.TrimSuffix(strings.TrimPrefix(rest, "/workers/scripts/"), "/settings")]
+		if s == nil {
+			refuse(w, http.StatusNotFound, "no such script")
+			return
+		}
+		bindings := []any{}
+		for name, text := range s.Bindings {
+			bindings = append(bindings, map[string]any{"type": "plain_text", "name": name, "text": text})
+		}
+		answer(w, map[string]any{"bindings": bindings, "tags": s.Tags})
 	case strings.HasSuffix(rest, "/subdomain") && r.Method == http.MethodPost:
 		s := v.Scripts[strings.TrimSuffix(strings.TrimPrefix(rest, "/workers/scripts/"), "/subdomain")]
 		if s == nil {

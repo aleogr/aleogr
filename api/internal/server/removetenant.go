@@ -26,6 +26,18 @@ const (
 	removeTenantKind = "remove tenant"
 )
 
+// cut tells what to take out of a file for a list to lose its element i:
+// the element, with the comma and the space that stood beside it.
+func cut(start, end int, all []span, i int) (from, to int) {
+	switch {
+	case i > 0:
+		return all[i-1].end, all[i].end
+	case len(all) > 1:
+		return all[0].start, all[1].start
+	}
+	return start + 1, end - 1
+}
+
 // withoutTenant returns the project file with one tenant less in an
 // environment. Everything else in the file stays byte for byte.
 func withoutTenant(file []byte, environment, tenant string) ([]byte, error) {
@@ -54,13 +66,7 @@ func withoutTenant(file []byte, environment, tenant string) ([]byte, error) {
 		return nil, errors.New(environment + " no longer has the tenant " + tenant)
 	}
 	// From and to are counted from the start of the environment.
-	from, to := start+1, end-1
-	switch {
-	case i > 0:
-		from, to = tenants[i-1].end, tenants[i].end
-	case len(tenants) > 1:
-		from, to = tenants[0].start, tenants[1].start
-	}
+	from, to := cut(start, end, tenants, i)
 	out := slices.Concat(file[:in.start+from], file[in.start+to:])
 	if problems := project.Check(out); len(problems) > 0 {
 		p := problems[0]
