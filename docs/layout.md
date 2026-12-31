@@ -259,6 +259,33 @@ environment. It follows decisions 70 and 72 to 75.
   link to do it; "Read again" and "Back". It comes at step 1, and again at
   step 2 when something changed.
 - The error color is only on the last button.
+
+Approved on the same day, from sketches, for a tenant, a component and a
+project:
+
+- **Where the button is**: in the header of the Tenant and of the Project
+  screen, aligned with the name; for a component, a link under its
+  properties in the table of the Project screen, because a component has no
+  screen of its own.
+- **Tenant**: its address and its guest list go. Its data stays, and the page
+  says that it belongs to the program and that the console neither sees nor
+  erases it.
+- **Component**: it leaves every environment at once, because the project
+  file has one list of components; one line per environment. Its data, its
+  images and its code stay, each said. The last component is refused: the
+  page says to remove the project instead.
+- **Project**: a page with what is left to do, in order: one line per
+  environment (the ones that take versions from another first), then the
+  project file and the automation. Each line says how it is now and has its
+  own button, off while it waits for another. An environment has its own two
+  steps and its own typed name; nothing removes a whole project at once. The
+  page is where the operator comes back to after stopping. The repository is
+  among what stays, with a link to archive or remove it at the vendor
+  (decision 76).
+- **A project may have no environment**: the project file accepts an empty
+  list from step 3.5 on (it asked for one at least), or the last environment
+  could not leave before the file.
+
 - Narrow: each line of the tables becomes a block, one value under another.
 
 ### Choices in a form
