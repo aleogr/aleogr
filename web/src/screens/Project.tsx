@@ -17,6 +17,8 @@ import {
   type ProjectsAnswer,
   type Row,
 } from "./Overview";
+import { AddComponentBlock } from "./AddComponent";
+import { changeComponentPath } from "./ChangeComponent";
 import { removeComponentPath } from "./RemoveComponent";
 import { removeProjectPath } from "./RemoveProject";
 import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
@@ -360,9 +362,14 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
                         </span>
                       ))}
                       {removable && !leaving.includes(name) && (
-                        <a className="project-remove" href={removeComponentPath(block.name, name)} aria-label={t("remove.title", { name })}>
-                          {t("remove")}
-                        </a>
+                        <div className="project-actions">
+                          <a className="project-remove" href={removeComponentPath(block.name, name)} aria-label={t("remove.title", { name })}>
+                            {t("remove")}
+                          </a>
+                          <a className="project-remove" href={changeComponentPath(block.name, name)} aria-label={t("change.title", { name })}>
+                            {t("change")}
+                          </a>
+                        </div>
                       )}
                     </th>
                     {columns.map((r) => (
@@ -375,7 +382,10 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
           </div>
         )}
         {block.repository && block.file?.valid && (
-          <AddEnvironmentBlock project={block.name} environments={block.rows.filter((r) => r.said).length} />
+          <>
+            <AddComponentBlock project={block.name} environments={block.rows.filter((r) => r.said).length} />
+            <AddEnvironmentBlock project={block.name} environments={block.rows.filter((r) => r.said).length} />
+          </>
         )}
       </section>
 

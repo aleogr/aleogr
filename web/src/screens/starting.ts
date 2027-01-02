@@ -38,6 +38,16 @@ export function usePlan(sent: string): Planned {
   return planned;
 }
 
+// What is typed, once the typing stops: the plan is not asked at each key.
+export function useSettled(value: string, wait: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), wait);
+    return () => clearTimeout(timer);
+  }, [value, wait]);
+  return settled;
+}
+
 // held: the task that works on the same thing, when that is why.
 export type Holder = { id: string; name: string; state: string; what: string };
 export type Failed = { key: TextKey; detail?: string; link?: boolean; held?: Holder };

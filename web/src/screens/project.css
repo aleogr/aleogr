@@ -37,6 +37,11 @@
   color: var(--md-on-surface-variant);
 }
 
+.project-actions {
+  display: flex;
+  gap: 16px;
+}
+
 .project-remove {
   display: inline-block;
   margin-top: 6px;

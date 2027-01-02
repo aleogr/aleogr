@@ -157,29 +157,15 @@ func withEnvironment(file []byte, in addEnvironmentInput) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The new environment comes after the last one, set apart as the first
-	// one is from the opening of the list, and indented as it is.
-	apart := file[start+1 : list[0].start]
-	last := list[len(list)-1].end
-	var text bytes.Buffer
-	text.WriteByte(',')
-	text.Write(apart)
-	if at := bytes.LastIndexByte(apart, '\n'); at >= 0 {
-		if err := json.Indent(&text, added, string(apart[at+1:]), "  "); err != nil {
-			return nil, err
-		}
-	} else {
-		text.Write(added)
+	out, err := withElement(file, start, list, added)
+	if err != nil {
+		return nil, err
 	}
-	var out bytes.Buffer
-	out.Write(file[:last])
-	out.Write(text.Bytes())
-	out.Write(file[last:])
-	if problems := project.Check(out.Bytes()); len(problems) > 0 {
+	if problems := project.Check(out); len(problems) > 0 {
 		p := problems[0]
 		return nil, errors.New("with " + in.Environment + " the project file would not be valid: " + p.Where + ": " + p.What)
 	}
-	return out.Bytes(), nil
+	return out, nil
 }
 
 func (c *connections) addEnvironmentTask() task.Kind {
