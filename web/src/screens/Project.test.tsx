@@ -4,7 +4,7 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API } from "./Costs";
-import { CLOUD_API, PROJECTS_API, joined } from "./Overview";
+import { CLOUD_API, DOORS_API, PROJECTS_API, joined } from "./Overview";
 import { Project, configuration, projectAsked, travelled } from "./Project";
 import type { Resource } from "./readings";
 
@@ -115,7 +115,8 @@ function service(said: Record<string, Said>) {
     return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
   });
 }
-const everything = { [PROJECTS_API]: { body: answer(file) }, [CLOUD_API]: { body: cloud }, [COSTS_API]: { body: costs } };
+const openDoor = { doors: [{ address: "loja.com.br", name: "aleogr-prd-loja", project: "loja", environment: "prd", closed: false }] };
+const everything = { [DOORS_API]: { body: openDoor }, [PROJECTS_API]: { body: answer(file) }, [CLOUD_API]: { body: cloud }, [COSTS_API]: { body: costs } };
 
 function open(project = "loja") {
   render(
@@ -155,6 +156,26 @@ test("the header says the names, the phase, the repository and whether the file 
   expect(link.getAttribute("href")).toBe(repository.link);
   expect(link.parentElement!.textContent).toContain(en["project.visibility.private"]);
   expect(link.parentElement!.textContent).toContain(en["overview.file.valid"]);
+});
+
+// The project file says what is wanted; the door says what is.
+test("a project is launched only when anyone opens its address, and until then it can be", async () => {
+  service({ ...everything, [DOORS_API]: { body: { doors: [{ ...openDoor.doors[0], closed: true }] } } });
+  open();
+  expect(await screen.findByText(en["overview.phase.incubation"])).toBeTruthy();
+  expect(screen.getByRole("link", { name: text("launch.title", { name: "loja" }) }).getAttribute("href")).toBe("/console/launch/loja");
+  cleanup();
+  service(everything);
+  open();
+  expect(await screen.findByText(en["overview.phase.launched"])).toBeTruthy();
+  expect(screen.queryByRole("link", { name: text("launch.title", { name: "loja" }) })).toBeNull();
+  cleanup();
+  // The doors were not read: the phase is not known, and is not told.
+  service({ ...everything, [DOORS_API]: { status: 424 } });
+  open();
+  await screen.findByRole("heading", { name: "Loja do Bairro", level: 1 });
+  expect(screen.queryByText(en["overview.phase.launched"])).toBeNull();
+  expect(screen.queryByText(en["overview.phase.incubation"])).toBeNull();
 });
 
 test("a test project is marked", async () => {

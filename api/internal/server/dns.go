@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -140,6 +142,30 @@ func (c *connections) dns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"domain": domain, "vendor": "cloudflare", "groups": groups,
 		"count": map[string]int{"records": len(records), "managed": managed, "notManaged": len(records) - managed},
 		"doors": doorsRead, "readAt": c.Now().UTC()})
+}
+
+// DomainsPath lists the domains a project may be launched on: the ones the
+// token reaches, without the console's own.
+const DomainsPath = "/api/domains"
+
+func (c *connections) domains(w http.ResponseWriter, r *http.Request) {
+	zones, err := c.otherDomains(r.Context())
+	if err != nil {
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"vendor": "cloudflare", "domains": zones, "readAt": c.Now().UTC()})
+}
+
+func (c *connections) otherDomains(ctx context.Context) ([]cloudflare.Zone, error) {
+	if c.cloudflare == nil || !c.cloudflare.reader.Configured() {
+		return nil, &family.Error{Kind: family.NotConnected}
+	}
+	zones, err := c.cloudflare.reader.Domains(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(zones, func(z cloudflare.Zone) bool { return z.Own }), nil
 }
 
 // DoorsPath reads the doors of the console: the addresses of the

@@ -35,6 +35,9 @@ type proposed struct {
 	Cloud                string // what a removal says of the cloud, in the place of After
 	Text                 string // of the pull request
 	Merge                string // what merging does beyond it, in the place of mergePublishes
+	// Monthly is what it costs each month once it is in the cloud.
+	Monthly     []task.Line
+	MonthlyNote string
 	// Change answers the project file as it will be. Nothing: the file is
 	// taken out of the repository.
 	Change func(file []byte) ([]byte, error)
@@ -101,7 +104,7 @@ func (c *connections) proposal(p proposed) task.Plan {
 	if writes == "" {
 		writes = "Write the project file in the branch"
 	}
-	plan := task.Plan{Name: name, Project: p.Project, Environment: p.Environment}
+	plan := task.Plan{Name: name, Project: p.Project, Environment: p.Environment, Monthly: p.Monthly, CostNote: p.MonthlyNote}
 	plan.Before = []task.Line{
 		{What: p.Writes, Where: "GitHub · " + full + ", a new branch"},
 		{What: "Open a pull request to the main line, for you to merge. " + cloud + ". " + merge, Where: "GitHub · " + full},

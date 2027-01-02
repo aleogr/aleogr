@@ -100,9 +100,48 @@ func elements(object []byte, key string) (start, end int, all []span, err error)
 
 // withEnvironment returns the project file with one environment more, as it
 // was asked: closed, under the console's domain and, when the project has a
-// database, in the shared instance. Everything else in the file stays byte
-// for byte, however it was written.
+// database, in the shared instance.
 func withEnvironment(file []byte, in addEnvironmentInput) ([]byte, error) {
+	var database any
+	if hasDatabase(file) {
+		// A region does not change once written, and the shared instance has
+		// a place in one only (docs/facts.md).
+		if in.Region != platformRegion {
+			return nil, errors.New("the shared instance is in " + platformRegion + ", and an environment that uses it runs in the same region")
+		}
+		database = map[string]string{"instance": "shared"}
+	}
+	var versions any = map[string]string{"source": "latest"}
+	if in.From != "" {
+		versions = promotedFrom{"promoted", in.From, in.Confirm}
+	}
+	return putEnvironment(file, environmentEntry{Name: in.Environment, Region: in.Region, Versions: versions, Database: database,
+		Access: "closed", Address: map[string]any{"kind": "aleogr"}, Alias: in.Alias, Tenants: []any{}})
+}
+
+// environmentEntry is an environment as the project file writes it.
+type environmentEntry struct {
+	Name      string `json:"name"`
+	Region    string `json:"region"`
+	Versions  any    `json:"versions"`
+	Database  any    `json:"database"`
+	Access    string `json:"access"`
+	Instances int    `json:"instances,omitempty"`
+	Address   any    `json:"address"`
+	Alias     bool   `json:"alias"`
+	Tenants   []any  `json:"tenants"`
+}
+
+type promotedFrom struct {
+	Source  string `json:"source"`
+	From    string `json:"from"`
+	Confirm bool   `json:"confirm"`
+}
+
+// putEnvironment returns the project file with one environment more, the
+// last. Everything else in the file stays byte for byte, however it was
+// written.
+func putEnvironment(file []byte, made environmentEntry) ([]byte, error) {
 	start, _, list, err := elements(file, "environments")
 	if err != nil {
 		return nil, errors.New("the project file cannot be read: " + err.Error())
@@ -117,43 +156,11 @@ func withEnvironment(file []byte, in addEnvironmentInput) ([]byte, error) {
 		if err := json.Unmarshal(one.raw, &e); err != nil {
 			return nil, errors.New("the project file cannot be read")
 		}
-		if e.Name == in.Environment {
-			return nil, errors.New("the project already has the environment " + in.Environment)
+		if e.Name == made.Name {
+			return nil, errors.New("the project already has the environment " + made.Name)
 		}
 	}
-	var whole struct {
-		Database *struct{} `json:"database"`
-	}
-	if err := json.Unmarshal(file, &whole); err != nil {
-		return nil, errors.New("the project file cannot be read")
-	}
-	var database any
-	if whole.Database != nil {
-		// A region does not change once written, and the shared instance has
-		// a place in one only (docs/facts.md).
-		if in.Region != platformRegion {
-			return nil, errors.New("the shared instance is in " + platformRegion + ", and an environment that uses it runs in the same region")
-		}
-		database = map[string]string{"instance": "shared"}
-	}
-	var versions any = map[string]string{"source": "latest"}
-	if in.From != "" {
-		versions = struct {
-			Source  string `json:"source"`
-			From    string `json:"from"`
-			Confirm bool   `json:"confirm"`
-		}{"promoted", in.From, in.Confirm}
-	}
-	added, err := json.Marshal(struct {
-		Name     string         `json:"name"`
-		Region   string         `json:"region"`
-		Versions any            `json:"versions"`
-		Database any            `json:"database"`
-		Access   string         `json:"access"`
-		Address  map[string]any `json:"address"`
-		Alias    bool           `json:"alias"`
-		Tenants  []any          `json:"tenants"`
-	}{in.Environment, in.Region, versions, database, "closed", map[string]any{"kind": "aleogr"}, in.Alias, []any{}})
+	added, err := json.Marshal(made)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +170,7 @@ func withEnvironment(file []byte, in addEnvironmentInput) ([]byte, error) {
 	}
 	if problems := project.Check(out); len(problems) > 0 {
 		p := problems[0]
-		return nil, errors.New("with " + in.Environment + " the project file would not be valid: " + p.Where + ": " + p.What)
+		return nil, errors.New("with " + made.Name + " the project file would not be valid: " + p.Where + ": " + p.What)
 	}
 	return out, nil
 }

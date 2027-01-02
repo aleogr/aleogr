@@ -6,6 +6,7 @@ import { CONNECTIONS_PATH } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
 import {
   CLOUD_API,
+  DOORS_API,
   PROJECTS_API,
   attentionOf,
   environmentPath,
@@ -14,11 +15,13 @@ import {
   record,
   word,
   type CloudAnswer,
+  type DoorsAnswer,
   type ProjectsAnswer,
   type Row,
 } from "./Overview";
 import { AddComponentBlock } from "./AddComponent";
 import { changeComponentPath } from "./ChangeComponent";
+import { launchPath } from "./Launch";
 import { removeComponentPath } from "./RemoveComponent";
 import { removeProjectPath } from "./RemoveProject";
 import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
@@ -81,6 +84,8 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
   const costs = useRead<CostsAnswer>(COSTS_API, turn);
+  // The door tells whether anyone opens the project: until read, no phase.
+  const doors = useRead<DoorsAnswer>(DOORS_API, turn);
 
   const vendor = (name: string) => t(`connections.vendor.${name}` as TextKey);
   const why = (state: "reading" | "failed" | Stopped, who: string) =>
@@ -95,7 +100,7 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
     );
   }
   const cloudRead = cloud.state === "read" ? cloud.answer : null;
-  const block = joined(projects.state === "read" ? projects.answer : {}, cloudRead).find((b) => b.name === project);
+  const block = joined(projects.state === "read" ? projects.answer : {}, cloudRead, doors.state === "read" ? (doors.answer.doors ?? []) : null).find((b) => b.name === project);
   const unread = (state: typeof projects.state, who: string) =>
     state !== "read" && (
       <p className="project-note" role="alert">
@@ -252,9 +257,16 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
       <div className="promote-heading">
         <h1>{block.displayName}</h1>
         {removable && (
-          <a className="automation-button automation-tonal" href={removeProjectPath(block.name)} aria-label={t("remove.title", { name: block.name })}>
-            {t("remove")}
-          </a>
+          <div className="promote-buttons">
+            <a className="automation-button automation-tonal" href={removeProjectPath(block.name)} aria-label={t("remove.title", { name: block.name })}>
+              {t("remove")}
+            </a>
+            {block.phase === "incubation" && block.rows.some((r) => r.said) && (
+              <a className="automation-button" href={launchPath(block.name)} aria-label={t("launch.title", { name: block.name })}>
+                {t("launch")}
+              </a>
+            )}
+          </div>
         )}
       </div>
       <p className="project-chips">

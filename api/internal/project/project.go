@@ -61,8 +61,10 @@ type file struct {
 		Address struct {
 			Domain string `json:"domain"`
 		} `json:"address"`
-		Alias   bool `json:"alias"`
-		Tenants []struct {
+		Access    string `json:"access"`
+		Instances *int   `json:"instances"`
+		Alias     bool   `json:"alias"`
+		Tenants   []struct {
 			Name string `json:"name"`
 		} `json:"tenants"`
 	} `json:"environments"`
@@ -135,6 +137,9 @@ func (f *file) check() []Problem {
 		}
 		if e.Name == "prd" && (e.Versions.Source != "promoted" || !e.Versions.Confirm) {
 			say(at("environments", i, "versions"), "prd receives only promoted versions, each with its own yes")
+		}
+		if e.Instances != nil && e.Access != "open" {
+			say(at("environments", i, "instances"), "only an open environment says how many instances it has at most")
 		}
 		if len(f.Name)+len(e.Name) > maxProjectAndEnvironment {
 			say(at("environments", i, "name"), "project name plus environment name have more than "+

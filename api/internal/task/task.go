@@ -48,6 +48,9 @@ type Line struct {
 	// Now is the amount before the task, where the plan compares a month
 	// now and after; Cost is then the one after.
 	Now string `json:"now,omitempty"`
+	// Worst is the amount of a month when everything goes as far as it may;
+	// Cost is then the one expected (docs/layout.md, "Launching").
+	Worst string `json:"worst,omitempty"`
 	// Back says, of what goes, whether it can come back; Until, of what
 	// stays, for how long (docs/layout.md, "Removing").
 	Back  string `json:"back,omitempty"`
@@ -188,6 +191,10 @@ type Plan struct {
 	Before []Line
 	// Stays is, for a removal, what does not go.
 	Stays []Line
+	// Monthly is what the thing will cost each month once it is there,
+	// expected and at worst, when the task itself costs nothing yet. The
+	// last line is the total.
+	Monthly []Line
 	// Cost is what all of it costs, when it costs: shown under the lines.
 	// CostNote says where the prices came from.
 	Cost     string

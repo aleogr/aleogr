@@ -1529,12 +1529,18 @@ A page of one line of text weighs about a kilobyte, headers included, so a
 million visits send about 1 GiB (our arithmetic): the free amounts are far
 above what a personal page asks.
 
+The prices were read again on 2 January 2027 and are the same: $0.000024 for
+each vCPU-second and $0.0000025 for each GiB-second. A service with one
+processor and half a GiB, busy day and night for 30 days, is about $65
+(our arithmetic, without taking off the free amounts).
+
 ### A project's own domain
 
 | Fact | What the page says | Source |
 |---|---|---|
 | The domain itself, with nothing in front | An address of a Worker "Can be either the zone apex or a subdomain of the zone" | [Domains](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/delete/) |
 | What stands in the way | Only "an existing CNAME DNS record" on the same name is named. E-mail records on that name: not stated. Seen in step 1.25: the console's own domain has e-mail records and a door at its root | Custom Domains |
+| Listing the domains a token reaches | `GET /zones`, up to 50 a page, asks for "Zone Read" and nothing else serves; reading one domain by its identifier accepts "DNS Read" too. A domain is `initializing`, `pending`, `active` or `moved`, and may be `paused` (read on 2 January 2027) | [List zones](https://developers.cloudflare.com/api/resources/zones/methods/list/) |
 | The access | A token names each domain it reaches. Adding one keeps the value of the token: not stated, seen in step 2.9 when permissions were added | [Tokens by API](https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/) |
 
 ### Turning the shared instance on by itself

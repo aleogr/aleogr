@@ -31,8 +31,12 @@ type Vendor struct {
 	// WriteRevoked: the second token was taken back at the vendor.
 	WriteRevoked bool
 	Denied       bool // the token lacks the permission to read records
-	Fail         int  // when not zero, every call answers this status
-	Calls        int
+	// Zones are the other domains the token reaches, by name, and what the
+	// vendor says of each ("active", "pending"). NoZones: it may not list.
+	Zones   map[string]string
+	NoZones bool
+	Fail    int // when not zero, every call answers this status
+	Calls   int
 }
 
 func New(t *testing.T) *Vendor {
@@ -106,6 +110,16 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			"total_count": len(v.Records), "total_pages": (len(v.Records) + per - 1) / per}, 0, "")
 	case r.URL.Path == "/zones/"+ZoneID:
 		answer(w, http.StatusOK, map[string]any{"id": ZoneID, "name": Domain, "status": "active"}, nil, 0, "")
+	case r.URL.Path == "/zones":
+		if v.NoZones {
+			answer(w, http.StatusForbidden, nil, nil, 10000, "Authentication error")
+			return
+		}
+		all := []map[string]any{{"id": ZoneID, "name": Domain, "status": "active", "paused": false}}
+		for name, status := range v.Zones {
+			all = append(all, map[string]any{"id": "f" + ZoneID[1:], "name": name, "status": status, "paused": false})
+		}
+		answer(w, http.StatusOK, all, map[string]any{"page": 1, "total_pages": 1}, 0, "")
 	case strings.HasPrefix(r.URL.Path, "/zones/"):
 		answer(w, http.StatusNotFound, nil, nil, 7003, "Could not route to the zone, perhaps your object identifier is invalid?")
 	default:

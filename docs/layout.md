@@ -384,7 +384,12 @@ decisions 24, 71, 77 and 78.
 | 4 | The address on the project's own domain, closed | As "Make the address", with its guest list, so that the operator sees it there first |
 | 5 | Open to everyone | A page of its own, with the domain typed to confirm |
 
-- **The page of the parts** is what "Launch" opens once part 1 started: each
+- The project is in Incubation until anyone opens its address: what tells is
+  the door, not the project file, which says `open` from part 1 on. With the
+  doors not read, no phase is shown.
+- The console knows only the prices of `us-central1`: another region is
+  refused, because nothing is launched without its cost shown.
+- **The page of the parts** is what "Launch" opens once part 1 was merged: each
   part, how it is now and its button, off while it waits for another. The
   operator may stop between two parts.
 - **The form of part 1**: domain (one the access reaches), region, "Promoted

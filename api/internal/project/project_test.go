@@ -103,7 +103,15 @@ func TestTheSchemaSaysWhy(t *testing.T) {
 		{"an own address that is not a hostname", func(f map[string]any) {
 			item(f, "environments", 2)["address"].(map[string]any)["domain"] = "loja com br"
 		}, "environments[2].address.domain", "hostname"},
-		{"open access under aleogr.dev", func(f map[string]any) { item(f, "environments", 0)["access"] = "open" },
+		{"open access without a ceiling", func(f map[string]any) { delete(item(f, "environments", 2), "instances") },
+			"environments[2]", `key "instances" is missing`},
+		{"a ceiling where nobody but guests enters", func(f map[string]any) { item(f, "environments", 0)["instances"] = 1 },
+			"environments[0].instances", "only an open environment"},
+		{"a ceiling too high", func(f map[string]any) { item(f, "environments", 2)["instances"] = 50 },
+			"environments[2].instances", "must be one of 1, 2, 3"},
+		{"open access under aleogr.dev", func(f map[string]any) {
+			item(f, "environments", 0)["access"], item(f, "environments", 0)["instances"] = "open", 1
+		},
 			"environments[0].address.kind", `must be "own"`},
 		{"a database in an environment of a project without one", func(f map[string]any) {
 			f["database"] = nil

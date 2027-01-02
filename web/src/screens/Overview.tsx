@@ -129,8 +129,8 @@ export const environmentPath = (project: string, environment: string) =>
 
 // The projects found, each with its environments: the ones of the project
 // file in the order of the file, then the ones only the cloud has. The
-// cloud may not have been read (null).
-export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null): Block[] {
+// cloud and the doors may not have been read (null).
+export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null, doors: Door[] | null = null): Block[] {
   const inCloud = new Map((cloud?.projects ?? []).map((p) => [p.name, p.environments ?? []]));
   const seen = new Set<string>();
   const blocks: Block[] = (projects.projects ?? []).map(({ repository, file }) => {
@@ -151,13 +151,16 @@ export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null): Blo
         rows.push({ name: e.name, inFile: false, inCloud: true, ...inBox(e), said: null, tenants: null, address: null, database: null });
       }
     }
-    const launched = environments.some((raw) => word(record(raw).access) === "open" && word(record(record(raw).address).kind) === "own");
+    // Launched is what anyone opens (decision 24): the file says what is
+    // wanted, and the door what is. Its doors not read, nobody knows.
+    const wanted = environments.map(record).filter((e) => word(e.access) === "open" && word(record(e.address).kind) === "own");
+    const launched = wanted.some((e) => doorOf(doors ?? [], name, word(e.name), word(record(e.address).domain))?.closed === false);
     return {
       key: `${repository.owner}/${repository.name}`,
       name,
       displayName: word(content.displayName) || name,
       test: content.test === true,
-      phase: file.valid ? (launched ? "launched" : "incubation") : null,
+      phase: !file.valid || (wanted.length > 0 && !doors) ? null : launched ? "launched" : "incubation",
       repository,
       file,
       rows,
@@ -256,7 +259,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
 
   const cloudRead = cloud.state === "read" ? cloud.answer : null;
   const spent = costs.state === "read" && costs.answer.able ? costs.answer : null;
-  const blocks = projects.state === "read" ? joined(projects.answer, cloudRead) : [];
+  const blocks = projects.state === "read" ? joined(projects.answer, cloudRead, doorsRead.state === "read" ? doors : null) : [];
   const real = blocks.filter((b) => !b.test);
   const tests = blocks.filter((b) => b.test);
   const environmentCost = (project: string, environment: string) =>

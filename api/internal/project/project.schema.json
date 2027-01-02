@@ -305,6 +305,14 @@
             "open"
           ]
         },
+        "instances": {
+          "description": "Only with open access, and then always: how many instances each service may have at most. It limits what many visits cost.",
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
         "address": {
           "oneOf": [
             {
@@ -376,6 +384,9 @@
         ]
       },
       "then": {
+        "required": [
+          "instances"
+        ],
         "properties": {
           "address": {
             "properties": {

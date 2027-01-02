@@ -7,8 +7,8 @@ import type { Connection } from "./Connections";
 // Of a removal, back says whether what goes can come back, and until how
 // long what stays does. now is the amount before the task, in a plan that
 // compares a month now and after.
-export type Line = { what: string; where: string; cost?: string; now?: string; back?: string; until?: string };
-export type Plan = { name: string; before: Line[]; stays?: Line[]; cost?: string; costNote?: string; steps: string[]; needs: { vendor: string; write: boolean }[] };
+export type Line = { what: string; where: string; cost?: string; now?: string; back?: string; until?: string; worst?: string };
+export type Plan = { name: string; before: Line[]; stays?: Line[]; monthly?: Line[]; cost?: string; costNote?: string; steps: string[]; needs: { vendor: string; write: boolean }[] };
 
 // What goes and what stays, in a removal (docs/layout.md, "Removing"). On a
 // phone each value stands under its title.
@@ -86,10 +86,50 @@ export function Monthly({ lines, note }: { lines: Line[]; note?: string }) {
   );
 }
 
+// What the thing costs each month once it is there, expected and at worst
+// (docs/layout.md, "Launching"). The last line is the total.
+function Expected({ lines, note }: { lines: Line[]; note?: string }) {
+  const { t } = useI18n();
+  const row = (line: Line) => (
+    <tr key={line.what}>
+      <td>{line.what}</td>
+      <td className="new-where" data-title={t("launch.expected")}>
+        {line.cost}
+      </td>
+      <td className="new-where" data-title={t("launch.worst")}>
+        {line.worst}
+      </td>
+    </tr>
+  );
+  return (
+    <section aria-label={t("launch.cost")}>
+      <h3>{t("launch.cost")}</h3>
+      <table className="new-table new-leaves new-monthly">
+        <thead>
+          <tr>
+            <th scope="col">{t("new.column.what")}</th>
+            <th scope="col">{t("launch.expected")}</th>
+            <th scope="col">{t("launch.worst")}</th>
+          </tr>
+        </thead>
+        <tbody>{lines.slice(0, -1).map(row)}</tbody>
+        <tfoot>{lines.slice(-1).map(row)}</tfoot>
+      </table>
+      {note && <p className="new-note">{note}.</p>}
+    </section>
+  );
+}
+
 export function Before({ plan, connections, middle, agree }: { plan: Plan; connections: Connection[] | null; middle?: ReactNode; agree?: ReactNode }) {
   const { t } = useI18n();
   return (
     <>
+      {plan.monthly && (
+        <>
+          <Expected lines={plan.monthly} note={plan.costNote} />
+          {agree}
+        </>
+      )}
       {plan.stays ? (
         <Removal goes={plan.before} stays={plan.stays} />
       ) : compares(plan.before) ? (
@@ -118,7 +158,7 @@ export function Before({ plan, connections, middle, agree }: { plan: Plan; conne
               <tr>
                 <td>
                   {t("new.total", { n: plan.steps.length })}
-                  {plan.costNote && <span className="new-note new-total-note">{plan.costNote}</span>}
+                  {plan.costNote && !plan.monthly && <span className="new-note new-total-note">{plan.costNote}</span>}
                 </td>
                 <td className="new-where" />
                 <td className="new-cost">{plan.cost || t("new.cost.none")}</td>
