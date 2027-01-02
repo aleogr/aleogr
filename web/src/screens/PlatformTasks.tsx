@@ -18,6 +18,7 @@ export const PLATFORM_PATH = "/console/platform";
 export const PLATFORM_CREATE_PATH = "/console/platform/create";
 export const PLATFORM_TURN_ON_PATH = "/console/platform/turn-on";
 export const PLATFORM_COPY_PATH = "/console/platform/copy";
+export const PLATFORM_START_PATH = "/console/platform/start";
 export const PLATFORM_READY_API = "/api/platform/ready";
 // The project of the labels that is the shared platform, and not a project.
 export const PLATFORM = "shared";
@@ -67,9 +68,16 @@ export function hoursUntil(at: { hour: number; minute: number }, zone: string, n
 // A schedule that starts a workflow of the vendor: the nightly copy.
 const startsWork = (r: Resource) => word(r.fields?.runs).includes("/workflows/");
 
+// The automatic start among what the platform holds. It calls the same
+// thing as the shutdown does: its name tells them apart (docs/naming.md).
+const START = "aleogr-shared-start";
+export function startOf(list: Resource[]): Resource | undefined {
+  return list.find((r) => r.kind === "scheduled job" && r.name === START);
+}
+
 // The automatic shutdown among what the platform holds.
 export function shutdownOf(list: Resource[]): Resource | undefined {
-  return list.find((r) => r.kind === "scheduled job" && word(r.fields?.when) !== "" && !startsWork(r));
+  return list.find((r) => r.kind === "scheduled job" && word(r.fields?.when) !== "" && !startsWork(r) && r.name !== START);
 }
 
 // The nightly copy among what the platform holds (decision 66).

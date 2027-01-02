@@ -713,7 +713,9 @@ that writes others. Nothing else is asked.
   the check of who calls. Its own address at the vendor then answers too.
 - **The automatic start (`gcp`)** is one scheduled call, as the shutdown is.
   It is created when switched on and removed when switched off, because a
-  paused schedule is charged the same ([facts.md](facts.md)).
+  paused schedule is charged the same ([facts.md](facts.md)). It acts as the
+  account of the shutdown, which may already change whether the instance is
+  on, and does nothing else: switching it on gives no permission to anyone.
 - **Access (`gcp`)**: `cloud-platform`, borrowed for the task and given back
   at its end.
 

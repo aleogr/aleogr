@@ -21,7 +21,8 @@ import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
 import { NOT_MANAGED_PATH, NotManaged } from "./NotManaged";
 import { Overview, environmentPath, projectPath } from "./Overview";
 import { PLATFORM_PATH, Platform } from "./Platform";
-import { CreateCopy, CreatePlatform, PLATFORM_COPY_PATH, PLATFORM_CREATE_PATH, PLATFORM_TURN_ON_PATH, TurnOn } from "./PlatformTasks";
+import { CreateCopy, CreatePlatform, PLATFORM_COPY_PATH, PLATFORM_CREATE_PATH, PLATFORM_START_PATH, PLATFORM_TURN_ON_PATH, TurnOn } from "./PlatformTasks";
+import { AutomaticStart } from "./PlatformStart";
 import { Project, projectAsked } from "./Project";
 import { Frame, PREFERENCES_PATH, type Step } from "./Frame";
 import { Preferences } from "./Preferences";
@@ -259,6 +260,9 @@ function Inside({
   } else if (path === PLATFORM_TURN_ON_PATH) {
     steps = [{ text: t("place.platform"), path: PLATFORM_PATH }, { text: t("platform.place.turnOn") }];
     screen = <TurnOn connections={reading.list} search={search} turn={turn} />;
+  } else if (path === PLATFORM_START_PATH) {
+    steps = [{ text: t("place.platform"), path: PLATFORM_PATH }, { text: t("platform.start") }];
+    screen = <AutomaticStart connections={reading.list} search={search} turn={turn} />;
   } else if (path === PLATFORM_COPY_PATH) {
     steps = [{ text: t("place.platform"), path: PLATFORM_PATH }, { text: t("platform.place.copy") }];
     screen = <CreateCopy connections={reading.list} search={search} />;

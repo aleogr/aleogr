@@ -36,7 +36,7 @@ const (
 	platformRange   = "10.8.0.0/24"
 	platformStop    = "aleogr-shared-stop"
 	// Every day at 10 PM, São Paulo time: nights and weekends in one
-	// schedule, since nothing turns the instance on by itself.
+	// schedule, whatever turned the instance on (platformstart.go).
 	platformStopWhen = "0 22 * * *"
 	platformZone     = "America/Sao_Paulo"
 	platformKeepDays = 30

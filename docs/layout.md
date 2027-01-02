@@ -951,6 +951,15 @@ Rules:
   and the total, with the switch "I saw the cost". It is born off, and turning
   it off is on the same page, with no cost. It is a task, with no project
   file: the platform has none.
+- As built (step 3.4): switched on, the page comes with the working days at
+  8 AM. The time has to be before the automatic shutdown, so that a day on
+  ends on the same day. Another day or another time takes "I saw the cost"
+  back, because it is another amount. The schedules counted are the ones of
+  every box the console sees, managed or not; when one could not be read, the
+  page says "up to" the price of a schedule. The task compares the schedule
+  that is there with the one the page showed and does not go on when they
+  differ. "Automatic start" on Shared platform shows the days and the time,
+  and the line under "Stopped" says when it starts by itself.
 
 ### 9. Domain
 

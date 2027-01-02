@@ -210,6 +210,7 @@
 }
 
 .new-value input[type="text"],
+.new-value input[type="time"],
 .new-value select {
   font: inherit;
   min-height: 44px;
@@ -384,6 +385,7 @@
   display: block;
 }
 
+.new-options button[aria-pressed="true"],
 .new-options button[aria-checked="true"] {
   border-color: var(--md-primary);
   background: var(--md-secondary-container, var(--md-surface-container-high));
@@ -724,6 +726,16 @@
     font-size: 12px;
     font-weight: 500;
   }
+}
+
+/* The days and the time, under the switch of the automatic start. */
+.platform-start .new-switch + .new-row {
+  margin-top: 16px;
+}
+
+/* The cost of a month, now and after: three columns that line up. */
+.new-monthly {
+  table-layout: fixed;
 }
 
 /* The parts of a removal, each with its button. */

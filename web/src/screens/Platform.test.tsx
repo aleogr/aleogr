@@ -324,7 +324,7 @@ test("the instance says its address, when it stops by itself, and that nothing t
   expect(state()).toContain(text("platform.instance.stops", { time: "10:00 PM", zone: "America/Sao_Paulo" }));
   expect(said(it, en["platform.address"]).textContent).toBe(en["platform.address.private"]);
   expect(said(it, en["platform.shutdown"]).textContent).toBe(text("platform.shutdown.daily", { time: "10:00 PM" }) + "America/Sao_Paulo");
-  expect(said(it, en["platform.start"]).textContent).toBe(en["platform.start.off"]);
+  expect(said(it, en["platform.start"]).textContent).toBe(en["platform.start.off"] + en["platform.start.change"]);
   // The private network is a kind the screen knows.
   expect(cells(part(en["platform.rest"]), 2)[0]).toContain(en["resource.kind.private network"]);
 });
@@ -378,6 +378,26 @@ test("a stopped instance offers Turn on, which leads to its own screen and start
   expect(screen.getByRole("link", { name: en["platform.turnOn"] }).getAttribute("href")).toBe("/console/platform/turn-on");
   expect(screen.queryByRole("button", { name: en["platform.stop"] })).toBeNull();
   expect(sent).toEqual([]);
+});
+
+const starts = resource("aleogr-shared-start", "scheduled job", "fine", { fields: { when: "0 8 * * 1,2,3,4,5", timeZone: "America/Sao_Paulo" } });
+
+test("the automatic start says its days and time, or that it is off, and leads to the page that changes it", async () => {
+  service(everything(cloudWith([instance(off), starts, daily])));
+  open();
+  await ready();
+  const it = said(part(en["platform.instance"]), en["platform.start"]);
+  const when = text("platform.start.on", { days: "Mon, Tue, Wed, Thu, Fri", time: "8:00 AM" });
+  expect(it.textContent).toContain(when);
+  expect(within(it as HTMLElement).getByRole("link", { name: en["platform.start.change"] }).getAttribute("href")).toBe("/console/platform/start");
+  expect(state()).toContain(text("platform.instance.startsItself", { when }));
+  expect(said(part(en["platform.instance"]), en["platform.shutdown"]).textContent).toContain("10:00 PM");
+  cleanup();
+  service(everything(cloudWith([instance(off), daily])));
+  open();
+  await ready();
+  expect(said(part(en["platform.instance"]), en["platform.start"]).textContent).toBe(en["platform.start.off"] + en["platform.start.change"]);
+  expect(state()).toContain(en["platform.instance.waits"]);
 });
 
 const copyWith = (fields: Record<string, unknown>) =>
