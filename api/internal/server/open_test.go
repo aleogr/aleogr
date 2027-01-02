@@ -105,6 +105,10 @@ func TestALaunchedEnvironmentOpensToAnyoneAndClosesAgain(t *testing.T) {
 			t.Fatalf("the task: %+v", done)
 		}
 	}
+	// The cost that was seen is kept with the task.
+	if _, kept := h.send("GET", TasksPath, ""); !strings.Contains(kept, "About US$262") {
+		t.Errorf("the task does not say the cost that was seen: %s", kept)
+	}
 	if there, open, _ := isOpen(t, h, domain); !there || !open {
 		t.Error("the address is not open")
 	}

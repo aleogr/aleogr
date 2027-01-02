@@ -121,6 +121,13 @@ export default {
     if (!to || !/^https:\/\/[a-z0-9.-]+$/.test(to.origin)) {
       return say(404, "Nothing answers at this address.");
     }
+    // Nothing is handed on that came without https: whoever is in the middle
+    // could read it. A guest list does this by itself; an open address has
+    // none in front.
+    if (at.protocol === "http:") {
+      at.protocol = "https:";
+      return new Response(null, { status: 308, headers: { location: at.toString(), "cache-control": "no-store" } });
+    }
     // The list signs every visit it lets through. One without the token did
     // not come through the list: it is not handed on.
     const open = isOpen(env, at.hostname);

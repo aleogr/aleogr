@@ -94,6 +94,9 @@ type Task struct {
 	Before []Line `json:"before,omitempty"`
 	// Stays is what a removal said would not go.
 	Stays []Line `json:"stays,omitempty"`
+	// Monthly is what was said the thing would cost each month, expected
+	// and at worst; the last line is the total.
+	Monthly []Line `json:"monthly,omitempty"`
 	// Cost is the total that was shown with it, and CostNote where the
 	// prices came from. Empty: the kind gave none.
 	Cost     string `json:"cost,omitempty"`
