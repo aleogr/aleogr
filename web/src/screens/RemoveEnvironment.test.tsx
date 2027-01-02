@@ -30,8 +30,8 @@ const connections = [{ vendor: "gcp", status: "connected", access: "read" }] as 
 const proposal = { name: "x", before: [{ what: "Out of the file", where: "GitHub" }], cost: "No cost", steps: ["a"], needs: [{ vendor: "github", write: true }] };
 const removal = { ...proposal, before: [{ what: "Box", where: "Google Cloud", back: "Until then" }], stays: [{ what: "The code", where: "GitHub", until: "Always" }] };
 
-type World = { file?: unknown[] | null; boxes?: unknown[]; way?: unknown[]; standing?: unknown; network?: boolean; unseen?: string[]; components?: unknown[]; status?: number; detail?: string; start?: { status: number; body: unknown }; doors?: unknown };
-function service({ file = [dev, uat], boxes = [box("dev"), box("uat")], way = [], standing = has, network = true, unseen = [], components = [{ name: "web", kind: "service" }], status = 200, detail = "", start = { status: 201, body: { id: "t1" } }, doors = { doors: [] } }: World = {}) {
+type World = { file?: unknown[] | null; boxes?: unknown[]; way?: unknown[]; standing?: unknown; network?: boolean; unseen?: string[]; components?: unknown[]; status?: number; detail?: string; start?: { status: number; body: unknown }; doors?: unknown; cloudPlan?: unknown };
+function service({ file = [dev, uat], boxes = [box("dev"), box("uat")], way = [], standing = has, network = true, unseen = [], components = [{ name: "web", kind: "service" }], status = 200, detail = "", start = { status: 201, body: { id: "t1" } }, doors = { doors: [] }, cloudPlan = removal }: World = {}) {
   const sent: { url: string; body: string }[] = [];
   const left = { status, body: status === 200 ? { has: standing, way, link: "https://cloud.example/box", network, unseen } : { error: "unavailable", detail } };
   const answers: Record<string, { status: number; body: unknown }> = {
@@ -53,7 +53,7 @@ function service({ file = [dev, uat], boxes = [box("dev"), box("uat")], way = []
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") sent.push({ url, body: String(init.body) });
     else reads.push(url);
-    const a = url === TASKS_PLAN_API ? { status: 200, body: String(init?.body).includes('"remove environment"') ? removal : proposal } : (answers[url] ?? { status: 500, body: {} });
+    const a = url === TASKS_PLAN_API ? { status: 200, body: String(init?.body).includes('"remove environment"') ? cloudPlan : proposal } : (answers[url] ?? { status: 500, body: {} });
     return Promise.resolve(new Response(JSON.stringify(a.body), { status: a.status }));
   });
   return { sent, reads };
@@ -91,6 +91,22 @@ test("in the file, the first step is the pull request, with nothing to type", as
   fireEvent.click(await screen.findByRole("button", { name: en["automation.start"] }));
   await waitFor(() => expect(leave).toHaveBeenCalledWith("/console/tasks/t1"));
   expect(sent[1]).toEqual({ url: TASKS_API, body: JSON.stringify({ kind: "take environment out", input }) });
+});
+
+test("what the last copy costs is seen before the removal starts", async () => {
+  const costly = { ...removal, cost: "About US$0.01", costNote: "The last copy needs the instance on" };
+  const { sent } = service({ file: [dev], standing: { ...has, database: "loja_uat_a1b2", uses: true, stopped: true }, cloudPlan: costly });
+  open();
+  const cost = within(await screen.findByRole("region", { name: en["new.column.cost"] }));
+  expect(cost.getByText("The last copy needs the instance on.")).toBeTruthy();
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([en["remove.goes"], en["remove.stays"], en["remove.inBox"], en["new.column.cost"], en["new.access"]]);
+  const button = screen.getByRole("button", { name: title }) as HTMLButtonElement;
+  fireEvent.change(screen.getByLabelText(text("remove.type", { name: "uat" })), { target: { value: "uat" } });
+  expect(button.disabled).toBe(true);
+  fireEvent.click(cost.getByRole("switch"));
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(() => expect(sent.some((s) => s.url === TASKS_API && s.body.includes('"stopped":true'))).toBe(true));
 });
 
 test("out of the file, the name is typed and what was shown is sent back", async () => {

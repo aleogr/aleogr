@@ -30,6 +30,9 @@ const (
 	removeEnvironmentKind = "remove environment"
 	// keptDays is how long the vendor keeps a box marked for removal.
 	keptDays = 30
+	// copyServes is for how long a copy answers for the database: a task
+	// that stopped and went on later than that does not erase it.
+	copyServes = 24 * time.Hour
 )
 
 // withoutEnvironment returns the project file with one environment less.
@@ -134,10 +137,17 @@ type environmentHas struct {
 	Guests   int         `json:"guests"`
 	Tenants  []tenantHas `json:"tenants"`
 	Others   []string    `json:"others"` // the other environments of the project in the cloud
+	// Database is its database in the shared instance; empty: there is none.
+	// Uses: something of it signs in to that instance. Stopped: the instance
+	// is, and has to be turned on for the copy, which costs.
+	Database string `json:"database"`
+	Uses     bool   `json:"uses"`
+	Stopped  bool   `json:"stopped"`
 }
 
 func (h environmentHas) equal(o environmentHas) bool {
 	return h.Box == o.Box && h.Services == o.Services && h.Jobs == o.Jobs && h.Stands == o.Stands && h.List == o.List && h.Guests == o.Guests &&
+		h.Database == o.Database && h.Uses == o.Uses && h.Stopped == o.Stopped &&
 		slices.Equal(h.Tenants, o.Tenants) && slices.Equal(h.Others, o.Others)
 }
 
@@ -164,6 +174,14 @@ type environmentStanding struct {
 	Link    string   `json:"link"`
 	Network bool     `json:"network"`
 	Unseen  []string `json:"unseen"`
+	// off: the shared instance is stopped, and what is in it is not read.
+	off bool
+}
+
+// databaseName is the name the database of an environment was born with
+// (docs/naming.md): its own, by the end of the name of its box.
+func databaseName(projectName, environment, box string) string {
+	return strings.ReplaceAll(projectName+"_"+environment+"_"+box[strings.LastIndex(box, "-")+1:], "-", "_")
 }
 
 // environmentStands reads what an environment has in the cloud and what
@@ -218,16 +236,8 @@ func (c *connections) environmentStands(ctx context.Context, read family.Access,
 			}
 		}
 		if platform != nil {
-			name := strings.ReplaceAll(projectName+"_"+environment+"_"+own.ID[strings.LastIndex(own.ID, "-")+1:], "-", "_")
-			there, err := c.GCP.Resources(ctx, read, platform.ID)
-			if err != nil {
+			if err := c.inShared(ctx, read, platform.ID, databaseName(projectName, environment, own.ID), &out); err != nil {
 				return out, err
-			}
-			if slices.ContainsFunc(there.Resources, func(r cloud.Resource) bool {
-				inside, _ := r.Fields["databases"].([]string)
-				return r.Managed && slices.Contains(inside, name)
-			}) {
-				out.needsDatabase(name)
 			}
 		}
 	}
@@ -237,13 +247,46 @@ func (c *connections) environmentStands(ctx context.Context, read family.Access,
 	return out, c.atDoor(ctx, projectName, environment, &out)
 }
 
-// needsDatabase says that the environment has a database: taking one away
-// asks for a copy first (decision 74), which the console does not do yet.
-func (s *environmentStanding) needsDatabase(name string) {
-	if !slices.ContainsFunc(s.Way, func(w inTheWay) bool { return strings.HasPrefix(w.What, "Database ") }) {
-		s.Way = append(s.Way, inTheWay{What: "Database " + name, Why: "The console does not remove a database yet: it makes a copy of it first",
-			Do: "Nothing for now: it comes with a later version of the console"})
+// inShared reads what an environment has in the shared instance. While
+// the instance is stopped the vendor does not say: a program that knows a
+// database tells that there is one.
+func (c *connections) inShared(ctx context.Context, read family.Access, platform, name string, out *environmentStanding) error {
+	unknown := func(why string) error {
+		return &family.Error{Kind: family.Unavailable, Detail: "what is in the shared instance could not be read (" + why + "), and whether there is a database to copy is not known"}
 	}
+	reading, err := c.GCP.Resources(ctx, read, platform)
+	if err != nil {
+		return err
+	}
+	for _, n := range reading.NotRead {
+		if n.What == "Cloud SQL instances" && n.Kind != gcp.TurnedOff {
+			return unknown(n.Why)
+		}
+	}
+	for _, r := range reading.Resources {
+		if r.Kind != cloud.DatabaseInstance || !r.Managed || r.Name != instanceName() {
+			continue
+		}
+		if r.Fields["on"] != true {
+			out.off = true
+			if out.Has.Uses {
+				out.Has.Database, out.Has.Stopped = name, true
+			}
+			return nil
+		}
+		databases, known := r.Fields["databases"].([]string)
+		users, _ := r.Fields["databaseUsers"].([]string)
+		if !known {
+			return unknown("it is on and does not answer; if it was just turned on, it does in some minutes")
+		}
+		if slices.Contains(databases, name) {
+			out.Has.Database, out.Has.Uses = name, true
+		}
+		if slices.ContainsFunc(users, func(u string) bool { return strings.HasSuffix(u, "@"+out.Has.Box+".iam") }) {
+			out.Has.Uses = true
+		}
+	}
+	return nil
 }
 
 // inBox reads what is in the box of an environment.
@@ -265,7 +308,6 @@ func (c *connections) inBox(ctx context.Context, read family.Access, projectName
 			return &family.Error{Kind: family.Unavailable, Detail: "in " + environment + ", " + n.What + " could not be read (" + n.Why + "), and what is there is not known"}
 		}
 	}
-	database := strings.ReplaceAll(projectName+"_"+environment+"_"+box[strings.LastIndex(box, "-")+1:], "-", "_")
 	for _, r := range reading.Resources {
 		if r.Kind == cloud.PrivateNetwork && r.Name == "default" && !r.Managed {
 			out.Network = true
@@ -286,10 +328,11 @@ func (c *connections) inBox(ctx context.Context, read family.Access, projectName
 		case cloud.Job:
 			out.Has.Jobs++
 		case cloud.DatabaseInstance:
-			out.needsDatabase(r.Name)
+			out.Way = append(out.Way, inTheWay{What: "Database instance " + r.Name, Why: "The console does not remove an instance of its own yet: it copies what is in it first",
+				Do: "Nothing for now: it comes with a later version of the console"})
 		}
 		if variables, _ := r.Fields["variables"].([]string); slices.Contains(variables, "DATABASE_USER") {
-			out.needsDatabase(database)
+			out.Has.Uses = true
 		}
 	}
 	return nil
@@ -436,6 +479,10 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 		if end, is := strings.CutPrefix(has.Box, environmentBox(in.Project, in.Environment, "")); has.Box != "" && (!is || !boxSuffix.MatchString(end)) {
 			return task.Plan{}, not
 		}
+		if (has.Database != "" && (has.Box == "" || !has.Uses || has.Database != databaseName(in.Project, in.Environment, has.Box))) ||
+			(has.Stopped && has.Database == "") || (has.Uses && has.Box == "") {
+			return task.Plan{}, not
+		}
 		for _, t := range has.Tenants {
 			if !shortName.MatchString(t.Name) || t.Guests < 0 {
 				return task.Plan{}, not
@@ -464,6 +511,15 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			plan.Before = append(plan.Before, addressLeaves(t.Name+"-"+short, t.Name, t.Stands, t.List, t.Guests, "No"))
 		}
 		until := c.Now().UTC().AddDate(0, 0, keptDays).Format("2 January 2006")
+		copied := c.Now().UTC().AddDate(0, 0, platformKeepDays).Format("2 January 2006")
+		if has.Database != "" {
+			plan.Before = append(plan.Before, task.Line{What: "Database " + has.Database + " and its users", Where: "Google Cloud", Back: "From the last copy, until " + copied})
+		}
+		if has.Stopped {
+			plan.Cost = "About " + dollars(priceInstanceHour)
+			plan.CostNote = "The shared instance is stopped, and the last copy needs it on: about " + dollars(priceInstanceHour) + ". It is stopped again when the task ends. " +
+				"If the task stops in the middle, the instance stops by itself at 10:00 PM, São Paulo time"
+		}
 		if has.Box != "" {
 			inside := count(has.Services, "service", "services") + " and " + count(has.Jobs, "job", "jobs")
 			plan.Before = append(plan.Before, task.Line{What: "Box " + has.Box + ", with everything in it: " + inside, Where: "Google Cloud",
@@ -473,6 +529,9 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			}
 		}
 		plan.Stays = append(plan.Stays, task.Line{What: "The code, in " + full, Where: "GitHub", Until: "Always"})
+		if has.Database != "" {
+			plan.Stays = append(plan.Stays, task.Line{What: "The last copy of the database, made at the start of this task", Where: "Google Cloud", Until: copied})
+		}
 		for _, o := range has.Others {
 			plan.Stays = append(plan.Stays, task.Line{What: o + ", as it is", Where: "Google Cloud"})
 		}
@@ -538,9 +597,11 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 							if err != nil {
 								return false, nil, err
 							}
-							if attached {
-								now.needsDatabase("of " + in.Environment)
+							if attached && now.off && now.Has.Database == "" {
+								return false, nil, no(in.Environment + " is on the shared network, so it may have a database, and the shared instance is stopped and does not say. " +
+									"Turn it on on the Shared platform screen, then open the page again")
 							}
+							run.SetNote("platform", platform.ID)
 						}
 					}
 					if len(now.Way) > 0 {
@@ -556,9 +617,18 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 							return false, nil, err
 						}
 						run.SetNote("folder", place.Parent)
+						run.SetNote("number", place.Number)
 					}
 					return true, nil, nil
 				}),
+		}
+		// The copy comes before anything is touched: when it fails, nothing was
+		// (decision 75).
+		if has.Stopped {
+			plan.Steps = append(plan.Steps, c.turnFor("Turn the shared instance on, for the copy", true))
+		}
+		if has.Database != "" {
+			plan.Steps = append(plan.Steps, c.copyStep(has.Database))
 		}
 		// The addresses stop answering before the lists that close them go.
 		for _, t := range has.Tenants {
@@ -584,6 +654,7 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			// leaves a door that nothing shows.
 			atDoor("Erase the door "+doorName, func(ctx context.Context) error { return c.Door.RemoveDoor(ctx, doorName) })
 		}
+		plan.Steps = append(plan.Steps, c.leaveShared(in.Project, in.Environment, has)...)
 		if has.Box != "" {
 			plan.Steps = append(plan.Steps,
 				c.cloudStep("Mark the box "+has.Box+" for removal", waitShort,

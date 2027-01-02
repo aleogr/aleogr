@@ -81,7 +81,11 @@ type Vendor struct {
 	pending  map[string]int
 	leaving  map[string]int    // removed, and still shown for so many readings
 	bucketOf map[string]string // the box each bucket made here is of
-	Owns     map[string]bool   // the users of a database that own something there
+	// Busy is how many times what is asked ends in the vendor saying that
+	// the thing is in use ("database", "network") or that it failed ("copy").
+	// "waking": an instance that was turned on does not answer yet.
+	Busy map[string]int
+	Owns map[string]bool // the users of a database that own something there
 	// Late is for how many searches a box marked for removal is still found
 	// as it was: the vendor's search is behind what was done.
 	Late      int
@@ -115,7 +119,7 @@ func New(t *testing.T) *Vendor {
 	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{}, scopeOf: map[string]string{},
 		Wildcard: map[string]bool{}, Regions: []string{"us-central1", "southamerica-east1"},
 		Data: map[string]any{}, Off: map[string]bool{}, Denied: map[string]bool{}, Calls: map[string]int{},
-		Things: map[string]map[string]any{}, pending: map[string]int{}, leaving: map[string]int{}, late: map[string]int{}, bucketOf: map[string]string{}, Owns: map[string]bool{}, Refuse: map[string]int{}, Enabled: map[string]bool{}, Hosts: map[string]bool{}}
+		Things: map[string]map[string]any{}, pending: map[string]int{}, leaving: map[string]int{}, late: map[string]int{}, bucketOf: map[string]string{}, Owns: map[string]bool{}, Busy: map[string]int{}, Refuse: map[string]int{}, Enabled: map[string]bool{}, Hosts: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /accounts.google.com/o/oauth2/v2/auth", v.authorize)
 	mux.HandleFunc("POST /oauth2.googleapis.com/token", v.token)

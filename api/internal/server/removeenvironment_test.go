@@ -108,7 +108,7 @@ func TestAnEnvironmentLeavesTheCloudWhole(t *testing.T) {
 	environmentOut(t, h, "dev")
 	got := stands(t, h, "dev")
 	want := `{"box":"` + padariaBox + `","services":4,"jobs":1,"stands":true,"list":true,"guests":1,` +
-		`"tenants":[{"name":"acme","stands":true,"list":true,"guests":1},{"name":"bistro","stands":true,"list":true,"guests":0}],"others":[]}`
+		`"tenants":[{"name":"acme","stands":true,"list":true,"guests":1},{"name":"bistro","stands":true,"list":true,"guests":0}],"others":[],"database":"","uses":false,"stopped":false}`
 	if string(got.Has) != want || len(got.Way) != 0 || !strings.Contains(got.Link, padariaBox) {
 		t.Fatalf("%s\n%+v", got.Has, got)
 	}
@@ -188,27 +188,6 @@ func TestWhatIsInTheWayOfRemovingAnEnvironment(t *testing.T) {
 	stopped := h.startTask(environmentBody(removeEnvironmentKind, "dev", string(got.Has)))
 	if stopped.State != "stopped" || !strings.Contains(said(t, stopped), "old-photos") || !strings.Contains(said(t, stopped), "nothing was removed") ||
 		h.door.Wrote() != door || len(h.cloud.Writes) != cloud {
-		t.Errorf("%+v", stopped)
-	}
-}
-
-func TestAnEnvironmentWithADatabaseWaits(t *testing.T) {
-	h := withDatabase(t)
-	h.elsewhere(1)
-	if done := h.startTask(databaseBody); done.State != "done" {
-		t.Fatalf("the environment: %+v", done)
-	}
-	environmentOut(t, h, "dev")
-	if got := stands(t, h, "dev"); len(got.Way) != 1 || got.Way[0].What != "Database padaria_dev_a4d2" {
-		t.Errorf("%+v", got.Way)
-	}
-	// Seen by the shared network too, when nothing else tells.
-	h.cloud.Forget(func(at string) bool {
-		return strings.Contains(at, "/run.googleapis.com/") || strings.Contains(at, "/databases/")
-	})
-	got := stands(t, h, "dev")
-	stopped := h.startTask(environmentBody(removeEnvironmentKind, "dev", string(got.Has)))
-	if stopped.State != "stopped" || !strings.Contains(said(t, stopped), "database") || !strings.Contains(said(t, stopped), "nothing was removed") {
 		t.Errorf("%+v", stopped)
 	}
 }

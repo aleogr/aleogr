@@ -148,8 +148,14 @@ func (g *GCP) LeaveDatabase(ctx context.Context, access family.Access, box, inst
 // write back. What else is there stays; a line that is not there is not
 // written.
 func (g *GCP) ungrant(ctx context.Context, token, read, on, role, member string) error {
+	return g.ungrantAt(ctx, token, read, on+":getIamPolicy", on+":setIamPolicy", role, member)
+}
+
+// ungrantAt is ungrant for the services of the vendor that spell the two
+// calls their own way.
+func (g *GCP) ungrantAt(ctx context.Context, token, read, get, set, role, member string) error {
 	var policy map[string]any
-	if _, err := g.call(ctx, token, read, on+":getIamPolicy", nil, &policy); err != nil {
+	if _, err := g.call(ctx, token, read, get, nil, &policy); err != nil {
 		return err
 	}
 	bindings, _ := policy["bindings"].([]any)
@@ -178,7 +184,7 @@ func (g *GCP) ungrant(ctx context.Context, token, read, on, role, member string)
 		return nil
 	}
 	policy["bindings"] = kept
-	_, err := g.call(ctx, token, http.MethodPost, on+":setIamPolicy", map[string]any{"policy": policy}, nil)
+	_, err := g.call(ctx, token, http.MethodPost, set, map[string]any{"policy": policy}, nil)
 	return err
 }
 

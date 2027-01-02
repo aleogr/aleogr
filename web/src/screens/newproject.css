@@ -739,3 +739,8 @@
 .new-parts .automation-button {
   margin: -2px 0;
 }
+
+/* The name typed to confirm a removal, right under the table of accesses. */
+.new-body section + .new-row {
+  margin-top: 1.25rem;
+}

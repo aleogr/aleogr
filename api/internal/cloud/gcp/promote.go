@@ -69,7 +69,7 @@ func (g *GCP) Digest(ctx context.Context, access family.Access, i Image) (Image,
 // read the registry an image is in: that registry alone, and only read.
 func (g *GCP) EnsureReader(ctx context.Context, access family.Access, i Image, number string) error {
 	return g.grant(ctx, access.Token, http.MethodGet, g.repository(i), "roles/artifactregistry.reader",
-		"serviceAccount:service-"+number+"@serverless-robot-prod.iam.gserviceaccount.com")
+		runs(number))
 }
 
 // Placed is one program in a box: a service or a job.
