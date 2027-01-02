@@ -101,7 +101,8 @@ function service(said: Record<string, Said>) {
   });
   return calls;
 }
-const everything = { [PROJECTS_API]: { body: projects }, [CLOUD_API]: { body: cloud }, [COSTS_API]: { body: costs } };
+const openDoor = { doors: [{ address: "loja.com.br", name: "aleogr-prd-loja", project: "loja", environment: "prd", closed: false }] };
+const everything = { [DOORS_API]: { body: openDoor }, [PROJECTS_API]: { body: projects }, [CLOUD_API]: { body: cloud }, [COSTS_API]: { body: costs } };
 
 function open(connections: Connection[] | null = connected) {
   render(

@@ -14,7 +14,7 @@ Each project keeps its configuration in its own repository, at
 | | Anything born in the cloud: the suffix, running or stopped | In the cloud (labels and services) |
 | | The version running in each environment | Read live from the cloud |
 | | The guest list | In the cloud, never in a repository |
-| | The phase (Incubation or Launched) | Told by having an open environment on its own domain or not |
+| | The phase (Incubation or Launched) | Told by having an open environment on its own domain or not, as its door stands: until anyone opens it, the project is in Incubation |
 | | The DNS of `aleogr.dev` | Belongs to the console |
 | | Free-text notes | Nowhere |
 
@@ -84,6 +84,7 @@ always writes every property.
 | `database` | object or `null` | `null` when the project has no database |
 | `database.instance` | `shared`, `own` | `shared`: in the shared instance, which stops at night and on weekends. `own`: its own instance, always on |
 | `access` | `closed`, `open` | `closed`: only guests. `open`: anyone |
+| `instances` | `1`, `2`, `3` | Only with `open`, and then always: how many instances each service may have at most (decision 77) |
 | `address.kind` | `aleogr`, `own` | Under `aleogr.dev`, or on the project's own domain |
 | `address.domain` | hostname | Only with `own`: the domain |
 | `address.dns.provider` | `cloudflare` | Only with `own`: who hosts the DNS of that domain |
@@ -100,7 +101,8 @@ always writes every property.
   with a letter. Project, component and tenant are never `dev` or
   `prd`. Project and environment are never `shared` or `aleogr`, and an
   environment is never `remove`.
-- Every key is required: the file writes every choice.
+- Every key is required: the file writes every choice. Only `instances`
+  depends on another: an open environment has it, a closed one does not.
 - No unknown keys.
 - `path`: a relative folder, with no `..`, no hidden folder, and no slash at
   the start or the end; or `.` alone.
@@ -133,6 +135,7 @@ The console checks these itself, on a file the schema accepts:
   no loop.
 - At most one environment has `alias: true`.
 - No two environments share the same own domain.
+- `instances` only with open access.
 - `prd` has `versions.source: "promoted"` with `confirm: true` (decision 78).
   From roadmap step 3.3 on, it is also the one with `alias: true`.
 

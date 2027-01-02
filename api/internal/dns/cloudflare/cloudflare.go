@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,6 +84,50 @@ func (c *Cloudflare) Domain(ctx context.Context) (string, error) {
 	}
 	c.domain = strings.ToLower(zone.Name)
 	return c.domain, nil
+}
+
+// Zone is one domain the token reaches.
+type Zone struct {
+	Name string `json:"name"`
+	// Active: the vendor already answers for the domain.
+	Active bool `json:"active"`
+	// Own: the domain of the console itself.
+	Own bool `json:"-"`
+}
+
+// Domains lists the domains the token reaches, the console's own first and
+// then by name. Listing asks for a permission the records do not: "Zone
+// Read" (docs/facts.md).
+func (c *Cloudflare) Domains(ctx context.Context) ([]Zone, error) {
+	all := []Zone{}
+	for page := 1; page <= maxPages; page++ {
+		var zones []struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			Paused bool   `json:"paused"`
+		}
+		pages, err := c.get(ctx, "/zones?per_page=50&page="+strconv.Itoa(page), &zones)
+		if err != nil {
+			return nil, err
+		}
+		for _, z := range zones {
+			all = append(all, Zone{Name: strings.ToLower(z.Name), Active: z.Status == "active" && !z.Paused, Own: z.ID == c.cfg.ZoneID})
+		}
+		if page >= pages || len(zones) == 0 {
+			break
+		}
+	}
+	slices.SortFunc(all, func(a, b Zone) int {
+		if a.Own != b.Own {
+			if a.Own {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return all, nil
 }
 
 // Standing is what the vendor says about the token itself.

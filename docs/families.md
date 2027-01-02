@@ -737,6 +737,10 @@ instance all exist.
 | Remove a record | A managed record | Nothing |
 | Which domains the access reaches | — | Each domain, and whether it can be written |
 
+- **Which domains the access reaches** is asked of the vendor with the
+  reading token, and is what a launch offers; one the vendor does not answer
+  for yet is shown and cannot be chosen. It asks for one permission more, to
+  read the list of domains ([facts.md](facts.md)).
 - **A project's own domain** is one more domain of the same vendor's account.
   The operator adds it to the token, by hand, once. Records made outside the
   console on it, e-mail above all, are never touched: they are read before and

@@ -48,6 +48,7 @@ func (c *connections) startTasks() {
 	c.tasks.Register(newProjectKind, c.newProject())
 	c.tasks.Register(automationKind, c.automationTask())
 	c.tasks.Register(addEnvironmentKind, c.addEnvironmentTask())
+	c.tasks.Register(launchKind, c.launchTask())
 	c.tasks.Register(changeEnvironmentKind, c.changeEnvironmentTask())
 	c.tasks.Register(addComponentKind, c.addComponentTask())
 	c.tasks.Register(changeComponentKind, c.changeComponentTask())
@@ -273,6 +274,7 @@ type planned struct {
 	Cost        string      `json:"cost,omitempty"`
 	CostNote    string      `json:"costNote,omitempty"`
 	Stays       []task.Line `json:"stays,omitempty"`
+	Monthly     []task.Line `json:"monthly,omitempty"`
 	Steps       []string    `json:"steps"`
 	Needs       []needed    `json:"needs"`
 }
@@ -303,7 +305,7 @@ func (c *connections) taskPlan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 		return
 	}
-	answer := planned{Name: plan.Name, Project: plan.Project, Environment: plan.Environment, Before: plan.Before, Stays: plan.Stays,
+	answer := planned{Name: plan.Name, Project: plan.Project, Environment: plan.Environment, Before: plan.Before, Stays: plan.Stays, Monthly: plan.Monthly,
 		Cost: plan.Cost, CostNote: plan.CostNote, Steps: []string{}, Needs: []needed{}}
 	if answer.Before == nil {
 		answer.Before = []task.Line{}
