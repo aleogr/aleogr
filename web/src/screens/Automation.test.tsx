@@ -139,6 +139,24 @@ test("a project the automation has no piece for says why, and a failed reading s
   expect((await screen.findByRole("alert")).textContent).toBe(en["overview.unread.failed"]);
 });
 
+test("a reading that failed says what the service said of it, and reads again when asked", async () => {
+  let failing = true;
+  const calls = service({
+    [API]: () => (failing ? { status: 424, body: { error: "unavailable", detail: "in dev, Cloud Run services could not be read (503)" } } : { body: published }),
+  });
+  render(
+    <I18nProvider>
+      <AutomationPart project="loja" owner="example-org" name="loja" />
+    </I18nProvider>,
+  );
+  expect((await screen.findByRole("alert")).textContent).toBe(`${en["overview.unread.failed"]}: in dev, Cloud Run services could not be read (503)`);
+  failing = false;
+  fireEvent.click(screen.getByRole("button", { name: en["automation.again"] }));
+  expect(await screen.findByRole("table")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(calls.length).toBe(2);
+});
+
 const github = (more: Partial<Connection> = {}): Connection => ({ family: "repository", vendor: "github", status: "connected", account: "example-org", access: "read", raise: "vendor", ...more });
 const projects = {
   projects: [{ repository: { owner: "example-org", name: "loja", link: "https://github.example/example-org/loja" }, file: { found: true, valid: true, content: { name: "loja" } } }],

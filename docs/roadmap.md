@@ -408,8 +408,15 @@ environment.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 3.11 | The first real project, created by the operator with the wizard and seen at a closed address | The page answers at its closed address | To do |
+| 3.11 | The first real project, created by the operator with the wizard and seen at a closed address | The page answers at its closed address | Done on 2 January 2027 |
 | 3.3 | Launch a project: an open environment on its own domain, costs shown before, with the rules of `prd` and of the clean alias (decision 78) | Anyone opens the page at the project's own domain, with a valid certificate; the records of that domain made outside the console are the same as before | To do |
+
+Step 3.11 is done, seen in the cloud: the wizard made the project in 14
+seconds and "Initialize" made `dev` in 2 minutes and 28 seconds; the page was
+merged, the console proposed the publication, and at its merge the page
+opened at the closed address, for a guest only. No cost. Once the Automation
+part could not be read, and read well minutes later; it did not say why, and
+now it does, with a way to read again.
 
 ### 3.E Acceptance
 

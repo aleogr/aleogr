@@ -49,7 +49,8 @@ const short = (commit: string) => commit.slice(0, 7);
 // repository, and the way to propose what is not.
 export function AutomationPart({ project, owner, name, turn = 0 }: { project: string; owner: string; name: string; turn?: number }) {
   const { t, language } = useI18n();
-  const read = useRead<AutomationAnswer>(automationApi(owner, name), turn);
+  const [again, setAgain] = useState(0);
+  const read = useRead<AutomationAnswer>(automationApi(owner, name), turn + again);
   const heading = <h2 id="project-automation">{t("automation.title")}</h2>;
   if (read.state !== "read") {
     return (
@@ -59,7 +60,13 @@ export function AutomationPart({ project, owner, name, turn = 0 }: { project: st
           {read.state === "reading"
             ? t("overview.reading")
             : t(`overview.unread.${read.state as "failed" | Stopped}` as TextKey, { vendor: t("connections.vendor.github") })}
+          {read.state === "failed" && read.said ? `: ${read.said}` : null}
         </p>
+        {read.state === "failed" && (
+          <button type="button" className="new-text" onClick={() => setAgain((n) => n + 1)}>
+            {t("automation.again")}
+          </button>
+        )}
       </section>
     );
   }
