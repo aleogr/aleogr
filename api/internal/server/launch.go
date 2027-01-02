@@ -26,6 +26,9 @@ const (
 	// consoleDomain holds only closed addresses (docs/naming.md): no project
 	// is launched under it.
 	consoleDomain = "aleogr.dev"
+	// mostInstances is the highest ceiling a service takes (the schema of
+	// the project file says the same).
+	mostInstances = 3
 
 	// What a service costs beyond the free amounts, in us-central1, in
 	// millionths of a US dollar, read on 2027-01-02 (docs/facts.md). A
@@ -140,7 +143,7 @@ func (c *connections) launchTask() task.Kind {
 			return task.Plan{}, errors.New("not a domain")
 		case in.Domain == consoleDomain || strings.HasSuffix(in.Domain, "."+consoleDomain):
 			return task.Plan{}, errors.New("nothing is open to anyone under the console's domain: a project is launched on its own")
-		case in.Instances < 1 || in.Instances > 3:
+		case in.Instances < 1 || in.Instances > mostInstances:
 			return task.Plan{}, errors.New("each service has from 1 to 3 instances at most")
 		case len(in.Services) == 0:
 			return task.Plan{}, errors.New("the project has no service to open: only jobs")

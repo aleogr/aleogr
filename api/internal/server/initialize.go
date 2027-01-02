@@ -159,6 +159,9 @@ type initializeInput struct {
 	// publishes here, so nothing is made to let it in. Absent: the
 	// environment takes the newest version by itself.
 	From string `json:"from,omitempty"`
+	// Instances is how many each service may have at once, in an open
+	// environment. Absent: the file sets no ceiling.
+	Instances int `json:"instances,omitempty"`
 }
 
 // under names the vendor a step is shown under, when it is not the one whose
@@ -210,6 +213,12 @@ type inFile struct {
 	From string
 	// Alias: the clean alias of the project points to it.
 	Alias bool
+	// Instances is how many each service may have at once, in an open
+	// environment. Zero: the file sets no ceiling.
+	Instances int
+	// OwnDatabase: the environment is open and its programs use a database
+	// instance of its own, which the console does not make yet.
+	OwnDatabase bool
 	// There: the file has the environment.
 	There bool
 }
@@ -231,10 +240,12 @@ func asInFile(content []byte, environment string) inFile {
 				Source string `json:"source"`
 				From   string `json:"from"`
 			} `json:"versions"`
-			Region  string `json:"region"`
-			Alias   bool   `json:"alias"`
-			Access  string `json:"access"`
-			Address struct {
+			Region string `json:"region"`
+			Alias  bool   `json:"alias"`
+			Access string `json:"access"`
+			// Only an open environment tells it.
+			Instances int `json:"instances"`
+			Address   struct {
 				Kind string `json:"kind"`
 			} `json:"address"`
 			Database *struct {
@@ -293,6 +304,8 @@ func asInFile(content []byte, environment string) inFile {
 			if e.Versions.Source == "promoted" {
 				out.From = e.Versions.From
 			}
+			out.Instances = e.Instances
+			out.OwnDatabase = e.Access == "open" && e.Database != nil && e.Database.Instance == "own" && len(using) > 0
 			out.Region, out.Alias, out.There = e.Region, e.Alias, true
 			return out
 		}
@@ -327,6 +340,8 @@ func (c *connections) initializeTask() task.Kind {
 			return task.Plan{}, errors.New("initializing takes the 4 characters that end the name of the box")
 		case len(programs) > initializeServices:
 			return task.Plan{}, errors.New("too many services, static sites and jobs for one environment")
+		case in.Instances < 0 || in.Instances > mostInstances:
+			return task.Plan{}, errors.New("each service has from 1 to " + strconv.Itoa(mostInstances) + " instances at most")
 		}
 		for i, s := range programs {
 			if !shortName.MatchString(s) || (i > 0 && programs[i-1] == s) {
@@ -397,7 +412,7 @@ func (c *connections) initializeTask() task.Kind {
 		short := in.Project + "-" + in.Environment
 		full := in.Owner + "/" + in.Name
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
-		at := building{c: c, project: in.Project, environment: in.Environment, box: box, region: in.Region, labels: labels, mark: cloud.Mark(labels)}
+		at := building{c: c, project: in.Project, environment: in.Environment, box: box, region: in.Region, labels: labels, mark: cloud.Mark(labels), most: in.Instances}
 		where := "Google Cloud · " + in.Region
 		link := "/console/projects/" + in.Project + "/" + in.Environment
 
@@ -417,14 +432,19 @@ func (c *connections) initializeTask() task.Kind {
 			plan.Before = append(plan.Before,
 				task.Line{What: "Image registry " + in.Project + ": where the versions of this environment are kept. Born empty", Where: where})
 		}
+		// The ceiling of an open environment is part of what is made.
+		most := ""
+		if in.Instances > 0 {
+			most = ". " + atMost(in.Instances)
+		}
 		for _, s := range services {
 			plan.Before = append(plan.Before, task.Line{
-				What:  "Service " + in.Project + "-" + s + ": closed, asleep while nobody calls it, running the vendor's sample page until " + until,
+				What:  "Service " + in.Project + "-" + s + ": closed, asleep while nobody calls it, running the vendor's sample page until " + until + most,
 				Where: where})
 		}
 		for _, s := range sites {
 			plan.Before = append(plan.Before, task.Line{
-				What:  "Static site " + in.Project + "-" + s + ": a small service that hands out the files of the site. Closed, asleep while nobody calls it, showing the vendor's sample page until " + until,
+				What:  "Static site " + in.Project + "-" + s + ": a small service that hands out the files of the site. Closed, asleep while nobody calls it, showing the vendor's sample page until " + until + most,
 				Where: where})
 		}
 		for _, j := range jobs {
@@ -554,6 +574,12 @@ func (c *connections) initializeTask() task.Kind {
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: full + " is not the repository of the project " + in.Project}
 				case !said.There:
 					return task.Result{}, &family.Error{Kind: family.Refused, Detail: "the project file has no environment " + in.Environment + " any more; nothing was created"}
+				case said.OwnDatabase:
+					return task.Result{}, &family.Error{Kind: family.Refused,
+						Detail: "this environment asks for a database instance of its own, and the console does not make one yet: its programs would be born without their database. Nothing was created"}
+				case said.Instances != in.Instances:
+					return task.Result{}, &family.Error{Kind: family.Refused,
+						Detail: "the project file changed since this was shown: how many instances each service may have is no longer the same. Nothing was created; start again from the environment"}
 				case said.Region != in.Region || !slices.Equal(said.Services, services) || !slices.Equal(said.Sites, sites) || !slices.Equal(said.Jobs, jobs) ||
 					!(len(said.Schedules) == 0 && len(in.Schedules) == 0 || maps.Equal(said.Schedules, in.Schedules)) || !slices.Equal(said.Database, using):
 					return task.Result{}, &family.Error{Kind: family.Refused,

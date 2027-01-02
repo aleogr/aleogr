@@ -49,6 +49,9 @@ type environmentChanges struct {
 	Region  string   `json:"region,omitempty"`
 	From    string   `json:"from,omitempty"` // where its versions are promoted from
 	Changes []change `json:"changes"`
+	// Instances is how many a new service may have at once. Absent: the
+	// file sets no ceiling.
+	Instances int `json:"instances,omitempty"`
 	// Door is where the address leads once the change is made, and Tenants
 	// whose addresses follow it. Only when a path changes.
 	Door    map[string]string `json:"door,omitempty"`
@@ -97,7 +100,7 @@ func (c *connections) changesIn(ctx context.Context, read family.Access, file []
 	if out.Box == "" {
 		return out, nil
 	}
-	out.Region, out.From = said.Region, said.From
+	out.Region, out.From, out.Instances = said.Region, said.From, said.Instances
 	reading, err := c.GCP.Resources(ctx, read, out.Box)
 	if err == nil {
 		err = programsRead(reading, environment, "whether it is as the project file says")
@@ -288,7 +291,8 @@ func (e environmentChanges) wrong(projectName, environment string) error {
 	start := environmentBox(projectName, environment, "")
 	if !regionName.MatchString(e.Region) || !strings.HasPrefix(e.Box, start) || !boxSuffix.MatchString(strings.TrimPrefix(e.Box, start)) ||
 		(e.From != "" && !shortName.MatchString(e.From)) || e.Kept < 0 || e.Kept > initializeServices || len(e.Changes) > 4*initializeServices+1 ||
-		(e.Elsewhere != nil && (*e.Elsewhere < 0 || *e.Elsewhere > 10000)) || len(e.Tenants) > maxTenants {
+		(e.Elsewhere != nil && (*e.Elsewhere < 0 || *e.Elsewhere > 10000)) || len(e.Tenants) > maxTenants ||
+		e.Instances < 0 || e.Instances > mostInstances {
 		return errors.New("not an environment that is in the cloud")
 	}
 	if len(e.Changes) == 0 {
@@ -353,7 +357,7 @@ func (c *connections) applyChangeTask() task.Kind {
 		short, full := in.Project+"-"+in.Environment, in.Owner+"/"+in.Name
 		database := strings.ReplaceAll(short, "-", "_") + "_" + strings.TrimPrefix(has.Box, environmentBox(in.Project, in.Environment, ""))
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
-		at := building{c: c, project: in.Project, environment: in.Environment, box: has.Box, region: has.Region, labels: labels, mark: cloud.Mark(labels)}
+		at := building{c: c, project: in.Project, environment: in.Environment, box: has.Box, region: has.Region, labels: labels, mark: cloud.Mark(labels), most: has.Instances}
 		where := "Google Cloud · " + has.Region
 
 		// Each part has its lines before the start and its steps, in the

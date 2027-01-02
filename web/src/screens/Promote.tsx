@@ -21,7 +21,8 @@ const PROMOTE_KEY = "aleogr.promote";
 // An image the project keeps in a registry; the vendor's sample is not one.
 const OURS = /^[a-z0-9-]+-docker\.pkg\.dev\/[a-z][a-z0-9-]+\/[a-z][a-z0-9-]*\/[a-z0-9._-]+(:[\w.-]+|@sha256:[0-9a-f]{64})$/;
 
-type Line = { name: string; job: boolean; image: string; there: string; here: string; able: boolean };
+// made: its program is in the environment; runs: with a version of the project.
+type Line = { name: string; job: boolean; image: string; there: string; here: string; able: boolean; made: boolean; runs: boolean };
 
 // The program of a component in an environment: its service or its job.
 const programOf = (of: CloudEnvironment | undefined, project: string, name: string): Resource | undefined =>
@@ -38,9 +39,12 @@ export function promotable(project: string, components: unknown[], here: CloudEn
       const target = programOf(here, project, name);
       const image = word(source?.fields?.version);
       const [from, now] = [versionIn(source), versionIn(target)];
-      return { name, job: word(c.kind) === "job", image, there: from, here: now, able: OURS.test(image) && !!target && (from !== now || target.status !== "fine") };
+      return { name, job: word(c.kind) === "job", image, there: from, here: now, able: OURS.test(image) && !!target && (from !== now || target.status !== "fine"), made: !!target, runs: OURS.test(word(target?.fields?.version)) };
     });
 }
+
+// Where the page of an environment opens with the box of its promotion open.
+export const promotePath = (project: string, environment: string) => `${environmentPath(project, environment)}?promote`;
 
 export function Promote({
   project,
@@ -73,7 +77,7 @@ export function Promote({
 }) {
   const { t } = useI18n();
   const { start, busy, failed, before } = useStart({ storage: PROMOTE_KEY, back: environmentPath(project, environment), vendor: "gcp", search, leave });
-  const [open, setOpen] = useState(before !== null || failed !== null);
+  const [open, setOpen] = useState(before !== null || failed !== null || new URLSearchParams(search).has("promote"));
   // The ones taken out by hand; all that can go are marked at first.
   const [out, setOut] = useState<string[]>([]);
   const [next, setNext] = useState(false);

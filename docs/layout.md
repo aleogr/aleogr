@@ -392,6 +392,13 @@ decisions 24, 71, 77 and 78.
 - **The page of the parts** is what "Launch" opens once part 1 was merged: each
   part, how it is now and its button, off while it waits for another. The
   operator may stop between two parts.
+- **Parts 2 and 3** are the pages that exist: "Initialize", which puts the
+  ceiling of instances on each service and leaves the address for part 4, and
+  "Promote", opened by the button. A part is done when the cloud shows it: each
+  component there; then each with a version of the project.
+- An open environment that needs a database instance of its own is refused by
+  "Initialize": the console does not make one yet (roadmap, "Reserved").
+- Until the launch ends, "Access" of `prd` says that it is closed for now.
 - **The form of part 1**: domain (one the access reaches), region, "Promoted
   from", with a warning when nothing sits between `prd` and an environment
   that always runs the newest version, and "Instances, at most" (one for each

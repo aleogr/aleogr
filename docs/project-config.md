@@ -84,7 +84,7 @@ always writes every property.
 | `database` | object or `null` | `null` when the project has no database |
 | `database.instance` | `shared`, `own` | `shared`: in the shared instance, which stops at night and on weekends. `own`: its own instance, always on |
 | `access` | `closed`, `open` | `closed`: only guests. `open`: anyone |
-| `instances` | `1`, `2`, `3` | Only with `open`, and then always: how many instances each service may have at most (decision 77) |
+| `instances` | `1`, `2`, `3` | Only with `open`, and then always: how many instances each service may have at most (decision 77); put on each service when it is made |
 | `address.kind` | `aleogr`, `own` | Under `aleogr.dev`, or on the project's own domain |
 | `address.domain` | hostname | Only with `own`: the domain |
 | `address.dns.provider` | `cloudflare` | Only with `own`: who hosts the DNS of that domain |

@@ -3,7 +3,9 @@ import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import type { Connection } from "./Connections";
 import { Field, REGION, Row, Switch } from "./NewProject";
 import { CLOUD_API, DOMAIN, PROJECTS_API, list, projectName, record, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
+import { initializePath } from "./Initialize";
 import { Screen } from "./PlatformTasks";
+import { promotable, promotePath } from "./Promote";
 import { useRead, type Stopped } from "./readings";
 import { usePlan, useSettled, useStart } from "./starting";
 
@@ -106,7 +108,7 @@ export function Launch({
   const planned = usePlan(settled);
 
   const under = [word(content.displayName) || project, found && `${found.repository.owner}/${found.repository.name}`].filter(Boolean).join(" · ");
-  if (prd) return <Parts project={project} under={under} prd={prd} database={database} turn={turn} />;
+  if (prd) return <Parts project={project} under={under} content={content} prd={prd} turn={turn} />;
 
   let note: { text: string; alert?: boolean } | null = null;
   if (projects.state === "reading") note = { text: t("overview.reading") };
@@ -198,23 +200,52 @@ export function Launch({
   );
 }
 
-// Where the launch is: each part, and how it is now.
-function Parts({ project, under, prd, database, turn }: { project: string; under: string; prd: Record<string, unknown>; database: boolean; turn: number }) {
+// Where the launch is: each part, how it is now, and its button, off while
+// it waits for another.
+type Part = { text: string; now: string; todo: string; to?: string; done?: boolean };
+
+function Parts({ project, under, content, prd, turn }: { project: string; under: string; content: Record<string, unknown>; prd: Record<string, unknown>; turn: number }) {
   const { t } = useI18n();
   const cloud = useRead<CloudAnswer>(CLOUD_API, turn);
-  const inCloud = cloud.state === "read" && !!(cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.some((e) => e.name === PRD);
-  const second =
+  const there = cloud.state === "read" ? ((cloud.answer.projects ?? []).find((p) => p.name === project)?.environments ?? []) : [];
+  const from = word(record(prd.versions).from);
+  const here = there.find((e) => e.name === PRD);
+  const lines = promotable(
+    project,
+    list(content.components),
+    here,
+    there.find((e) => e.name === from),
+  );
+  const database = !!content.database;
+  const noDatabase = word(record(prd.database).instance) === "own" && list(content.components).some((c) => word(record(c).database) === "project");
+  const unread =
     cloud.state === "reading"
       ? t("overview.reading")
       : cloud.state !== "read"
         ? t(`overview.unread.${cloud.state as "failed" | Stopped}` as TextKey, { vendor: t("connections.vendor.gcp") })
-        : t(inCloud ? "launch.done" : "launch.notYet");
-  const parts: [string, string][] = [
-    [t("launch.part.1"), t("launch.done")],
-    [t(database ? "launch.part.2.database" : "launch.part.2"), second],
-    [t("launch.part.3", { from: word(record(prd.versions).from) }), t("launch.waits")],
-    [t("launch.part.4", { domain: word(record(prd.address).domain) }), t("launch.waits")],
-    [t("launch.part.5"), t("launch.waits")],
+        : "";
+  const made = !!here && lines.every((l) => l.made);
+  const runs = made && lines.length > 0 && lines.every((l) => l.runs);
+  const waits = t("launch.waits");
+
+  const second = (): Omit<Part, "text" | "todo"> => {
+    if (unread) return { now: unread };
+    if (made) return { now: t("launch.done"), done: true };
+    if (noDatabase) return { now: t("launch.noDatabase") };
+    return { now: t(here ? "launch.partial" : "launch.ready"), to: initializePath(project, PRD) };
+  };
+  const third = (): Omit<Part, "text" | "todo"> => {
+    if (!made) return { now: waits };
+    if (runs) return { now: t("launch.done.version", { version: [...new Set(lines.map((l) => l.here))].filter(Boolean).join(", ") || t("version.none") }), done: true };
+    if (!lines.some((l) => l.able)) return { now: t("launch.noVersion", { from }) };
+    return { now: t("launch.ready"), to: promotePath(project, PRD) };
+  };
+  const parts: Part[] = [
+    { text: t("launch.part.1"), now: t("launch.done"), todo: "", done: true },
+    { text: t(database ? "launch.part.2.database" : "launch.part.2"), todo: t("environment.initialize"), ...second() },
+    { text: t("launch.part.3", { from }), todo: t("promote.title", { from }), ...third() },
+    { text: t("launch.part.4", { domain: word(record(prd.address).domain) }), now: runs ? t("launch.later") : waits, todo: t("launch.address") },
+    { text: t("launch.part.5"), now: waits, todo: t("launch.open") },
   ];
   return (
     <main className="resource new">
@@ -230,14 +261,28 @@ function Parts({ project, under, prd, database, turn }: { project: string; under
             <tr>
               <th scope="col">{t("launch.part")}</th>
               <th scope="col">{t("new.column.now")}</th>
+              <th scope="col">{t("launch.todo")}</th>
             </tr>
           </thead>
           <tbody>
-            {parts.map(([part, now]) => (
-              <tr key={part}>
-                <td>{part}</td>
+            {parts.map((part) => (
+              <tr key={part.text}>
+                <td>{part.text}</td>
                 <td className="new-where" data-title={t("new.column.now")}>
-                  {now}
+                  {part.now}
+                </td>
+                <td className={part.done ? "launch-todo launch-none" : "launch-todo"}>
+                  {part.done ? (
+                    "—"
+                  ) : part.to ? (
+                    <a className="automation-button" href={part.to}>
+                      {part.todo}
+                    </a>
+                  ) : (
+                    <button type="button" className="automation-button automation-tonal" disabled>
+                      {part.todo}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

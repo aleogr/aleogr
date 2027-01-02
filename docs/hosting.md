@@ -421,6 +421,14 @@ the secret, publish a revision, then delete the old token at the vendor and
 disable the old version. To end the connection: delete the token at the
 vendor.
 
+Since 2 January 2027 (roadmap step 3.3) the same token reaches every domain
+of the account, still only to read, so that a project can be launched on any
+of them: "Edit" on the token; in the policy "Include", "All zones from an
+account", the account; under "DNS & Zones", "Read" on the lines "DNS" and
+"Zone", and nothing else. The summary must read all zones, "DNS: Read" and
+"Zone: Read". The value stayed the same and the console listed the domains
+with no new revision. Never "Roll", which changes the value.
+
 ### The second token, the one that writes
 
 The console makes the address of an environment (its door and its guest

@@ -163,6 +163,9 @@ export function Environment({
   const aliasAt = `${project}.${DOMAIN}`;
   const aliasDoor = doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, aliasAt) : undefined;
   const aliasHere = !!aliasDoor || (!!ours && said?.alias === true);
+  // Open is what the file wants: until the launch ends nobody outside enters.
+  const launching =
+    word(said?.access) === "open" && doors.state === "read" && doorOf(doors.answer.doors ?? [], project, environment, word(record(said?.address).domain))?.closed !== false;
   const closedInFile = !said || word(said.access) === "closed";
 
   // One version when every program runs the same; otherwise "Mixed".
@@ -174,7 +177,7 @@ export function Environment({
   if (says) {
     properties.push([t("environment.versions"), says.versions]);
     properties.push([t("environment.region"), says.region]);
-    properties.push([t("environment.access"), says.access]);
+    properties.push([t("environment.access"), launching ? t("environment.access.launching") : says.access]);
     properties.push([t("overview.column.database"), says.database]);
     properties.push([
       t("overview.column.address"),
