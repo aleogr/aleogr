@@ -48,7 +48,7 @@ export function Removal({ goes, stays }: { goes: Line[]; stays: Line[] }) {
   );
 }
 
-export function Before({ plan, connections, middle }: { plan: Plan; connections: Connection[] | null; middle?: ReactNode }) {
+export function Before({ plan, connections, middle, agree }: { plan: Plan; connections: Connection[] | null; middle?: ReactNode; agree?: ReactNode }) {
   const { t } = useI18n();
   return (
     <>
@@ -88,6 +88,13 @@ export function Before({ plan, connections, middle }: { plan: Plan; connections:
         </section>
       )}
       {middle}
+      {plan.stays && plan.costNote && (
+        <section aria-labelledby="remove-cost">
+          <h3 id="remove-cost">{t("new.column.cost")}</h3>
+          <p className="new-not">{plan.costNote}.</p>
+          {agree}
+        </section>
+      )}
       <section aria-labelledby="new-access">
         <h3 id="new-access">{t("new.access")}</h3>
         <table className="new-table">
@@ -118,7 +125,7 @@ export function Before({ plan, connections, middle }: { plan: Plan; connections:
           </tbody>
         </table>
       </section>
-      {plan.stays && <p className="new-not">{plan.cost || t("new.cost.none")}.</p>}
+      {plan.stays && !plan.costNote && <p className="new-not">{plan.cost || t("new.cost.none")}.</p>}
     </>
   );
 }

@@ -77,6 +77,7 @@ var lists = []struct {
 }{
 	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances$`), "items"},
 	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+/users$`), "items"},
+	{regexp.MustCompile(`^/sqladmin\.googleapis\.com/v1/projects/[^/]+/instances/[^/]+/databases$`), "items"},
 	{regexp.MustCompile(`^/compute\.googleapis\.com/compute/v1/projects/[^/]+/global/networks$`), "items"},
 	{regexp.MustCompile(`^/storage\.googleapis\.com/storage/v1/b$`), "items"},
 	{regexp.MustCompile(`^/cloudscheduler\.googleapis\.com/v1/projects/[^/]+/locations/[^/]+/jobs$`), "jobs"},
@@ -89,6 +90,17 @@ var lists = []struct {
 func (v *Vendor) listed(w http.ResponseWriter, path, box string) bool {
 	if _, set := v.Data[path]; set {
 		return false
+	}
+	if strings.HasSuffix(path, "/users") && strings.HasPrefix(path, "/sqladmin.") {
+		// Turned on a moment ago: said to be on, and not answering yet.
+		settings, _ := v.Things[strings.TrimSuffix(path, "/users")]["settings"].(map[string]any)
+		if waking := settings["activationPolicy"] == "ALWAYS" && v.Busy["waking"] > 0; waking || settings["activationPolicy"] == "NEVER" {
+			if waking {
+				v.Busy["waking"]--
+			}
+			refuse(w, http.StatusBadRequest, "Invalid request: Invalid request since instance is not running.", "")
+			return true
+		}
 	}
 	var found []any
 	add := func(prefix string) {
@@ -176,6 +188,17 @@ func (v *Vendor) remove(w http.ResponseWriter, r *http.Request, path string) {
 		}
 		v.Things[path[:strings.Index(path, "/instances/")]+"/operations/op-user"] = done
 		json.NewEncoder(w).Encode(map[string]any{"name": "op-user", "status": "PENDING"})
+	case strings.Contains(path, "/databases/") && strings.HasPrefix(path, "/sqladmin."):
+		// The vendor takes the call, and the operation says when it did not go.
+		done := map[string]any{"name": "op-database", "status": "DONE"}
+		if v.Busy["database"] > 0 {
+			v.Busy["database"]--
+			done["error"] = map[string]any{"errors": []any{map[string]any{"code": "ERROR", "message": "database is being accessed by other users"}}}
+		} else {
+			delete(v.Things, at)
+		}
+		v.Things[path[:strings.Index(path, "/instances/")]+"/operations/op-database"] = done
+		json.NewEncoder(w).Encode(map[string]any{"name": "op-database", "status": "PENDING"})
 	case strings.HasPrefix(path, "/cloudresourcemanager."):
 		// A box or a folder is marked, and goes on being shown for 30 days. A
 		// folder goes only when nothing active is in it.
@@ -371,6 +394,50 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		using, _ := v.Things[at]["resources"].([]any)
 		v.Things[at] = map[string]any{"resources": append(using, body["xpnResource"])}
 		json.NewEncoder(w).Encode(map[string]any{"name": "operation-6"})
+	case strings.HasSuffix(path, "/disableXpnResource"):
+		asked, _ := body["xpnResource"].(map[string]any)
+		box, _ := asked["id"].(string)
+		at := strings.TrimSuffix(path, "/disableXpnResource")
+		done := map[string]any{"name": "operation-11", "status": "DONE"}
+		if v.Busy["network"] > 0 {
+			v.Busy["network"]--
+			done["error"] = map[string]any{"errors": []any{map[string]any{"code": "RESOURCE_IN_USE_BY_ANOTHER_RESOURCE", "message": "the network is in use by " + box}}}
+		} else {
+			left := []any{}
+			using, _ := v.Things[at+"/getXpnResources"]["resources"].([]any)
+			for _, one := range using {
+				if one.(map[string]any)["id"] != box {
+					left = append(left, one)
+				}
+			}
+			v.Things[at+"/getXpnResources"] = map[string]any{"resources": left}
+		}
+		v.Things[at+"/global/operations/operation-11"] = done
+		json.NewEncoder(w).Encode(map[string]any{"name": "operation-11", "status": "RUNNING"})
+	case strings.HasSuffix(path, "/export") && strings.HasPrefix(path, "/sqladmin."):
+		instance := strings.TrimSuffix(path, "/export")
+		settings, _ := v.Things[instance]["settings"].(map[string]any)
+		said, _ := body["exportContext"].(map[string]any)
+		databases, _ := toStrings(said["databases"])
+		uri, _ := said["uri"].(string)
+		bucket, object, _ := strings.Cut(strings.TrimPrefix(uri, "gs://"), "/")
+		if settings["activationPolicy"] != "ALWAYS" || said["fileType"] != "SQL" || len(databases) != 1 || v.Things[instance+"/databases/"+databases[0]] == nil || object == "" {
+			refuse(w, http.StatusBadRequest, "not a copy of one database of an instance that is on", "")
+			return
+		}
+		v.next++
+		op := "op-export-" + strconv.Itoa(v.next)
+		done := map[string]any{"name": op, "status": "DONE"}
+		if v.Busy["copy"] > 0 {
+			v.Busy["copy"]--
+			done["error"] = map[string]any{"errors": []any{map[string]any{"code": "ERROR", "message": "the bucket said no"}}}
+		} else {
+			at := "/storage.googleapis.com/storage/v1/b/" + bucket + "/o"
+			items, _ := v.Things[at]["items"].([]any)
+			v.Things[at] = map[string]any{"items": append(items, map[string]any{"name": object, "size": "2048", "timeCreated": "2026-01-01T00:00:00Z"})}
+		}
+		v.Things[instance[:strings.Index(instance, "/instances/")]+"/operations/"+op] = done
+		json.NewEncoder(w).Encode(map[string]any{"name": op, "status": "PENDING"})
 	case strings.HasSuffix(path, "/setIamPolicy"):
 		policy, _ := body["policy"].(map[string]any)
 		v.Things[strings.TrimSuffix(path, "/setIamPolicy")+":policy"] = policy

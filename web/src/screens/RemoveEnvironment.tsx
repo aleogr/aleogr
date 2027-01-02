@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import type { Connection } from "./Connections";
-import { Field } from "./NewProject";
+import { Field, Switch } from "./NewProject";
 import { PROJECTS_API, environmentPath, list, projectName, projectPath, record, word, type ProjectsAnswer } from "./Overview";
 import { Screen } from "./PlatformTasks";
 import { useRead, type Stopped } from "./readings";
@@ -61,6 +61,7 @@ export function RemoveEnvironment({
   const file = useStart({ storage: ENVIRONMENT_OUT_KEY, back, vendor: "github", search, leave });
   const gone = useStart({ storage: REMOVE_ENVIRONMENT_KEY, back, vendor: "gcp", search, leave });
   const [typed, setTyped] = useState("");
+  const [seen, setSeen] = useState(false);
 
   const found = projects.state === "read" ? (projects.answer.projects ?? []).find((p) => p.file.valid && projectName(p) === project) : undefined;
   const content = record(found?.file.content);
@@ -103,6 +104,7 @@ export function RemoveEnvironment({
   const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment };
   const body = returned ?? (note ? "" : JSON.stringify(step === 1 ? { kind: OUT_KIND, input } : { kind: REMOVE_KIND, input: { ...input, has: there?.has } }));
   const planned = usePlan(body);
+  const costs = planned.state === "read" && !!planned.plan.costNote;
   const now = step === 1 ? file : gone;
   const title = t("remove.title", values);
 
@@ -135,12 +137,17 @@ export function RemoveEnvironment({
           </section>
         )
       }
+      agree={
+        <div className="new-switches">
+          <Switch name={t("remove.cost.seen")} about={t("remove.cost.seen.about")} on={seen} onChange={setSeen} />
+        </div>
+      }
       planned={planned}
       connections={connections}
       not={step === 1 ? t("remove.environment.file.not", values) : null}
       failed={now.failed}
       vendor={step === 1 ? "github" : "gcp"}
-      ready={step === 1 || typed.trim() === environment}
+      ready={step === 1 || (typed.trim() === environment && (!costs || seen))}
       busy={now.busy}
       danger={step === 1 ? undefined : title}
       onStart={() => now.start(body)}

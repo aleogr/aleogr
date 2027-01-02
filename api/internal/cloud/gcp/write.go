@@ -607,7 +607,7 @@ func (g *GCP) EnsureAttached(ctx context.Context, access family.Access, a Attach
 	// The vendor's own agent that runs the programs of the box is who
 	// plugs them in (docs/facts.md).
 	place := g.compute(a.Host) + "/regions/" + url.PathEscape(a.Region) + "/subnetworks/" + url.PathEscape(a.Network)
-	agent := "serviceAccount:service-" + a.Number + "@serverless-robot-prod.iam.gserviceaccount.com"
+	agent := runs(a.Number)
 	if err := g.grantAt(ctx, access.Token, http.MethodGet, place+"/getIamPolicy", place+"/setIamPolicy", "roles/compute.networkUser", agent); err != nil {
 		return false, justMade(err)
 	}

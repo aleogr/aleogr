@@ -250,7 +250,7 @@ environment. It follows decisions 70 and 72 to 75.
 | 1 | What goes | One line per thing: what, where, and whether it can come back, until when |
 | 2 | What stays | One line per thing: what, where, until when |
 | 3 | In the box and not made by the console | What is there and does not stop the removal; that the console does not see every kind of thing; a link to the box |
-| 4 | Cost | Only when there is one, with its switch. An instance turned on for the last copy is stopped again when the task ends |
+| 4 | Cost | Only when there is one, with its switch. An instance turned on for the last copy is stopped again when the task ends, and by the automatic shutdown if the task stops in the middle |
 | 5 | Access this needs | As in "Before it starts" |
 | 6 | The name | Typed to confirm; the button stays off until it is right |
 | 7 | Foot | "Remove uat", in the error color, and "Cancel" |

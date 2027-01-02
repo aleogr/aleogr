@@ -373,6 +373,8 @@
   "remove.inBox.unknown": "The console does not see every kind of thing: what you made by hand, a virtual machine for example, may not be here.",
   "remove.inBox.unseen": "These did not answer, and the environment has nothing there that the console knows of: {what}.",
   "remove.inBox.see": "See the box at Google Cloud",
+  "remove.cost.seen": "I saw the cost",
+  "remove.cost.seen.about": "Turn the instance on for this task.",
   "remove.project.about": "A project leaves one environment at a time, and the project file last. Each environment has its own page, with what goes and what stays, and its own confirmation.",
   "remove.project.left": "What is left to do",
   "remove.project.halfway": "Left the project file, still in the cloud",

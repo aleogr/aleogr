@@ -89,6 +89,7 @@ export function Screen({
   children,
   after,
   middle,
+  agree,
   failed,
   ready,
   busy,
@@ -113,6 +114,8 @@ export function Screen({
   after?: React.ReactNode;
   // What stands between what the task does and the access it needs.
   middle?: React.ReactNode;
+  // What is confirmed beside the cost of a removal, when it has one.
+  agree?: React.ReactNode;
   failed: Failed | null;
   ready: boolean;
   busy: boolean;
@@ -155,7 +158,7 @@ export function Screen({
         {after}
         {plan && (
           <>
-            <Before plan={plan} connections={connections} middle={middle} />
+            <Before plan={plan} connections={connections} middle={middle} agree={agree} />
             {not && <p className="new-not">{not}</p>}
             {children}
           </>

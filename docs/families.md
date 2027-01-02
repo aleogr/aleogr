@@ -681,13 +681,18 @@ that writes others. Nothing else is asked.
 - **A removed box (`gcp`)** can be brought back for 30 days, at the vendor,
   by the operator; it does not come back with its database, its address or
   its guests. The console does not offer to bring it back.
-- **The network (`gcp`)**: the console takes off the permission it gave on
-  the part of the network, and then detaches the box. The vendor asks for the
-  detaching before a box is removed; the role is the one that shares it.
-  When it refuses because programs are still plugged in, those are removed
-  first, which the removal of the box would do anyway.
+- **The network (`gcp`)**: the console detaches the box, and then takes off
+  the permission it gave on the part of the network; the vendor warns that
+  taking the permission first delays the release of the addresses
+  ([facts.md](facts.md)). It asks for the detaching before a box is removed;
+  the role is the one that shares it. Programs still plugged in hold both the
+  network and the database, so in an environment that uses them the programs
+  go right before the database, which the removal of the box would do anyway.
+  While the vendor says that something is still in use, the task asks again.
 - **The database** needs the instance on: a task that finds it stopped says
-  what turning it on costs and asks, before anything is removed.
+  what turning it on costs and asks, before anything is removed, and stops it
+  again once the database and its users are gone. A copy more than a day old
+  does not serve for erasing: the task stops and asks for a new removal.
 - **A component that leaves** takes its service or job, its schedule, its
   path or hostname at the door and what it was given. Its images stay in the
   registry of the environment, and its data stays in the database, which
