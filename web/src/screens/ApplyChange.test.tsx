@@ -99,3 +99,15 @@ test("with nothing to apply there is no start", async () => {
   shown(<ApplyChange project="loja" environment="uat" connections={connections} />);
   expect(await screen.findByText(text("apply.absent", { environment: "uat" }))).toBeTruthy();
 });
+
+test("what leaves is said under the plan only when something leaves", async () => {
+  service();
+  shown(<ApplyChange project="loja" environment="uat" connections={connections} />);
+  await screen.findByRole("button", { name: en["automation.start"] });
+  expect(screen.getByText(en["apply.not"])).toBeTruthy();
+  cleanup();
+  service({ body: { has: { ...has, changes: has.changes.filter((c) => c.after || c.what === "program") } } });
+  shown(<ApplyChange project="loja" environment="uat" connections={connections} />);
+  await screen.findByRole("button", { name: en["automation.start"] });
+  expect(screen.queryByText(en["apply.not"])).toBeNull();
+});

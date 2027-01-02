@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
@@ -274,6 +274,22 @@ test("what could not be read is not said to be missing", async () => {
   open();
   await table();
   expect(screen.queryByText(text("overview.attention.missing", { environment: "dev", project: "Loja do Bairro", names: "help" }))).toBeNull();
+});
+
+test("a region the environment does not use, and that did not answer, hides nothing missing", async () => {
+  const dev = (region: string) => ({ ...cloud.projects[0].environments[0], notRead: [{ what: "Cloud Run jobs", kind: "some regions", why: region }] });
+  const only = { ...file, environments: [{ ...file.environments[3], region: "us-central1" }] };
+  const missing = text("overview.attention.missing", { environment: "dev", project: "Loja do Bairro", names: "help" });
+  const show = async (region: string) => {
+    service({ ...everything, [PROJECTS_API]: { body: answer(only) }, [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [dev(region)] }] } } });
+    open();
+    await table();
+  };
+  await show("me-central2");
+  expect(screen.getByText(missing)).toBeTruthy();
+  cleanup();
+  await show("me-central2, us-central1");
+  expect(screen.queryByText(missing)).toBeNull();
 });
 
 test("with nothing to tell, the part of attention is not there", async () => {
