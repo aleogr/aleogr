@@ -9,6 +9,8 @@ import { ProposeAutomation, automationAsked } from "./Automation";
 import { Initialize, initializeAsked } from "./Initialize";
 import { Tenant, tenantAsked } from "./Tenant";
 import { RemoveComponent, removeComponentAsked } from "./RemoveComponent";
+import { AddComponent, addComponentAsked } from "./AddComponent";
+import { ChangeComponent, changeComponentAsked } from "./ChangeComponent";
 import { ChangeEnvironment, changeEnvironmentAsked } from "./ChangeEnvironment";
 import { RemoveEnvironment, removeEnvironmentAsked } from "./RemoveEnvironment";
 import { RemoveProject, removeProjectAsked } from "./RemoveProject";
@@ -135,6 +137,8 @@ function Inside({
   const removing = removeTenantAsked(path);
   const leaving = removeComponentAsked(path);
   const ending = removeEnvironmentAsked(path);
+  const addingComponent = addComponentAsked(path);
+  const changingComponent = changeComponentAsked(path);
   const changing = changeEnvironmentAsked(path);
   const closing = removeProjectAsked(path);
   const project = projectAsked(path);
@@ -196,6 +200,12 @@ function Inside({
   } else if (leaving) {
     steps = [overview, { text: leaving.project, path: projectPath(leaving.project) }, { text: leaving.component }, { text: t("remove") }];
     screen = <RemoveComponent {...leaving} connections={reading.list} search={search} turn={turn} />;
+  } else if (changingComponent) {
+    steps = [overview, { text: changingComponent.project, path: projectPath(changingComponent.project) }, { text: changingComponent.component }, { text: t("change") }];
+    screen = <ChangeComponent {...changingComponent} connections={reading.list} search={search} turn={turn} />;
+  } else if (addingComponent) {
+    steps = [overview, { text: addingComponent.project, path: projectPath(addingComponent.project) }, { text: t("new.component.add") }];
+    screen = <AddComponent {...addingComponent} connections={reading.list} search={search} turn={turn} />;
   } else if (ending) {
     steps = [
       overview,

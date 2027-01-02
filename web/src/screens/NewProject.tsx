@@ -65,7 +65,7 @@ export type Draft = {
 
 // Where the shared instance is: an environment that uses it runs there too.
 export const REGION = "us-central1";
-const GO = "1.24";
+export const GO = "1.24";
 const dev = (): Env => ({ name: "dev", region: REGION, source: "latest", from: "", confirm: false, alias: false });
 
 export const emptyDraft = (): Draft => ({
@@ -498,6 +498,127 @@ export function EnvironmentVersions({
   );
 }
 
+// What the operator says of a component: the same fields in the wizard and
+// in "Add component" (docs/layout.md).
+export function ComponentFields({
+  value: c,
+  database,
+  wrong,
+  mainOf,
+  onChange,
+}: {
+  value: Component;
+  database: boolean;
+  // Why it cannot have this name.
+  wrong?: { key: TextKey; values?: Record<string, string | number> } | null;
+  mainOf?: string;
+  onChange: (change: Partial<Component>) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Field
+        label={t("new.component.name")}
+        note={
+          wrong !== undefined && (
+            <>
+              <span className="new-note">{t("new.name.note")}</span>
+              {c.name !== "" && wrong && (
+                <span className="new-warning" role="alert">
+                  {t(wrong.key, wrong.values)}
+                </span>
+              )}
+            </>
+          )
+        }
+      >
+        <input
+          type="text"
+          value={c.name}
+          spellCheck={false}
+          onChange={(e) => onChange({ name: e.target.value, path: c.path === c.name ? e.target.value : c.path })}
+        />
+      </Field>
+      <Row label={t("new.kind")}>
+        <Options
+          name={t("new.kind")}
+          value={c.kind}
+          onChange={(kind) => onChange({ kind, address: kind === "static" && c.address === "none" ? "path" : c.address })}
+          options={(["service", "job", "static"] as const).map((k) => ({ value: k, text: t(`new.kind.${k}` as TextKey) }))}
+        />
+        <span className="new-note">{t(`new.kind.${c.kind}.about` as TextKey)}</span>
+      </Row>
+      <Field label={t("new.folder")} tip={t("new.folder.tip")}>
+        <input type="text" value={c.path} spellCheck={false} onChange={(e) => onChange({ path: e.target.value })} />
+      </Field>
+      <ComponentProperties value={c} database={database} mainOf={mainOf} onChange={onChange} />
+    </>
+  );
+}
+
+// What of a component can change after it is made ("Change", too): its name,
+// its kind and its folder do not.
+export function ComponentProperties({
+  value: c,
+  database,
+  mainOf = "",
+  onChange,
+}: {
+  value: Component;
+  database: boolean;
+  // The component that has the main address and keeps it.
+  mainOf?: string;
+  onChange: (change: Partial<Component>) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      {c.kind !== "static" && (
+        <Field label={t("new.language")}>
+          <input type="text" value={c.version} spellCheck={false} onChange={(e) => onChange({ version: e.target.value })} />
+        </Field>
+      )}
+      {c.kind !== "job" && (
+        <Row label={t("new.address")} tip={t("new.address.tip")}>
+          <Options
+            name={t("new.address")}
+            value={c.address}
+            onChange={(address) => onChange({ address })}
+            options={(c.kind === "static" ? (["main", "path", "host"] as const) : (["main", "path", "host", "none"] as const)).map((a) => ({
+              value: a,
+              text: t(`new.address.${a}` as TextKey),
+            }))}
+          />
+          {c.address === "main" && mainOf && (
+            <span className="new-warning" role="alert">
+              {t("component.main.taken", { name: mainOf })}
+            </span>
+          )}
+        </Row>
+      )}
+      {c.kind === "job" && (
+        <Field label={t("new.schedule")} tip={t("new.schedule.tip")}>
+          <input type="text" value={c.schedule} spellCheck={false} onChange={(e) => onChange({ schedule: e.target.value })} />
+        </Field>
+      )}
+      <div className="new-switches">
+        {c.kind !== "job" && (
+          <Switch
+            name={t("new.public")}
+            about={t("new.public.about")}
+            on={c.public}
+            onChange={(on) => onChange({ public: on })}
+            warning={c.public ? t("new.public.warning") : undefined}
+          />
+        )}
+        {c.kind !== "static" && database && (
+          <Switch name={t("new.component.database")} about={t("new.component.database.about")} on={c.database} onChange={(on) => onChange({ database: on })} />
+        )}
+      </div>
+    </>
+  );
+}
+
 export function NewProject({
   connections,
   search = "",
@@ -772,63 +893,7 @@ export function NewProject({
               </div>
               {isOpen && (
                 <div className="new-card-body">
-                  <Field label={t("new.component.name")}>
-                    <input
-                      type="text"
-                      value={c.name}
-                      spellCheck={false}
-                      onChange={(e) => changeComponent(at, { name: e.target.value, path: c.path === c.name ? e.target.value : c.path })}
-                    />
-                  </Field>
-                  <Row label={t("new.kind")}>
-                    <Options
-                      name={t("new.kind")}
-                      value={c.kind}
-                      onChange={(kind) => changeComponent(at, { kind, address: kind === "static" && c.address === "none" ? "path" : c.address })}
-                      options={(["service", "job", "static"] as const).map((k) => ({ value: k, text: kindText(k) }))}
-                    />
-                    <span className="new-note">{t(`new.kind.${c.kind}.about` as TextKey)}</span>
-                  </Row>
-                  <Field label={t("new.folder")} tip={t("new.folder.tip")}>
-                    <input type="text" value={c.path} spellCheck={false} onChange={(e) => changeComponent(at, { path: e.target.value })} />
-                  </Field>
-                  {c.kind !== "static" && (
-                    <Field label={t("new.language")}>
-                      <input type="text" value={c.version} spellCheck={false} onChange={(e) => changeComponent(at, { version: e.target.value })} />
-                    </Field>
-                  )}
-                  {c.kind !== "job" && (
-                    <Row label={t("new.address")} tip={t("new.address.tip")}>
-                      <Options
-                        name={t("new.address")}
-                        value={c.address}
-                        onChange={(address) => changeComponent(at, { address })}
-                        options={(c.kind === "static" ? (["main", "path", "host"] as const) : (["main", "path", "host", "none"] as const)).map((a) => ({
-                          value: a,
-                          text: t(`new.address.${a}` as TextKey),
-                        }))}
-                      />
-                    </Row>
-                  )}
-                  {c.kind === "job" && (
-                    <Field label={t("new.schedule")} tip={t("new.schedule.tip")}>
-                      <input type="text" value={c.schedule} spellCheck={false} onChange={(e) => changeComponent(at, { schedule: e.target.value })} />
-                    </Field>
-                  )}
-                  <div className="new-switches">
-                    {c.kind !== "job" && (
-                      <Switch
-                        name={t("new.public")}
-                        about={t("new.public.about")}
-                        on={c.public}
-                        onChange={(on) => changeComponent(at, { public: on })}
-                        warning={c.public ? t("new.public.warning") : undefined}
-                      />
-                    )}
-                    {c.kind !== "static" && d.database && (
-                      <Switch name={t("new.component.database")} about={t("new.component.database.about")} on={c.database} onChange={(on) => changeComponent(at, { database: on })} />
-                    )}
-                  </div>
+                  <ComponentFields value={c} database={d.database} onChange={(change) => changeComponent(at, change)} />
                 </div>
               )}
             </li>

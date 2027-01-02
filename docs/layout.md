@@ -300,8 +300,9 @@ same order as a removal: the project file first, the cloud after.
   main action. For a component it is a link beside its "Remove". It opens a
   page of its own, with the form the thing was created with, filled in.
 - What cannot change is shown as text, not as a field, and a line says why
-  and what to do instead: the name and the region of an environment, the kind
-  of a component.
+  and what to do instead: the name and the region of an environment; the
+  name, the kind and the folder of a component (the name and the folder since
+  2 January 2027).
 - **"What changes"**: a table with the property, now and after, only with what
   was touched. Then "Before it starts", with the pull request as the only
   thing done. Narrow: each value carries its title, "Now" or "After".
@@ -319,9 +320,19 @@ same order as a removal: the project file first, the cloud after.
   cloud and its cost. A change that touches nothing in the cloud ends at the
   pull request.
 - **"Add component"** is at the end of the list of components, on the Project
-  screen. Its page has the form of a component of the New project wizard, and
-  says that the console does not write the code of the component, and in
-  which folder it goes. It reaches each environment by "Apply the change".
+  screen. Its page has the form of a component of the New project wizard.
+  Approved by the operator on 2 January 2027, in the place of what the sketch
+  had: the pull request brings the component in the project file, its tests
+  and its first files, in its folder, when the folder has no `Dockerfile`
+  (never over a file of the project), so that its tests pass. The page says
+  that the code is the project's to write, and in which folder. What
+  publishes it does not come along, because there is nothing in the cloud to
+  publish to yet: first the component is made in each environment, by "Apply
+  the change", and then the Automation part proposes its publication, as for a
+  new environment.
+- Of a component, what changes is the version of Go, the address, whether it
+  is public, whether it uses the database, and the schedule of a job. The
+  last one at the address of the environments does not leave it.
 
 ### Launching (from delivery 3)
 

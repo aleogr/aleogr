@@ -384,8 +384,9 @@ in this order, each with its pull request and its check:
 | M4 | What the file asks and the cloud does not have yet is said, and "Apply the change" makes it | The new component runs in the environment |
 | M5 | The clean alias, made at the vendor | It opens the environment it points to |
 
-M1 is done: an environment with a made-up name was added from the screen of the
-hosted console and entered the project file. M2 is built; its check in the
+M1 and M2 are done, seen in the hosted console: an environment with a made-up
+name was added from the screen, and then changed to ask for a yes before each
+promotion; the pull request changed one line. M3 is built; its check in the
 hosted console is left.
 
 ### 3.D Launch
