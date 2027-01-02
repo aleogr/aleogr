@@ -409,7 +409,7 @@ environment.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.11 | The first real project, created by the operator with the wizard and seen at a closed address | The page answers at its closed address | Done on 2 January 2027 |
-| 3.3 | Launch a project: an open environment on its own domain, costs shown before, with the rules of `prd` and of the clean alias (decision 78) | Anyone opens the page at the project's own domain, with a valid certificate; the records of that domain made outside the console are the same as before | Doing |
+| 3.3 | Launch a project: an open environment on its own domain, costs shown before, with the rules of `prd` and of the clean alias (decision 78) | Anyone opens the page at the project's own domain, with a valid certificate; the records of that domain made outside the console are the same as before | Done on 2 January 2027 |
 
 Step 3.11 is done, seen in the cloud: the wizard made the project in 14
 seconds and "Initialize" made `dev` in 2 minutes and 28 seconds; the page was
@@ -428,13 +428,13 @@ about $65 a month, plus what is sent and the visits past the free ones.
 | L2 | The box of `prd` and its first version, promoted | Done on 2 January 2027, seen in the cloud: the box took 1 minute and 3 seconds and the promotion 14 seconds; the ceiling of instances stayed after the promotion, and a call from outside was refused |
 | L3 | The address on the project's own domain, still closed | Done on 2 January 2027, seen in the cloud: a task of 9 steps, in 53 seconds; the certificate was valid in under two minutes, the e-mail records of the domain were read equal from outside, who is not on the guest list met the sign-in page, and the operator, on it, saw the page |
 | L4 | Open to everyone, and closing again | Done on 2 January 2027, seen in the cloud: opened in 24 seconds (10 steps), closed in 17 (4 steps) and opened again in 26. Read from outside, with no login: the page answers anyone, the clean alias leads to it, `dev` goes on closed, and the records of the domain are equal; closed, the page asks for the login, the alias does not answer and the service refuses |
-| L5 | What the first launch showed: a visit without `https` is sent to the same place with it, and the task keeps the cost that was seen | Built; to be seen in the hosted console |
+| L5 | What the first launch showed: a visit without `https` is sent to the same place with it, and the task keeps the cost that was seen | Done on 2 January 2027, seen in the cloud, after the address was closed and opened once more |
 
 ### 3.E Acceptance
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 3.12 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided about each item; nothing unknown is left | To do |
+| 3.12 | What the checks left in the cloud: kept or removed, with a stop before each removal | The operator decided about each item; nothing unknown is left | Doing |
 | 3.13 | Acceptance by the operator | The operator changed, launched and removed a project at `aleogr.dev/console` and said it is right | To do |
 
 ## Reserved
