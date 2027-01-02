@@ -11,6 +11,7 @@ import { Tenant, tenantAsked } from "./Tenant";
 import { RemoveComponent, removeComponentAsked } from "./RemoveComponent";
 import { AddComponent, addComponentAsked } from "./AddComponent";
 import { ChangeComponent, changeComponentAsked } from "./ChangeComponent";
+import { ApplyChange, applyAsked } from "./ApplyChange";
 import { ChangeEnvironment, changeEnvironmentAsked } from "./ChangeEnvironment";
 import { RemoveEnvironment, removeEnvironmentAsked } from "./RemoveEnvironment";
 import { RemoveProject, removeProjectAsked } from "./RemoveProject";
@@ -140,6 +141,7 @@ function Inside({
   const addingComponent = addComponentAsked(path);
   const changingComponent = changeComponentAsked(path);
   const changing = changeEnvironmentAsked(path);
+  const applying = applyAsked(path);
   const closing = removeProjectAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
@@ -222,6 +224,14 @@ function Inside({
       { text: t("change") },
     ];
     screen = <ChangeEnvironment {...changing} connections={reading.list} search={search} turn={turn} />;
+  } else if (applying) {
+    steps = [
+      overview,
+      { text: applying.project, path: projectPath(applying.project) },
+      { text: applying.environment, path: environmentPath(applying.project, applying.environment) },
+      { text: t("apply") },
+    ];
+    screen = <ApplyChange {...applying} connections={reading.list} search={search} turn={turn} />;
   } else if (closing !== null) {
     // Before the screen of an environment: this address is the one of the removal.
     steps = [overview, { text: closing, path: projectPath(closing) }, { text: t("remove") }];

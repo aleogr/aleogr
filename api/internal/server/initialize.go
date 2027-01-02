@@ -205,6 +205,9 @@ type inFile struct {
 	// Database: the services and the jobs that use the database of the
 	// environment, when it lives in the shared instance. Otherwise nil.
 	Database []string
+	// From is where its versions are promoted from. Empty: it takes the
+	// newest by itself.
+	From string
 	// There: the file has the environment.
 	There bool
 }
@@ -221,7 +224,11 @@ func asInFile(content []byte, environment string) inFile {
 			Database string  `json:"database"`
 		} `json:"components"`
 		Environments []struct {
-			Name    string `json:"name"`
+			Name     string `json:"name"`
+			Versions struct {
+				Source string `json:"source"`
+				From   string `json:"from"`
+			} `json:"versions"`
 			Region  string `json:"region"`
 			Access  string `json:"access"`
 			Address struct {
@@ -279,6 +286,9 @@ func asInFile(content []byte, environment string) inFile {
 					out.Tenants = append(out.Tenants, t.Name)
 				}
 				slices.Sort(out.Tenants)
+			}
+			if e.Versions.Source == "promoted" {
+				out.From = e.Versions.From
 			}
 			out.Region, out.There = e.Region, true
 			return out
@@ -384,6 +394,7 @@ func (c *connections) initializeTask() task.Kind {
 		short := in.Project + "-" + in.Environment
 		full := in.Owner + "/" + in.Name
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
+		at := building{c: c, project: in.Project, environment: in.Environment, box: box, region: in.Region, labels: labels, mark: cloud.Mark(labels)}
 		where := "Google Cloud · " + in.Region
 		link := "/console/projects/" + in.Project + "/" + in.Environment
 
@@ -640,12 +651,7 @@ func (c *connections) initializeTask() task.Kind {
 					}
 					return ready, []task.Item{{Name: box, Kind: "box"}}, err
 				}),
-			c.cloudStep("Switch on the services of the vendor the environment uses", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					ready, err := g.EnsureServices(ctx, write, box, gcp.EnvironmentServices(len(scheduled) > 0, len(using) > 0))
-					ready, err = patient(run, "the services of the vendor", ready, err)
-					return ready, nil, err
-				}),
+			at.switchOn(len(scheduled) > 0, len(using) > 0),
 		}
 		if in.From == "" {
 			plan.Steps = append(plan.Steps, c.cloudStep("Create the image registry "+in.Project, waitShort,
@@ -656,190 +662,49 @@ func (c *connections) initializeTask() task.Kind {
 				}))
 		}
 		for _, s := range runs {
-			name, of := in.Project+"-"+s, map[string]string{cloud.LabelComponent: s}
-			for k, v := range labels {
-				of[k] = v
-			}
 			what := "service"
 			if slices.Contains(sites, s) {
 				what = "static site"
 			}
-			plan.Steps = append(plan.Steps, c.cloudStep("Create the "+what+" "+name+", closed", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					ready, err := g.EnsureService(ctx, write, gcp.Program{Box: box, Name: name, Region: in.Region, Image: gcp.Placeholder, Labels: of})
-					ready, err = patient(run, "the "+what+" "+name, ready, err)
-					return ready, []task.Item{{Name: name, Kind: what}}, err
-				}))
+			plan.Steps = append(plan.Steps, at.program(s, what))
 		}
 		for _, j := range jobs {
-			name, of := in.Project+"-"+j, map[string]string{cloud.LabelComponent: j}
-			for k, v := range labels {
-				of[k] = v
-			}
-			plan.Steps = append(plan.Steps, c.cloudStep("Create the job "+name+", not started", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					ready, err := g.EnsureJob(ctx, write, gcp.Program{Box: box, Name: name, Region: in.Region, Image: gcp.PlaceholderJob, Labels: of})
-					ready, err = patient(run, "the job "+name, ready, err)
-					return ready, []task.Item{{Name: name, Kind: cloud.Job}}, err
-				}))
+			plan.Steps = append(plan.Steps, at.program(j, "job"))
 		}
-		mark := cloud.Mark(labels)
 		if len(scheduled) > 0 {
-			names := make([]string, len(scheduled))
-			for i, j := range scheduled {
-				names[i] = in.Project + "-" + j
-			}
 			if in.Elsewhere != nil {
-				plan.Steps = append(plan.Steps, c.cloudStep("Count again the schedules that are there", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						now, err := c.schedulesElsewhere(ctx, read, in.Project, in.Environment)
-						switch {
-						case err != nil:
-							return false, nil, err
-						case now > *in.Elsewhere && now+len(scheduled) > freeSchedules:
-							return false, nil, &family.Error{Kind: family.Refused, Detail: "there are " + strconv.Itoa(now) + " schedules outside this environment now, and " +
-								strconv.Itoa(*in.Elsewhere) + " were counted when the cost was shown. No schedule was made; start again from the environment to see the cost as it is"}
-						}
-						return true, nil, nil
-					}))
+				plan.Steps = append(plan.Steps, at.countAgain(*in.Elsewhere, len(scheduled)))
 			}
-			plan.Steps = append(plan.Steps, c.cloudStep("Create the account "+starterName+", which may only start the jobs of this environment", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					ready, err := g.EnsureStarter(ctx, write, gcp.Starter{Box: box, Name: starterName, Region: in.Region, Jobs: names, Mark: mark})
-					ready, err = patient(run, "the account "+starterName, ready, err)
-					return ready, []task.Item{{Name: starterName, Kind: "account"}}, err
-				}))
+			plan.Steps = append(plan.Steps, at.starter(scheduled))
 			for _, j := range scheduled {
-				name, when := in.Project+"-"+j, in.Schedules[j]
-				of := map[string]string{cloud.LabelComponent: j}
-				for k, v := range labels {
-					of[k] = v
-				}
-				plan.Steps = append(plan.Steps, c.cloudStep("Schedule the job "+name+": "+when+", in UTC", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						ready, err := g.EnsureSchedule(ctx, write, gcp.Schedule{Box: box, Region: in.Region, Name: name, Job: name,
-							Account: starterName, When: when, Zone: scheduleZone, Mark: cloud.Mark(of)})
-						ready, err = patient(run, "the schedule "+name, ready, err)
-						return ready, []task.Item{{Name: name, Kind: cloud.ScheduledJob}}, err
-					}))
+				plan.Steps = append(plan.Steps, at.schedule(j, in.Schedules[j]))
 			}
 		}
 		if len(using) > 0 {
-			instance := instanceName()
-			attached := func(run *task.Run) gcp.Attached {
-				return gcp.Attached{Host: run.Note("platform"), Network: platformNetwork, Region: in.Region, Box: box, Number: run.Note("number")}
-			}
-			plan.Steps = append(plan.Steps,
-				c.cloudStep("Find the shared instance: it has to be on", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						platform, err := c.platformBox(ctx, read)
-						if err != nil {
-							return false, nil, err
-						}
-						if platform == nil {
-							return false, nil, &family.Error{Kind: family.Refused,
-								Detail: "there is no shared platform yet. Create it on the Shared platform screen, then continue this task"}
-						}
-						address, stopped, state, err := g.InstanceAddress(ctx, read, platform.ID, instance)
-						switch {
-						case err != nil:
-							return false, nil, err
-						case stopped:
-							return false, nil, &family.Error{Kind: family.Refused,
-								Detail: "the shared instance is stopped, and a database is made only while it is on. Turn it on on the Shared platform screen, then continue this task"}
-						case state != "RUNNABLE":
-							// Turned on a moment ago: the vendor is still bringing it up.
-							ready, err := patient(run, "the shared instance (the vendor says "+state+")", false, nil)
-							return ready, nil, err
-						case address == "":
-							return false, nil, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say the private address of the shared instance"}
-						}
-						run.SetNote("platform", platform.ID)
-						run.SetNote("database host", address)
-						return true, nil, nil
-					}),
-				c.cloudStep("Let programs sign in to the shared instance as themselves, with no password", waitLong,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						ready, err := g.EnsureSignIn(ctx, write, run.Note("platform"), instance)
-						return ready, nil, err
-					}),
-				c.cloudStep("Create the database "+database, waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						ready, err := g.EnsureDatabase(ctx, write, run.Note("platform"), instance, database)
-						return ready, []task.Item{{Name: database, Kind: "database"}}, err
-					}),
-				c.cloudStep("Attach the box to the private network of the shared platform", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						ready, err := g.EnsureAttached(ctx, write, attached(run))
-						ready, err = patient(run, "the private network", ready, err)
-						return ready, nil, err
-					}))
+			plan.Steps = append(plan.Steps, at.database(database)...)
 			for _, s := range using {
-				name, job := in.Project+"-"+s, slices.Contains(jobs, s)
-				account := name + "@" + box + ".iam.gserviceaccount.com"
-				plan.Steps = append(plan.Steps,
-					c.cloudStep("Let "+name+" into the database as itself", waitShort,
-						func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-							ready, err := g.EnsureDatabaseUser(ctx, write, run.Note("platform"), instance, account)
-							return ready, []task.Item{{Name: name, Kind: "database user"}}, err
-						}),
-					c.cloudStep("Plug "+name+" into the network and tell it where the database is", waitShort,
-						func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-							ready, err := g.EnsurePlugged(ctx, write, gcp.Plugged{Box: box, Name: name, Region: in.Region, Job: job, To: attached(run),
-								Variables: map[string]string{databaseVariables[0]: run.Note("database host"), databaseVariables[1]: database,
-									databaseVariables[2]: strings.TrimSuffix(account, ".gserviceaccount.com")}})
-							ready, err = patient(run, name+" plugged into the network", ready, err)
-							return ready, nil, err
-						}))
+				plan.Steps = append(plan.Steps, at.uses(s, slices.Contains(jobs, s), database)...)
 			}
 		}
 		if in.From == "" {
-			plan.Steps = append(plan.Steps,
-				c.cloudStep("Let the repository "+full+" in: only it, only from its main line", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						pool, ready, err := g.EnsureTrust(ctx, write, gcp.Trust{Box: box, Pool: trustPool, Provider: trustProvider, Issuer: githubIssuer, Mark: mark,
-							Mapping: map[string]string{"google.subject": "assertion.sub", "attribute.repository_id": "assertion.repository_id"},
-							Condition: "assertion.repository_id == '" + run.Note("repository") + "' && assertion.repository_owner_id == '" + run.Note("owner") +
-								"' && assertion.ref == 'refs/heads/" + run.Note("main line") + "'"})
-						if ready {
-							run.SetNote("pool", pool)
-						}
-						ready, err = patient(run, "the trust in the repository", ready, err)
-						return ready, []task.Item{{Name: trustPool, Kind: "trust"}}, err
-					}),
-				c.cloudStep("Create the account "+publisherName+", which may only publish here", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						named := func(of []string) []string {
-							out := make([]string, len(of))
-							for i, s := range of {
-								out[i] = in.Project + "-" + s
-							}
-							return out
-						}
-						ready, err := g.EnsurePublisher(ctx, write, gcp.Publisher{Box: box, Name: publisherName, Region: in.Region, Registry: in.Project,
-							Services: named(runs), Jobs: named(jobs), Mark: mark,
-							Member: "principalSet://iam.googleapis.com/" + run.Note("pool") + "/attribute.repository_id/" + run.Note("repository")})
-						ready, err = patient(run, "the account "+publisherName, ready, err)
-						return ready, []task.Item{{Name: publisherName, Kind: "account"}}, err
-					}))
+			plan.Steps = append(plan.Steps, at.repository(full), at.publisher(runs, jobs))
 		}
 		if withDoor {
-			at := doorway{c: c, project: in.Project, environment: in.Environment, tenants: tenants, mark: mark,
+			address := doorway{c: c, project: in.Project, environment: in.Environment, tenants: tenants, mark: at.mark,
 				box:    func(*task.Run) string { return box },
 				region: func(*task.Run) string { return in.Region }}
-			trust := at.trust
 			plan.Steps = append(plan.Steps,
 				task.StepDef{Name: "Close the address " + short + ": only who is on its guest list opens it", Vendor: "cloudflare",
 					Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-						address, err := at.close(ctx)
+						closed, err := address.close(ctx)
 						if err != nil {
 							return task.Result{}, err
 						}
-						return task.Result{Made: []task.Item{{Name: address, Kind: "guest list"}}}, nil
+						return task.Result{Made: []task.Item{{Name: closed, Kind: "guest list"}}}, nil
 					}},
 			)
 			for _, tenant := range tenants {
-				plan.Steps = append(plan.Steps, at.closeTenant(tenant))
+				plan.Steps = append(plan.Steps, address.closeTenant(tenant))
 			}
 			if in.Guest {
 				plan.Steps = append(plan.Steps, task.StepDef{Name: "Put the first guest on the list", Vendor: "cloudflare", Guest: true,
@@ -858,27 +723,9 @@ func (c *connections) initializeTask() task.Kind {
 					}})
 			}
 			plan.Steps = append(plan.Steps,
-				at.letIn("Let in who the guest list lets in, and nobody else"),
-				c.cloudStep("Create the account "+doorAccount+", which may only call the services of this environment", waitShort,
-					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						lets, err := trust(ctx, run)
-						if err != nil {
-							return false, nil, err
-						}
-						pool, ready, err := g.EnsureTrust(ctx, write, lets)
-						if err != nil || !ready {
-							return false, nil, err
-						}
-						calls := []string{}
-						for _, l := range leads(in.Door) {
-							calls = append(calls, in.Project+"-"+l.Service)
-						}
-						ready, err = g.EnsureCaller(ctx, write, gcp.Caller{Box: box, Name: doorAccount, Region: in.Region, Services: calls, Mark: mark,
-							Member: "principalSet://iam.googleapis.com/" + pool + "/*"})
-						ready, err = patient(run, "the account "+doorAccount, ready, err)
-						return ready, []task.Item{{Name: doorAccount, Kind: "account"}}, err
-					}),
-				at.open("Open the door "+doorName+" at the address", func(*task.Run) map[string]string { return in.Door }))
+				address.letIn("Let in who the guest list lets in, and nobody else"),
+				at.caller(address, in.Door),
+				address.open("Open the door "+doorName+" at the address", func(*task.Run) map[string]string { return in.Door }))
 		}
 		plan.Steps = append(plan.Steps, c.cloudStep("Read the environment back, as its screen will", waitShort,
 			func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {

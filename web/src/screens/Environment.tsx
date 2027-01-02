@@ -23,6 +23,7 @@ import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
 import { changeEnvironmentPath } from "./ChangeEnvironment";
+import { applyPath, changesApi, differences, type ChangesAnswer } from "./ApplyChange";
 import { MakeAddress, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
@@ -96,6 +97,8 @@ export function Environment({
     cloud.state === "read" && project !== PLATFORM
       ? (cloud.answer.projects ?? []).find((p) => p.name === project)?.environments?.find((e) => e.name === environment)
       : undefined;
+  const compared = found?.file.valid && said && inCloud && project !== PLATFORM;
+  const changes = useRead<ChangesAnswer>(compared ? changesApi(found.repository, project, environment) : "", turn);
 
   // Where its versions come from, when it receives them by promotion.
   const promotion = promotionOf(said);
@@ -213,6 +216,11 @@ export function Environment({
       attention.push({ key: `resource ${r.id}`, text: t("environment.attention.resource", { name: r.name, said: r.said || t("status.needs attention") }) });
     }
   }
+  // What the file says and the cloud does not have that way: the service
+  // compares them.
+  const differ = changes.state === "read" ? (changes.answer.has?.changes ?? []) : [];
+  if (differ.length > 0) attention.push({ key: "differs", text: t("apply.differs", { what: differences(t, differ).join(", ") }) });
+  if (changes.state === "failed" && changes.said) attention.push({ key: "not compared", text: t("apply.unread", { why: changes.said }) });
   if (door && !door.closed && closedInFile) attention.push({ key: "open", text: t("environment.attention.open", { address: door.address }) });
   // A part that could not be read asks to be looked at. A service that is
   // not switched on in the box, a region that does not answer, or a part the
@@ -560,6 +568,14 @@ export function Environment({
               </li>
             ))}
           </ul>
+          {differ.length > 0 && (
+            <div className="environment-initialize environment-finish">
+              <p>{t("apply.rest")}</p>
+              <a className="automation-button" href={applyPath(project, environment)}>
+                {t("apply")}
+              </a>
+            </div>
+          )}
           {removable && inCloud && !said && (
             <div className="environment-initialize environment-finish">
               <p>{t("remove.environment.goesOn")}</p>

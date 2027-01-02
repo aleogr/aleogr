@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,13 @@ type Place struct {
 	Environment string
 	Box         string // its box
 	Number      string // the vendor's number of the box
+	// Runs are the programs that are there: only they can be published to.
+	// Nil: not known, and every component is taken as there.
+	Runs []string
+}
+
+func (p Place) has(program string) bool {
+	return p.Runs == nil || slices.Contains(p.Runs, program)
 }
 
 // PublishPath is the file that publishes one environment.
@@ -256,6 +264,9 @@ func publish(d described, p Place, region, main, commit string) []byte {
 		"name: Publish " + p.Environment + "\n\non:\n  push:\n    branches: [" + strconv.Quote(main) + "]\n\n" +
 		"permissions:\n  contents: read\n  id-token: write\n\njobs:\n")
 	for _, c := range d.Components {
+		if !p.has(d.Name + "-" + c.Name) {
+			continue
+		}
 		kind, target := "", "service"
 		switch c.Kind {
 		case "service":
@@ -411,16 +422,18 @@ func Lay(projectFile []byte, tree map[string]string, testsNow []byte, main strin
 		}
 		laid.Pieces = append(laid.Pieces, piece)
 	}
-	services := false
-	for _, c := range d.Components {
-		services = services || c.Kind == "service" || c.Kind == "static" || c.Kind == "job"
-	}
 	for _, e := range d.Environments {
-		if e.Versions.Source != "latest" || !services || !lineName.MatchString(main) {
+		if e.Versions.Source != "latest" || !lineName.MatchString(main) {
 			continue
 		}
 		for _, p := range places {
 			if p.Environment != e.Name || !placeName.MatchString(p.Box) || !number.MatchString(p.Number) {
+				continue
+			}
+			// What is not in the cloud yet has nowhere to be published to.
+			if !slices.ContainsFunc(d.Components, func(c component) bool {
+				return slices.Contains([]string{"service", "static", "job"}, c.Kind) && p.has(d.Name+"-"+c.Name)
+			}) {
 				continue
 			}
 			wanted := File{Path: PublishPath(e.Name), Content: publish(d, p, e.Region, main, Commit)}
