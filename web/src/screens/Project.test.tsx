@@ -259,7 +259,9 @@ test("what needs attention is only of this project, and is absent when nothing d
   const failing = part.getByRole("link", { name: text("overview.attention.failing", { count: 1, environment: "uat", project: "Loja do Bairro" }) });
   expect(failing.getAttribute("href")).toBe("/console/projects/loja/uat");
   expect(part.getByText(text("overview.attention.notInCloud", { environment: "prd", project: "Loja do Bairro" }))).toBeTruthy();
-  expect(part.getAllByRole("listitem")).toHaveLength(3);
+  // One that only the cloud has left the file halfway: it is finished here.
+  expect(part.getByRole("link", { name: en["remove.finish"] })).toBeTruthy();
+  expect(part.getAllByRole("listitem")).toHaveLength(4);
 });
 
 test("with nothing to tell, the part of attention is not there", async () => {

@@ -79,6 +79,8 @@ type Vendor struct {
 	CanWrite  bool
 	Things    map[string]map[string]any // what was made, by the path it is read at
 	pending   map[string]int
+	leaving   map[string]int  // removed, and still shown for so many readings
+	Owns      map[string]bool // the users of a database that own something there
 	Slow      int             // how many readings a new thing is "being made" for
 	Writes    []string        // every call that changed something: "POST /path"
 	Refuse    map[string]int  // "POST /path" -> the status it is refused with
@@ -108,7 +110,7 @@ func New(t *testing.T) *Vendor {
 	v := &Vendor{T: t, Codes: map[string]string{}, Tokens: map[string]bool{}, Renewals: map[string]bool{}, scopeOf: map[string]string{},
 		Wildcard: map[string]bool{}, Regions: []string{"us-central1", "southamerica-east1"},
 		Data: map[string]any{}, Off: map[string]bool{}, Denied: map[string]bool{}, Calls: map[string]int{},
-		Things: map[string]map[string]any{}, pending: map[string]int{}, Refuse: map[string]int{}, Enabled: map[string]bool{}, Hosts: map[string]bool{}}
+		Things: map[string]map[string]any{}, pending: map[string]int{}, leaving: map[string]int{}, Owns: map[string]bool{}, Refuse: map[string]int{}, Enabled: map[string]bool{}, Hosts: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /accounts.google.com/o/oauth2/v2/auth", v.authorize)
 	mux.HandleFunc("POST /oauth2.googleapis.com/token", v.token)

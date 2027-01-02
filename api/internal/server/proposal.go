@@ -34,6 +34,8 @@ type proposed struct {
 	Cloud                string // what a removal says of the cloud, in the place of After
 	Text                 string // of the pull request
 	Change               func(file []byte) ([]byte, error)
+	// Also is what the changed file asks of other files, written with it.
+	Also func(ctx context.Context, run *task.Run, read string, file []byte) ([]repository.File, error)
 }
 
 func (c *connections) proposal(p proposed) task.Plan {
@@ -121,13 +123,24 @@ func (c *connections) proposal(p proposed) task.Plan {
 			if err != nil {
 				return task.Result{}, err
 			}
-			done, err := c.GitHubWrite.Commit(ctx, write, p.Owner, p.Name, branch(run), p.Title,
-				[]repository.File{{Path: repository.ProjectFilePath, Content: file}})
+			files := []repository.File{{Path: repository.ProjectFilePath, Content: file}}
+			if p.Also != nil {
+				also, err := p.Also(ctx, run, read, file)
+				if err != nil {
+					return task.Result{}, err
+				}
+				files = append(files, also...)
+			}
+			done, err := c.GitHubWrite.Commit(ctx, write, p.Owner, p.Name, branch(run), p.Title, files)
 			if err != nil {
 				return task.Result{}, err
 			}
 			run.SetNote("written", done.Commit)
-			return task.Result{Made: []task.Item{{Name: repository.ProjectFilePath, Kind: "file"}}}, nil
+			var result task.Result
+			for _, f := range files {
+				result.Made = append(result.Made, task.Item{Name: f.Path, Kind: "file"})
+			}
+			return result, nil
 		}},
 		{Name: "Open the pull request", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 			_, write, err := tokens(run)

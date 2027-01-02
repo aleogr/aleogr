@@ -126,8 +126,52 @@ func (v *Vendor) listed(w http.ResponseWriter, path string) bool {
 	return false
 }
 
+// remove answers a call that takes something away. A program goes on being
+// shown for Slow readings, with when it was removed; a user that owns
+// something in a database stays, and the operation says why.
+func (v *Vendor) remove(w http.ResponseWriter, r *http.Request, path string) {
+	at := path
+	if strings.HasSuffix(path, "/users") {
+		at += "/" + r.URL.Query().Get("name")
+	}
+	thing, there := v.Things[at]
+	switch {
+	case !there:
+		refuse(w, http.StatusNotFound, "not found", "")
+	case strings.HasPrefix(path, "/run."):
+		thing["deleteTime"], v.leaving[at] = "2026-12-31T00:00:00Z", v.Slow
+		if v.Slow == 0 {
+			delete(v.Things, at)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/9", "done": false})
+	case strings.HasSuffix(path, "/users"):
+		done := map[string]any{"name": "op-user", "status": "DONE"}
+		if v.Owns[r.URL.Query().Get("name")] {
+			done["error"] = map[string]any{"errors": []any{map[string]any{"code": "UNKNOWN", "message": "some objects depend on it"}}}
+		} else {
+			delete(v.Things, at)
+		}
+		v.Things[path[:strings.Index(path, "/instances/")]+"/operations/op-user"] = done
+		json.NewEncoder(w).Encode(map[string]any{"name": "op-user", "status": "PENDING"})
+	case strings.HasPrefix(path, "/cloudscheduler."), strings.Contains(path, "/serviceAccounts/"):
+		delete(v.Things, at)
+		w.Write([]byte("{}"))
+	default:
+		v.T.Errorf("the fake does not know how to remove %s", path)
+		w.WriteHeader(http.StatusNotImplemented)
+	}
+}
+
 // readThing answers the reading of one thing. It says whether it answered.
 func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
+	if left, going := v.leaving[path]; going {
+		if left == 0 {
+			delete(v.Things, path)
+			delete(v.leaving, path)
+		} else {
+			v.leaving[path]--
+		}
+	}
 	if v.listed(w, path) {
 		return true
 	}
@@ -230,6 +274,8 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 	}
 	name := func(key string) string { s, _ := body[key].(string); return s }
 	switch {
+	case r.Method == http.MethodDelete:
+		v.remove(w, r, path)
 	case strings.HasSuffix(path, ":testIamPermissions"):
 		granted := []string{}
 		asked, _ := toStrings(body["permissions"])

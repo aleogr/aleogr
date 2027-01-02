@@ -52,6 +52,8 @@ func (c *connections) startTasks() {
 	c.tasks.Register(tenantAddressKind, c.tenantAddressTask())
 	c.tasks.Register(tenantOutKind, c.tenantOutTask())
 	c.tasks.Register(removeTenantKind, c.removeTenantTask())
+	c.tasks.Register(componentOutKind, c.componentOutTask())
+	c.tasks.Register(removeComponentKind, c.removeComponentTask())
 	c.tasks.Register(platformKind, c.platformTask())
 	c.tasks.Register(turnKind, c.turnTask())
 	c.tasks.Register(copyKind, c.copyTask())

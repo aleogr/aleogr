@@ -688,8 +688,10 @@ that writes others. Nothing else is asked.
   path or hostname at the door and what it was given. Its images stay in the
   registry of the environment, and its data stays in the database, which
   belongs to the environment. Its user of the database is removed when it owns
-  nothing there; when it does, it stays, and the screen says so: it belonged
-  to an identity that no longer exists, and nobody enters with it.
+  nothing there; when it does, or when the shared instance is stopped (it is
+  not turned on for this), it stays, and the screen says so: it belonged to an
+  identity that no longer exists, and nobody enters with it. The address is
+  not left leading nowhere: the only component that answers there is refused.
 - **A tenant that leaves** (shared model, decision 45) is an address, a guest
   list and that list's place in what the closed services trust. Its data is
   the program's, in the database of the environment: the console neither sees

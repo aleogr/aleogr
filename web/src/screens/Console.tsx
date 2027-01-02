@@ -8,6 +8,7 @@ import { AddEnvironment, addEnvironmentAsked } from "./AddEnvironment";
 import { ProposeAutomation, automationAsked } from "./Automation";
 import { Initialize, initializeAsked } from "./Initialize";
 import { Tenant, tenantAsked } from "./Tenant";
+import { RemoveComponent, removeComponentAsked } from "./RemoveComponent";
 import { RemoveTenant, removeTenantAsked } from "./RemoveTenant";
 import { TenantAddress, tenantAddressAsked, tenantPath } from "./TenantAddress";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
@@ -129,6 +130,7 @@ function Inside({
   const addressOf = tenantAddressAsked(path);
   const ofTenant = tenantAsked(path);
   const removing = removeTenantAsked(path);
+  const leaving = removeComponentAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
   const adding = addEnvironmentAsked(path);
@@ -185,6 +187,9 @@ function Inside({
       { text: t("remove") },
     ];
     screen = <RemoveTenant {...removing} connections={reading.list} search={search} turn={turn} />;
+  } else if (leaving) {
+    steps = [overview, { text: leaving.project, path: projectPath(leaving.project) }, { text: leaving.component }, { text: t("remove") }];
+    screen = <RemoveComponent {...leaving} connections={reading.list} search={search} turn={turn} />;
   } else if (ofTenant) {
     steps = [
       overview,

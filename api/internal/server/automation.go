@@ -54,13 +54,19 @@ func (c *connections) lay(ctx context.Context, token, owner, name string, cloudA
 	if file == nil {
 		return out, &family.Error{Kind: family.NotFound, Detail: "there is no project file in " + owner + "/" + name}
 	}
-	if len(project.Check(file.Content)) > 0 {
+	return c.layOf(ctx, token, owner, name, file.Content, cloudAccess)
+}
+
+// layOf is lay for a project file that is not in the main line yet.
+func (c *connections) layOf(ctx context.Context, token, owner, name string, file []byte, cloudAccess *family.Access) (laidRepository, error) {
+	var out laidRepository
+	if len(project.Check(file)) > 0 {
 		return out, &family.Error{Kind: family.Refused, Detail: "the project file is not valid; the automation is written from a valid one"}
 	}
 	var has struct {
 		Name string `json:"name"`
 	}
-	_ = json.Unmarshal(file.Content, &has)
+	_ = json.Unmarshal(file, &has)
 	out.Name = has.Name
 	tree, err := c.GitHub.Tree(ctx, token, owner, name, "")
 	if err != nil {
@@ -104,12 +110,30 @@ func (c *connections) lay(ctx context.Context, token, owner, name string, cloudA
 			}
 		}
 	}
-	laid, err := automation.Lay(file.Content, tree.Files, tests, main, places)
+	laid, err := automation.Lay(file, tree.Files, tests, main, places)
 	if err != nil {
 		return out, &family.Error{Kind: family.Refused, Detail: err.Error()}
 	}
 	out.Laid = laid
 	return out, nil
+}
+
+// workflows are the ones the console wrote in a repository and that a
+// change of the project file leaves behind, written again for the new file.
+// One that is not there is not added: the automation proposes it.
+func (l laidRepository) workflows() []repository.File {
+	var out []repository.File
+	for _, p := range l.Pieces {
+		if p.State != automation.Behind {
+			continue
+		}
+		for _, f := range l.Write {
+			if f.Path == p.Path {
+				out = append(out, repository.File{Path: f.Path, Content: f.Content})
+			}
+		}
+	}
+	return out
 }
 
 // brings tells whether a tree has every file as a proposal writes it.
