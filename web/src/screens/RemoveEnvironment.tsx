@@ -33,7 +33,7 @@ export function removeEnvironmentAsked(path: string): { project: string; environ
 // as it came, for the task to find the same.
 export const environmentLeftApi = (project: string, environment: string) =>
   `/api/removals/environment?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}`;
-type Has = { box: string; stands: boolean; list: boolean; tenants: unknown[] };
+type Has = { box: string; stands: boolean; alias?: boolean; list: boolean; tenants: unknown[] };
 type Way = { what: string; why: string; do?: string; link?: string; environment?: string };
 type Left = { has: Has; way: Way[]; link: string; network: boolean; unseen: string[] };
 
@@ -80,7 +80,7 @@ export function RemoveEnvironment({
     ...receivers.map((name) => ({ what: t("remove.way.environment", { name }), why: t("remove.way.from", values), environment: name })),
     ...(there?.way ?? []).filter((w) => !w.environment || !receivers.includes(w.environment)),
   ];
-  const none = !!there && !there.has.box && !there.has.stands && !there.has.list && (there.has.tenants ?? []).length === 0;
+  const none = !!there && !there.has.box && !there.has.stands && !there.has.alias && !there.has.list && (there.has.tenants ?? []).length === 0;
 
   type Note = { text: string; alert?: boolean } | null;
   const unread = (state: string, vendor: "github" | "gcp"): Note =>

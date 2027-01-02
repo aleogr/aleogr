@@ -15,6 +15,7 @@ import {
   word,
   type CloudAnswer,
   type CloudEnvironment,
+  type Door,
   type DoorsAnswer,
   type ProjectsAnswer,
 } from "./Overview";
@@ -158,6 +159,10 @@ export function Environment({
   const standing = doors.state === "read" && !!doorOf(doors.answer.doors ?? [], project, environment, usual);
   const ours = says ? (word(record(said?.address).kind) === "aleogr" ? says.base : "") : standing ? usual : "";
   const door = ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, ours) : undefined;
+  // The clean alias is one more address of the same door (decision 78).
+  const aliasAt = `${project}.${DOMAIN}`;
+  const aliasDoor = doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, aliasAt) : undefined;
+  const aliasHere = !!aliasDoor || (!!ours && said?.alias === true);
   const closedInFile = !said || word(said.access) === "closed";
 
   // One version when every program runs the same; otherwise "Mixed".
@@ -181,7 +186,18 @@ export function Environment({
         says.address
       ),
     ]);
-    properties.push([t("environment.alias"), says.alias]);
+    properties.push([
+      t("environment.alias"),
+      aliasDoor ? (
+        <a href={`https://${aliasAt}`} target="_blank" rel="noreferrer">
+          {aliasAt}
+        </a>
+      ) : aliasHere && doors.state === "read" ? (
+        t("environment.alias.absent", { address: aliasAt })
+      ) : (
+        says.alias
+      ),
+    ]);
   }
   if (cost) {
     properties.push([
@@ -260,54 +276,55 @@ export function Environment({
       </span>
     ));
   };
-  // The address of the whole environment, as one more row: its door at the
+  // An address of the whole environment, as one more row: its door at the
   // vendor, and whether a guest list stands in front of it.
   const cloudflare = vendor("cloudflare");
-  const addressRow =
-    !ours || !inCloud ? null : (
-      <tr key="address">
-        <th scope="row">
-          {door ? (
-            <a href={`https://${ours}`} target="_blank" rel="noreferrer">
-              {ours}
-            </a>
-          ) : (
-            ours
-          )}
-        </th>
-        <td>
-          {t("overview.column.address")}
-          <span className="environment-small">{t("environment.address.vendorKind")}</span>
-        </td>
-        <td>
-          {doors.state !== "read" ? (
-            t("status.unknown")
-          ) : door ? (
-            <>
-              <Sign kind={door.closed || !closedInFile ? "fine" : "attention"} />
-              {t(door.closed || !closedInFile ? "status.fine" : "status.needs attention")}
-            </>
-          ) : (
-            <>
-              <Sign kind="absent" />
-              {t("status.absent")}
-            </>
-          )}
-        </td>
-        <td>
-          {(doors.state !== "read"
-            ? [`${t("environment.address.unread")} ${why(doors.state, cloudflare)}`]
-            : door
-              ? [t("environment.address.door", { name: door.name }), t(door.closed ? "environment.address.closed" : "environment.address.open")]
-              : [t("environment.address.absent")]
-          ).map((line) => (
-            <span key={line} className="environment-line">
-              {line}
-            </span>
-          ))}
-        </td>
-      </tr>
-    );
+  const atTheDoor = (address: string, door: Door | undefined, kind: TextKey, absent: TextKey) => (
+    <tr key={address}>
+      <th scope="row">
+        {door ? (
+          <a href={`https://${address}`} target="_blank" rel="noreferrer">
+            {address}
+          </a>
+        ) : (
+          address
+        )}
+      </th>
+      <td>
+        {t(kind)}
+        <span className="environment-small">{t("environment.address.vendorKind")}</span>
+      </td>
+      <td>
+        {doors.state !== "read" ? (
+          t("status.unknown")
+        ) : door ? (
+          <>
+            <Sign kind={door.closed || !closedInFile ? "fine" : "attention"} />
+            {t(door.closed || !closedInFile ? "status.fine" : "status.needs attention")}
+          </>
+        ) : (
+          <>
+            <Sign kind="absent" />
+            {t("status.absent")}
+          </>
+        )}
+      </td>
+      <td>
+        {(doors.state !== "read"
+          ? [`${t("environment.address.unread")} ${why(doors.state, cloudflare)}`]
+          : door
+            ? [t("environment.address.door", { name: door.name }), t(door.closed ? "environment.address.closed" : "environment.address.open")]
+            : [t(absent)]
+        ).map((line) => (
+          <span key={line} className="environment-line">
+            {line}
+          </span>
+        ))}
+      </td>
+    </tr>
+  );
+  const addressRow = !ours || !inCloud ? null : atTheDoor(ours, door, "overview.column.address", "environment.address.absent");
+  const aliasRow = !aliasHere || !inCloud ? null : atTheDoor(aliasAt, aliasDoor, "environment.alias", "environment.alias.make");
   // The database of the environment, as one more row. It lives in the
   // shared instance, in the box of the platform: its name is the one the
   // console gives it (docs/naming.md), and what is inside the instance is
@@ -620,12 +637,13 @@ export function Environment({
           <section aria-labelledby="environment-whole">
             <h2 id="environment-whole">{t("environment.whole")}</h2>
             <p className="environment-note">{t("environment.whole.about")}</p>
-            {(inCloud.shared ?? []).length > 0 || addressRow || databaseRow ? (
+            {(inCloud.shared ?? []).length > 0 || addressRow || aliasRow || databaseRow ? (
               table(
                 t("environment.whole"),
                 inCloud.shared ?? [],
                 <>
                   {addressRow}
+                  {aliasRow}
                   {databaseRow}
                 </>,
               )

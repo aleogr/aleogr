@@ -135,6 +135,7 @@ type environmentHas struct {
 	Stands   bool        `json:"stands"` // its address answers
 	List     bool        `json:"list"`
 	Guests   int         `json:"guests"`
+	Alias    bool        `json:"alias,omitempty"` // the clean alias answers at its door
 	Tenants  []tenantHas `json:"tenants"`
 	Others   []string    `json:"others"` // the other environments of the project in the cloud
 	// Database is its database in the shared instance; empty: there is none.
@@ -146,13 +147,13 @@ type environmentHas struct {
 }
 
 func (h environmentHas) equal(o environmentHas) bool {
-	return h.Box == o.Box && h.Services == o.Services && h.Jobs == o.Jobs && h.Stands == o.Stands && h.List == o.List && h.Guests == o.Guests &&
+	return h.Box == o.Box && h.Services == o.Services && h.Jobs == o.Jobs && h.Stands == o.Stands && h.Alias == o.Alias && h.List == o.List && h.Guests == o.Guests &&
 		h.Database == o.Database && h.Uses == o.Uses && h.Stopped == o.Stopped &&
 		slices.Equal(h.Tenants, o.Tenants) && slices.Equal(h.Others, o.Others)
 }
 
 func (h environmentHas) none() bool {
-	return h.Box == "" && !h.Stands && !h.List && len(h.Tenants) == 0
+	return h.Box == "" && !h.Stands && !h.Alias && !h.List && len(h.Tenants) == 0
 }
 
 // inTheWay is one thing that prevents a removal: what, why, and either what
@@ -370,6 +371,8 @@ func (c *connections) atDoor(ctx context.Context, projectName, environment strin
 		switch {
 		case d.Address == main:
 			out.Has.Stands = true
+		case d.Address == projectName+"."+domain:
+			out.Has.Alias = true
 		case is && shortName.MatchString(tenant):
 			of(tenant).Stands = true
 		default:
@@ -507,6 +510,10 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			line := addressLeaves(short+", under the console's domain", "", has.Stands, has.List, has.Guests, "No. Made again with a new environment, with nobody on the list")
 			plan.Before = append(plan.Before, line)
 		}
+		if has.Alias {
+			plan.Before = append(plan.Before, task.Line{What: "Address " + in.Project + ", the clean alias, which opens " + in.Environment, Where: "Cloudflare",
+				Back: "No. Made again when another environment is marked for it"})
+		}
 		for _, t := range has.Tenants {
 			plan.Before = append(plan.Before, addressLeaves(t.Name+"-"+short, t.Name, t.Stands, t.List, t.Guests, "No"))
 		}
@@ -635,6 +642,9 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			if t.Stands {
 				detach(t.Name + "-" + short)
 			}
+		}
+		if has.Alias {
+			detach(in.Project)
 		}
 		if has.Stands {
 			detach(short)

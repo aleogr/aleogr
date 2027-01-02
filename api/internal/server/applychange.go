@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -27,14 +28,15 @@ const applyChangeKind = "apply change"
 // change is one thing the file says and the cloud does not have that way.
 type change struct {
 	// What is a program that is not there, a schedule, a path of the
-	// address, or the use of the database.
+	// address, the use of the database, or the clean alias, which is of the
+	// environment and of no component.
 	What      string `json:"what"`
 	Component string `json:"component"`
 	// Kind is what runs the component: service, static site or job.
 	Kind string `json:"kind,omitempty"`
 	// Now is as the cloud has it, and After as the file says. Empty: not
 	// there. A schedule tells its time and a path itself; the use of the
-	// database is "yes".
+	// database is "yes"; the clean alias, the environment it opens.
 	Now   string `json:"now,omitempty"`
 	After string `json:"after,omitempty"`
 }
@@ -198,6 +200,22 @@ func (c *connections) changesIn(ctx context.Context, read family.Access, file []
 			changed = true
 		}
 	}
+	alias, err := c.Door.AliasAt(ctx, said.Name)
+	if err != nil {
+		return out, err
+	}
+	if whole, here := alias[environment]; here && !said.Alias {
+		out.Changes = append(out.Changes, change{What: "alias", Now: environment})
+	} else if said.Alias && (!whole || len(alias) > 1) {
+		other := ""
+		for _, at := range slices.Sorted(maps.Keys(alias)) {
+			if at != environment {
+				other = at
+				break
+			}
+		}
+		out.Changes = append(out.Changes, change{What: "alias", Now: other, After: environment})
+	}
 	if !changed {
 		return out, nil
 	}
@@ -269,7 +287,7 @@ func (c *connections) changes(w http.ResponseWriter, r *http.Request) {
 func (e environmentChanges) wrong(projectName, environment string) error {
 	start := environmentBox(projectName, environment, "")
 	if !regionName.MatchString(e.Region) || !strings.HasPrefix(e.Box, start) || !boxSuffix.MatchString(strings.TrimPrefix(e.Box, start)) ||
-		(e.From != "" && !shortName.MatchString(e.From)) || e.Kept < 0 || e.Kept > initializeServices || len(e.Changes) > 4*initializeServices ||
+		(e.From != "" && !shortName.MatchString(e.From)) || e.Kept < 0 || e.Kept > initializeServices || len(e.Changes) > 4*initializeServices+1 ||
 		(e.Elsewhere != nil && (*e.Elsewhere < 0 || *e.Elsewhere > 10000)) || len(e.Tenants) > maxTenants {
 		return errors.New("not an environment that is in the cloud")
 	}
@@ -292,6 +310,9 @@ func (e environmentChanges) wrong(projectName, environment string) error {
 			ok = ok && when(c.After) && len(c.Now) <= 100 && c.Now != c.After
 		case "path":
 			ok = ok && path(c.Now, c.Component) && path(c.After, c.Component) && c.Now != c.After && len(e.Door) > 0
+		case "alias":
+			ok = c.Component == "" && c.Kind == "" && (c.Now == environment && c.After == "" ||
+				c.After == environment && c.Now != environment && (c.Now == "" || shortName.MatchString(c.Now)))
 		default:
 			ok = false
 		}
@@ -342,7 +363,7 @@ func (c *connections) applyChangeTask() task.Kind {
 		say := func(what, where, cost string) {
 			plan.Before = append(plan.Before, task.Line{What: what, Where: where, Cost: cost})
 		}
-		var programs, enters, leaves, times, moves []task.StepDef
+		var programs, enters, leaves, times, moves, alias []task.StepDef
 		var runs, jobs, starts []string
 		paid, new := 0, 0
 		until := "the project publishes its first version"
@@ -405,6 +426,24 @@ func (c *connections) applyChangeTask() task.Kind {
 				}
 				if ch.After != "" {
 					line += ch.After + " leads to " + name
+				}
+				say(line, "Cloudflare", "")
+			case "alias":
+				if ch.Now != "" {
+					alias = append(alias, c.aliasStep("Take the address "+in.Project+" off the door of "+ch.Now, func(ctx context.Context) error {
+						return c.Door.RemoveAlias(ctx, door.Name(in.Project, ch.Now))
+					}))
+				}
+				if ch.After == "" {
+					say("Address "+in.Project+", the clean alias: no longer answers. "+in.Environment+" stays as it is, at its own address", "Cloudflare", "")
+					continue
+				}
+				alias = append(alias, c.aliasStep("Stand the address "+in.Project+" at the door of "+ch.After+", behind its guest list", func(ctx context.Context) error {
+					return c.Door.EnsureAlias(ctx, door.Name(in.Project, ch.After))
+				}))
+				line := "Address " + in.Project + ", the clean alias: opens " + ch.After + ", closed by the same guest list"
+				if ch.Now != "" {
+					line += "; until now it opened " + ch.Now + ", and for a moment it does not answer"
 				}
 				say(line, "Cloudflare", "")
 			}
@@ -494,8 +533,10 @@ func (c *connections) applyChangeTask() task.Kind {
 		if has.From == "" && len(programs) > 0 {
 			add(at.repository(full), at.publisher(runs, jobs))
 		}
-		if has.Door != nil {
+		if has.Door != nil || len(alias) > 0 {
 			plan.Also = []task.Need{{Vendor: "cloudflare", Write: true}}
+		}
+		if has.Door != nil {
 			address := doorway{c: c, project: in.Project, environment: in.Environment, tenants: has.Tenants, mark: at.mark,
 				box:    func(*task.Run) string { return has.Box },
 				region: func(*task.Run) string { return has.Region }}
@@ -503,6 +544,7 @@ func (c *connections) applyChangeTask() task.Kind {
 				address.open("Lead the address "+short+" to where the project file says", func(*task.Run) map[string]string { return has.Door }))
 		}
 		add(moves...)
+		add(alias...)
 		add(c.cloudStep("Read back that the cloud is as the project file says", waitShort,
 			func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
 				files, err := run.Access(readsGitHub)
@@ -523,6 +565,13 @@ func (c *connections) applyChangeTask() task.Kind {
 				return ready, []task.Item{{Name: in.Environment, Kind: "environment", Link: "/console/projects/" + in.Project + "/" + in.Environment}}, err
 			}))
 		return plan, nil
+	}}
+}
+
+// aliasStep is a step about the clean alias, at the door alone.
+func (c *connections) aliasStep(name string, do func(ctx context.Context) error) task.StepDef {
+	return task.StepDef{Name: name, Vendor: "cloudflare", Do: func(ctx context.Context, _ *task.Run) (task.Result, error) {
+		return task.Result{}, do(ctx)
 	}}
 }
 

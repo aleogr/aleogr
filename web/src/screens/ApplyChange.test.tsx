@@ -111,3 +111,13 @@ test("what leaves is said under the plan only when something leaves", async () =
   await screen.findByRole("button", { name: en["automation.start"] });
   expect(screen.queryByText(en["apply.not"])).toBeNull();
 });
+
+test("the clean alias is told in its own words, and is of no component", async () => {
+  service({ body: { has: { ...has, changes: [{ what: "alias", component: "", after: "uat" }] } } });
+  shown(<Environment project="loja" environment="uat" />);
+  expect(await screen.findByText(text("apply.differs", { what: en["apply.alias.in"] }))).toBeTruthy();
+  cleanup();
+  service({ body: { has: { ...has, changes: [{ what: "alias", component: "", now: "uat" }] } } });
+  shown(<Environment project="loja" environment="uat" />);
+  expect(await screen.findByText(text("apply.differs", { what: en["apply.alias.out"] }))).toBeTruthy();
+});

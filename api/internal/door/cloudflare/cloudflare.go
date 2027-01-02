@@ -448,11 +448,7 @@ func (c *Cloudflare) join(ctx context.Context, account string, app *application,
 	if app.has(policy) {
 		return nil
 	}
-	ids := []string{}
-	for _, p := range app.Policies {
-		ids = append(ids, p.ID)
-	}
-	return c.stand(ctx, account, app, append(ids, policy))
+	return c.stand(ctx, account, app, append(app.policies(), policy))
 }
 
 // part takes a policy off an application; the others stay.
@@ -587,8 +583,8 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 			return &family.Error{Kind: family.MadeOutside, Detail: "a Worker named " + d.Name + " exists at the vendor and was not made by the console; it is never touched"}
 		}
 	}
-	// The program is sent whole: the address of a tenant that stands at this
-	// door already goes on answering, whoever asked for this.
+	// The program is sent whole: the address of a tenant and the clean alias
+	// that stand at this door already go on answering, whoever asked for this.
 	leads := map[string]any{}
 	if d.Same != "" {
 		var held []struct {
@@ -598,8 +594,9 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 		if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?zone_id="+c.cfg.ZoneID, nil, &held); err != nil {
 			return err
 		}
+		project, _ := ofName(d.Name)
 		for _, h := range held {
-			if h.Service == d.Name && under(h.Hostname, domain) && strings.HasSuffix(h.Hostname, "-"+d.Same) {
+			if h.Service == d.Name && (h.Hostname == project+"."+domain || under(h.Hostname, domain) && strings.HasSuffix(h.Hostname, "-"+d.Same)) {
 				leads[h.Hostname] = d.Same
 			}
 		}
@@ -615,27 +612,16 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 	}
 	slices.Sort(addresses)
 	for _, address := range addresses {
-		var at []struct {
-			Hostname string `json:"hostname"`
-			Service  string `json:"service"`
-		}
-		if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?hostname="+url.QueryEscape(address), nil, &at); err != nil {
-			return err
-		}
-		held := ""
-		for _, a := range at {
-			if a.Hostname == address {
-				held = a.Service
-			}
-		}
+		held, err := c.heldBy(ctx, account, address)
 		switch {
+		case err != nil:
+			return err
 		case held == d.Name:
 			continue
 		case held != "":
-			return &family.Error{Kind: family.MadeOutside, Detail: address + " is held by another Worker at the vendor (" + plain(held) + "); it is never taken from it"}
+			return heldByAnother(address, held)
 		}
-		if err := c.call(ctx, c.cfg.Token, http.MethodPut, "/accounts/"+account+"/workers/domains", map[string]any{
-			"hostname": address, "service": d.Name, "zone_id": c.cfg.ZoneID, "environment": "production"}, nil); err != nil {
+		if err := c.attach(ctx, account, d.Name, address); err != nil {
 			return err
 		}
 	}
