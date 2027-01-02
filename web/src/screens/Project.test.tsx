@@ -261,11 +261,23 @@ test("what needs attention is only of this project, and is absent when nothing d
   expect(part.getByText(text("overview.attention.notInCloud", { environment: "prd", project: "Loja do Bairro" }))).toBeTruthy();
   // One that only the cloud has left the file halfway: it is finished here.
   expect(part.getByRole("link", { name: en["remove.finish"] })).toBeTruthy();
-  expect(part.getAllByRole("listitem")).toHaveLength(4);
+  // A component the file has and an environment does not run yet.
+  const missing = part.getByRole("link", { name: text("overview.attention.missing", { environment: "dev", project: "Loja do Bairro", names: "help" }) });
+  expect(missing.getAttribute("href")).toBe("/console/projects/loja/dev");
+  expect(part.getByRole("link", { name: text("overview.attention.missing", { environment: "uat", project: "Loja do Bairro", names: "cleanup, help" }) })).toBeTruthy();
+  expect(part.getAllByRole("listitem")).toHaveLength(6);
+});
+
+test("what could not be read is not said to be missing", async () => {
+  const dev = { ...cloud.projects[0].environments[0], notRead: [{ what: "Cloud Run services", kind: "refused", why: "not allowed" }] };
+  service({ ...everything, [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [dev] }] } } });
+  open();
+  await table();
+  expect(screen.queryByText(text("overview.attention.missing", { environment: "dev", project: "Loja do Bairro", names: "help" }))).toBeNull();
 });
 
 test("with nothing to tell, the part of attention is not there", async () => {
-  const only = { ...file, environments: [file.environments[3]] };
+  const only = { ...file, components: file.components.filter((c) => c.name !== "help"), environments: [file.environments[3]] };
   const dev = { ...cloud.projects[0].environments[0] };
   service({ ...everything, [PROJECTS_API]: { body: answer(only) }, [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [dev] }] } } });
   open();

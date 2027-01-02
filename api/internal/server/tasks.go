@@ -51,6 +51,7 @@ func (c *connections) startTasks() {
 	c.tasks.Register(changeEnvironmentKind, c.changeEnvironmentTask())
 	c.tasks.Register(addComponentKind, c.addComponentTask())
 	c.tasks.Register(changeComponentKind, c.changeComponentTask())
+	c.tasks.Register(applyChangeKind, c.applyChangeTask())
 	c.tasks.Register(addTenantKind, c.addTenantTask())
 	c.tasks.Register(tenantAddressKind, c.tenantAddressTask())
 	c.tasks.Register(tenantOutKind, c.tenantOutTask())

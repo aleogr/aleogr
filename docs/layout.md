@@ -319,6 +319,29 @@ same order as a removal: the project file first, the cloud after.
   "Apply the change", which opens "Before it starts" with the work in the
   cloud and its cost. A change that touches nothing in the cloud ends at the
   pull request.
+- **"Apply the change"** does only what differs between the file and the
+  cloud, and needs the shared instance on only for a program to enter the
+  database. The service compares the two and the task compares again before
+  doing anything; when it is no longer as shown, it stops. Approved by the
+  operator on 2 January 2027:
+
+  | In the project file | In the cloud | Cost |
+  |---|---|---|
+  | A new component | Only it is made, and connected to the address when it has one | None |
+  | The address of a component | Where the door leads is changed | None |
+  | A new or changed schedule | It is made, or its time changes | The schedules past the free ones of the vendor, each month |
+  | A component that starts using the database | It gets its access and is plugged in | The hours the shared instance is on |
+  | A schedule taken out | Only the schedule leaves; the job stays | None |
+  | A component that stops using the database | It is unplugged and loses its access; **the data stays** | None |
+  | The version of Go | Nothing: the code changes it | None |
+  | Whether it is public | Nothing: it comes with the launch (decision 77) | None |
+
+- What leaves by "Apply the change" is a line of its own in "Before it
+  starts", and "Start" confirms it: no page of removal and no name typed,
+  because no data goes and the file brings it back. A component or an
+  environment that leaves still has its own removal.
+- The Overview and the Project screen say, under "Needs attention", which
+  components of the file an environment in the cloud does not run yet.
 - **"Add component"** is at the end of the list of components, on the Project
   screen. Its page has the form of a component of the New project wizard.
   Approved by the operator on 2 January 2027, in the place of what the sketch

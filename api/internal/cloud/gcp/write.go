@@ -629,6 +629,76 @@ type Plugged struct {
 // reaches the private addresses of the network and knows where its
 // database is. Its version and everything else stay as they are.
 func (g *GCP) EnsurePlugged(ctx context.Context, access family.Access, p Plugged) (bool, error) {
+	return g.replug(ctx, access, p, "plugged into the network", func(template, first map[string]any) bool {
+		changed := false
+		// Plugged in already: the same network and place.
+		in := false
+		if access, ok := template["vpcAccess"].(map[string]any); ok {
+			faces, _ := access["networkInterfaces"].([]any)
+			for _, f := range faces {
+				face, _ := f.(map[string]any)
+				in = in || (face["network"] == p.To.network() && face["subnetwork"] == p.To.place())
+			}
+		}
+		if !in {
+			template["vpcAccess"] = map[string]any{"egress": "PRIVATE_RANGES_ONLY",
+				"networkInterfaces": []any{map[string]any{"network": p.To.network(), "subnetwork": p.To.place()}}}
+			changed = true
+		}
+		env, _ := first["env"].([]any)
+		names := make([]string, 0, len(p.Variables))
+		for name := range p.Variables {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			set := false
+			for _, e := range env {
+				one, _ := e.(map[string]any)
+				if one["name"] != name {
+					continue
+				}
+				set = true
+				if one["value"] != p.Variables[name] || one["valueSource"] != nil {
+					delete(one, "valueSource")
+					one["value"], changed = p.Variables[name], true
+				}
+			}
+			if !set {
+				env, changed = append(env, map[string]any{"name": name, "value": p.Variables[name]}), true
+			}
+		}
+		first["env"] = env
+		return changed
+	})
+}
+
+// EnsureUnplugged takes back what EnsurePlugged gave: the program no longer
+// reaches the network, and the named variables leave it.
+func (g *GCP) EnsureUnplugged(ctx context.Context, access family.Access, p Plugged) (bool, error) {
+	return g.replug(ctx, access, p, "without the network", func(template, first map[string]any) bool {
+		_, changed := template["vpcAccess"]
+		delete(template, "vpcAccess")
+		stay := []any{}
+		env, _ := first["env"].([]any)
+		for _, e := range env {
+			one, _ := e.(map[string]any)
+			name, _ := one["name"].(string)
+			if _, leaves := p.Variables[name]; leaves {
+				changed = true
+				continue
+			}
+			stay = append(stay, e)
+		}
+		first["env"] = stay
+		return changed
+	})
+}
+
+// replug reads a program, changes how it runs and writes it back, whole.
+// change tells whether something had to change; when nothing has, the
+// program is ready once the vendor says it came up.
+func (g *GCP) replug(ctx context.Context, access family.Access, p Plugged, how string, change func(template, first map[string]any) bool) (bool, error) {
 	kind := "services"
 	if p.Job {
 		kind = "jobs"
@@ -659,53 +729,14 @@ func (g *GCP) EnsurePlugged(ctx context.Context, access family.Access, p Plugged
 		return false, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say how " + p.Name + " runs"}
 	}
 	first, _ := containers[0].(map[string]any)
-	changed := false
-	// Plugged in already: the same network and place.
-	in := false
-	if access, ok := template["vpcAccess"].(map[string]any); ok {
-		faces, _ := access["networkInterfaces"].([]any)
-		for _, f := range faces {
-			face, _ := f.(map[string]any)
-			in = in || (face["network"] == p.To.network() && face["subnetwork"] == p.To.place())
-		}
-	}
-	if !in {
-		template["vpcAccess"] = map[string]any{"egress": "PRIVATE_RANGES_ONLY",
-			"networkInterfaces": []any{map[string]any{"network": p.To.network(), "subnetwork": p.To.place()}}}
-		changed = true
-	}
-	env, _ := first["env"].([]any)
-	names := make([]string, 0, len(p.Variables))
-	for name := range p.Variables {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		set := false
-		for _, e := range env {
-			one, _ := e.(map[string]any)
-			if one["name"] != name {
-				continue
-			}
-			set = true
-			if one["value"] != p.Variables[name] || one["valueSource"] != nil {
-				delete(one, "valueSource")
-				one["value"], changed = p.Variables[name], true
-			}
-		}
-		if !set {
-			env, changed = append(env, map[string]any{"name": name, "value": p.Variables[name]}), true
-		}
-	}
-	first["env"] = env
-	if !changed {
+	if !change(template, first) {
 		said, _ := now["terminalCondition"].(map[string]any)
 		switch said["state"] {
 		case "CONDITION_SUCCEEDED":
 			return true, nil
 		case "CONDITION_FAILED":
 			message, _ := said["message"].(string)
-			return false, &family.Error{Kind: family.Refused, Detail: p.Name + " did not come up plugged into the network: " + message}
+			return false, &family.Error{Kind: family.Refused, Detail: p.Name + " did not come up " + how + ": " + message}
 		}
 		return false, nil
 	}

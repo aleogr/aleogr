@@ -386,8 +386,11 @@ in this order, each with its pull request and its check:
 
 M1 and M2 are done, seen in the hosted console: an environment with a made-up
 name was added from the screen, and then changed to ask for a yes before each
-promotion; the pull request changed one line. M3 is built; its check in the
-hosted console is left.
+promotion; the pull request changed one line. M3 is done, seen there too: a
+static site was added from the screen in 9 seconds, its pull request passed
+its tests and was merged; the form that changes a component was opened, and
+its start is checked with M4. M4 is built; its check in the hosted console is
+left.
 
 ### 3.D Launch
 

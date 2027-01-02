@@ -179,6 +179,17 @@ export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null): Blo
   return blocks.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.key.localeCompare(b.key));
 }
 
+// The components of the project file that an environment in the cloud does
+// not run yet. When what runs there was not read, nothing is said.
+function missingIn(b: Block, r: Row): string[] {
+  const unread = (r.box?.notRead ?? []).some((n) => n.what.startsWith("Cloud Run") && n.kind !== "turned off");
+  if (!r.inFile || !r.box || unread) return [];
+  const runs = systemOf(r.box).map((x) => x.name);
+  return list(record(b.file?.content).components)
+    .map((c) => word(record(c).name))
+    .filter((name) => name && !runs.includes(`${b.name}-${name}`));
+}
+
 export type Attention = { key: string; text: string; to?: string; outside?: boolean };
 
 // Where the screen of a project is.
@@ -203,6 +214,14 @@ export function attentionOf(t: (key: TextKey, values?: Record<string, string | n
       attention.push({
         key: `failing tenants ${b.key} ${r.name}`,
         text: t("overview.attention.failingTenants", { count: r.ofTenants.attention, environment: r.name, project: b.displayName }),
+        to: environmentPath(b.name, r.name),
+      });
+    }
+    const missing = b.file?.valid ? missingIn(b, r) : [];
+    if (missing.length > 0) {
+      attention.push({
+        key: `missing ${b.key} ${r.name}`,
+        text: t("overview.attention.missing", { environment: r.name, project: b.displayName, names: missing.join(", ") }),
         to: environmentPath(b.name, r.name),
       });
     }

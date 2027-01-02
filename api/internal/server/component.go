@@ -122,16 +122,43 @@ func hasDatabase(file []byte) bool {
 
 var errNoDatabase = errors.New("the project has no database for a component to use")
 
+// spaced writes compact JSON in one line, as a person does: with a space
+// after each colon and comma and, when asked, inside the braces.
+func spaced(compact []byte, braces bool) []byte {
+	var out []byte
+	text, after := false, false
+	for i, b := range compact {
+		if text {
+			out = append(out, b)
+			text, after = after || b != '"', b == '\\' && !after
+			continue
+		}
+		if b == '}' && braces && compact[i-1] != '{' {
+			out = append(out, ' ')
+		}
+		out = append(out, b)
+		text = b == '"'
+		if b == ':' || b == ',' || (b == '{' && braces && compact[i+1] != '}') {
+			out = append(out, ' ')
+		}
+	}
+	return out
+}
+
 // withElement puts one more element at the end of a list of the project
 // file, set apart as the first one is from the opening of the list and
-// indented as it is. The rest stays byte for byte.
+// written in one line or in several as it is. The rest stays byte for byte.
 func withElement(file []byte, start int, list []span, added []byte) ([]byte, error) {
 	apart := file[start+1 : list[0].start]
+	// Each element in a line of its own. A file with no lines at all stays so.
+	flat := bytes.ContainsRune(apart, '\n') && !bytes.ContainsRune(list[0].raw, '\n')
 	last := list[len(list)-1].end
 	var text bytes.Buffer
 	text.WriteByte(',')
 	text.Write(apart)
-	if at := bytes.LastIndexByte(apart, '\n'); at >= 0 {
+	if at := bytes.LastIndexByte(apart, '\n'); flat {
+		text.Write(spaced(added, bytes.HasPrefix(list[0].raw, []byte("{ "))))
+	} else if at >= 0 {
 		if err := json.Indent(&text, added, string(apart[at+1:]), "  "); err != nil {
 			return nil, err
 		}
@@ -264,7 +291,7 @@ func (c *connections) addComponentTask() task.Kind {
 			Title:  "Add the component " + made.Name,
 			Writes: "Write the component " + made.Name + " in the project file (" + repository.ProjectFilePath + "): " + says + ". With it, its tests (" + automation.TestsPath + "), and " + first,
 			Step:   "Write the files in the branch",
-			After: "after the merge, \"Initialize again\", on the screen of each environment, makes it there, with its cost shown first. " +
+			After: "after the merge, \"Apply the change\", on the screen of each environment, makes it there, with its cost shown first. " +
 				"Only then \"Automation\", on the screen of the project, proposes what publishes it",
 			Text: "The console proposes one more component for this project: `" + made.Name + "`, written in `" + repository.ProjectFilePath + "`: " + says + ".\n\n" +
 				"It comes with its tests, and " + first + ". They are a start: the code is the project's.\n\n" +
@@ -352,6 +379,12 @@ func (c *connections) changeComponentTask() task.Kind {
 		}
 		said := strings.Join(changes, "; ")
 		cloud := "Nothing changes in the cloud by this: what runs there goes on as it is"
+		if was, will := in.Was, in.Will; was.Address != will.Address || was.Database != will.Database || was.Schedule != will.Schedule {
+			cloud += ". After the merge, \"Apply the change\", on the screen of each environment, takes it there, with its cost shown first"
+		}
+		if in.Will.Public && !in.Was.Public {
+			cloud += ". It stays closed until the project is launched"
+		}
 		if in.Will.Version != in.Was.Version {
 			cloud += ". The code names its own version of Go, in go.mod and in the Dockerfile: change it there too"
 		}

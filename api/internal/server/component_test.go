@@ -69,6 +69,20 @@ func TestAComponentEntersTheFileAndNothingElseChanges(t *testing.T) {
 	}
 }
 
+// Where each component is in one line, the new one is too.
+func TestAComponentIsWrittenAsTheOthersAre(t *testing.T) {
+	file := []byte("{\n  \"database\": null,\n  \"components\": [\n    { \"name\": \"web\" }\n  ]\n}\n")
+	start, _, list, err := elements(file, "components")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := withElement(file, start, list, []byte(`{"name":"a \"b: {c,","schedule":null,"o":{}}`))
+	want := "{\n  \"database\": null,\n  \"components\": [\n    { \"name\": \"web\" },\n    { \"name\": \"a \\\"b: {c,\", \"schedule\": null, \"o\": {} }\n  ]\n}\n"
+	if err != nil || string(got) != want {
+		t.Errorf("%v\n%s", err, got)
+	}
+}
+
 // The pull request brings what makes its tests pass: the tests of the
 // component and its first files. What publishes it does not come yet: in the
 // cloud there is nothing to publish to.
@@ -79,7 +93,7 @@ func TestAComponentIsAddedWithItsFirstFiles(t *testing.T) {
 	h.writer.Written["operator/padaria"][publish] = "name: Publish dev\n"
 	body := addComponentBody(job("reports"))
 	code, said := h.send("POST", TasksPath+"/plan", body)
-	for _, want := range []string{"Write the component reports in the project file", "the folder reports", "its tests", "Nothing is made in the cloud", `\"Initialize again\"`} {
+	for _, want := range []string{"Write the component reports in the project file", "the folder reports", "its tests", "Nothing is made in the cloud", `\"Apply the change\"`} {
 		if code != 200 || !strings.Contains(said, want) {
 			t.Errorf("no %q: %d %s", want, code, said)
 		}

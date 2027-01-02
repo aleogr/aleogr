@@ -133,6 +133,29 @@ type componentHas struct {
 	Images      bool   `json:"images,omitempty"`   // the environment keeps images of the project
 }
 
+// programsRead tells when a part that holds programs could not be read: what
+// is not known is said, never taken as absent.
+func programsRead(reading cloud.Reading, environment, what string) error {
+	// Where the environment has something: what it has of a component is in
+	// the same places, so a region elsewhere that did not answer hides
+	// nothing.
+	used := map[string]bool{}
+	for _, r := range reading.Resources {
+		if r.Managed {
+			used[r.Region] = true
+		}
+	}
+	for _, n := range reading.NotRead {
+		if n.Kind == gcp.SomeRegions && !slices.ContainsFunc(strings.Split(n.Why, ", "), func(region string) bool { return used[region] }) {
+			continue
+		}
+		if n.Kind != gcp.TurnedOff && slices.Contains([]string{"Cloud Run services", "Cloud Run jobs", "Cloud Scheduler jobs"}, n.What) {
+			return &family.Error{Kind: family.Unavailable, Detail: "in " + environment + ", " + n.What + " could not be read (" + n.Why + "), and " + what + " is not known"}
+		}
+	}
+	return nil
+}
+
 // hasInCloud reads what a component has, in every environment of its
 // project that is in the cloud. Whatever carries its marks and is not one
 // of the things the console makes for a component stops the reading: it
@@ -153,22 +176,8 @@ func (c *connections) hasInCloud(ctx context.Context, read family.Access, projec
 		if err != nil {
 			return nil, err
 		}
-		// Where the environment has something: what it has of a component is
-		// in the same places, so a region elsewhere that did not answer
-		// hides nothing.
-		used := map[string]bool{}
-		for _, r := range reading.Resources {
-			if r.Managed {
-				used[r.Region] = true
-			}
-		}
-		for _, n := range reading.NotRead {
-			if n.Kind == gcp.SomeRegions && !slices.ContainsFunc(strings.Split(n.Why, ", "), func(region string) bool { return used[region] }) {
-				continue
-			}
-			if n.Kind != gcp.TurnedOff && slices.Contains([]string{"Cloud Run services", "Cloud Run jobs", "Cloud Scheduler jobs"}, n.What) {
-				return nil, &family.Error{Kind: family.Unavailable, Detail: "in " + environment + ", " + n.What + " could not be read (" + n.Why + "), and what " + componentName + " has there is not known"}
-			}
+		if err := programsRead(reading, environment, "what "+componentName+" has there"); err != nil {
+			return nil, err
 		}
 		has := componentHas{Environment: environment, Box: b.ID}
 		there := false

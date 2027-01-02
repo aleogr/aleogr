@@ -1571,6 +1571,7 @@ above what a personal page asks.
 | Whether a private repository of a personal account may call a reusable workflow of a public repository | Settled in step 2.8: yes |
 | Which permission each call of the proposal asks of an app | Settled in step 2.8: the permissions the two apps already have are enough. Which call asks for which is still not written on the pages read |
 | Whether GitHub takes topics without "Administration" | When the main line's protection is designed; no topic is set before |
+| Whether a program leaves the network when it is written back without `vpcAccess` | The [page of the call](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/patch) does not say what happens to a field left out (read on 2 January 2027). The task reads the program back and does not end while it is still plugged in. Settled the first time a component leaves the database |
 | What happens to an open page when the 24-hour guest session ends | Seen in step 2.9 for a guest signed out: the page stays, and the next reload shows the sign-in page. The end of the 24 hours itself was not waited for |
 | Whether a job takes an image of another box as a service does; whether the image alone can be changed in a service or a job | Settled in step 2.10: yes to both. The job was changed, not run |
 | Which token permissions the door needs; the tags of a Worker and of an Access application; what a detached custom domain leaves behind | The first free creation of step 2.7 |

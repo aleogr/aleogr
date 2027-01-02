@@ -97,7 +97,21 @@ func (c *connections) layOf(ctx context.Context, token, owner, name string, file
 			}
 			_ = json.Unmarshal(b.Properties, &said)
 			if b.Managed && b.Labels[cloud.LabelProject] == has.Name && b.Labels[cloud.LabelEnvironment] != "" {
-				places = append(places, automation.Place{Environment: b.Labels[cloud.LabelEnvironment], Box: b.ID, Number: strings.TrimPrefix(said.Name, "projects/")})
+				place := automation.Place{Environment: b.Labels[cloud.LabelEnvironment], Box: b.ID, Number: strings.TrimPrefix(said.Name, "projects/")}
+				reading, err := c.GCP.Resources(ctx, *cloudAccess, b.ID)
+				if err == nil {
+					err = programsRead(reading, place.Environment, "what can be published there")
+				}
+				if err != nil {
+					return out, err
+				}
+				place.Runs = []string{}
+				for _, r := range reading.Resources {
+					if r.Managed && (r.Kind == cloud.Service || r.Kind == cloud.Job) {
+						place.Runs = append(place.Runs, r.Name)
+					}
+				}
+				places = append(places, place)
 			}
 		}
 		if len(places) > 0 {
