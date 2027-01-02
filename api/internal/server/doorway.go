@@ -19,20 +19,34 @@ type doorway struct {
 	c                    *connections
 	project, environment string
 	tenants              []string
-	mark                 string
-	box, region          func(*task.Run) string
+	// own is the domain of the project, where the address is that domain
+	// itself. Empty: the address is under the console's.
+	own         string
+	mark        string
+	box, region func(*task.Run) string
 }
 
 func (d doorway) name() string  { return door.Name(d.project, d.environment) }
 func (d doorway) short() string { return d.project + "-" + d.environment }
 
-// close closes the address of the environment, and answers it.
-func (d doorway) close(ctx context.Context) (string, error) {
+// address is where the environment answers.
+func (d doorway) address(ctx context.Context) (string, error) {
+	if d.own != "" {
+		return d.own, nil
+	}
 	domain, err := d.c.Door.Domain(ctx)
 	if err != nil {
 		return "", err
 	}
-	address := d.short() + "." + domain
+	return d.short() + "." + domain, nil
+}
+
+// close closes the address of the environment, and answers it.
+func (d doorway) close(ctx context.Context) (string, error) {
+	address, err := d.address(ctx)
+	if err != nil {
+		return "", err
+	}
 	_, err = d.c.Door.EnsureList(ctx, d.name(), address)
 	return address, err
 }
@@ -127,11 +141,10 @@ func (d doorway) open(name string, reach func(*task.Run) map[string]string) task
 				}
 				routes = append(routes, door.Route{Path: l.Path, Origin: origin})
 			}
-			domain, err := d.c.Door.Domain(ctx)
+			address, err := d.address(ctx)
 			if err != nil {
 				return false, nil, err
 			}
-			address := d.short() + "." + domain
 			made := []task.Item{{Name: d.name(), Kind: "door"}, {Name: address, Kind: "address"}}
 			var also []string
 			for _, tenant := range d.tenants {

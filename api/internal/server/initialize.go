@@ -200,6 +200,11 @@ type inFile struct {
 	// environment, when the environment is closed and under the console's
 	// domain: only then does "Initialize" make its door. Otherwise nil.
 	Reach map[string]string
+	// Domain is the project's own, when the environment answers there, and
+	// Reached how each service or site is reached at it: its door is made by
+	// a part of the launch, not by "Initialize".
+	Domain  string
+	Reached map[string]string
 	// Tenants of the environment, when it gets a door. Otherwise nil.
 	Tenants []string
 	// Schedules: when each job that starts by itself does. A job that only
@@ -246,7 +251,8 @@ func asInFile(content []byte, environment string) inFile {
 			// Only an open environment tells it.
 			Instances int `json:"instances"`
 			Address   struct {
-				Kind string `json:"kind"`
+				Kind   string `json:"kind"`
+				Domain string `json:"domain"`
 			} `json:"address"`
 			Database *struct {
 				Instance string `json:"instance"`
@@ -300,6 +306,9 @@ func asInFile(content []byte, environment string) inFile {
 					out.Tenants = append(out.Tenants, t.Name)
 				}
 				slices.Sort(out.Tenants)
+			}
+			if e.Address.Kind == "own" && len(reached) > 0 {
+				out.Domain, out.Reached = e.Address.Domain, reached
 			}
 			if e.Versions.Source == "promoted" {
 				out.From = e.Versions.From

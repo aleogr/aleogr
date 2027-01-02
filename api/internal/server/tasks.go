@@ -68,6 +68,7 @@ func (c *connections) startTasks() {
 	c.tasks.Register(startKind, c.startTask())
 	c.tasks.Register(initializeKind, c.initializeTask())
 	c.tasks.Register(promoteKind, c.promoteTask())
+	c.tasks.Register(ownAddressKind, c.ownAddressTask())
 }
 
 // release gives back, at the vendor, the accesses to write that were

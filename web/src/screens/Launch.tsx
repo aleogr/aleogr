@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import type { Connection } from "./Connections";
 import { Field, REGION, Row, Switch } from "./NewProject";
-import { CLOUD_API, DOMAIN, PROJECTS_API, list, projectName, record, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
+import { CLOUD_API, DOMAIN, DOORS_API, PROJECTS_API, doorOf, environmentPath, list, projectName, record, word, type CloudAnswer, type DoorsAnswer, type ProjectsAnswer } from "./Overview";
 import { initializePath } from "./Initialize";
+import { ownAddressPath } from "./OwnAddress";
 import { Screen } from "./PlatformTasks";
 import { promotable, promotePath } from "./Promote";
 import { useRead, type Stopped } from "./readings";
@@ -201,7 +202,7 @@ export function Launch({
 }
 
 // Where the launch is: each part, how it is now, and its button, off while
-// it waits for another.
+// it waits for another. One that is done may still lead somewhere.
 type Part = { text: string; now: string; todo: string; to?: string; done?: boolean };
 
 function Parts({ project, under, content, prd, turn }: { project: string; under: string; content: Record<string, unknown>; prd: Record<string, unknown>; turn: number }) {
@@ -227,6 +228,9 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
   const made = !!here && lines.every((l) => l.made);
   const runs = made && lines.length > 0 && lines.every((l) => l.runs);
   const waits = t("launch.waits");
+  const doors = useRead<DoorsAnswer>(DOORS_API, turn);
+  const domain = word(record(prd.address).domain);
+  const stands = doors.state === "read" && !!doorOf(doors.answer.doors ?? [], project, PRD, domain);
 
   const second = (): Omit<Part, "text" | "todo"> => {
     if (unread) return { now: unread };
@@ -240,12 +244,20 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
     if (!lines.some((l) => l.able)) return { now: t("launch.noVersion", { from }) };
     return { now: t("launch.ready"), to: promotePath(project, PRD) };
   };
+  const fourth = (): Omit<Part, "text"> => {
+    const todo = t("launch.address");
+    if (!runs) return { now: waits, todo };
+    if (doors.state === "reading") return { now: t("overview.reading"), todo };
+    if (doors.state !== "read") return { now: t(`overview.unread.${doors.state as "failed" | Stopped}` as TextKey, { vendor: t("connections.vendor.cloudflare") }), todo };
+    if (stands) return { now: t("launch.done.closed"), todo: t("launch.guests"), to: environmentPath(project, PRD), done: true };
+    return { now: t("launch.ready"), todo, to: ownAddressPath(project) };
+  };
   const parts: Part[] = [
     { text: t("launch.part.1"), now: t("launch.done"), todo: "", done: true },
     { text: t(database ? "launch.part.2.database" : "launch.part.2"), todo: t("environment.initialize"), ...second() },
     { text: t("launch.part.3", { from }), todo: t("promote.title", { from }), ...third() },
-    { text: t("launch.part.4", { domain: word(record(prd.address).domain) }), now: runs ? t("launch.later") : waits, todo: t("launch.address") },
-    { text: t("launch.part.5"), now: waits, todo: t("launch.open") },
+    { text: t("launch.part.4", { domain }), ...fourth() },
+    { text: t("launch.part.5"), now: runs && stands ? t("launch.later") : waits, todo: t("launch.open") },
   ];
   return (
     <main className="resource new">
@@ -271,13 +283,13 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
                 <td className="new-where" data-title={t("new.column.now")}>
                   {part.now}
                 </td>
-                <td className={part.done ? "launch-todo launch-none" : "launch-todo"}>
-                  {part.done ? (
-                    "—"
-                  ) : part.to ? (
-                    <a className="automation-button" href={part.to}>
+                <td className={part.done && !part.to ? "launch-todo launch-none" : "launch-todo"}>
+                  {part.to ? (
+                    <a className={part.done ? "automation-button automation-tonal" : "automation-button"} href={part.to}>
                       {part.todo}
                     </a>
+                  ) : part.done ? (
+                    "—"
                   ) : (
                     <button type="button" className="automation-button automation-tonal" disabled>
                       {part.todo}

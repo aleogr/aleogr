@@ -261,3 +261,9 @@ test("with no environment left, the files are taken out by a pull request", asyn
   await waitFor(() => expect(then).toHaveBeenCalledWith("/console/tasks/t1"));
   expect(again.sent.filter((s) => s.url === TASKS_API)).toEqual([{ url: TASKS_API, body }]);
 });
+
+test("a domain of the project that still answers is not nothing left", async () => {
+  service({ file: [dev], standing: { ...has, box: "", stands: false, list: false, domain: "loja.com.br" } } as unknown as World);
+  open();
+  expect(await screen.findByRole("button", { name: text("remove.title", { name: "uat" }) })).toBeTruthy();
+});

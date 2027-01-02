@@ -12,7 +12,7 @@ export const CLOUD_API = "/api/cloud";
 // The doors of the console: the addresses of the environments as they
 // stand at the vendor.
 export const DOORS_API = "/api/doors";
-export type Door = { address: string; name: string; project: string; environment: string; closed: boolean };
+export type Door = { address: string; name: string; project: string; environment: string; closed: boolean; own?: boolean };
 // lists: the guest lists of tenants, which may stand with no address left
 // when a removal stopped in the middle.
 export type TenantList = { project: string; environment: string; tenant: string; address: string };

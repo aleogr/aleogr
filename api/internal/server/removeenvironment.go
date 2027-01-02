@@ -129,15 +129,17 @@ type tenantHas struct {
 // environmentHas is what an environment has in the cloud, as it is shown
 // before the removal and as the task finds it again. No guest is named.
 type environmentHas struct {
-	Box      string      `json:"box"` // empty: there is none
-	Services int         `json:"services"`
-	Jobs     int         `json:"jobs"`
-	Stands   bool        `json:"stands"` // its address answers
-	List     bool        `json:"list"`
-	Guests   int         `json:"guests"`
-	Alias    bool        `json:"alias,omitempty"` // the clean alias answers at its door
-	Tenants  []tenantHas `json:"tenants"`
-	Others   []string    `json:"others"` // the other environments of the project in the cloud
+	Box      string `json:"box"` // empty: there is none
+	Services int    `json:"services"`
+	Jobs     int    `json:"jobs"`
+	Stands   bool   `json:"stands"` // its address answers
+	List     bool   `json:"list"`
+	Guests   int    `json:"guests"`
+	Alias    bool   `json:"alias,omitempty"` // the clean alias answers at its door
+	// Domain is the project's own, while it answers at the door.
+	Domain  string      `json:"domain,omitempty"`
+	Tenants []tenantHas `json:"tenants"`
+	Others  []string    `json:"others"` // the other environments of the project in the cloud
 	// Database is its database in the shared instance; empty: there is none.
 	// Uses: something of it signs in to that instance. Stopped: the instance
 	// is, and has to be turned on for the copy, which costs.
@@ -147,13 +149,13 @@ type environmentHas struct {
 }
 
 func (h environmentHas) equal(o environmentHas) bool {
-	return h.Box == o.Box && h.Services == o.Services && h.Jobs == o.Jobs && h.Stands == o.Stands && h.Alias == o.Alias && h.List == o.List && h.Guests == o.Guests &&
+	return h.Box == o.Box && h.Services == o.Services && h.Jobs == o.Jobs && h.Stands == o.Stands && h.Alias == o.Alias && h.Domain == o.Domain && h.List == o.List && h.Guests == o.Guests &&
 		h.Database == o.Database && h.Uses == o.Uses && h.Stopped == o.Stopped &&
 		slices.Equal(h.Tenants, o.Tenants) && slices.Equal(h.Others, o.Others)
 }
 
 func (h environmentHas) none() bool {
-	return h.Box == "" && !h.Stands && !h.Alias && !h.List && len(h.Tenants) == 0
+	return h.Box == "" && !h.Stands && !h.Alias && h.Domain == "" && !h.List && len(h.Tenants) == 0
 }
 
 // inTheWay is one thing that prevents a removal: what, why, and either what
@@ -371,6 +373,8 @@ func (c *connections) atDoor(ctx context.Context, projectName, environment strin
 		switch {
 		case d.Address == main:
 			out.Has.Stands = true
+		case d.Own && out.Has.Domain == "":
+			out.Has.Domain = d.Address
 		case d.Address == projectName+"."+domain:
 			out.Has.Alias = true
 		case is && shortName.MatchString(tenant):
@@ -388,6 +392,9 @@ func (c *connections) atDoor(ctx context.Context, projectName, environment strin
 		at := main
 		if list == name {
 			out.Has.List, out.Has.Guests = true, len(on.Guests)
+			if out.Has.Domain != "" {
+				at = out.Has.Domain
+			}
 		} else {
 			tenant := of(strings.TrimPrefix(list, name+"-"))
 			tenant.List, tenant.Guests = true, len(on.Guests)
@@ -486,6 +493,9 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			(has.Stopped && has.Database == "") || (has.Uses && has.Box == "") {
 			return task.Plan{}, not
 		}
+		if has.Domain != "" && !launchDomain(has.Domain) {
+			return task.Plan{}, not
+		}
 		for _, t := range has.Tenants {
 			if !shortName.MatchString(t.Name) || t.Guests < 0 {
 				return task.Plan{}, not
@@ -506,7 +516,11 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 		if c.Door.Configured() {
 			plan.Also = []task.Need{{Vendor: "cloudflare", Write: true}}
 		}
-		if has.Stands || has.List {
+		switch {
+		case has.Domain != "":
+			plan.Before = append(plan.Before, addressLeaves(has.Domain, "", true, has.List, has.Guests,
+				"No. Made again with a new launch. The other records of the domain stay as they are"))
+		case has.Stands || has.List:
 			line := addressLeaves(short+", under the console's domain", "", has.Stands, has.List, has.Guests, "No. Made again with a new environment, with nobody on the list")
 			plan.Before = append(plan.Before, line)
 		}
@@ -550,6 +564,9 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 		}
 		detach := func(at string) {
 			atDoor("Take the address "+at+" off the door", func(ctx context.Context) error {
+				if at == has.Domain {
+					return c.Door.Detach(ctx, doorName, at)
+				}
 				domain, err := c.Door.Domain(ctx)
 				if err != nil {
 					return err
@@ -648,6 +665,9 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 		}
 		if has.Stands {
 			detach(short)
+		}
+		if has.Domain != "" {
+			detach(has.Domain)
 		}
 		for _, t := range has.Tenants {
 			if t.List {

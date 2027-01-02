@@ -396,6 +396,10 @@ decisions 24, 71, 77 and 78.
   ceiling of instances on each service and leaves the address for part 4, and
   "Promote", opened by the button. A part is done when the cloud shows it: each
   component there; then each with a version of the project.
+- **Part 4** is a page of its own, "Make the address", as the one of a tenant:
+  what it creates, what stays as it is (the other records of the domain), the
+  access it needs and "Start". Once made, the part says that it is done and
+  closed, and leads to the guest list, on the screen of `prd`.
 - An open environment that needs a database instance of its own is refused by
   "Initialize": the console does not make one yet (roadmap, "Reserved").
 - Until the launch ends, "Access" of `prd` says that it is closed for now.

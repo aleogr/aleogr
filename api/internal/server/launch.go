@@ -42,6 +42,12 @@ const (
 
 var domainName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
+// launchDomain tells whether a project may be launched on a domain: any but
+// the console's own.
+func launchDomain(domain string) bool {
+	return domainName.MatchString(domain) && len(domain) <= 253 && domain != consoleDomain && !strings.HasSuffix(domain, "."+consoleDomain)
+}
+
 type launchInput struct {
 	Owner   string `json:"owner"`
 	Name    string `json:"name"`
@@ -141,7 +147,7 @@ func (c *connections) launchTask() task.Kind {
 			return task.Plan{}, errors.New("not the name of the environment the versions come from")
 		case !domainName.MatchString(in.Domain) || len(in.Domain) > 253:
 			return task.Plan{}, errors.New("not a domain")
-		case in.Domain == consoleDomain || strings.HasSuffix(in.Domain, "."+consoleDomain):
+		case !launchDomain(in.Domain):
 			return task.Plan{}, errors.New("nothing is open to anyone under the console's domain: a project is launched on its own")
 		case in.Instances < 1 || in.Instances > mostInstances:
 			return task.Plan{}, errors.New("each service has from 1 to 3 instances at most")

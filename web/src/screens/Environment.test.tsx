@@ -436,11 +436,40 @@ test("when the doors were not read, the address stays as the file tells it and t
   expect(cells[2].textContent).toContain(en["environment.address.unread"]);
 });
 
-test("an own domain has no door of the console: no row for it", async () => {
-  service({ ...everything, [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [{ ...uat, name: "prd" }] }] } }, [DOORS_API]: { body: { doors: [] } } });
+const onItsDomain = { address: "loja.com.br", name: "aleogr-prd-loja", project: "loja", environment: "prd", closed: true, own: true };
+const withPrd = (doors: unknown[]) => ({
+  ...everything,
+  [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [{ ...uat, name: "prd" }] }] } },
+  [DOORS_API]: { body: { doors } },
+  [guestsApi("loja", "prd")]: { body: { guests: [{ email: "ana@example.com" }], others: 0, signIns: true, used: 0, seats: 50 } },
+});
+
+test("an own domain with no door yet says that the launch makes it", async () => {
+  service(withPrd([]));
   open("prd");
   await screen.findByRole("heading", { name: en["environment.system"] });
-  expect(part(en["environment.whole"]).getAllByRole("row")).toHaveLength(2);
+  const cells = within(part(en["environment.whole"]).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[1].textContent).toBe(en["status.absent"]);
+  expect(cells[2].textContent).toBe(en["environment.address.absent.own"]);
+});
+
+test("an own domain with its door is a link, closed for now, with its guest list", async () => {
+  service(withPrd([onItsDomain]));
+  open("prd");
+  expect(await screen.findByText("ana@example.com")).toBeTruthy();
+  const inHeader = screen.getByText(en["overview.column.address"], { selector: "dt" }).nextElementSibling!.querySelector("a")!;
+  expect(inHeader.getAttribute("href")).toBe("https://loja.com.br");
+  expect(value(en["environment.access"])).toBe(en["environment.access.launching"]);
+  const cells = within(part(en["environment.whole"]).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[1].querySelector(".sign-fine")).toBeTruthy();
+  expect(cells[2].textContent).toContain(en["environment.address.closed"]);
+});
+
+test("out of the file, an own domain that still answers goes on showing", async () => {
+  service({ ...withPrd([{ ...onItsDomain, environment: "old", name: "aleogr-old-loja" }]), [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [{ ...uat, name: "old" }] }] } }, [guestsApi("loja", "old")]: { body: { guests: [], others: 0, signIns: true, used: 0, seats: 50 } } });
+  open("old");
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(part(en["environment.whole"]).getByRole("link", { name: "loja.com.br" })).toBeTruthy();
 });
 
 // The database of an environment lives in the shared instance, in the box
