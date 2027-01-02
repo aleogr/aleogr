@@ -68,14 +68,14 @@ func TestTheAutomaticStartShowsTheCostOfAMonthNowAndAfter(t *testing.T) {
 			"Total | About US$4.89 | About US$1.79",
 		}},
 		"off": {`{"on":false,"has":"0 8 * * 1,2,3,4,5","schedules":2}`, []string{
-			"Stop turning the shared instance on by itself | US$1.70, plus the hours you turn it on",
+			"Stop turning the shared instance on by itself | US$1.70 a month, plus the hours you turn it on",
 			"Hours on | About US$3.19, for 304 hours | Only when you turn it on",
 			"The schedule that turns it on | US$0.00 | Removed",
 			"The disk | US$1.70 | US$1.70",
 			"Total | About US$4.89 | US$1.70, plus the hours you turn it on",
 		}},
 		"off, of one made with another schedule": {`{"on":false,"has":"*/5 * * * *","schedules":2}`, []string{
-			"Stop turning the shared instance on by itself | US$1.70, plus the hours you turn it on",
+			"Stop turning the shared instance on by itself | US$1.70 a month, plus the hours you turn it on",
 			"Hours on | Not known: its schedule is */5 * * * * | Only when you turn it on",
 			"The schedule that turns it on | US$0.00 | Removed",
 			"The disk | US$1.70 | US$1.70",

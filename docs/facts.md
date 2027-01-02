@@ -1545,6 +1545,12 @@ above what a personal page asks.
 | The price of the schedule | "Each Google billing account gets 3 jobs per month free", then "$0.10/job/31 days"; "A paused job is counted as a job". So an automatic start that is not in use is not created, rather than created and paused. Two are in use since step 2.15 (the shutdown and the nightly copy), so this one would be the third, free | [Scheduler pricing](https://cloud.google.com/scheduler/pricing) |
 | The price of the hours | About 1.05 US cents for each hour on, from the price read in step 2.12 (our arithmetic): 10 hours on each working day are about $2.30 a month, besides the disk | "What delivery 2 depends on" |
 
+Seen in step 3.4, on 2 January 2027: the schedule, made a quarter of an hour
+before its time, turned the stopped instance on by itself. It acts as the
+account of the shutdown, and no permission had to be given. The vendor
+accepted the time, its list of days and its time zone at the first try, and
+the schedule was gone seconds after it was switched off.
+
 ### Still not known, and where each is settled
 
 | Fact | Settled in |

@@ -228,7 +228,8 @@ func (c *connections) startTask() task.Kind {
 		labels := platformLabels()
 		plan := task.Plan{Name: "Stop turning the shared instance on by itself", Project: platformProject}
 		lines, total := in.startLines(want)
-		plan.Before, plan.Cost = lines, total
+		plan.Before = lines
+		plan.Cost = dollars(priceDiskMonth) + " a month, plus the hours you turn it on"
 		plan.CostNote = "Prices of the vendor's list, read on " + pricesReadOn + " (the schedule, on " + schedulesReadOn +
 			"). The bill comes in the currency of who pays."
 		did := "Remove the schedule " + platformStart
