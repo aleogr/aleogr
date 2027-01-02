@@ -2,7 +2,9 @@ package gcptest
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -100,6 +102,16 @@ func (v *Vendor) listed(w http.ResponseWriter, path, box string) bool {
 		if add("/cloudresourcemanager.googleapis.com/v3/projects/"); len(found) == 0 {
 			return false
 		}
+		for i, one := range found {
+			box := one.(map[string]any)
+			at := "/cloudresourcemanager.googleapis.com/v3/projects/" + fmt.Sprint(box["projectId"])
+			if v.late[at] > 0 {
+				v.late[at]--
+				before := maps.Clone(box)
+				before["state"] = "ACTIVE"
+				found[i] = before
+			}
+		}
 		json.NewEncoder(w).Encode(map[string]any{"projects": found})
 		return true
 	}
@@ -173,7 +185,7 @@ func (v *Vendor) remove(w http.ResponseWriter, r *http.Request, path string) {
 				return
 			}
 		}
-		thing["state"] = "DELETE_REQUESTED"
+		thing["state"], v.late[at] = "DELETE_REQUESTED", v.Late
 		json.NewEncoder(w).Encode(map[string]any{"name": "operations/10", "done": false})
 	case strings.HasPrefix(path, "/cloudscheduler."), strings.Contains(path, "/serviceAccounts/"):
 		delete(v.Things, at)

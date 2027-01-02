@@ -273,6 +273,18 @@ func TestTheRemovalOfAnEnvironmentThatStoppedIsFinished(t *testing.T) {
 	}
 }
 
+// The search of the vendor goes on finding the box for a while after it was
+// marked, and nothing inside it can be read any more.
+func TestARemovedBoxThatIsStillFoundIsWaitedFor(t *testing.T) {
+	h := withAcme(t)
+	environmentOut(t, h, "dev")
+	h.cloud.Late = 3
+	has := string(stands(t, h, "dev").Has)
+	if done := h.startTask(environmentBody(removeEnvironmentKind, "dev", has)); done.State != "done" {
+		t.Fatalf("%+v", done)
+	}
+}
+
 func TestAProjectLeavesItsRepositoryLast(t *testing.T) {
 	h := initializer(t)
 	if done := h.startTask(initializeWithDoor); done.State != "done" {
