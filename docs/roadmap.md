@@ -395,7 +395,7 @@ touching the rest, and after its publication the page opened at the address;
 the schedule of the job was made in 36 seconds and taken out in 17, the job
 staying. No cost in any of them. Not seen live: a component that enters or
 leaves the database, a change of address of a component that is there, and a
-refusal.
+refusal. M5 is built; its check in the hosted console is left.
 
 ### 3.D Launch
 

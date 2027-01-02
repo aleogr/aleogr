@@ -208,6 +208,8 @@ type inFile struct {
 	// From is where its versions are promoted from. Empty: it takes the
 	// newest by itself.
 	From string
+	// Alias: the clean alias of the project points to it.
+	Alias bool
 	// There: the file has the environment.
 	There bool
 }
@@ -230,6 +232,7 @@ func asInFile(content []byte, environment string) inFile {
 				From   string `json:"from"`
 			} `json:"versions"`
 			Region  string `json:"region"`
+			Alias   bool   `json:"alias"`
 			Access  string `json:"access"`
 			Address struct {
 				Kind string `json:"kind"`
@@ -290,7 +293,7 @@ func asInFile(content []byte, environment string) inFile {
 			if e.Versions.Source == "promoted" {
 				out.From = e.Versions.From
 			}
-			out.Region, out.There = e.Region, true
+			out.Region, out.Alias, out.There = e.Region, e.Alias, true
 			return out
 		}
 	}

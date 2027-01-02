@@ -193,9 +193,10 @@ func (c *connections) changeEnvironmentTask() task.Kind {
 			properties++
 			if will.Alias {
 				says = append(says, "the clean alias is marked for it")
-				cloud += "; the address of the clean alias is not made yet"
+				cloud += ". After the merge, \"Apply the change\", on the screen of " + name + ", makes the address of the clean alias"
 			} else {
 				says = append(says, "the clean alias is no longer marked for it")
+				cloud += ". After the merge, \"Apply the change\", on the screen of " + name + ", takes the address of the clean alias off"
 			}
 		}
 		count := strconv.Itoa(properties) + " properties"

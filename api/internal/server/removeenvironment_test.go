@@ -329,3 +329,27 @@ func TestAProjectLeavesItsRepositoryLast(t *testing.T) {
 		t.Errorf("more went: %v", slices.Sorted(maps.Keys(branch)))
 	}
 }
+
+func TestTheCleanAliasLeavesWithItsEnvironment(t *testing.T) {
+	h := withAcme(t)
+	if err := h.vendors.Door.EnsureAlias(t.Context(), "aleogr-dev-padaria"); err != nil {
+		t.Fatal(err)
+	}
+	environmentOut(t, h, "dev")
+	got := stands(t, h, "dev")
+	if !strings.Contains(string(got.Has), `"alias":true`) || len(got.Way) != 0 {
+		t.Fatalf("%s %+v", got.Has, got.Way)
+	}
+	code, body := h.send("POST", TasksPath+"/plan", environmentBody(removeEnvironmentKind, "dev", string(got.Has)))
+	if code != 200 || !strings.Contains(body, "Address padaria, the clean alias") {
+		t.Fatalf("%d %s", code, body)
+	}
+	if done := h.startTask(environmentBody(removeEnvironmentKind, "dev", string(got.Has))); done.State != "done" {
+		t.Fatalf("%+v", done)
+	}
+	h.door.See(func() {
+		if len(h.door.Domains)+len(h.door.Apps)+len(h.door.Scripts) != 0 {
+			t.Errorf("left: %v %v", h.door.Domains, h.door.Apps)
+		}
+	})
+}

@@ -106,7 +106,7 @@ func TestAnEnvironmentIsChangedByAPullRequest(t *testing.T) {
 	asks := changeEnvironmentBody("uat", fromDev, environmentProperties{From: "dev", Confirm: true})
 	plan(asks, 200, "Change 1 property of uat in the project file", "each promotion to it asks for a yes of its own", "Nothing changes in the cloud", `"environment":"uat"`)
 	plan(changeEnvironmentBody("uat", fromDev, environmentProperties{Alias: true}), 200, "Change 2 properties of uat", "it always runs the newest version", "the clean alias is marked for it",
-		`\"Initialize\" or \"Initialize again\"`, "the address of the clean alias is not made yet")
+		`\"Initialize\" or \"Initialize again\"`, "makes the address of the clean alias")
 	plan(changeEnvironmentBody("dev", environmentProperties{}, environmentProperties{From: "uat"}), 200, "it receives a version when you promote one from uat", automation.PublishPath("dev"), "goes on running")
 	plan(changeEnvironmentBody("uat", fromDev, fromDev), 400, "nothing changes")
 	plan(changeEnvironmentBody("uat", fromDev, environmentProperties{From: "uat"}), 400, "itself")

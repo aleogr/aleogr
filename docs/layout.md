@@ -333,9 +333,19 @@ same order as a removal: the project file first, the cloud after.
   | A component that starts using the database | It gets its access and is plugged in | The hours the shared instance is on |
   | A schedule taken out | Only the schedule leaves; the job stays | None |
   | A component that stops using the database | It is unplugged and loses its access; **the data stays** | None |
+  | The clean alias, marked for the environment | Its address is made at the door of the environment; another environment that has it loses it in the same task | None |
+  | The clean alias, no longer marked | The address is taken off; the environment stays as it is | None |
   | The version of Go | Nothing: the code changes it | None |
   | Whether it is public | Nothing: it comes with the launch (decision 77) | None |
 
+- **The clean alias**, approved by the operator on 2 January 2027: only
+  "Apply the change" makes its address, never "Initialize", so that it comes,
+  moves and leaves by one way. It is closed by the guest list of the
+  environment and leads where its address does; the tenants get no other
+  address. Until it is made the screen of the environment says "marked, not
+  made yet"; made, it has a link and a row of its own in "Whole environment".
+  While it moves, it does not answer for a moment. It leaves with its
+  environment, and the page of that removal shows it.
 - What leaves by "Apply the change" is a line of its own in "Before it
   starts", and "Start" confirms it: no page of removal and no name typed,
   because no data goes and the file brings it back. A component or an

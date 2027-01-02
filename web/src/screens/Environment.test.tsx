@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n/I18nProvider";
 import en from "../i18n/en.json";
 import { CONNECTIONS_PATH } from "./Connections";
@@ -500,4 +500,38 @@ test("an environment with no shared database shows no database row", async () =>
   open("prd");
   await screen.findByRole("heading", { level: 1 });
   expect(screen.queryByText(en["environment.database.vendorKind"])).toBeNull();
+});
+
+const theAlias = { ...theDoor, address: "loja.aleogr.dev" };
+const markedFor = (name: string) => ({
+  body: {
+    ...projects,
+    projects: projects.projects.map((p) => ({
+      ...p,
+      file: { ...p.file, content: { ...file, environments: file.environments.map((e) => ({ ...e, alias: e.name === name })) } },
+    })),
+  },
+});
+
+test("the clean alias shows where it stands, with a link, and as not made while it is not", async () => {
+  service({ ...everything, [PROJECTS_API]: markedFor("uat"), [DOORS_API]: { body: { doors: [theDoor, theAlias] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  const links = screen.getAllByRole("link", { name: "loja.aleogr.dev" });
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(["https://loja.aleogr.dev", "https://loja.aleogr.dev"]);
+  expect(rowOf("loja.aleogr.dev").getByText(en["status.fine"])).toBeTruthy();
+  expect(rowOf("loja.aleogr.dev").getByText(en["environment.address.closed"])).toBeTruthy();
+  cleanup();
+  service({ ...everything, [PROJECTS_API]: markedFor("uat"), [DOORS_API]: { body: { doors: [theDoor] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(value(en["environment.alias"])).toBe(text("environment.alias.absent", { address: "loja.aleogr.dev" }));
+  expect(rowOf("loja.aleogr.dev").getByText(en["environment.alias.make"])).toBeTruthy();
+  cleanup();
+  // It opens another: nothing of it is here.
+  service({ ...everything, [PROJECTS_API]: markedFor("dev"), [DOORS_API]: { body: { doors: [theDoor, { ...theAlias, environment: "dev", name: "aleogr-dev-loja" }] } } });
+  open();
+  await screen.findByRole("heading", { name: en["environment.system"] });
+  expect(value(en["environment.alias"])).toBe(en["environment.alias.no"]);
+  expect(screen.queryByRole("rowheader", { name: "loja.aleogr.dev" })).toBeNull();
 });
