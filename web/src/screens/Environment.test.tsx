@@ -465,6 +465,18 @@ test("an own domain with its door is a link, closed for now, with its guest list
   expect(cells[2].textContent).toContain(en["environment.address.closed"]);
 });
 
+test("open to anyone, it says so, has Close beside it and keeps its guest list", async () => {
+  const away = { address: "loja.aleogr.dev", name: "aleogr-prd-loja", project: "loja", environment: "prd", closed: false, to: "loja.com.br" };
+  service(withPrd([{ ...onItsDomain, closed: false }, away]));
+  open("prd");
+  expect((await screen.findByRole("link", { name: text("close.title", { name: "prd" }) })).getAttribute("href")).toBe("/console/projects/loja/prd/close");
+  expect(value(en["environment.access"])).toBe(en["environment.access.open"]);
+  expect(value(en["environment.alias"])).toContain(text("environment.alias.away", { domain: "loja.com.br" }));
+  expect(screen.getByText(text("guests.kept", { domain: "loja.com.br", name: "prd" }))).toBeTruthy();
+  expect(screen.queryByText("ana@example.com")).toBeNull();
+  expect(screen.queryByText(text("environment.attention.open", { address: "loja.com.br" }))).toBeNull();
+});
+
 test("out of the file, an own domain that still answers goes on showing", async () => {
   service({ ...withPrd([{ ...onItsDomain, environment: "old", name: "aleogr-old-loja" }]), [CLOUD_API]: { body: { projects: [{ name: "loja", environments: [{ ...uat, name: "old" }] }] } }, [guestsApi("loja", "old")]: { body: { guests: [], others: 0, signIns: true, used: 0, seats: 50 } } });
   open("old");

@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
+import { Changes } from "./Changes";
 import type { Connection } from "./Connections";
 
 // What a task will do, shown before it starts (docs/layout.md, "Before it
 // starts"): each thing with where and its cost, and the access it needs.
 // Of a removal, back says whether what goes can come back, and until how
 // long what stays does. now is the amount before the task, in a plan that
-// compares a month now and after.
-export type Line = { what: string; where: string; cost?: string; now?: string; back?: string; until?: string; worst?: string };
+// compares a month now and after; with after it is how a thing is before and
+// after, and not an amount.
+export type Line = { what: string; where: string; cost?: string; now?: string; after?: string; back?: string; until?: string; worst?: string };
 export type Plan = { name: string; before: Line[]; stays?: Line[]; monthly?: Line[]; cost?: string; costNote?: string; steps: string[]; needs: { vendor: string; write: boolean }[] };
 
 // What goes and what stays, in a removal (docs/layout.md, "Removing"). On a
@@ -45,6 +47,40 @@ export function Removal({ goes, stays }: { goes: Line[]; stays: Line[] }) {
     <>
       {part("remove.goes", "remove.column.back", goes, (l) => l.back)}
       {part("remove.stays", "remove.column.until", stays, (l) => l.until)}
+    </>
+  );
+}
+
+// Whether a plan says how things are before and after it, and not what it
+// makes (docs/layout.md, "Launching", part 5).
+export const alters = (lines: Line[]) => lines.some((l) => l.after);
+
+export function Alters({ lines, same }: { lines: Line[]; same: Line[] }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Changes rows={lines.map((l) => [l.what, l.now ?? "", l.after ?? ""])} first="new.column.what" />
+      {same.length > 0 && (
+        <section aria-labelledby="open-same">
+          <h3 id="open-same">{t("open.same")}</h3>
+          <table className="new-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("new.column.what")}</th>
+                <th scope="col">{t("new.column.where")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {same.map((line) => (
+                <tr key={line.what}>
+                  <td>{line.what}</td>
+                  <td className="new-where">{line.where}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
     </>
   );
 }
@@ -122,15 +158,17 @@ function Expected({ lines, note }: { lines: Line[]; note?: string }) {
 
 export function Before({ plan, connections, middle, agree }: { plan: Plan; connections: Connection[] | null; middle?: ReactNode; agree?: ReactNode }) {
   const { t } = useI18n();
+  const changes = alters(plan.before);
   return (
     <>
+      {changes && <Alters lines={plan.before} same={plan.stays ?? []} />}
       {plan.monthly && (
         <>
           <Expected lines={plan.monthly} note={plan.costNote} />
           {agree}
         </>
       )}
-      {plan.stays ? (
+      {changes ? null : plan.stays ? (
         <Removal goes={plan.before} stays={plan.stays} />
       ) : compares(plan.before) ? (
         <Monthly lines={plan.before} note={plan.costNote} />
@@ -168,7 +206,7 @@ export function Before({ plan, connections, middle, agree }: { plan: Plan; conne
         </section>
       )}
       {middle}
-      {plan.stays && plan.costNote && (
+      {plan.stays && plan.costNote && !changes && (
         <section aria-labelledby="remove-cost">
           <h3 id="remove-cost">{t("new.column.cost")}</h3>
           <p className="new-not">{plan.costNote}.</p>

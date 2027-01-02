@@ -103,7 +103,8 @@ func TestADomainWhereSomethingAnswersIsNotTaken(t *testing.T) {
 	h.giveUp(done.ID)
 	h.door.See(func() {
 		h.door.Domains[domain] = prdDoor
-		h.door.Scripts[prdDoor] = &doortest.Script{Tags: []string{"aleogrmanaged"}}
+		h.door.Scripts[prdDoor] = &doortest.Script{Tags: []string{"aleogrmanaged"},
+			Bindings: map[string]string{"ROUTES": `{"` + domain + `":[{"path":"/","origin":"https://old.example.app"}]}`, "PROVIDER": "p", "ACCOUNT": "a"}}
 	})
 	if done := h.startTask(body); done.State != "done" {
 		t.Fatalf("%+v", done)

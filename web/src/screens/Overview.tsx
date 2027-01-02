@@ -12,7 +12,9 @@ export const CLOUD_API = "/api/cloud";
 // The doors of the console: the addresses of the environments as they
 // stand at the vendor.
 export const DOORS_API = "/api/doors";
-export type Door = { address: string; name: string; project: string; environment: string; closed: boolean; own?: boolean };
+// to: the address only sends the visitor there (the clean alias of a project
+// that is open on its own domain).
+export type Door = { address: string; name: string; project: string; environment: string; closed: boolean; own?: boolean; to?: string };
 // lists: the guest lists of tenants, which may stand with no address left
 // when a removal stopped in the middle.
 export type TenantList = { project: string; environment: string; tenant: string; address: string };
@@ -21,6 +23,9 @@ export type DoorsAnswer = { doors?: Door[]; lists?: TenantList[] };
 export function doorOf(doors: Door[], project: string, environment: string, address: string | null): Door | undefined {
   return doors.find((d) => d.project === project && d.environment === environment && d.address.toLowerCase() === (address ?? "").toLowerCase());
 }
+// Where the clean alias of a project sends the visitor, once it is open on
+// its own domain (decision 78). Empty: it does not.
+export const aliasTo = (doors: Door[], project: string) => doors.find((d) => d.project === project && d.address === `${project}.${DOMAIN}`)?.to ?? "";
 const PLATFORM_PATH = "/console/platform";
 const NOT_MANAGED_PATH = "/console/not-managed";
 // Where the addresses of the environments live (docs/naming.md).

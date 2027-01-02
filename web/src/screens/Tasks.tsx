@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
-import { Monthly, Removal, compares, type Line } from "./Before";
+import { Alters, Monthly, Removal, alters, compares, type Line } from "./Before";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom } from "./Connections";
 import { MAIL } from "./Initialize";
 import { Field } from "./NewProject";
@@ -39,7 +39,7 @@ export type Task = {
   idle?: number;
   // What was shown before it started, and the accesses raised for it.
   before?: Line[];
-  // What a removal said would stay.
+  // What a removal, or a change, said would stay.
   stays?: Line[];
   cost?: string;
   costNote?: string;
@@ -694,7 +694,9 @@ export function TaskScreen({
       {task.before && task.before.length > 0 && (
         <details className="tasks-before">
           <summary>{t("tasks.before")}</summary>
-          {task.stays ? (
+          {alters(task.before) ? (
+            <Alters lines={task.before} same={task.stays ?? []} />
+          ) : task.stays ? (
             <Removal goes={task.before} stays={task.stays} />
           ) : compares(task.before) ? (
             <Monthly lines={task.before} note={task.costNote} />

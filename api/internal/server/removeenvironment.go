@@ -525,8 +525,12 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 			plan.Before = append(plan.Before, line)
 		}
 		if has.Alias {
-			plan.Before = append(plan.Before, task.Line{What: "Address " + in.Project + ", the clean alias, which opens " + in.Environment, Where: "Cloudflare",
-				Back: "No. Made again when another environment is marked for it"})
+			line := task.Line{What: "Address " + in.Project + ", the clean alias, which opens " + in.Environment, Where: "Cloudflare",
+				Back: "No. Made again when another environment is marked for it"}
+			if has.Domain != "" {
+				line.What = "Address " + in.Project + ", the clean alias, which sends the visitor to " + has.Domain
+			}
+			plan.Before = append(plan.Before, line)
 		}
 		for _, t := range has.Tenants {
 			plan.Before = append(plan.Before, addressLeaves(t.Name+"-"+short, t.Name, t.Stands, t.List, t.Guests, "No"))

@@ -173,3 +173,14 @@ test("out of the file there is nothing to change, and the environment has the bu
   // Remove, then Change.
   expect(links[0].compareDocumentPosition(links[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
+
+test("once the project is open on its own domain, the alias is no longer asked", async () => {
+  service();
+  const before = globalThis.fetch;
+  const doors = [{ address: "loja.aleogr.dev", name: "aleogr-prd-loja", project: "loja", environment: "prd", closed: false, to: "loja.com.br" }];
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (url === DOORS_API ? Promise.resolve(new Response(JSON.stringify({ doors }))) : before(url, init)));
+  open();
+  await screen.findByLabelText(en["new.versions.fromWhich"]);
+  await waitFor(() => expect(screen.queryByRole("switch", { name: new RegExp(en["new.alias"]) })).toBeNull());
+  expect(screen.getByRole("switch", { name: new RegExp(en["new.versions.confirm"]) })).toBeTruthy();
+});

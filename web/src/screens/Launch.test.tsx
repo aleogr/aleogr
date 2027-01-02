@@ -224,8 +224,18 @@ test("with the address made and closed, the part says so and leads to the guest 
   expect((await screen.findByRole("link", { name: en["launch.guests"] })).getAttribute("href")).toBe("/console/projects/loja/prd");
   const rows = await parts();
   expect(rows[3].textContent).toContain(en["launch.done.closed"]);
-  expect(rows[4].textContent).toContain(en["launch.later"]);
+  expect(rows[4].textContent).toContain(en["launch.ready"]);
+  expect(within(rows[4]).getByRole("link", { name: en["launch.open"] }).getAttribute("href")).toBe("/console/projects/loja/prd/open");
   expect(screen.queryByRole("link", { name: en["launch.address"] })).toBeNull();
+});
+
+test("open to anyone, every part is done and none has a button", async () => {
+  launch([dev, uat, prd], { ...inCloud(running()), ...doorsAre([{ ...atDomain, closed: false }]) });
+  expect(await screen.findByText(text("launch.done.open", { domain: "loja.com.br" }))).toBeTruthy();
+  for (const row of await parts()) {
+    expect(within(row).queryByRole("link")).toBeNull();
+    expect(within(row).queryByRole("button")).toBeNull();
+  }
 });
 
 test("with the doors not read, the fourth part says why and has no button to press", async () => {

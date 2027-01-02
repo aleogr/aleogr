@@ -122,6 +122,10 @@ func (c *Cloudflare) GuestsOf(ctx context.Context, name string) (Guests, error) 
 			out.Environment += len(policies[i].Include)
 			continue
 		}
+		if policies[i].Name == openPolicy(name) && policies[i].Decision == "bypass" {
+			// The address is open: that is said where the address is.
+			continue
+		}
 		if policies[i].Name != name || policies[i].Decision != "allow" {
 			// Not the console's: it cannot take anyone off it.
 			out.Others++

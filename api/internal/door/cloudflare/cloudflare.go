@@ -193,9 +193,18 @@ type application struct {
 	Domain       string        `json:"domain"`
 	Tags         []string      `json:"tags"`
 	Destinations []destination `json:"destinations"`
-	Policies     []struct {
-		ID string `json:"id"`
-	} `json:"policies"`
+	Policies     []standing    `json:"policies"`
+}
+
+// standing is a policy as an application names it.
+type standing struct {
+	ID       string `json:"id"`
+	Decision string `json:"decision"`
+}
+
+// leave forgets a policy that was taken off.
+func (a *application) leave(policy string) {
+	a.Policies = slices.DeleteFunc(a.Policies, func(on standing) bool { return on.ID == policy })
 }
 
 func (a application) covers(address string) bool {
@@ -542,21 +551,26 @@ func quiet(err error) error {
 }
 
 // upload writes the program of a door whole, with where it leads: by
-// hostname, a list of places or the name of the address it follows.
-func (c *Cloudflare) upload(ctx context.Context, account, name string, leads map[string]any, provider, acts string) error {
-	routes, _ := json.Marshal(leads)
+// hostname, a list of places, the name of the address it follows or where
+// it sends the visitor.
+func (c *Cloudflare) upload(ctx context.Context, account, name string, w written) error {
+	routes, _ := json.Marshal(w.leads)
 	if len(routes) > settingSize {
 		return &family.Error{Kind: family.Refused, Detail: "the places this door leads to do not fit in one setting of the vendor (5 KB)"}
+	}
+	settings := []map[string]string{
+		{"type": "plain_text", "name": "ROUTES", "text": string(routes)},
+		{"type": "plain_text", "name": "PROVIDER", "text": w.provider},
+		{"type": "plain_text", "name": "ACCOUNT", "text": w.acts},
+	}
+	if open := openSetting(w.open); open != "" {
+		settings = append(settings, map[string]string{"type": "plain_text", "name": "OPEN", "text": open})
 	}
 	metadata, _ := json.Marshal(map[string]any{
 		"main_module":        door.WorkerFile,
 		"compatibility_date": compatibility,
 		"tags":               []string{Tag},
-		"bindings": []map[string]string{
-			{"type": "plain_text", "name": "ROUTES", "text": string(routes)},
-			{"type": "plain_text", "name": "PROVIDER", "text": provider},
-			{"type": "plain_text", "name": "ACCOUNT", "text": acts},
-		},
+		"bindings":           settings,
 	})
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -628,6 +642,14 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 	// The program is sent whole: the address of a tenant and the clean alias
 	// that stand at this door already go on answering, whoever asked for this.
 	leads := map[string]any{}
+	// On the project's own domain it may be open to anyone, with the clean
+	// alias sending the visitor there: both stay as they are.
+	var now written
+	if slices.ContainsFunc(addresses, func(a string) bool { return !under(a, domain) }) {
+		if now, err = c.readDoor(ctx, account, d.Name); err != nil {
+			return err
+		}
+	}
 	if d.Same != "" {
 		var held []struct {
 			Hostname string `json:"hostname"`
@@ -640,16 +662,23 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 		for _, h := range held {
 			if h.Service == d.Name && (h.Hostname == project+"."+domain || under(h.Hostname, domain) && strings.HasSuffix(h.Hostname, "-"+d.Same)) {
 				leads[h.Hostname] = d.Same
+				if redirects(now.leads[h.Hostname]) != "" {
+					leads[h.Hostname] = now.leads[h.Hostname]
+				}
 			}
 		}
 		for _, address := range d.Also {
 			leads[address] = d.Same
 		}
 	}
+	var open []string
 	for address, routes := range d.Routes.Sorted() {
 		leads[address] = routes
+		if slices.Contains(now.open, address) {
+			open = append(open, address)
+		}
 	}
-	if err := c.upload(ctx, account, d.Name, leads, d.Provider, d.Account); err != nil {
+	if err := c.upload(ctx, account, d.Name, written{leads: leads, open: open, provider: d.Provider, acts: d.Account}); err != nil {
 		return err
 	}
 	slices.Sort(addresses)
@@ -758,11 +787,14 @@ type Standing struct {
 	Name        string `json:"name"`
 	Project     string `json:"project"`
 	Environment string `json:"environment"`
-	// Closed: a guest list stands in front of the address.
+	// Closed: a guest list stands in front of the address, and asks.
 	Closed bool `json:"closed"`
 	// Own: the address is the project's own domain, and not one under the
 	// console's.
 	Own bool `json:"own,omitempty"`
+	// To is where the address only sends the visitor: the clean alias of a
+	// project that is open at its own domain.
+	To string `json:"to,omitempty"`
 }
 
 // Doors reads the doors of the console: the addresses under the domain, and
@@ -802,6 +834,10 @@ func (c *Cloudflare) Doors(ctx context.Context) ([]Standing, error) {
 	if err != nil {
 		return nil, err
 	}
+	policies, err := c.policies(ctx, account)
+	if err != nil {
+		return nil, err
+	}
 	doors := []Standing{}
 	for _, a := range at {
 		own := a.Hostname == a.Zone && a.Hostname != domain
@@ -812,9 +848,16 @@ func (c *Cloudflare) Doors(ctx context.Context) ([]Standing, error) {
 		parts := strings.Split(a.Service, "-")
 		d := Standing{Address: a.Hostname, Name: a.Service, Environment: parts[1], Project: parts[2], Own: own}
 		for _, app := range apps {
-			if app.covers(a.Hostname) {
+			if app.covers(a.Hostname) && app.asks(policies) {
 				d.Closed = true
 			}
+		}
+		if !d.Closed && a.Hostname == d.Project+"."+domain {
+			at, err := c.readDoor(ctx, account, d.Name)
+			if err != nil {
+				return nil, err
+			}
+			d.To = strings.TrimPrefix(redirects(at.leads[a.Hostname]), "https://")
 		}
 		doors = append(doors, d)
 	}

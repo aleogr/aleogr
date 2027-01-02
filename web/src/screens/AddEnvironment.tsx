@@ -3,7 +3,7 @@ import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { Before } from "./Before";
 import { type Connection } from "./Connections";
 import { EnvironmentFields, environmentFilled, newEnvironment, wrongEnvironment, type Env } from "./NewProject";
-import { PROJECTS_API, list, record, word, type ProjectsAnswer } from "./Overview";
+import { DOORS_API, aliasTo, PROJECTS_API, list, record, word, type ProjectsAnswer, type DoorsAnswer } from "./Overview";
 import { useRead, type Stopped } from "./readings";
 import { usePlan, useStart } from "./starting";
 import { WhyNot } from "./WhyNot";
@@ -78,6 +78,8 @@ export function AddEnvironment({
 }) {
   const { t } = useI18n();
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
+  const doors = useRead<DoorsAnswer>(DOORS_API, turn);
+  const away = doors.state === "read" ? aliasTo(doors.answer.doors ?? [], project) : "";
   const { start, busy, failed, before } = useStart({ storage: ADD_ENVIRONMENT_KEY, back: addEnvironmentPath(project), vendor: "github", search, leave });
   // Back from the vendor, what shows is what was shown before leaving.
   const [was] = useState(() => described(before, project));
@@ -166,6 +168,7 @@ export function AddEnvironment({
               wrong={wrong}
               database={database}
               aliasOf={aliasOf}
+              aliasTo={away}
               onChange={(change) => setTyped({ ...env, ...change })}
             />
             <p className="new-not">{t(database ? "environment.add.closed.database" : "environment.add.closed")}</p>

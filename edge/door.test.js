@@ -158,3 +158,62 @@ test("the address of a tenant leads where its environment leads, and the program
   assert.equal(handed.url, "https://loja-api-1.a.run.app/orders");
   assert.equal(handed.headers.get("x-forwarded-host"), "acme-loja-dev.example.org");
 });
+
+// An address open to anyone (decision 77), and the clean alias once the
+// project is launched (decision 78).
+const open = {
+  ...env,
+  ROUTES: JSON.stringify({
+    "loja.com.br": [
+      { path: "/", origin: "https://loja-web-1.a.run.app" },
+      { path: "/api", origin: "https://loja-api-1.a.run.app" },
+    ],
+    "loja.example.org": { to: "https://loja.com.br" },
+  }),
+  OPEN: JSON.stringify(["loja.com.br"]),
+};
+const come = (url, headers = {}, at = open) => door.fetch(new Request(url, { headers }), at);
+
+test("an open address is handed on with no list and no pass", async () => {
+  const asked = world();
+  const answer = await come("https://loja.com.br/api/orders?page=2", { "x-serverless-authorization": "Bearer made-up" });
+  assert.equal(await answer.text(), "the page");
+  // Google is not asked for anything: whoever has a token is one more visitor.
+  await come("https://loja.com.br/", { "cf-access-jwt-assertion": "guest-token" });
+  assert.deepEqual(
+    asked.map((a) => a.url),
+    ["https://loja-api-1.a.run.app/orders?page=2", "https://loja-web-1.a.run.app/"],
+  );
+  assert.equal(asked[0].headers.get("x-serverless-authorization"), null);
+  assert.equal(asked[0].headers.get("x-forwarded-host"), "loja.com.br");
+  assert.equal(asked[0].headers.get("x-forwarded-prefix"), "/api");
+  // Nobody signed in here, whatever the visit says.
+  assert.equal(asked[1].headers.get("cf-access-jwt-assertion"), null);
+});
+
+test("only the addresses said to be open are: a setting that is missing or not read closes", async () => {
+  const asked = world();
+  for (const OPEN of [undefined, "", "not json", "{}", '"loja.com.br"', '["other.com.br"]']) {
+    assert.equal((await come("https://loja.com.br/", {}, { ...open, OPEN })).status, 403, String(OPEN));
+  }
+  assert.equal(asked.length, 0);
+});
+
+test("the clean alias of a launched project sends the visitor to its own domain", async () => {
+  const asked = world();
+  const answer = await come("https://loja.example.org/orders?page=2");
+  assert.equal(answer.status, 307);
+  assert.equal(answer.headers.get("location"), "https://loja.com.br/orders?page=2");
+  assert.equal(answer.headers.get("cache-control"), "no-store");
+  // A path cannot make it lead anywhere else.
+  assert.equal((await come("https://loja.example.org//evil.example/x")).headers.get("location"), "https://loja.com.br//evil.example/x");
+  assert.equal(asked.length, 0);
+});
+
+test("an alias that says a place that is not a domain leads nowhere", async () => {
+  world();
+  for (const to of ["http://loja.com.br", "https://loja.com.br/x", "javascript:alert(1)", 7, null]) {
+    const at = { ...open, ROUTES: JSON.stringify({ "loja.example.org": { to } }) };
+    assert.equal((await come("https://loja.example.org/", {}, at)).status, 404, String(to));
+  }
+});

@@ -29,15 +29,16 @@ const applyChangeKind = "apply change"
 // change is one thing the file says and the cloud does not have that way.
 type change struct {
 	// What is a program that is not there, a schedule, a path of the
-	// address, the use of the database, or the clean alias, which is of the
-	// environment and of no component.
+	// address, whether anyone may call it, the use of the database, or the
+	// clean alias, which is of the environment and of no component.
 	What      string `json:"what"`
 	Component string `json:"component"`
 	// Kind is what runs the component: service, static site or job.
 	Kind string `json:"kind,omitempty"`
 	// Now is as the cloud has it, and After as the file says. Empty: not
 	// there. A schedule tells its time and a path itself; the use of the
-	// database is "yes"; the clean alias, the environment it opens.
+	// database and being open to anyone are "yes"; the clean alias, the
+	// environment it opens.
 	Now   string `json:"now,omitempty"`
 	After string `json:"after,omitempty"`
 }
@@ -213,7 +214,29 @@ func (c *connections) changesIn(ctx context.Context, read family.Access, file []
 			changed = true
 		}
 	}
-	if said.Domain == "" {
+	if said.Domain != "" {
+		// Open to anyone, the services the address leads to are open too, and
+		// the others are not (decision 77).
+		open, err := c.openAt(ctx, door.Name(said.Name, environment), said.Domain)
+		if err != nil {
+			return out, err
+		}
+		for _, p := range programs {
+			if !open || p.Kind == "job" {
+				continue
+			}
+			is, will := "", ""
+			if runs := there(cloud.Service, p.Component); runs != nil && runs.Fields["access"] == "open" {
+				is = "yes"
+			}
+			if after[p.Component] != "" {
+				will = "yes"
+			}
+			if is != will {
+				out.Changes = append(out.Changes, change{What: "open", Component: p.Component, Kind: p.Kind, Now: is, After: will})
+			}
+		}
+	} else {
 		if err := c.aliasChange(ctx, said, environment, &out); err != nil {
 			return out, err
 		}
@@ -289,7 +312,7 @@ func (c *connections) changes(w http.ResponseWriter, r *http.Request) {
 func (e environmentChanges) wrong(projectName, environment string) error {
 	start := environmentBox(projectName, environment, "")
 	if !regionName.MatchString(e.Region) || !strings.HasPrefix(e.Box, start) || !boxSuffix.MatchString(strings.TrimPrefix(e.Box, start)) ||
-		(e.From != "" && !shortName.MatchString(e.From)) || e.Kept < 0 || e.Kept > initializeServices || len(e.Changes) > 4*initializeServices+1 ||
+		(e.From != "" && !shortName.MatchString(e.From)) || e.Kept < 0 || e.Kept > initializeServices || len(e.Changes) > 5*initializeServices+1 ||
 		(e.Elsewhere != nil && (*e.Elsewhere < 0 || *e.Elsewhere > 10000)) || len(e.Tenants) > maxTenants ||
 		e.Instances < 0 || e.Instances > mostInstances {
 		return errors.New("not an environment that is in the cloud")
@@ -309,6 +332,8 @@ func (e environmentChanges) wrong(projectName, environment string) error {
 		case "database":
 			ok = ok && (c.Kind == "service" || c.Kind == "job") && yes(c.Now) && yes(c.After) && c.Now != c.After &&
 				(c.After == "" || e.Region == platformRegion)
+		case "open":
+			ok = ok && (c.Kind == "service" || c.Kind == "static site") && yes(c.Now) && yes(c.After) && c.Now != c.After && (c.After == "" || e.Instances > 0)
 		case "schedule":
 			ok = ok && when(c.After) && len(c.Now) <= 100 && c.Now != c.After
 		case "path":
@@ -370,7 +395,7 @@ func (c *connections) applyChangeTask() task.Kind {
 		say := func(what, where, cost string) {
 			plan.Before = append(plan.Before, task.Line{What: what, Where: where, Cost: cost})
 		}
-		var programs, enters, leaves, times, moves, alias []task.StepDef
+		var programs, enters, leaves, times, opens, moves, shuts, alias []task.StepDef
 		var runs, jobs, starts []string
 		paid, new := 0, 0
 		until := "the project publishes its first version"
@@ -435,6 +460,22 @@ func (c *connections) applyChangeTask() task.Kind {
 					line += ch.After + " leads to " + name
 				}
 				say(line, "Cloudflare", "")
+			case "open":
+				program := gcp.Placed{Box: has.Box, Region: has.Region, Name: name}
+				if ch.After == "" {
+					shuts = append(shuts, c.answersStep("Close "+name+": it is no longer at an address open to anyone", "the closed service "+name,
+						func(ctx context.Context, g *gcp.GCP, write family.Access) (bool, error) {
+							return g.EnsureClosed(ctx, write, program)
+						}))
+					say(strings.ToUpper(ch.Kind[:1])+ch.Kind[1:]+" "+name+": refuses again who has no pass", where, "")
+					continue
+				}
+				opens = append(opens, c.answersStep("Let anyone call "+name+", with "+atMost(has.Instances), "the open service "+name,
+					func(ctx context.Context, g *gcp.GCP, write family.Access) (bool, error) {
+						return g.EnsureOpen(ctx, write, program, has.Instances)
+					}))
+				say(strings.ToUpper(ch.Kind[:1])+ch.Kind[1:]+" "+name+": answers anyone, as the address it is at, with "+atMost(has.Instances), where,
+					"US$0.00 expected, about US$"+strconv.FormatInt((priceBusyMonth*int64(has.Instances)+500000)/1000000, 10)+" a month at worst")
 			case "alias":
 				if ch.Now != "" {
 					alias = append(alias, c.aliasStep("Take the address "+in.Project+" off the door of "+ch.Now, func(ctx context.Context) error {
@@ -462,6 +503,15 @@ func (c *connections) applyChangeTask() task.Kind {
 			}
 			plan.CostNote = "The vendor gives " + strconv.Itoa(freeSchedules) + " schedules free to a billing account and charges " +
 				dollars(priceSchedule) + " a month for each one more, running or not. "
+		}
+		if len(opens) > 0 {
+			worst := "US$0.00 expected, up to about US$" + strconv.FormatInt((int64(len(opens))*priceBusyMonth*int64(has.Instances)+500000)/1000000, 10) + " a month for what opens"
+			if paid > 0 {
+				plan.Cost += ", and " + worst
+			} else {
+				plan.Cost = worst
+			}
+			plan.CostNote += "At worst is every instance busy day and night all month, by the prices of the vendor's list read on " + servicePricesRead + ". "
 		}
 		if len(programs) > 0 {
 			plan.CostNote += "What sleeps or does not run costs nothing. "
@@ -550,7 +600,9 @@ func (c *connections) applyChangeTask() task.Kind {
 			moves = append(moves, at.caller(address, has.Door),
 				address.open("Lead the address "+answers+" to where the project file says", func(*task.Run) map[string]string { return has.Door }))
 		}
+		add(opens...)
 		add(moves...)
+		add(shuts...)
 		add(alias...)
 		add(c.cloudStep("Read back that the cloud is as the project file says", waitShort,
 			func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
@@ -579,6 +631,11 @@ func (c *connections) applyChangeTask() task.Kind {
 func (c *connections) aliasChange(ctx context.Context, said inFile, environment string, out *environmentChanges) error {
 	alias, err := c.Door.AliasAt(ctx, said.Name)
 	if err != nil {
+		return err
+	}
+	// While the project is open at its own domain the alias sends the visitor
+	// there (decision 78): it is of no environment.
+	if away, err := c.aliasAway(ctx, said.Name); err != nil || away {
 		return err
 	}
 	if whole, here := alias[environment]; here && !said.Alias {
