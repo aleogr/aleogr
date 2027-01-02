@@ -243,7 +243,7 @@
   "environment.initialize": "Initialize",
   "environment.initialize.about": "\"Initialize\" gives this environment its box in the cloud: the folder of the project, if it is not there yet, the box, the image registry, each service, closed, what lets the automation of the project publish with no stored key, and the address, closed. You see each thing and its cost before anything is created.",
   "environment.initialize.about.promoted": "\"Initialize\" gives this environment its box in the cloud: the folder of the project, if it is not there yet, the box, each service, closed, and the address, closed. It receives a version when you promote one from {from}; nothing is made for the automation of the project. You see each thing and its cost before anything is created.",
-  "environment.initialize.again": "Something of this environment missing in the cloud, or added to the project file since?",
+  "environment.initialize.again": "Something of this environment missing in the cloud?",
   "environment.initialize.again.link": "Initialize again: it creates only what is not there",
   "guests": "Guests",
   "guests.tip": "Who may open the address of this environment. Whoever is on the list opens every address of it, the ones of its tenants included; nobody else gets past the sign-in page. The last sign-in is the last one at any address behind Cloudflare, not only at this environment: the vendor keeps one per person.",

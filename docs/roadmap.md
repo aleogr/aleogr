@@ -388,9 +388,14 @@ M1 and M2 are done, seen in the hosted console: an environment with a made-up
 name was added from the screen, and then changed to ask for a yes before each
 promotion; the pull request changed one line. M3 is done, seen there too: a
 static site was added from the screen in 9 seconds, its pull request passed
-its tests and was merged; the form that changes a component was opened, and
-its start is checked with M4. M4 is built; its check in the hosted console is
-left.
+its tests and was merged; the form that changes a component gave a job a
+schedule in the file, in 8 seconds, and took it out again. M4 is done, seen
+there too: the new static site was made in `dev` in 39 seconds, without
+touching the rest, and after its publication the page opened at the address;
+the schedule of the job was made in 36 seconds and taken out in 17, the job
+staying. No cost in any of them. Not seen live: a component that enters or
+leaves the database, a change of address of a component that is there, and a
+refusal.
 
 ### 3.D Launch
 

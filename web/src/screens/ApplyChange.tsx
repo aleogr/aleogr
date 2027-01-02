@@ -83,6 +83,9 @@ export function ApplyChange({
       (!has?.changes?.length ? { text: t("apply.nothing", { environment }) } : null));
   const body = before ?? (note ? "" : JSON.stringify({ kind: KIND, input: { owner: found?.repository.owner, name: found?.repository.name, project, environment, has } }));
   const planned = usePlan(body);
+  // Said only when something the cloud has is taken out. On the way back from
+  // the vendor, what was shown is read from what starts.
+  const leaves = ((before ? (JSON.parse(before) as { input?: ChangesAnswer }).input?.has : has)?.changes ?? []).some((c) => c.what !== "program" && !c.after);
   // Something in the plan is charged: Start waits for the cost to be seen.
   const costs = planned.state === "read" && planned.plan.before.some((line) => (line.cost ?? "") !== "");
 
@@ -94,7 +97,7 @@ export function ApplyChange({
       note={note}
       planned={planned}
       connections={connections}
-      not={t("apply.not")}
+      not={leaves ? t("apply.not") : null}
       failed={failed}
       ready={!costs || seen}
       busy={busy}
