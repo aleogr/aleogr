@@ -91,6 +91,7 @@ type Running struct {
 	Image   string
 	Version string // the name people know the version by, when it was written
 	Fine    bool   // the vendor says it came up
+	Most    int    // how many instances it may have at once; zero: no ceiling
 }
 
 // kept is a service or a job as the vendor keeps it, with everything
@@ -131,6 +132,9 @@ func (g *GCP) keptAt(ctx context.Context, access family.Access, p Placed) (kept,
 	k.now.Image, _ = k.first["image"].(string)
 	k.now.Version = plain[cloud.LabelVersion]
 	k.busy, _ = k.all["reconciling"].(bool)
+	scaling, _ := k.all["scaling"].(map[string]any)
+	most, _ := scaling["maxInstanceCount"].(float64)
+	k.now.Most = int(most)
 	said, _ := k.all["terminalCondition"].(map[string]any)
 	switch said["state"] {
 	case "CONDITION_SUCCEEDED":

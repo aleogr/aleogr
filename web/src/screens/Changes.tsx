@@ -1,7 +1,8 @@
-import { useI18n } from "../i18n/I18nProvider";
+import { useI18n, type TextKey } from "../i18n/I18nProvider";
 
 // What changes: each property, as it is and as it will be.
-export function Changes({ rows }: { rows: [string, string, string][] }) {
+// first: what the first column is called.
+export function Changes({ rows, first = "change.column.property" }: { rows: [string, string, string][]; first?: TextKey }) {
   const { t } = useI18n();
   return (
     <section aria-labelledby="change-what">
@@ -9,7 +10,7 @@ export function Changes({ rows }: { rows: [string, string, string][] }) {
       <table className="new-table new-leaves">
         <thead>
           <tr>
-            <th scope="col">{t("change.column.property")}</th>
+            <th scope="col">{t(first)}</th>
             <th scope="col">{t("change.column.now")}</th>
             <th scope="col">{t("change.column.after")}</th>
           </tr>

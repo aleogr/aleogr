@@ -48,6 +48,9 @@ type Line struct {
 	// Now is the amount before the task, where the plan compares a month
 	// now and after; Cost is then the one after.
 	Now string `json:"now,omitempty"`
+	// After is how the thing is once the task ends, and Now how it is
+	// before, where a line is a change and not an amount.
+	After string `json:"after,omitempty"`
 	// Worst is the amount of a month when everything goes as far as it may;
 	// Cost is then the one expected (docs/layout.md, "Launching").
 	Worst string `json:"worst,omitempty"`

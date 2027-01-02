@@ -3,7 +3,7 @@ import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import { Changes } from "./Changes";
 import type { Connection } from "./Connections";
 import { EnvironmentVersions, Row, type Env } from "./NewProject";
-import { PROJECTS_API, environmentPath, list, projectName, record, word, type ProjectsAnswer } from "./Overview";
+import { DOORS_API, aliasTo, PROJECTS_API, environmentPath, list, projectName, record, word, type ProjectsAnswer, type DoorsAnswer } from "./Overview";
 import { Screen } from "./PlatformTasks";
 import { useRead, type Stopped } from "./readings";
 import { usePlan, useStart } from "./starting";
@@ -52,6 +52,8 @@ export function ChangeEnvironment({
 }) {
   const { t } = useI18n();
   const projects = useRead<ProjectsAnswer>(PROJECTS_API, turn);
+  const doors = useRead<DoorsAnswer>(DOORS_API, turn);
+  const away = doors.state === "read" ? aliasTo(doors.answer.doors ?? [], project) : "";
   const back = changeEnvironmentPath(project, environment);
   const { start, busy, failed, before } = useStart({ storage: CHANGE_ENVIRONMENT_KEY, back, vendor: "github", search, leave });
   // Back from the vendor, the form shows what was asked before leaving.
@@ -119,6 +121,7 @@ export function ChangeEnvironment({
                   value={form}
                   others={others}
                   aliasOf={aliasOf}
+                  aliasTo={away}
                   onlyPromoted={environment === "prd"}
                   onChange={(change) => setTouched({ ...touched, ...change })}
                 />

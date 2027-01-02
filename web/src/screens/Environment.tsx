@@ -7,6 +7,7 @@ import {
   DOMAIN,
   DOORS_API,
   PROJECTS_API,
+  aliasTo,
   doorOf,
   list,
   projectName,
@@ -24,6 +25,7 @@ import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
 import { changeEnvironmentPath } from "./ChangeEnvironment";
+import { closePath } from "./OpenAddress";
 import { applyPath, changesApi, differences, type ChangesAnswer } from "./ApplyChange";
 import { MakeAddress, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
@@ -167,7 +169,10 @@ export function Environment({
   // The clean alias is one more address of the same door (decision 78).
   const aliasAt = `${project}.${DOMAIN}`;
   const aliasDoor = doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, aliasAt) : undefined;
-  const aliasHere = !!aliasDoor || (!!ours && !onOwn && said?.alias === true);
+  // Once the project is open on its own domain the alias sends the visitor
+  // there, and is of no environment.
+  const away = doors.state === "read" ? aliasTo(doors.answer.doors ?? [], project) : "";
+  const aliasHere = !!aliasDoor || (!away && !!ours && !onOwn && said?.alias === true);
   // Open is what the file wants: until the launch ends nobody outside enters.
   const launching =
     word(said?.access) === "open" && doors.state === "read" && doorOf(doors.answer.doors ?? [], project, environment, word(record(said?.address).domain))?.closed !== false;
@@ -197,9 +202,14 @@ export function Environment({
     properties.push([
       t("environment.alias"),
       aliasDoor ? (
-        <a href={`https://${aliasAt}`} target="_blank" rel="noreferrer">
-          {aliasAt}
-        </a>
+        <>
+          <a href={`https://${aliasAt}`} target="_blank" rel="noreferrer">
+            {aliasAt}
+          </a>
+          {away && <span className="environment-small">{t("environment.alias.away", { domain: away })}</span>}
+        </>
+      ) : away ? (
+        t("environment.alias.away", { domain: away })
       ) : aliasHere && doors.state === "read" ? (
         t("environment.alias.absent", { address: aliasAt })
       ) : (
@@ -321,7 +331,7 @@ export function Environment({
         {(doors.state !== "read"
           ? [`${t("environment.address.unread")} ${why(doors.state, cloudflare)}`]
           : door
-            ? [t("environment.address.door", { name: door.name }), t(door.closed ? "environment.address.closed" : "environment.address.open")]
+            ? [t("environment.address.door", { name: door.name }), door.to ? t("environment.alias.away", { domain: door.to }) : t(door.closed ? "environment.address.closed" : "environment.address.open")]
             : [t(absent)]
         ).map((line) => (
           <span key={line} className="environment-line">
@@ -523,6 +533,8 @@ export function Environment({
     attention.push({ key: `left ${x.name}`, text: t("remove.tenant.left", { name: x.name }), finish: found?.file.valid ? removeTenantPath(project, environment, x.name) : undefined });
   }
 
+  // Open to anyone on the project's own domain: "Close" puts the list back.
+  const open = onOwn && door?.closed === false;
   // Only with a valid file in its repository can it leave: the removal
   // starts there.
   const removable = !!found?.file.valid && project !== PLATFORM;
@@ -534,6 +546,11 @@ export function Environment({
       <a className="automation-button automation-tonal" href={changeEnvironmentPath(project, environment)} aria-label={t("change.title", { name: environment })}>
         {t("change")}
       </a>
+      {open && (
+        <a className="automation-button automation-tonal" href={closePath(project, environment)} aria-label={t("close.title", { name: environment })}>
+          {t("close")}
+        </a>
+      )}
     </>
   );
 
@@ -762,6 +779,13 @@ export function Environment({
       )}
 
       {inCloud && door?.closed && <Guests project={project} environment={environment} address={door.address} turn={turn} tenants={tenants.some((x) => tenantDoor(x))} />}
+
+      {inCloud && open && (
+        <section aria-labelledby="environment-guests">
+          <h2 id="environment-guests">{t("guests")}</h2>
+          <p className="environment-note">{t("guests.kept", { domain: door.address, name: environment })}</p>
+        </section>
+      )}
 
       {inCloud && (inCloud.notManaged ?? []).length > 0 && (
         <section aria-labelledby="environment-outside">

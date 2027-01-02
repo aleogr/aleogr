@@ -1530,6 +1530,15 @@ A page of one line of text weighs about a kilobyte, headers included, so a
 million visits send about 1 GiB (our arithmetic): the free amounts are far
 above what a personal page asks.
 
+Read on 2 January 2027, before opening was built:
+
+| Fact | What the page says | Source |
+|---|---|---|
+| Turning the check of who calls off | `invokerIamDisabled`, of the service and not of its versions: "Disables IAM permission check for run.routes.invoke for callers of this service." Asks for `run.services.create`, `run.services.update` and `run.services.setIamPolicy`, all in Cloud Run Admin. Whether it makes a version, and how long it takes: not stated | [Public access](https://docs.cloud.google.com/run/docs/authenticating/public), [Services](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services) |
+| A guest list that lets everyone by | A policy of the kind "Bypass" "disables any Access enforcement for traffic that meets the defined rule criteria"; "requests are not logged". It is evaluated before the ones that let guests in, and takes "Everyone" | [Policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) |
+| What it asks for | The same "Access: Apps and Policies Write" that makes the guest list | [Policies by API](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/) |
+| Whether a visit then carries a guest token, or takes a seat | Not stated. The door takes no account of a token at an open address, and hands none on | — |
+
 The prices were read again on 2 January 2027 and are the same: $0.000024 for
 each vCPU-second and $0.0000025 for each GiB-second. A service with one
 processor and half a GiB, busy day and night for 30 days, is about $65
@@ -1548,11 +1557,11 @@ Read again on 2 January 2027, before the address of a launch was built:
 
 | Fact | What the page says | Source |
 |---|---|---|
-| Giving a Worker an address on another domain of the account | The same call, with the `zone_id` of that domain. Accepted with "Workers Scripts Write" (or the two roles for Workers that hold it); no permission of the domain is named, so the token that writes stays as it is. To be seen | [Attach a domain](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/) |
+| Giving a Worker an address on another domain of the account | The same call, with the `zone_id` of that domain. Accepted with "Workers Scripts Write" (or the two roles for Workers that hold it); no permission of the domain is named, so the token that writes stays as it is. Seen on 2 January 2027: accepted, with nothing added to the token | [Attach a domain](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/) |
 | Reading the addresses of the Workers | `zone_id`, `hostname` and `service` are filters and all are optional; each address comes with `zone_id` and `zone_name` | [List domains](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/list/) |
 | A domain by its name | `GET /zones?name=`, equal by default; asks for "Zone Read"; the answer has `id`, `status` and `account` | [List zones](https://developers.cloudflare.com/api/resources/zones/methods/list/) |
 | What else stands in the way | Only a CNAME record is named. What happens to an address record already there: not stated, so the console refuses to start while one exists that is not its own | [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
-| The certificate | "will also generate an Advanced Certificate on your target zone for your target hostname", with no separate subscription; how long it takes: not stated | same |
+| The certificate | "will also generate an Advanced Certificate on your target zone for your target hostname", with no separate subscription; how long it takes: not stated. Seen on 2 January 2027: valid in under two minutes | same |
 
 ### Turning the shared instance on by itself
 

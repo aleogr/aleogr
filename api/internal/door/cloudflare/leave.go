@@ -131,6 +131,9 @@ func (c *Cloudflare) removeList(ctx context.Context, list string) error {
 		}
 		own = append(own, p)
 	}
+	if err := c.askAgain(ctx, account, list, app); err != nil {
+		return err
+	}
 	if app == nil && len(own) == 0 {
 		return nil
 	}
@@ -155,11 +158,7 @@ func (c *Cloudflare) removeList(ctx context.Context, list string) error {
 				return quiet(err)
 			}
 			// What is sent back next no longer has it.
-			app.Policies = slices.DeleteFunc(app.Policies, func(on struct {
-				ID string `json:"id"`
-			}) bool {
-				return on.ID == p.ID
-			})
+			app.leave(p.ID)
 		}
 		err := c.call(ctx, c.cfg.Token, http.MethodDelete, "/accounts/"+account+"/access/policies/"+url.PathEscape(p.ID), nil, nil)
 		if err != nil && family.KindOf(err) != family.NotFound {
@@ -258,10 +257,12 @@ func (c *Cloudflare) TenantLists(ctx context.Context) ([]TenantList, error) {
 }
 
 // written is a door as it was uploaded: where it leads, by hostname (a
-// list of places, or the name of the address it follows), what the closed
-// services trust and who it acts as. Not there: leads is nil.
+// list of places, the name of the address it follows, or where it sends the
+// visitor), which are open to anyone, what the closed services trust and
+// who it acts as. Not there: leads is nil.
 type written struct {
 	leads          map[string]any
+	open           []string
 	provider, acts string
 }
 
@@ -305,6 +306,10 @@ func (c *Cloudflare) readDoor(ctx context.Context, account, name string) (writte
 		switch b.Name {
 		case "ROUTES":
 			_ = json.Unmarshal([]byte(b.Text), &raw)
+		case "OPEN":
+			if json.Unmarshal([]byte(b.Text), &out.open) != nil {
+				return written{}, &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say which addresses of the door " + name + " are open"}
+			}
 		case "PROVIDER":
 			out.provider = b.Text
 		case "ACCOUNT":
@@ -319,11 +324,14 @@ func (c *Cloudflare) readDoor(ctx context.Context, account, name string) (writte
 	for address, value := range raw {
 		var follows string
 		var routes []door.Route
+		var away map[string]string
 		switch {
 		case json.Unmarshal(value, &follows) == nil:
 			out.leads[address] = follows
 		case json.Unmarshal(value, &routes) == nil:
 			out.leads[address] = routes
+		case json.Unmarshal(value, &away) == nil && away["to"] != "":
+			out.leads[address] = away
 		default:
 			return written{}, unread
 		}
@@ -383,5 +391,5 @@ func (c *Cloudflare) Unlead(ctx context.Context, name, path string) error {
 	if !changed {
 		return nil
 	}
-	return c.upload(ctx, account, name, at.leads, at.provider, at.acts)
+	return c.upload(ctx, account, name, at)
 }

@@ -378,6 +378,7 @@ export function EnvironmentFields({
   wrong,
   database,
   aliasOf = "",
+  aliasTo = "",
   onChange,
 }: {
   project: string;
@@ -387,6 +388,8 @@ export function EnvironmentFields({
   database: boolean;
   // The environment that has the clean alias and keeps it.
   aliasOf?: string;
+  // The domain it sends the visitor to instead.
+  aliasTo?: string;
   onChange: (change: Partial<Env>) => void;
 }) {
   const { t } = useI18n();
@@ -421,7 +424,7 @@ export function EnvironmentFields({
       >
         <input type="text" value={e.region} spellCheck={false} onChange={(ev) => onChange({ region: ev.target.value })} />
       </Field>
-      <EnvironmentVersions project={project} value={e} others={others} aliasOf={aliasOf} onChange={onChange} />
+      <EnvironmentVersions project={project} value={e} others={others} aliasOf={aliasOf} aliasTo={aliasTo} onChange={onChange} />
     </>
   );
 }
@@ -433,6 +436,7 @@ export function EnvironmentVersions({
   value: e,
   others,
   aliasOf = "",
+  aliasTo = "",
   onlyPromoted = false,
   onChange,
 }: {
@@ -440,6 +444,9 @@ export function EnvironmentVersions({
   value: Env;
   others: string[];
   aliasOf?: string;
+  // The domain the clean alias sends the visitor to, once the project is
+  // open there: no environment has it then, and it is not asked.
+  aliasTo?: string;
   // prd: it receives only promoted versions, each with its own yes.
   onlyPromoted?: boolean;
   onChange: (change: Partial<Env>) => void;
@@ -485,15 +492,17 @@ export function EnvironmentVersions({
           )}
         </>
       )}
-      <div className="new-switches">
-        <Switch
-          name={t("new.alias")}
-          about={t("new.alias.about", { name: project })}
-          on={e.alias}
-          onChange={(alias) => onChange({ alias })}
-          warning={e.alias && aliasOf ? t("new.alias.taken", { name: aliasOf }) : undefined}
-        />
-      </div>
+      {!aliasTo && (
+        <div className="new-switches">
+          <Switch
+            name={t("new.alias")}
+            about={t("new.alias.about", { name: project })}
+            on={e.alias}
+            onChange={(alias) => onChange({ alias })}
+            warning={e.alias && aliasOf ? t("new.alias.taken", { name: aliasOf }) : undefined}
+          />
+        </div>
+      )}
     </>
   );
 }

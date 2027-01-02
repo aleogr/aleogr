@@ -104,6 +104,7 @@ export function Screen({
   onStart,
   onAgain,
   danger,
+  action,
   vendor = "gcp",
   back = PLATFORM_PATH,
   backText = "platform.back",
@@ -132,6 +133,8 @@ export function Screen({
   onAgain?: () => void;
   // What the button of a removal says, in the color of an error.
   danger?: string;
+  // What the button says, when it is not "Start".
+  action?: string;
   // The vendor whose access may have to go up.
   vendor?: Vendor;
   // Where "Cancel" leads, and what the link says when there is no plan.
@@ -179,7 +182,7 @@ export function Screen({
         <div className="automation-actions">
           {plan && (
             <button type="button" className={`automation-button${danger ? " automation-danger" : ""}`} disabled={!ready || busy} onClick={onStart}>
-              {danger ?? t("automation.start")}
+              {danger ?? action ?? t("automation.start")}
             </button>
           )}
           {onAgain && (

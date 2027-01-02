@@ -4,6 +4,7 @@ import type { Connection } from "./Connections";
 import { Field, REGION, Row, Switch } from "./NewProject";
 import { CLOUD_API, DOMAIN, DOORS_API, PROJECTS_API, doorOf, environmentPath, list, projectName, record, word, type CloudAnswer, type DoorsAnswer, type ProjectsAnswer } from "./Overview";
 import { initializePath } from "./Initialize";
+import { openPath } from "./OpenAddress";
 import { ownAddressPath } from "./OwnAddress";
 import { Screen } from "./PlatformTasks";
 import { promotable, promotePath } from "./Promote";
@@ -230,7 +231,9 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
   const waits = t("launch.waits");
   const doors = useRead<DoorsAnswer>(DOORS_API, turn);
   const domain = word(record(prd.address).domain);
-  const stands = doors.state === "read" && !!doorOf(doors.answer.doors ?? [], project, PRD, domain);
+  const door = doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, PRD, domain) : undefined;
+  const stands = !!door;
+  const open = door?.closed === false;
 
   const second = (): Omit<Part, "text" | "todo"> => {
     if (unread) return { now: unread };
@@ -249,6 +252,7 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
     if (!runs) return { now: waits, todo };
     if (doors.state === "reading") return { now: t("overview.reading"), todo };
     if (doors.state !== "read") return { now: t(`overview.unread.${doors.state as "failed" | Stopped}` as TextKey, { vendor: t("connections.vendor.cloudflare") }), todo };
+    if (open) return { now: t("launch.done"), todo, done: true };
     if (stands) return { now: t("launch.done.closed"), todo: t("launch.guests"), to: environmentPath(project, PRD), done: true };
     return { now: t("launch.ready"), todo, to: ownAddressPath(project) };
   };
@@ -257,7 +261,11 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
     { text: t(database ? "launch.part.2.database" : "launch.part.2"), todo: t("environment.initialize"), ...second() },
     { text: t("launch.part.3", { from }), todo: t("promote.title", { from }), ...third() },
     { text: t("launch.part.4", { domain }), ...fourth() },
-    { text: t("launch.part.5"), now: runs && stands ? t("launch.later") : waits, todo: t("launch.open") },
+    {
+      text: t("launch.part.5"),
+      todo: t("launch.open"),
+      ...(open ? { now: t("launch.done.open", { domain }), done: true } : runs && stands ? { now: t("launch.ready"), to: openPath(project, PRD) } : { now: waits }),
+    },
   ];
   return (
     <main className="resource new">
@@ -300,7 +308,6 @@ function Parts({ project, under, content, prd, turn }: { project: string; under:
             ))}
           </tbody>
         </table>
-        <p className="new-not">{t("launch.parts.coming")}</p>
         <div className="automation-actions">
           <a className="automation-button automation-tonal" href={projectPath(project)}>
             {t("remove.back")}

@@ -5,6 +5,7 @@ import { COSTS_PATH, Costs } from "./Costs";
 import { DOMAIN_PATH, Domain, DomainRecord, recordAsked } from "./Domain";
 import { Environment, environmentAsked } from "./Environment";
 import { Launch, launchAsked, launchPath } from "./Launch";
+import { CloseAddress, OpenAddress, closeAsked, openAsked } from "./OpenAddress";
 import { OwnAddress, ownAddressAsked } from "./OwnAddress";
 import { AddEnvironment, addEnvironmentAsked } from "./AddEnvironment";
 import { ProposeAutomation, automationAsked } from "./Automation";
@@ -151,6 +152,8 @@ function Inside({
   const adding = addEnvironmentAsked(path);
   const launching = launchAsked(path);
   const standing = ownAddressAsked(path);
+  const opens = openAsked(path);
+  const closes = closeAsked(path);
   const resource = resourceAsked(path, search);
   const dnsRecord = recordAsked(path, search);
   const task = taskAsked(path);
@@ -237,6 +240,16 @@ function Inside({
       { text: t("apply") },
     ];
     screen = <ApplyChange {...applying} connections={reading.list} search={search} turn={turn} />;
+  } else if (opens || closes) {
+    const at = (opens ?? closes)!;
+    steps = [
+      overview,
+      { text: at.project, path: projectPath(at.project) },
+      { text: at.environment, path: environmentPath(at.project, at.environment) },
+      { text: t(opens ? "open" : "close") },
+    ];
+    const Page = opens ? OpenAddress : CloseAddress;
+    screen = <Page {...at} connections={reading.list} search={search} turn={turn} />;
   } else if (closing !== null) {
     // Before the screen of an environment: this address is the one of the removal.
     steps = [overview, { text: closing, path: projectPath(closing) }, { text: t("remove") }];

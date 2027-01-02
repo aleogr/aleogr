@@ -416,7 +416,12 @@ decisions 24, 71, 77 and 78.
   the services answer at their own address at the vendor too, and the clean
   alias; and what stays the same: the other records of the domain, how many,
   read before and after and equal, and the other environments.
-- "Close", on the screen of `prd`, puts the guest list in front again.
+- "Close", on the screen of `prd`, puts the guest list in front again. It has a
+  page of its own, in the same form: what changes, what stays, and a button
+  with its name. It costs nothing, and nothing is typed to confirm it.
+- While `prd` is open its screen says so, the part "Guests" says that the list
+  is kept for when it closes, and the clean alias says where it sends the
+  visitor.
 - The switch "Clean alias" of the other environments leaves their forms after
   launch.
 

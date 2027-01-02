@@ -104,7 +104,7 @@ func (c *Cloudflare) EnsureAlias(ctx context.Context, name string) error {
 	}
 	if at.leads[alias] != main {
 		at.leads[alias] = main
-		if err := c.upload(ctx, account, name, at.leads, at.provider, at.acts); err != nil {
+		if err := c.upload(ctx, account, name, at); err != nil {
 			return err
 		}
 	}

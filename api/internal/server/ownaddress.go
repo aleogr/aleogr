@@ -88,6 +88,114 @@ func (c *connections) recordsOf(ctx context.Context, domain string) ([]dns.Recor
 	return c.cloudflare.reader.RecordsOf(ctx, domain)
 }
 
+// readAgain is the step that compares the project file with what was shown
+// of the address. also compares what else the task showed of it.
+func (in ownAddressInput) readAgain(c *connections, no func(string) error, also func(file []byte, said inFile) error) task.StepDef {
+	return task.StepDef{Name: "Read the project file again", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+		if c.GitHub == nil {
+			return task.Result{}, &family.Error{Kind: family.NotConnected, Detail: "the connection with GitHub is not configured"}
+		}
+		read, err := run.Access(readsGitHub)
+		if err != nil {
+			return task.Result{}, err
+		}
+		got, err := c.GitHub.ProjectFile(ctx, read.Token, in.Owner, in.Name)
+		if err != nil {
+			return task.Result{}, err
+		}
+		if got == nil {
+			return task.Result{}, no("there is no project file in " + in.Owner + "/" + in.Name)
+		}
+		if len(project.Check(got.Content)) > 0 {
+			return task.Result{}, no("the project file is not valid")
+		}
+		said := asInFile(got.Content, in.Environment)
+		switch {
+		case said.Name != in.Project:
+			return task.Result{}, no(in.Owner + "/" + in.Name + " is not the repository of the project " + in.Project)
+		case !said.There:
+			return task.Result{}, no("the project file has no environment " + in.Environment)
+		case said.Domain != in.Domain:
+			return task.Result{}, no("the project file changed since this was shown: the domain of " + in.Environment + " is no longer the same")
+		case !maps.Equal(said.Reached, in.Door):
+			return task.Result{}, no("the project file changed since this was shown: the address no longer leads to the same services and static sites")
+		}
+		if also != nil {
+			if err := also(got.Content, said); err != nil {
+				return task.Result{}, err
+			}
+		}
+		run.SetNote("region", said.Region)
+		return task.Result{}, nil
+	}}
+}
+
+// find is the step that finds the box of the environment, and notes it.
+func (in environmentInput) find(c *connections, no func(string) error) task.StepDef {
+	return c.cloudStep("Find "+in.Environment+" in the cloud", waitShort,
+		func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
+			boxes, err := c.GCP.Boxes(ctx, read)
+			if err != nil {
+				return false, nil, err
+			}
+			var found []string
+			for _, b := range boxes {
+				if b.Managed && b.Labels[cloud.LabelProject] == in.Project && b.Labels[cloud.LabelEnvironment] == in.Environment {
+					found = append(found, b.ID)
+				}
+			}
+			if len(found) != 1 {
+				return false, nil, no("there are " + strconv.Itoa(len(found)) + " boxes of " + in.Environment + " in the cloud, and this is done where there is one")
+			}
+			run.SetNote("box", found[0])
+			return true, nil, nil
+		})
+}
+
+// recordsBefore is the step that reads the records of the domain before
+// anything changes there. What already answers at the domain has to be this
+// door.
+func (in ownAddressInput) recordsBefore(c *connections, no func(string) error) task.StepDef {
+	return task.StepDef{Name: "Read the other records of " + in.Domain + ", before", Vendor: "cloudflare", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+		records, err := c.recordsOf(ctx, in.Domain)
+		if err != nil {
+			return task.Result{}, err
+		}
+		answers, count, mark := otherRecords(in.Domain, records)
+		if answers {
+			doors, err := c.Door.Doors(ctx)
+			if err != nil {
+				return task.Result{}, err
+			}
+			if !slices.ContainsFunc(doors, func(d doorcf.Standing) bool {
+				return d.Name == door.Name(in.Project, in.Environment) && d.Address == in.Domain
+			}) {
+				return task.Result{}, no("something already answers at " + in.Domain + ", and it was not made by the console for " + in.Environment +
+					": the console does not take its place. Take that record off at Cloudflare first, if nothing uses it")
+			}
+		}
+		run.SetNote("records", strconv.Itoa(count))
+		run.SetNote("records mark", mark)
+		return task.Result{}, nil
+	}}
+}
+
+// recordsAgain is the step that reads them after, equal. now says how the
+// address is then.
+func (in ownAddressInput) recordsAgain(c *connections, now string) task.StepDef {
+	return task.StepDef{Name: "Read the other records of " + in.Domain + " again: equal to before", Vendor: "cloudflare", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+		records, err := c.recordsOf(ctx, in.Domain)
+		if err != nil {
+			return task.Result{}, err
+		}
+		if _, count, mark := otherRecords(in.Domain, records); mark != run.Note("records mark") {
+			return task.Result{}, errors.New("the other records of " + in.Domain + " are not the same as before: " + run.Note("records") + " then and " + strconv.Itoa(count) +
+				" now. The console changed none of them; look at them at Cloudflare. " + now)
+		}
+		return task.Result{Made: []task.Item{{Name: in.Environment, Kind: "environment", Link: "/console/projects/" + in.Project + "/" + in.Environment}}}, nil
+	}}
+}
+
 func (c *connections) ownAddressTask() task.Kind {
 	needs := []task.Need{readsGitHub, {Vendor: "gcp"}, {Vendor: "gcp", Write: true}, {Vendor: "cloudflare", Write: true}}
 	return task.Kind{Needs: needs, Plan: func(raw json.RawMessage) (task.Plan, error) {
@@ -98,7 +206,7 @@ func (c *connections) ownAddressTask() task.Kind {
 		if err := in.wrong(); err != nil {
 			return task.Plan{}, err
 		}
-		full, doorName := in.Owner+"/"+in.Name, door.Name(in.Project, in.Environment)
+		doorName := door.Name(in.Project, in.Environment)
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
 		at := doorway{c: c, project: in.Project, environment: in.Environment, own: in.Domain, mark: cloud.Mark(labels),
 			box:    func(run *task.Run) string { return run.Note("box") },
@@ -128,76 +236,9 @@ func (c *connections) ownAddressTask() task.Kind {
 		caller.Do = func(ctx context.Context, run *task.Run) (task.Result, error) { return call(run).Do(ctx, run) }
 
 		plan.Steps = []task.StepDef{
-			{Name: "Read the project file again", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				if c.GitHub == nil {
-					return task.Result{}, &family.Error{Kind: family.NotConnected, Detail: "the connection with GitHub is not configured"}
-				}
-				read, err := run.Access(readsGitHub)
-				if err != nil {
-					return task.Result{}, err
-				}
-				got, err := c.GitHub.ProjectFile(ctx, read.Token, in.Owner, in.Name)
-				if err != nil {
-					return task.Result{}, err
-				}
-				if got == nil {
-					return task.Result{}, no("there is no project file in " + full)
-				}
-				if len(project.Check(got.Content)) > 0 {
-					return task.Result{}, no("the project file is not valid")
-				}
-				said := asInFile(got.Content, in.Environment)
-				switch {
-				case said.Name != in.Project:
-					return task.Result{}, no(full + " is not the repository of the project " + in.Project)
-				case !said.There:
-					return task.Result{}, no("the project file has no environment " + in.Environment)
-				case said.Domain != in.Domain:
-					return task.Result{}, no("the project file changed since this was shown: the domain of " + in.Environment + " is no longer the same")
-				case !maps.Equal(said.Reached, in.Door):
-					return task.Result{}, no("the project file changed since this was shown: the address no longer leads to the same services and static sites")
-				}
-				run.SetNote("region", said.Region)
-				return task.Result{}, nil
-			}},
-			c.cloudStep("Find "+in.Environment+" in the cloud", waitShort,
-				func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-					boxes, err := c.GCP.Boxes(ctx, read)
-					if err != nil {
-						return false, nil, err
-					}
-					var found []string
-					for _, b := range boxes {
-						if b.Managed && b.Labels[cloud.LabelProject] == in.Project && b.Labels[cloud.LabelEnvironment] == in.Environment {
-							found = append(found, b.ID)
-						}
-					}
-					if len(found) != 1 {
-						return false, nil, no("there are " + strconv.Itoa(len(found)) + " boxes of " + in.Environment + " in the cloud, and the address is made where there is one")
-					}
-					run.SetNote("box", found[0])
-					return true, nil, nil
-				}),
-			{Name: "Read the other records of " + in.Domain + ", before", Vendor: "cloudflare", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				records, err := c.recordsOf(ctx, in.Domain)
-				if err != nil {
-					return task.Result{}, err
-				}
-				answers, count, mark := otherRecords(in.Domain, records)
-				if answers {
-					doors, err := c.Door.Doors(ctx)
-					if err != nil {
-						return task.Result{}, err
-					}
-					if !slices.ContainsFunc(doors, func(d doorcf.Standing) bool { return d.Name == doorName && d.Address == in.Domain }) {
-						return task.Result{}, no("something already answers at " + in.Domain + ", and it was not made by the console for " + in.Environment +
-							": the console does not take its place. Take that record off at Cloudflare first, if nothing uses it")
-					}
-				}
-				run.SetNote("records", strconv.Itoa(count))
-				run.SetNote("records mark", mark)
-				return task.Result{}, nil
-			}},
+			in.readAgain(c, no, nil),
+			in.find(c, no),
+			in.recordsBefore(c, no),
 			{Name: "Close the address " + in.Domain + ": only who is on its guest list opens it", Vendor: "cloudflare", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 				if _, err := at.close(ctx); err != nil {
 					return task.Result{}, err
@@ -217,17 +258,7 @@ func (c *connections) ownAddressTask() task.Kind {
 				}
 				return task.Result{}, nil
 			}},
-			{Name: "Read the other records of " + in.Domain + " again: equal to before", Vendor: "cloudflare", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
-				records, err := c.recordsOf(ctx, in.Domain)
-				if err != nil {
-					return task.Result{}, err
-				}
-				if _, count, mark := otherRecords(in.Domain, records); mark != run.Note("records mark") {
-					return task.Result{}, errors.New("the other records of " + in.Domain + " are not the same as before: " + run.Note("records") + " then and " + strconv.Itoa(count) +
-						" now. The console changed none of them; look at them at Cloudflare. The address is made and is closed")
-				}
-				return task.Result{Made: []task.Item{{Name: in.Environment, Kind: "environment", Link: "/console/projects/" + in.Project + "/" + in.Environment}}}, nil
-			}},
+			in.recordsAgain(c, "The address is made and is closed"),
 		}
 		return plan, nil
 	}}

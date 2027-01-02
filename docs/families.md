@@ -774,6 +774,17 @@ own with a small price a month, declared before.
   and no list.
 - **An open address** is asked in words of its own and never comes from a list
   that is missing: a closed address whose list is not found is refused.
+- **Open and close (`cloudflare`)**: the guest list stays, with who is on it,
+  and a policy of its own lets everyone by; closing takes that policy off, so
+  the same guests are asked again and what the services trust does not change.
+  The door is told which addresses are open, and hands a visit there on with
+  no pass: one alone, the list or the door, opens nothing. Opening tells the
+  door first and the list last; closing, the list first.
+- **Open and close (`gcp`)**: only the services the address leads to answer
+  anyone, and only with the ceiling whose cost was shown; the others go on
+  refusing. Closing makes every service of the environment check again. When
+  the project file changes where an open address leads, "Apply the change"
+  opens and closes the services with it.
 - **Never open under the console's domain**: an open address sits on the
   project's own domain ([naming.md](naming.md)).
 - **The clean alias** (decision 23) is one more address of the door of the
@@ -781,7 +792,10 @@ own with a small price a month, declared before.
   is on its own domain, it sends the visitor there. Moving it takes it off one
   door and puts it on the other; meanwhile it does not answer. It leaves with
   its environment. The guest list closes it before the door answers at it, and
-  writing the door again, for a tenant or a path, keeps it.
+  writing the door again, for a tenant or a path, keeps it. Where it only
+  sends the visitor to the project's domain it has no guest list, and no
+  service is woken by it; it stops answering when the address closes, and
+  "Apply the change" gives it back to the environment the file marks.
 - **The domain itself (`cloudflare`)**, with nothing in front of it, may be an
   address of a Worker, beside the e-mail records of that name.
 - **Access (`cloudflare`)**: the same token as to write. Nothing is added to it
