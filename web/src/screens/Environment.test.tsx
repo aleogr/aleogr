@@ -514,7 +514,8 @@ const markedFor = (name: string) => ({
 });
 
 test("the clean alias shows where it stands, with a link, and as not made while it is not", async () => {
-  service({ ...everything, [PROJECTS_API]: markedFor("uat"), [DOORS_API]: { body: { doors: [theDoor, theAlias] } } });
+  const guests = { [guestsApi("loja", "uat")]: { body: { guests: [], others: 0, signIns: true, used: 0, seats: 50 } } };
+  service({ ...everything, ...guests, [PROJECTS_API]: markedFor("uat"), [DOORS_API]: { body: { doors: [theDoor, theAlias] } } });
   open();
   await screen.findByRole("heading", { name: en["environment.system"] });
   const links = screen.getAllByRole("link", { name: "loja.aleogr.dev" });
@@ -522,14 +523,14 @@ test("the clean alias shows where it stands, with a link, and as not made while 
   expect(rowOf("loja.aleogr.dev").getByText(en["status.fine"])).toBeTruthy();
   expect(rowOf("loja.aleogr.dev").getByText(en["environment.address.closed"])).toBeTruthy();
   cleanup();
-  service({ ...everything, [PROJECTS_API]: markedFor("uat"), [DOORS_API]: { body: { doors: [theDoor] } } });
+  service({ ...everything, ...guests, [PROJECTS_API]: markedFor("uat"), [DOORS_API]: { body: { doors: [theDoor] } } });
   open();
   await screen.findByRole("heading", { name: en["environment.system"] });
   expect(value(en["environment.alias"])).toBe(text("environment.alias.absent", { address: "loja.aleogr.dev" }));
   expect(rowOf("loja.aleogr.dev").getByText(en["environment.alias.make"])).toBeTruthy();
   cleanup();
   // It opens another: nothing of it is here.
-  service({ ...everything, [PROJECTS_API]: markedFor("dev"), [DOORS_API]: { body: { doors: [theDoor, { ...theAlias, environment: "dev", name: "aleogr-dev-loja" }] } } });
+  service({ ...everything, ...guests, [PROJECTS_API]: markedFor("dev"), [DOORS_API]: { body: { doors: [theDoor, { ...theAlias, environment: "dev", name: "aleogr-dev-loja" }] } } });
   open();
   await screen.findByRole("heading", { name: en["environment.system"] });
   expect(value(en["environment.alias"])).toBe(en["environment.alias.no"]);
