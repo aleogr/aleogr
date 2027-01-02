@@ -1080,6 +1080,7 @@
   "automation.foot.proposed": "Proposed {when}:",
   "automation.foot.proposed.branch": "Proposed in the branch {branch}.",
   "automation.foot.waits": "It waits for you on GitHub.",
+  "automation.again": "Read again",
   "automation.propose": "Propose in a pull request",
   "automation.propose.update": "Propose the update",
   "automation.task.see": "See the task",
