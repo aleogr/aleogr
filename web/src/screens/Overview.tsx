@@ -182,7 +182,9 @@ export function joined(projects: ProjectsAnswer, cloud: CloudAnswer | null): Blo
 // The components of the project file that an environment in the cloud does
 // not run yet. When what runs there was not read, nothing is said.
 function missingIn(b: Block, r: Row): string[] {
-  const unread = (r.box?.notRead ?? []).some((n) => n.what.startsWith("Cloud Run") && n.kind !== "turned off");
+  // A region that did not answer matters only when the environment is there.
+  const elsewhere = (why: string) => !why.split(", ").includes(word(r.said?.region));
+  const unread = (r.box?.notRead ?? []).some((n) => n.what.startsWith("Cloud Run") && n.kind !== "turned off" && !(n.kind === "some regions" && elsewhere(n.why)));
   if (!r.inFile || !r.box || unread) return [];
   const runs = systemOf(r.box).map((x) => x.name);
   return list(record(b.file?.content).components)
