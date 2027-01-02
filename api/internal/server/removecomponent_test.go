@@ -273,3 +273,25 @@ func TestTheRemovalOfAComponentThatStoppedIsFinished(t *testing.T) {
 		t.Errorf("%d %s", code, body)
 	}
 }
+
+// Google does not always answer for every region. Only one where the
+// environment has something hides what a component may have.
+func TestARegionThatDoesNotAnswerHidesOnlyWhatIsThere(t *testing.T) {
+	h := initializer(t)
+	if done := h.startTask(initializeWithDoor); done.State != "done" {
+		t.Fatalf("the environment: %+v", done)
+	}
+	componentLeft(t, h, "help")
+	h.cloud.Regions = append(h.cloud.Regions, "europe-west1")
+	h.cloud.Denied["/run.googleapis.com/v2/projects/"+padariaBox+"/locations/southamerica-east1/"] = true
+	if has := standing(t, h, "help"); !strings.Contains(has, `"path":"/help"`) {
+		t.Errorf("has %s", has)
+	}
+	h.cloud.Denied["/run.googleapis.com/v2/projects/"+padariaBox+"/locations/us-central1/jobs"] = true
+	// 424 and not 502: the vendor in front of the console replaces the body
+	// of a 502 with a page of its own, and the reason is lost.
+	code, body, _ := h.call("GET", ComponentLeftPath+"?project=padaria&component=help")
+	if code != 424 || !strings.Contains(body, "in dev, Cloud Run jobs could not be read (southamerica-east1, us-central1)") {
+		t.Errorf("%d %s", code, body)
+	}
+}

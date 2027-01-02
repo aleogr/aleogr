@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 // Why the service would not read: the connection is missing or expired
 // (409, told apart by what it says), or the account may not read (403).
 export type Stopped = "not connected" | "expired" | "refused";
-export type Read<T> = { state: "reading" } | { state: "failed" } | { state: Stopped } | { state: "read"; answer: T };
+export type Read<T> = { state: "reading" } | { state: "failed"; said?: string } | { state: Stopped } | { state: "read"; answer: T };
 
 export function ask<T>(url: string): Promise<Read<T>> {
   return fetch(url, { credentials: "same-origin" })
@@ -16,7 +16,12 @@ export function ask<T>(url: string): Promise<Read<T>> {
           .then((said: { error?: string }): Read<T> => ({ state: said.error === "expired" ? "expired" : "not connected" }))
           .catch((): Read<T> => ({ state: "not connected" }));
       }
-      if (!answer.ok) return { state: "failed" };
+      // The service may say why: what was being read, and what the vendor said.
+      if (!answer.ok)
+        return Promise.resolve()
+          .then(() => answer.json())
+          .then((said: { detail?: string }): Read<T> => (said.detail ? { state: "failed", said: said.detail } : { state: "failed" }))
+          .catch((): Read<T> => ({ state: "failed" }));
       return (answer.json() as Promise<T>).then((body): Read<T> => ({ state: "read", answer: body }));
     })
     .catch((): Read<T> => ({ state: "failed" }));

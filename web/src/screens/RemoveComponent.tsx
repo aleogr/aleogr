@@ -82,11 +82,12 @@ export function RemoveComponent({
       : reached.length === 1 && reached[0] === said
         ? { text: t("remove.component.alone", values), alert: true }
         : null;
+  const whyNot: Note = left.state === "failed" && left.said ? { text: t("remove.component.unread", { ...values, why: left.said }), alert: true } : null;
   const note: Note = returned
     ? null
     : (unread(projects.state, "github") ??
       (!found ? { text: t("remove.tenant.file"), alert: true } : null) ??
-      (step === 1 ? inTheWay() : (unread(left.state, "gcp") ?? (left.state === "read" && left.answer.has.length === 0 ? { text: t("remove.component.none", values) } : null))));
+      (step === 1 ? inTheWay() : (whyNot ?? unread(left.state, "gcp") ?? (left.state === "read" && left.answer.has.length === 0 ? { text: t("remove.component.none", values) } : null))));
 
   const input = { owner: found?.repository.owner, name: found?.repository.name, project, component };
   const body =

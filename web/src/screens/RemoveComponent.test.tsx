@@ -33,12 +33,12 @@ const input = { owner: "example-org", name: "loja-repo", project: "loja", compon
 const plan = { name: "x", before: [{ what: "dev: service loja-help", where: "Google Cloud", back: "No, never" }], cost: "No cost", steps: ["a"], needs: [{ vendor: "gcp", write: true }] };
 const connections = [{ vendor: "gcp", status: "connected", access: "read" }] as Connection[];
 
-function service({ file = [web], left = has as unknown[], status = 200, start = { status: 201, body: { id: "t1" } as unknown } } = {}) {
+function service({ file = [web], left = has as unknown[], status = 200, said = "", start = { status: 201, body: { id: "t1" } as unknown } } = {}) {
   const sent: { url: string; body: string }[] = [];
   const answers: Record<string, { status: number; body: unknown }> = {
     [PROJECTS_API]: { status: 200, body: projects(file) },
     [CLOUD_API]: { status: 200, body: cloud },
-    [componentLeftApi("loja", "help")]: { status, body: { has: left } },
+    [componentLeftApi("loja", "help")]: { status, body: said ? { error: "unavailable", detail: said } : { has: left } },
     [TASKS_API]: start,
   };
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
@@ -122,6 +122,13 @@ test("nothing starts when it is the only one, alone at the address, gone, or not
     cleanup();
   }
   expect(sent.flat()).toEqual([]);
+});
+
+test("when what it has is not known, the page says why", async () => {
+  service({ status: 424, said: "in dev, Cloud Run jobs could not be read" });
+  open();
+  expect(await screen.findByText(text("remove.component.unread", { name: "help", why: "in dev, Cloud Run jobs could not be read" }))).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 const project = () =>

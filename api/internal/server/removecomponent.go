@@ -153,7 +153,19 @@ func (c *connections) hasInCloud(ctx context.Context, read family.Access, projec
 		if err != nil {
 			return nil, err
 		}
+		// Where the environment has something: what it has of a component is
+		// in the same places, so a region elsewhere that did not answer
+		// hides nothing.
+		used := map[string]bool{}
+		for _, r := range reading.Resources {
+			if r.Managed {
+				used[r.Region] = true
+			}
+		}
 		for _, n := range reading.NotRead {
+			if n.Kind == gcp.SomeRegions && !slices.ContainsFunc(strings.Split(n.Why, ", "), func(region string) bool { return used[region] }) {
+				continue
+			}
 			if n.Kind != gcp.TurnedOff && slices.Contains([]string{"Cloud Run services", "Cloud Run jobs", "Cloud Scheduler jobs"}, n.What) {
 				return nil, &family.Error{Kind: family.Unavailable, Detail: "in " + environment + ", " + n.What + " could not be read (" + n.Why + "), and what " + componentName + " has there is not known"}
 			}
@@ -222,7 +234,17 @@ func (c *connections) componentLeft(w http.ResponseWriter, r *http.Request) {
 	}
 	has, err := c.hasInCloud(r.Context(), access, project, component)
 	if err != nil {
-		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		status, detail := statusOf(family.KindOf(err)), err.Error()
+		if status == http.StatusBadGateway {
+			// The vendor in front of the console replaces the body of a 502
+			// with a page of its own, and the reason would not arrive.
+			status = http.StatusFailedDependency
+		}
+		var said *family.Error
+		if errors.As(err, &said) && said.Detail != "" {
+			detail = said.Detail
+		}
+		writeJSON(w, status, map[string]string{"error": string(family.KindOf(err)), "detail": detail})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"has": has, "readAt": c.Now().UTC()})
