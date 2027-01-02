@@ -195,13 +195,24 @@ test("components and environments are cards, and the dashed card adds one", () =
   fireEvent.click(next());
 
   fireEvent.click(screen.getByRole("button", { name: new RegExp(en["new.environment.add"]) }));
-  // dev is there already: the templates offer uat and an empty one.
-  expect(screen.queryByRole("button", { name: en["new.environment.dev"] })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: en["new.environment.uat"] }));
-  expect(screen.getByRole("button", { name: new RegExp("^uat.*" + en["new.versions.from"].replace("{from}", "dev")) })).toBeTruthy();
+  // No template is asked about: the name is empty, and the versions come from dev.
+  expect(field(en["new.environment.name"]).value).toBe("");
+  expect(next().disabled).toBe(true);
+  for (const [name, why] of [
+    ["api", "new.environment.isComponent"],
+    ["prd", "new.environment.prd"],
+    ["remove", "new.name.never"],
+  ] as const) {
+    fireEvent.change(field(en["new.environment.name"]), { target: { value: name } });
+    expect(screen.getByRole("alert").textContent).toBe(en[why]);
+    expect(next().disabled).toBe(true);
+  }
+  fireEvent.change(field(en["new.environment.name"]), { target: { value: "demo" } });
+  expect(next().disabled).toBe(false);
+  expect(screen.getByRole("button", { name: new RegExp("^demo.*" + en["new.versions.from"].replace("{from}", "dev")) })).toBeTruthy();
   const kept = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!) as Draft;
   expect(kept.components.map((c) => c.name)).toEqual(["web", "api"]);
-  expect(kept.environments.map((e) => e.name)).toEqual(["dev", "uat"]);
+  expect(kept.environments.map((e) => e.name)).toEqual(["dev", "demo"]);
 });
 
 test("what the service refuses in the file is said on the last step, and Create stays off", async () => {

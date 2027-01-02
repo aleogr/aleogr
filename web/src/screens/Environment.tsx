@@ -692,6 +692,7 @@ export function Environment({
               closed={closedInFile}
               tenants={tenants.filter((x) => x.inFile).map((x) => x.name)}
               components={list(content.components).map((c) => word(record(c).name))}
+              environments={list(content.environments).map((e) => word(record(e).name))}
               address={(name) => says?.tenant(name) ?? null}
               connections={connections}
               search={search}

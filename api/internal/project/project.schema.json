@@ -185,7 +185,7 @@
       }
     },
     "environments": {
-      "description": "The environments of the project, each with a free name and its own properties. dev, uat and prd are ready-made templates, not fixed names. None only while the project is being removed.",
+      "description": "The environments of the project, each with a free name and its own properties. dev and prd are ready-made templates, not fixed names; every other is named and described by the operator. None only while the project is being removed.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/environment"
@@ -194,13 +194,12 @@
   },
   "$defs": {
     "shortName": {
-      "description": "3 to 14 characters, lowercase letters and digits only, starting with a letter. Never an environment name.",
+      "description": "3 to 14 characters, lowercase letters and digits only, starting with a letter. Never dev or prd. An environment never repeats the name of the project, of a component or of a tenant (checked by the console).",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]{2,13}$",
       "not": {
         "enum": [
           "dev",
-          "uat",
           "prd"
         ]
       }
@@ -580,7 +579,8 @@
       "not": {
         "enum": [
           "shared",
-          "aleogr"
+          "aleogr",
+          "remove"
         ]
       }
     },

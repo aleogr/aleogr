@@ -21,13 +21,21 @@ const addEnvironmentKind = "add environment"
 // The branch of a proposal: the name of the environment and the task.
 const environmentBranch = "aleogr/environment-"
 
-// addEnvironmentInput names the repository, the project it holds and the
-// template of the environment: the ready-made ones of decision 18.
+// addEnvironmentInput names the repository and the project it holds, and
+// describes the environment (decision 71).
 type addEnvironmentInput struct {
-	Owner    string `json:"owner"`
-	Name     string `json:"name"`
-	Project  string `json:"project"`
-	Template string `json:"template"`
+	Owner   string `json:"owner"`
+	Name    string `json:"name"`
+	Project string `json:"project"`
+	// Environment is the name the operator gave it.
+	Environment string `json:"environment"`
+	Region      string `json:"region"`
+	// From names the environment it receives its versions from. Empty: it
+	// always runs the newest one.
+	From string `json:"from"`
+	// Confirm asks for a yes of its own at each promotion.
+	Confirm bool `json:"confirm"`
+	Alias   bool `json:"alias"`
 }
 
 // span is one element of a list in the project file, and where it stands.
@@ -80,75 +88,62 @@ func elements(object []byte, key string) (start, end int, all []span, err error)
 	return start, end, all, nil
 }
 
-// withEnvironment returns the project file with one environment more, made
-// from a template: `dev` always runs the newest version; `uat` receives
-// from the environment that does. Region and database are the ones of the
-// environment it stands beside: one cloud and one choice of database for
-// the whole project. Everything else in the file stays byte for byte,
-// however it was written.
-func withEnvironment(file []byte, template string) ([]byte, error) {
-	if template != "dev" && template != "uat" {
-		return nil, errors.New("not a template of environment: dev or uat")
-	}
+// withEnvironment returns the project file with one environment more, as it
+// was asked: closed, under the console's domain and, when the project has a
+// database, in the shared instance. Everything else in the file stays byte
+// for byte, however it was written.
+func withEnvironment(file []byte, in addEnvironmentInput) ([]byte, error) {
 	start, _, list, err := elements(file, "environments")
 	if err != nil {
 		return nil, errors.New("the project file cannot be read: " + err.Error())
 	}
 	if len(list) == 0 {
-		return nil, errors.New("the project file has no environments to stand beside")
+		return nil, errors.New("the project file has no environments: the project is on its way out")
 	}
-	type existing struct {
-		Name     string `json:"name"`
-		Region   string `json:"region"`
-		Versions struct {
-			Source string `json:"source"`
-		} `json:"versions"`
-		Database json.RawMessage `json:"database"`
-	}
-	var beside *existing
 	for _, one := range list {
-		var e existing
+		var e struct {
+			Name string `json:"name"`
+		}
 		if err := json.Unmarshal(one.raw, &e); err != nil {
 			return nil, errors.New("the project file cannot be read")
 		}
-		if e.Name == template {
-			return nil, errors.New("the project already has the environment " + template)
-		}
-		// The newest version comes from dev, or from the first environment
-		// that always takes it.
-		if e.Versions.Source == "latest" && (beside == nil || beside.Versions.Source != "latest" || e.Name == "dev") {
-			beside = &e
-		} else if beside == nil {
-			beside = &e
+		if e.Name == in.Environment {
+			return nil, errors.New("the project already has the environment " + in.Environment)
 		}
 	}
-	var versions any = struct {
-		Source string `json:"source"`
-	}{"latest"}
-	if template == "uat" {
-		if beside.Versions.Source != "latest" {
-			return nil, errors.New("uat receives its versions from an environment that always runs the newest one, and the project has none")
+	var whole struct {
+		Database *struct{} `json:"database"`
+	}
+	if err := json.Unmarshal(file, &whole); err != nil {
+		return nil, errors.New("the project file cannot be read")
+	}
+	var database any
+	if whole.Database != nil {
+		// A region does not change once written, and the shared instance has
+		// a place in one only (docs/facts.md).
+		if in.Region != platformRegion {
+			return nil, errors.New("the shared instance is in " + platformRegion + ", and an environment that uses it runs in the same region")
 		}
+		database = map[string]string{"instance": "shared"}
+	}
+	var versions any = map[string]string{"source": "latest"}
+	if in.From != "" {
 		versions = struct {
 			Source  string `json:"source"`
 			From    string `json:"from"`
 			Confirm bool   `json:"confirm"`
-		}{"promoted", beside.Name, false}
-	}
-	database := beside.Database
-	if len(database) == 0 {
-		database = json.RawMessage("null")
+		}{"promoted", in.From, in.Confirm}
 	}
 	added, err := json.Marshal(struct {
-		Name     string          `json:"name"`
-		Region   string          `json:"region"`
-		Versions any             `json:"versions"`
-		Database json.RawMessage `json:"database"`
-		Access   string          `json:"access"`
-		Address  map[string]any  `json:"address"`
-		Alias    bool            `json:"alias"`
-		Tenants  []any           `json:"tenants"`
-	}{template, beside.Region, versions, database, "closed", map[string]any{"kind": "aleogr"}, false, []any{}})
+		Name     string         `json:"name"`
+		Region   string         `json:"region"`
+		Versions any            `json:"versions"`
+		Database any            `json:"database"`
+		Access   string         `json:"access"`
+		Address  map[string]any `json:"address"`
+		Alias    bool           `json:"alias"`
+		Tenants  []any          `json:"tenants"`
+	}{in.Environment, in.Region, versions, database, "closed", map[string]any{"kind": "aleogr"}, in.Alias, []any{}})
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +167,7 @@ func withEnvironment(file []byte, template string) ([]byte, error) {
 	out.Write(file[last:])
 	if problems := project.Check(out.Bytes()); len(problems) > 0 {
 		p := problems[0]
-		return nil, errors.New("with " + template + " the project file would not be valid: " + p.Where + ": " + p.What)
+		return nil, errors.New("with " + in.Environment + " the project file would not be valid: " + p.Where + ": " + p.What)
 	}
 	return out.Bytes(), nil
 }
@@ -181,30 +176,46 @@ func (c *connections) addEnvironmentTask() task.Kind {
 	return task.Kind{Needs: proposalNeeds, Plan: func(raw json.RawMessage) (task.Plan, error) {
 		var in addEnvironmentInput
 		if err := json.Unmarshal(raw, &in); err != nil {
-			return task.Plan{}, errors.New("a new environment takes the repository, the project and the template")
+			return task.Plan{}, errors.New("a new environment takes the repository, the project, its name and its properties")
 		}
 		switch {
 		case !accountName.MatchString(in.Owner) || !repositoryName.MatchString(in.Name) || in.Name == "." || in.Name == "..":
 			return task.Plan{}, errors.New("not a repository at GitHub")
 		case !shortName.MatchString(in.Project):
 			return task.Plan{}, errors.New("not the short name of a project")
-		case in.Template != "dev" && in.Template != "uat":
-			return task.Plan{}, errors.New("not a template of environment: dev or uat")
+		case in.Environment == "prd":
+			return task.Plan{}, errors.New("prd comes with \"Launch\": it is where the customers are")
+		case !shortName.MatchString(in.Environment) || in.Environment == "shared" || in.Environment == "aleogr" || in.Environment == "remove":
+			return task.Plan{}, errors.New("not the name of an environment: 3 to 14 lowercase letters and digits, starting with a letter, and never shared, aleogr or remove")
+		case !regionName.MatchString(in.Region):
+			return task.Plan{}, errors.New("not a region of the cloud")
+		case in.From != "" && !shortName.MatchString(in.From):
+			return task.Plan{}, errors.New("not the name of the environment the versions come from")
+		case in.From == in.Environment:
+			return task.Plan{}, errors.New("an environment does not receive versions from itself")
+		case in.From == "" && in.Confirm:
+			return task.Plan{}, errors.New("an environment that always runs the newest version has nothing to ask before")
 		}
 		receives := "it always runs the newest version"
-		if in.Template == "uat" {
-			receives = "it receives a version when you promote one"
+		if in.From != "" {
+			receives = "it receives a version when you promote one from " + in.From
+			if in.Confirm {
+				receives += ", and asks for a yes of its own"
+			}
+		}
+		if in.Alias {
+			receives += "; the clean alias is marked for it"
 		}
 		return c.proposal(proposed{
-			Owner: in.Owner, Name: in.Name, Project: in.Project, Environment: in.Template,
-			Branch: environmentBranch + in.Template,
-			Title:  "Add the environment " + in.Template,
-			Writes: "Write the environment " + in.Template + " in the project file (" + repository.ProjectFilePath + "): " + receives +
-				"; closed, under the console's domain; region and database as the environment beside it",
+			Owner: in.Owner, Name: in.Name, Project: in.Project, Environment: in.Environment,
+			Branch: environmentBranch + in.Environment,
+			Title:  "Add the environment " + in.Environment,
+			Writes: "Write the environment " + in.Environment + " in the project file (" + repository.ProjectFilePath + "): in " + in.Region + "; " + receives +
+				"; closed, under the console's domain",
 			After: "\"Initialize\" does that, after the merge",
-			Text: "The console proposes one more environment for this project: `" + in.Template + "`, written in `" + repository.ProjectFilePath + "`; " + receives + ".\n\n" +
+			Text: "The console proposes one more environment for this project: `" + in.Environment + "`, written in `" + repository.ProjectFilePath + "`, in " + in.Region + "; " + receives + ".\n\n" +
 				"Nothing is made in the cloud by this. Once it is merged, the console shows the environment as not in the cloud yet, with the button that makes it.",
-			Change: func(file []byte) ([]byte, error) { return withEnvironment(file, in.Template) },
+			Change: func(file []byte) ([]byte, error) { return withEnvironment(file, in) },
 		}), nil
 	}}
 }

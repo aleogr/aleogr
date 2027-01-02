@@ -114,7 +114,7 @@ const part = (name: string) => within(screen.getByRole("region", { name }));
 const projectBlock = async (name: string) => within((await screen.findByRole("heading", { name, level: 3 })).closest("details")!);
 // The cards of the environments of a project, in order, and what one says
 // under a name.
-const cards = (block: ReturnType<typeof within>) => within(block.getByRole("list", { name: /^Environments of / })).getAllByRole("listitem");
+const cards = (block: ReturnType<typeof within>) => within(block.getByRole("list", { name: /^Environments of / })).getAllByRole("listitem").filter((li) => within(li).queryByRole("heading", { level: 4 }));
 const said = (card: HTMLElement, name: string) => within(card).getByText(name, { selector: "dt" }).nextElementSibling as HTMLElement;
 const statusOf = (card: HTMLElement) => within(card).getByLabelText(en["overview.column.status"]);
 // The six things a card says, in the order the table had them.
@@ -129,6 +129,8 @@ test("every project found is listed with its environments, in the order of the f
   const loja = await projectBlock("Loja do Bairro");
   const rows = cards(loja);
   expect(rows.map((r) => within(r).getByRole("heading", { level: 4 }).textContent)).toEqual(["dev", "uat", "prd", "old"]);
+  // The way to one more is always there, after the last card.
+  expect(loja.getByRole("link", { name: `+ ${en["project.add"]}` }).getAttribute("href")).toBe("/console/add-environment/loja");
   // One card per environment and no table: nothing scrolls sideways.
   expect(loja.queryByRole("table")).toBeNull();
   const cells = all;

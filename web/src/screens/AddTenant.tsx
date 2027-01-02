@@ -19,14 +19,15 @@ export const ADD_TENANT_KEY = "aleogr.addTenant";
 // How many a closed environment takes for now (decision 69).
 export const MAX_TENANTS = 9;
 const NAME = /^[a-z][a-z0-9]{2,13}$/;
-const NEVER = ["dev", "uat", "prd"];
+const NEVER = ["dev", "prd"];
 
 // Why a name does not serve, or nothing.
-export function wrongName(name: string, tenants: string[], components: string[]): TextKey | null {
+export function wrongName(name: string, tenants: string[], components: string[], environments: string[]): TextKey | null {
   if (!NAME.test(name)) return "tenant.name.bad";
   if (NEVER.includes(name)) return "new.name.never";
   if (tenants.includes(name)) return "tenant.name.taken";
   if (components.includes(name)) return "tenant.name.component";
+  if (environments.includes(name)) return "tenant.name.environment";
   return null;
 }
 
@@ -48,6 +49,7 @@ export function AddTenant({
   closed,
   tenants,
   components,
+  environments,
   address,
   connections,
   search = "",
@@ -59,6 +61,8 @@ export function AddTenant({
   closed: boolean;
   tenants: string[];
   components: string[];
+  // Every environment of the project: a tenant takes the name of none.
+  environments: string[];
   address: (tenant: string) => string | null;
   connections: Connection[] | null;
   search?: string;
@@ -112,7 +116,7 @@ export function AddTenant({
       onSubmit={(e) => {
         e.preventDefault();
         if (plan) return start(body);
-        const why = wrongName(name, tenants, components);
+        const why = wrongName(name, tenants, components, environments);
         setWrong(why);
         setNext(!why);
       }}
@@ -145,7 +149,7 @@ export function AddTenant({
             <div>
               <dt>{t("overview.column.address")}</dt>
               <dd>
-                {name && !wrongName(name, [], []) && where ? where : t("tenant.address.later")}
+                {name && !wrongName(name, [], [], []) && where ? where : t("tenant.address.later")}
                 {closed && <span className="environment-small">{t("tenant.address.closed")}</span>}
               </dd>
             </div>

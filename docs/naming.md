@@ -7,10 +7,10 @@ labels. All values below are fictitious examples.
 
 | Name | Rule |
 |---|---|
-| Project (short name) | 3 to 14 characters, lowercase letters and digits only, starting with a letter, no hyphen. Never changes. Not `shared`, `aleogr`, `dev`, `uat` or `prd`. |
-| Component | Same rule. Not `dev`, `uat` or `prd`. |
-| Tenant | Same rule. Not `dev`, `uat` or `prd`, nor the name of a component of the project. |
-| Environment | Same rule. Not `shared` or `aleogr`. Project name plus environment name: at most 17 characters together. |
+| Project (short name) | 3 to 14 characters, lowercase letters and digits only, starting with a letter, no hyphen. Never changes. Not `shared`, `aleogr`, `dev` or `prd`. |
+| Component | Same rule. Not `dev` or `prd`. |
+| Tenant | Same rule. Not `dev` or `prd`, nor the name of a component of the project. |
+| Environment | Same rule. Not `shared`, `aleogr` or `remove`, nor the name of the project, of a component or of a tenant of the project (decision 79). Project name plus environment name: at most 17 characters together. |
 | Display name | Free text. Shown only on screens; can change at will. |
 | Suffix | 4 random characters, generated when the environment box is created. Lives in the cloud, not in the project file. |
 

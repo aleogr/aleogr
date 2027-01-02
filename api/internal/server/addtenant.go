@@ -126,8 +126,8 @@ func (c *connections) addTenantTask() task.Kind {
 			return task.Plan{}, errors.New("not the short name of a project")
 		case !shortName.MatchString(in.Environment):
 			return task.Plan{}, errors.New("not the name of an environment")
-		case !shortName.MatchString(in.Tenant) || in.Tenant == "dev" || in.Tenant == "uat" || in.Tenant == "prd":
-			return task.Plan{}, errors.New("not the name of a tenant: 3 to 14 lowercase letters and digits, starting with a letter, and never dev, uat or prd")
+		case !shortName.MatchString(in.Tenant) || in.Tenant == "dev" || in.Tenant == "prd":
+			return task.Plan{}, errors.New("not the name of a tenant: 3 to 14 lowercase letters and digits, starting with a letter, and never dev or prd")
 		}
 		return c.proposal(proposed{
 			Owner: in.Owner, Name: in.Name, Project: in.Project, Environment: in.Environment,

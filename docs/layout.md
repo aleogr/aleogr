@@ -619,18 +619,23 @@ Rules:
 #### Add environment
 
 Approved by the operator on 30 December 2026, from sketches, with decision 71;
-built in step 3.2. Until then the screen offers `dev` and `uat` and has no
-fields, and its block hides when the project has both.
+built in step 3.2.
 
 - The dashed block "+ Add environment", after the last environment on the
   Overview and by the table here, is always there: a project may take one more
-  environment at any time.
+  environment at any time. It hides only when the file has none left, because
+  the project is on its way out.
 - It opens a page with one form, the same fields the wizard uses: name, empty;
   region, `us-central1`; versions, promoted from the environment that always
   runs the newest one; "Ask before promoting", off; "Clean alias", off. Under
   the form a line says what is not a choice yet: closed, and in the shared
   instance when the project has a database; an open one comes with "Launch".
-- Then "Before it starts", as in every task, and the pull request.
+- A name that does not serve says why under the field, and "Next" stays off:
+  `prd` comes with "Launch", and no environment repeats a name of the project
+  (decision 79). With a database the region is the one of the shared instance.
+  The clean alias another environment has is not taken from it here.
+- Then "Before it starts", as in every task, with "Back" to the form, and the
+  pull request.
 - In the wizard the block opens a new environment with these fields, with no
   question of a template before it.
 

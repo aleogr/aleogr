@@ -97,8 +97,9 @@ always writes every property.
 ## Rules the schema enforces
 
 - Short names: 3 to 14 characters, lowercase letters and digits, starting
-  with a letter. Project, component and tenant are never `dev`, `uat` or
-  `prd`. Project and environment are never `shared` or `aleogr`.
+  with a letter. Project, component and tenant are never `dev` or
+  `prd`. Project and environment are never `shared` or `aleogr`, and an
+  environment is never `remove`.
 - Every key is required: the file writes every choice.
 - No unknown keys.
 - `path`: a relative folder, with no `..`, no hidden folder, and no slash at
@@ -125,13 +126,15 @@ The console checks these itself, on a file the schema accepts:
   inside another's.
 - At most one component has `address: "main"`.
 - A tenant does not have the name of a component of the project.
+- An environment does not have the name of the project, nor of a component or
+  a tenant of the project (decision 79).
 - Project name plus environment name have at most 17 characters together.
 - `versions.from` names another environment of the project, and the chain has
   no loop.
 - At most one environment has `alias: true`.
 - No two environments share the same own domain.
-- `prd` has `versions.source: "promoted"` with `confirm: true`, and is the one
-  with `alias: true` (decision 78; checked from roadmap steps 3.2 and 3.3 on).
+- `prd` has `versions.source: "promoted"` with `confirm: true` (decision 78).
+  From roadmap step 3.3 on, it is also the one with `alias: true`.
 
 ## Provider values
 

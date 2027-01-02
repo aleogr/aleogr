@@ -35,7 +35,7 @@ func TestATenantIsAddedByAPullRequest(t *testing.T) {
 		!strings.Contains(body, "merging also publishes the main line again") || !strings.Contains(body, `"environment":"dev"`) {
 		t.Fatalf("%d %s", code, body)
 	}
-	for _, bad := range []string{"", "ac", "Acme", "acme-x", "1acme", "uat", "prd", "dev", strings.Repeat("a", 15)} {
+	for _, bad := range []string{"", "ac", "Acme", "acme-x", "1acme", "prd", "dev", strings.Repeat("a", 15)} {
 		if code, body := h.send("POST", TasksPath+"/plan", addTenantBody("dev", bad)); code != 400 || !strings.Contains(body, "not the name of a tenant") {
 			t.Fatalf("%q: %d %s", bad, code, body)
 		}

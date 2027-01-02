@@ -464,26 +464,6 @@
   background: var(--md-surface-container-low);
 }
 
-.new-templates {
-  cursor: default;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  color: var(--md-on-surface-variant);
-}
-
-.new-templates button {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  min-height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  border: 1px solid var(--md-outline);
-  background: transparent;
-  color: var(--md-primary);
-  cursor: pointer;
-}
-
 /* Review: four parts, each with "Change". */
 .new-part {
   border: 1px solid var(--md-outline-variant);

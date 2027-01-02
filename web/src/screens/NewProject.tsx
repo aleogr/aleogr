@@ -63,7 +63,8 @@ export type Draft = {
   starting?: boolean;
 };
 
-const REGION = "us-central1";
+// Where the shared instance is: an environment that uses it runs there too.
+export const REGION = "us-central1";
 const GO = "1.24";
 const dev = (): Env => ({ name: "dev", region: REGION, source: "latest", from: "", confirm: false, alias: false });
 
@@ -101,6 +102,46 @@ export function shortFrom(text: string): string {
 
 const SHORT = /^[a-z][a-z0-9]{2,13}$/;
 const REPOSITORY = /^[A-Za-z0-9._-]{1,100}$/;
+// The name of the box in the cloud is limited (docs/naming.md).
+const TOGETHER = 17;
+
+// Why an environment cannot have this name, or nothing (docs/naming.md):
+// the rest of the project is what it may not repeat.
+export function wrongEnvironment(
+  name: string,
+  rest: { project: string; components: string[]; tenants: string[]; environments: string[] },
+): { key: TextKey; values?: Record<string, string | number> } | null {
+  if (name.length > 14) return { key: "new.name.long", values: { count: name.length } };
+  if (!SHORT.test(name)) return { key: "new.name.bad" };
+  if (name === "prd") return { key: "new.environment.prd" };
+  if (["shared", "aleogr", "remove"].includes(name)) return { key: "new.name.never" };
+  if (rest.environments.includes(name)) return { key: "environment.add.there", values: { name } };
+  if (name === rest.project) return { key: "new.environment.isProject" };
+  if (rest.components.includes(name)) return { key: "new.environment.isComponent" };
+  if (rest.tenants.includes(name)) return { key: "new.environment.isTenant" };
+  const count = rest.project.length + name.length;
+  if (count > TOGETHER) return { key: "new.environment.together", values: { project: rest.project, count, max: TOGETHER } };
+  return null;
+}
+
+// Whether the rest of an environment is filled enough to go on.
+export const environmentFilled = (e: Env, database: boolean): boolean =>
+  (database ? e.region.trim() === REGION : e.region.trim() !== "") && (e.source === "latest" || (e.from !== "" && e.from !== e.name));
+
+// A new environment beside the ones there are: promoted from the one that
+// always runs the newest version, when there is one.
+export function newEnvironment(beside: { name: string; latest: boolean }[]): Env {
+  const from = (beside.find((e) => e.latest && e.name === "dev") ?? beside.find((e) => e.latest && e.name !== ""))?.name ?? "";
+  return { name: "", region: REGION, source: from ? "promoted" : "latest", from, confirm: false, alias: false };
+}
+
+const restOf = (d: Draft, at: number) => ({
+  project: d.name,
+  components: d.components.map((c) => c.name),
+  tenants: [],
+  environments: d.environments.filter((_, i) => i !== at).map((e) => e.name),
+});
+
 const isShort = (name: string, never: string[]) => SHORT.test(name) && !never.includes(name);
 
 // The project file as it will be written (docs/project-config.md): every
@@ -151,15 +192,15 @@ export function compose(d: Draft, owner: string): Record<string, unknown> {
 function filled(d: Draft, step: number): boolean {
   switch (step) {
     case 0:
-      return d.displayName.trim() !== "" && isShort(d.name, ["dev", "uat", "prd", "shared", "aleogr"]);
+      return d.displayName.trim() !== "" && isShort(d.name, ["dev", "prd", "shared", "aleogr"]);
     case 1:
       return REPOSITORY.test(d.repoName) && d.repoName !== "." && d.repoName !== "..";
     case 2:
-      return d.components.length > 0 && d.components.every((c) => isShort(c.name, ["dev", "uat", "prd"]) && c.path !== "" && (c.kind === "static" || c.version.trim() !== ""));
+      return d.components.length > 0 && d.components.every((c) => isShort(c.name, ["dev", "prd"]) && c.path !== "" && (c.kind === "static" || c.version.trim() !== ""));
     case 3:
       return (
         d.environments.length > 0 &&
-        d.environments.every((e) => SHORT.test(e.name) && e.region.trim() !== "" && (e.source === "latest" || (e.from !== "" && e.from !== e.name)))
+        d.environments.every((e, at) => !wrongEnvironment(e.name, restOf(d, at)) && environmentFilled(e, d.database))
       );
     default:
       return true;
@@ -328,6 +369,99 @@ function Row({ label, tip, children }: { label: string; tip?: string; children: 
   );
 }
 
+// What the operator says of an environment: the same fields in the wizard
+// and in "Add environment" (docs/layout.md).
+export function EnvironmentFields({
+  project,
+  value: e,
+  others,
+  wrong,
+  database,
+  aliasOf = "",
+  onChange,
+}: {
+  project: string;
+  value: Env;
+  others: string[];
+  wrong: ReturnType<typeof wrongEnvironment>;
+  database: boolean;
+  // The environment that has the clean alias and keeps it.
+  aliasOf?: string;
+  onChange: (change: Partial<Env>) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Field
+        label={t("new.environment.name")}
+        note={
+          <>
+            <span className="new-note">{t("new.name.note")}</span>
+            {e.name !== "" && wrong && (
+              <span className="new-warning" role="alert">
+                {t(wrong.key, wrong.values)}
+              </span>
+            )}
+          </>
+        }
+      >
+        <input type="text" value={e.name} autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(ev) => onChange({ name: ev.target.value.trim() })} />
+      </Field>
+      <Field
+        label={t("new.region")}
+        tip={t("new.region.tip")}
+        note={
+          database &&
+          e.region.trim() !== REGION && (
+            <span className="new-warning" role="alert">
+              {t("new.region.shared", { region: REGION })}
+            </span>
+          )
+        }
+      >
+        <input type="text" value={e.region} spellCheck={false} onChange={(ev) => onChange({ region: ev.target.value })} />
+      </Field>
+      <Row label={t("new.versions")} tip={t("new.versions.tip")}>
+        <Options
+          name={t("new.versions")}
+          value={e.source}
+          onChange={(source) => onChange(source === "promoted" ? { source, from: e.from || others[0] || "" } : { source, from: "", confirm: false })}
+          options={[
+            { value: "latest", text: t("new.versions.latest") },
+            { value: "promoted", text: t("new.versions.promoted") },
+          ]}
+        />
+      </Row>
+      {e.source === "promoted" && (
+        <>
+          <Field label={t("new.versions.fromWhich")}>
+            <select value={e.from} onChange={(ev) => onChange({ from: ev.target.value })}>
+              {!others.includes(e.from) && <option value="">{t("new.versions.choose")}</option>}
+              {others.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="new-switches">
+            <Switch name={t("new.versions.confirm")} about={t("new.versions.confirm.about")} on={e.confirm} onChange={(confirm) => onChange({ confirm })} />
+          </div>
+        </>
+      )}
+      <div className="new-switches">
+        <Switch
+          name={t("new.alias")}
+          about={t("new.alias.about", { name: project })}
+          on={e.alias}
+          onChange={(alias) => onChange({ alias })}
+          warning={e.alias && aliasOf ? t("new.alias.taken", { name: aliasOf }) : undefined}
+        />
+      </div>
+    </>
+  );
+}
+
 export function NewProject({
   connections,
   search = "",
@@ -344,7 +478,6 @@ export function NewProject({
   const { t } = useI18n();
   const [d, setD] = useState<Draft>(() => load(resumed ?? resumedHere()));
   const [open, setOpen] = useState<{ list: "components" | "environments"; at: number } | null>(null);
-  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [planned, setPlanned] = useState<Planned>({ state: "asking" });
@@ -447,11 +580,9 @@ export function NewProject({
 
   const changeComponent = (at: number, change: Partial<Component>) =>
     set({ components: d.components.map((c, i) => (i === at ? { ...c, ...change } : c)) });
-  const changeEnv = (at: number, change: Partial<Env>) => set({ environments: d.environments.map((e, i) => (i === at ? { ...e, ...change } : e)) });
   const addEnv = (e: Env) => {
     set({ environments: [...d.environments, e] });
     setOpen({ list: "environments", at: d.environments.length });
-    setAdding(false);
   };
   const said = (f: Free | undefined, what: "name" | "repository") =>
     free.state === "asking" ? (
@@ -684,7 +815,6 @@ export function NewProject({
       </ul>
     );
   } else if (d.step === 3) {
-    const has = (name: string) => d.environments.some((e) => e.name === name);
     body = (
       <>
         <ul className="new-cards">
@@ -708,79 +838,33 @@ export function NewProject({
                 </div>
                 {isOpen && (
                   <div className="new-card-body">
-                    <Field label={t("new.environment.name")}>
-                      <input type="text" value={e.name} spellCheck={false} onChange={(ev) => changeEnv(at, { name: ev.target.value })} />
-                    </Field>
-                    <Field label={t("new.region")} tip={t("new.region.tip")}>
-                      <input type="text" value={e.region} spellCheck={false} onChange={(ev) => changeEnv(at, { region: ev.target.value })} />
-                    </Field>
-                    <Row label={t("new.versions")} tip={t("new.versions.tip")}>
-                      <Options
-                        name={t("new.versions")}
-                        value={e.source}
-                        onChange={(source) => changeEnv(at, { source, from: source === "promoted" ? e.from || others[0] || "" : "" })}
-                        options={[
-                          { value: "latest", text: t("new.versions.latest") },
-                          { value: "promoted", text: t("new.versions.promoted") },
-                        ]}
-                      />
-                    </Row>
-                    {e.source === "promoted" && (
-                      <>
-                        <Field label={t("new.versions.fromWhich")}>
-                          <select value={e.from} onChange={(ev) => changeEnv(at, { from: ev.target.value })}>
-                            {!others.includes(e.from) && <option value="">{t("new.versions.choose")}</option>}
-                            {others.map((name) => (
-                              <option key={name} value={name}>
-                                {name}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                        <div className="new-switches">
-                          <Switch name={t("new.versions.confirm")} about={t("new.versions.confirm.about")} on={e.confirm} onChange={(on) => changeEnv(at, { confirm: on })} />
-                        </div>
-                      </>
-                    )}
-                    <div className="new-switches">
-                      <Switch
-                        name={t("new.alias")}
-                        about={t("new.alias.about", { name: d.name })}
-                        on={e.alias}
-                        onChange={(on) => set({ environments: d.environments.map((x, i) => ({ ...x, alias: i === at ? on : on ? false : x.alias })) })}
-                      />
-                    </div>
+                    <EnvironmentFields
+                      project={d.name}
+                      value={e}
+                      others={others}
+                      wrong={wrongEnvironment(e.name, restOf(d, at))}
+                      database={d.database}
+                      onChange={(change) =>
+                        set({
+                          environments: d.environments.map((x, i) =>
+                            i === at ? { ...x, ...change } : change.alias ? { ...x, alias: false } : x,
+                          ),
+                        })
+                      }
+                    />
                   </div>
                 )}
               </li>
             );
           })}
           <li>
-            {adding ? (
-              <div className="new-dashed new-templates">
-                <span>{t("new.environment.template")}</span>
-                {!has("dev") && (
-                  <button type="button" onClick={() => addEnv(dev())}>
-                    {t("new.environment.dev")}
-                  </button>
-                )}
-                {!has("uat") && (
-                  <button
-                    type="button"
-                    onClick={() => addEnv({ name: "uat", region: REGION, source: has("dev") ? "promoted" : "latest", from: has("dev") ? "dev" : "", confirm: false, alias: false })}
-                  >
-                    {t("new.environment.uat")}
-                  </button>
-                )}
-                <button type="button" onClick={() => addEnv({ name: "", region: REGION, source: "latest", from: "", confirm: false, alias: false })}>
-                  {t("new.environment.empty")}
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="new-dashed" onClick={() => setAdding(true)}>
-                <span aria-hidden="true">{t("new.plus")}</span> {t("new.environment.add")}
-              </button>
-            )}
+            <button
+              type="button"
+              className="new-dashed"
+              onClick={() => addEnv(newEnvironment(d.environments.map((e) => ({ name: e.name, latest: e.source === "latest" }))))}
+            >
+              <span aria-hidden="true">{t("new.plus")}</span> {t("new.environment.add")}
+            </button>
           </li>
         </ul>
       </>

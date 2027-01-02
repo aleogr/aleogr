@@ -258,7 +258,7 @@ function Inside({
     screen = <ProposeAutomation project={proposal} connections={reading.list} search={search} turn={turn} />;
   } else if (adding !== null) {
     steps = [overview, { text: adding.project, path: projectPath(adding.project) }, { text: t("project.add") }];
-    screen = <AddEnvironment project={adding.project} template={adding.template} connections={reading.list} search={search} turn={turn} />;
+    screen = <AddEnvironment project={adding.project} connections={reading.list} search={search} turn={turn} />;
   } else if (project !== null) {
     steps = [overview, { text: project }];
     screen = <Project project={project} turn={turn} />;
