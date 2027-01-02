@@ -154,7 +154,7 @@ func (c *Cloudflare) Check(ctx context.Context) (Standing, error) {
 
 // Reach says what the connection lets the console see.
 func (c *Cloudflare) Reach(domain string) family.Reach {
-	return family.Reach{Accounts: []string{domain}, Can: []string{"DNS: read the records of one domain"},
+	return family.Reach{Accounts: []string{domain}, Can: []string{"DNS: read the records of the domains it reaches, and which they are"},
 		Sees:   "The records of " + domain + ". The token cannot tell its own permissions: they are what the operator chose when making it. The console only reads.",
 		Manage: ManageURL}
 }

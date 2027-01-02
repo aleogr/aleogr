@@ -147,15 +147,84 @@ test("an access that may not list the domains is told apart", async () => {
   expect(await screen.findByText(en["launch.domain.refused"])).toBeTruthy();
 });
 
-test("with prd in the file the screen shows the five parts and where the launch is", async () => {
-  launch([dev, uat, prd]);
-  const table = await screen.findByRole("table", { name: en["launch.parts"] });
-  const rows = within(table).getAllByRole("row").slice(1);
+// What the cloud has: uat with its versions, and prd as each test says.
+const image = (name: string) => `us-central1-docker.pkg.dev/aleogr-dev-loja-a4d2/loja/${name}@sha256:${"a".repeat(64)}`;
+const program = (name: string, version: string, fields: Record<string, unknown>) => ({
+  name,
+  resources: [{ name: `loja-${name}`, kind: name === "cleanup" ? "job" : "service", status: "fine", managed: true, fields: version ? { ...fields, versionName: version } : fields }],
+});
+const running = (version = "9f8e7d6") => ["web", "help", "cleanup"].map((n) => program(n, version, { version: image(n) }));
+const sample = () => ["web", "help", "cleanup"].map((n) => program(n, "", { version: "us-docker.pkg.dev/cloudrun/container/hello" }));
+const inCloud = (components: unknown[] | null) => ({
+  [CLOUD_API]: () => ({
+    body: {
+      projects: [
+        {
+          name: "loja",
+          environments: [
+            { name: "uat", box: { id: "aleogr-uat-loja-b5e3" }, components: running() },
+            ...(components ? [{ name: "prd", box: { id: "aleogr-prd-loja-c6f4" }, components }] : []),
+          ],
+        },
+      ],
+    },
+  }),
+});
+const parts = async () => within(await screen.findByRole("table", { name: en["launch.parts"] })).getAllByRole("row").slice(1);
+
+test("with prd in the file the screen shows the five parts, and the second is the one to do", async () => {
+  launch([dev, uat, prd], inCloud(null));
+  await screen.findByRole("link", { name: en["environment.initialize"] });
+  const rows = await parts();
   expect(rows).toHaveLength(5);
   expect(rows[0].textContent).toContain(en["launch.done"]);
-  expect(rows[1].textContent).toContain(en["launch.notYet"]);
+  expect(rows[1].textContent).toContain(en["launch.ready"]);
+  expect(within(rows[1]).getByRole("link").getAttribute("href")).toBe("/console/projects/loja/prd/initialize");
   expect(rows[2].textContent).toContain(text("launch.part.3", { from: "uat" }));
+  expect(rows[2].textContent).toContain(en["launch.waits"]);
+  expect(within(rows[2]).getByRole("button")).toHaveProperty("disabled", true);
   expect(rows[3].textContent).toContain(text("launch.part.4", { domain: "loja.com.br" }));
   expect(screen.queryByLabelText(en["launch.domain"])).toBeNull();
   expect(screen.queryByRole("button", { name: en["automation.start"] })).toBeNull();
+});
+
+test("a box that misses a service is not done: what is missing is made", async () => {
+  launch([dev, uat, prd], inCloud(sample().slice(1)));
+  await screen.findByRole("link", { name: en["environment.initialize"] });
+  const rows = await parts();
+  expect(rows[1].textContent).toContain(en["launch.partial"]);
+  expect(rows[2].textContent).toContain(en["launch.waits"]);
+});
+
+test("with the box made, the first version is the one to promote", async () => {
+  launch([dev, uat, prd], inCloud(sample()));
+  const go = await screen.findByRole("link", { name: text("promote.title", { from: "uat" }) });
+  expect(go.getAttribute("href")).toBe("/console/projects/loja/prd?promote");
+  const rows = await parts();
+  expect(rows[1].textContent).toContain(en["launch.done"]);
+  expect(rows[2].textContent).toContain(en["launch.ready"]);
+});
+
+test("with a version running, the third part is done and says which; the next come later", async () => {
+  launch([dev, uat, prd], inCloud(running()));
+  await screen.findByText(text("launch.done.version", { version: "9f8e7d6" }));
+  const rows = await parts();
+  expect(rows[3].textContent).toContain(en["launch.later"]);
+  expect(rows[4].textContent).toContain(en["launch.waits"]);
+  expect(screen.queryByRole("link", { name: en["environment.initialize"] })).toBeNull();
+});
+
+test("a database of its own is not made yet: the second part says so and has no button to press", async () => {
+  launch([dev, uat, { ...prd, database: { instance: "own" } }], {
+    ...inCloud(null),
+    [PROJECTS_API]: () => {
+      const all = projects([dev, uat, { ...prd, database: { instance: "own" } }]);
+      const content = all.projects[0].file.content as unknown as Record<string, unknown>;
+      content.database = { provider: "gcp-cloud-sql" };
+      content.components = [{ name: "web", kind: "service", database: "project" }];
+      return { body: all };
+    },
+  });
+  expect(await screen.findByText(en["launch.noDatabase"])).toBeTruthy();
+  expect(screen.queryByRole("link", { name: en["environment.initialize"] })).toBeNull();
 });

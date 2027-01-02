@@ -188,7 +188,11 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
     [t("overview.column.address"), (r) => r.address ?? unknown],
     [t("overview.column.database"), (r) => (r.database ? t(`overview.database.${r.database}`) : unknown)],
     [t("environment.region"), (r) => says(r)?.region ?? unknown],
-    [t("environment.access"), (r) => says(r)?.access ?? unknown],
+    [
+      t("environment.access"),
+      // Open is what the file wants; until the launch ends nobody outside enters.
+      (r) => (block.phase === "incubation" && word(r.said?.access) === "open" ? t("environment.access.launching") : (says(r)?.access ?? unknown)),
+    ],
     [t("environment.alias"), (r) => says(r)?.alias ?? unknown],
   ];
   if (cost) upper.push([t("overview.column.cost"), (r) => spent(r.name)]);

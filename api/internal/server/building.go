@@ -20,6 +20,9 @@ type building struct {
 	box, region          string
 	labels               map[string]string
 	mark                 string
+	// most is how many instances each service may have at once. Zero: the
+	// project file sets no ceiling.
+	most int
 }
 
 // of are the labels of what belongs to one component.
@@ -59,7 +62,7 @@ func (b building) switchOn(schedules, network bool) task.StepDef {
 // program is the step that makes what runs a component, closed and holding
 // the sample of the vendor.
 func (b building) program(component, what string) task.StepDef {
-	p := gcp.Program{Box: b.box, Name: b.project + "-" + component, Region: b.region, Image: gcp.Placeholder, Labels: b.of(component)}
+	p := gcp.Program{Box: b.box, Name: b.project + "-" + component, Region: b.region, Image: gcp.Placeholder, Labels: b.of(component), Most: b.most}
 	name := "Create the " + what + " " + p.Name + ", closed"
 	if what == "job" {
 		p.Image, name = gcp.PlaceholderJob, "Create the job "+p.Name+", not started"

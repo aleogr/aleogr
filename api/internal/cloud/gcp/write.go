@@ -980,11 +980,15 @@ type Program struct {
 	Region    string
 	Image     string
 	Labels    map[string]string
+	// Most is how many instances a service may have at once. Zero: the
+	// console asks for no ceiling, and the vendor's own holds.
+	Most int
 }
 
 // EnsureService creates the identity a service runs as, then the service,
 // closed. One that is there with the mark is left as it is, whatever
-// version it runs: putting a version to run is another call.
+// version it runs: putting a version to run is another call. Only its
+// ceiling of instances is made the one asked for.
 func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program) (bool, error) {
 	mark := cloud.Mark(p.Labels)
 	email := p.Name + "@" + p.Box + ".iam.gserviceaccount.com"
@@ -1003,6 +1007,9 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 		Labels      map[string]string `json:"labels"`
 		Reconciling bool              `json:"reconciling"`
 		Terminal    condition         `json:"terminalCondition"`
+		Scaling     struct {
+			Most int `json:"maxInstanceCount"`
+		} `json:"scaling"`
 	}
 	_, err = g.get(ctx, access.Token, all+"/"+url.PathEscape(p.Name), &said)
 	switch {
@@ -1012,17 +1019,48 @@ func (g *GCP) EnsureService(ctx context.Context, access family.Access, p Program
 		return false, nil
 	case err == nil && said.Terminal.State == "CONDITION_FAILED":
 		return false, &family.Error{Kind: family.Refused, Detail: "the service " + p.Name + " did not come up: " + said.Terminal.Message}
+	case err == nil && p.Most > 0 && said.Scaling.Most != p.Most:
+		return false, g.ceiling(ctx, access, all+"/"+url.PathEscape(p.Name), p.Most)
 	case err == nil:
 		return said.Terminal.State == "CONDITION_SUCCEEDED", nil
 	case !missing(err):
 		return false, settling(err)
 	}
-	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?serviceId="+url.QueryEscape(p.Name), map[string]any{
+	service := map[string]any{
 		"labels": p.Labels, "ingress": "INGRESS_TRAFFIC_ALL",
 		// The bill only receives the labels of the template (docs/facts.md).
 		"template": map[string]any{"labels": p.Labels, "serviceAccount": email, "containers": []any{map[string]any{"image": p.Image}}},
-	}, nil)
+	}
+	if p.Most > 0 {
+		service["scaling"] = map[string]any{"maxInstanceCount": p.Most}
+	}
+	_, err = g.call(ctx, access.Token, http.MethodPost, all+"?serviceId="+url.QueryEscape(p.Name), service, nil)
 	return false, settling(justMade(err))
+}
+
+// ceiling changes how many instances a service may have at once, and
+// nothing else in it. It is of the service, not of one revision, so the
+// next versions keep it (docs/facts.md).
+func (g *GCP) ceiling(ctx context.Context, access family.Access, address string, most int) error {
+	var now map[string]any
+	if _, err := g.get(ctx, access.Token, address, &now); err != nil {
+		return err
+	}
+	scaling, _ := now["scaling"].(map[string]any)
+	if scaling == nil {
+		scaling = map[string]any{}
+	}
+	scaling["maxInstanceCount"] = most
+	now["scaling"] = scaling
+	// The name of the revision that runs is not the name of the next one.
+	if template, ok := now["template"].(map[string]any); ok {
+		delete(template, "revision")
+	}
+	for _, own := range vendorsOwn {
+		delete(now, own)
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPatch, address, now, nil)
+	return settling(waiting(err))
 }
 
 // EnsureJob creates the identity a job runs as, then the job. It is not

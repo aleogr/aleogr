@@ -168,6 +168,25 @@ test("an environment already in the cloud is completed in the same box", async (
   expect(start().disabled).toBe(false);
 });
 
+test("the environment of a launch sends its ceiling, and its address is not made here", async () => {
+  const open_ = { ...file.environments[0], name: "prd", access: "open", instances: 2, address: { kind: "own", domain: "loja.com.br" }, database: null, versions: { source: "promoted", from: "dev", confirm: true } };
+  const launched = { ...file, environments: [...file.environments, open_] };
+  const { calls } = open({ [PROJECTS_API]: () => ({ body: { projects: [{ ...projects.projects[0], file: { found: true, valid: true, content: launched } }] } }) }, "prd");
+  await screen.findByText("Service loja-api: closed");
+  const sent = JSON.parse(calls.find((c) => c.url === "/api/tasks/plan")?.body ?? "{}").input;
+  expect(sent.instances).toBe(2);
+  expect("door" in sent).toBe(false);
+  expect(screen.getByText(text("initialize.not.launch", { domain: "loja.com.br" }))).toBeTruthy();
+});
+
+test("the environment of a launch that needs a database of its own is not started", async () => {
+  const open_ = { ...file.environments[0], name: "prd", access: "open", instances: 1, address: { kind: "own", domain: "loja.com.br" }, database: { instance: "own" }, versions: { source: "promoted", from: "dev", confirm: true } };
+  const launched = { ...file, environments: [...file.environments, open_] };
+  const { calls } = open({ [PROJECTS_API]: () => ({ body: { projects: [{ ...projects.projects[0], file: { found: true, valid: true, content: launched } }] } }) }, "prd");
+  expect(await screen.findByText(en["launch.noDatabase"])).toBeTruthy();
+  expect(calls.some((c) => c.url === "/api/tasks/plan")).toBe(false);
+});
+
 test("an environment that receives by promotion says where from, and the page says nothing is made for the automation", async () => {
   const promoted = { ...file, environments: [file.environments[0], { ...file.environments[1], versions: { source: "promoted", from: "dev", confirm: false } }] };
   const { calls } = open(

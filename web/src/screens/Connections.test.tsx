@@ -27,7 +27,7 @@ const cloudflare: Connection = {
   account: "loja.com.br",
   since: "2025-12-01T10:00:00Z",
   until: "no end",
-  reach: { accounts: ["loja.com.br"], can: ["DNS: read the records of one domain"], manage: "https://dash.example/tokens" },
+  reach: { accounts: ["loja.com.br"], can: ["DNS: read the records of the domains it reaches, and which they are"], manage: "https://dash.example/tokens" },
 };
 
 // The service of the test: it answers the list (which a test may change

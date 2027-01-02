@@ -424,8 +424,8 @@ about $65 a month, plus what is sent and the visits past the free ones.
 
 | Part | What | Status |
 |---|---|---|
-| L1 | "Launch", the page of the parts, and `prd` in the project file | Built; to be seen in the hosted console |
-| L2 | The box of `prd` and its first version, promoted | To do |
+| L1 | "Launch", the page of the parts, and `prd` in the project file | Done on 2 January 2027, seen in the cloud: the task took 8 seconds, and nothing was made outside the repository |
+| L2 | The box of `prd` and its first version, promoted | Built; to be seen in the hosted console |
 | L3 | The address on the project's own domain, still closed | To do |
 | L4 | Open to everyone, and closing again | To do |
 
@@ -450,7 +450,7 @@ Each has its place in the design and is built when a real project needs it.
 | Native projects: the app component, distribution and device fleet families | 54 |
 | Other vendors in each family (AWS, Azure, GitLab…) | 10 |
 | The shared platform no longer tied to one cloud (step 3.6 until the plan of delivery 3): one per cloud on its screen, the place, the role that is missing and the way to give it said by the representative, and its tasks written against the cloud contract instead of calling Google's representative. Before the first second cloud | 10, 26 |
-| A project's own domain with tenants; a database of the environment's own, seen live | 18, 29 |
+| A project's own domain with tenants; a database instance of the environment's own, which the console does not make yet: an open environment that needs one is refused | 18, 29 |
 | The operator's own login provider in place of the provisional one | 5 |
 
 ## Apart from the roadmap

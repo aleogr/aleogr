@@ -216,8 +216,11 @@ Representative built first: `cloudflare`.
 
   Any other comment, or none, means not managed. The console writes this
   comment only from delivery 2 on; in delivery 1 it only reads it.
-- **Access (`cloudflare`)**: a token with "DNS Read" for the one domain, kept
-  in the secret store, never shown. The operator puts it there; the console
+- **Access (`cloudflare`)**: a token with "DNS Read" and "Zone Read", and
+  nothing that writes, for every domain of the account (chosen by the operator
+  on 2 January 2027, so that a launch on a new domain asks for no change of
+  the token; only reading justifies it), kept in the secret store, never
+  shown. The operator puts it there; the console
   only reads it. This connection has no "connect" or "disconnect": it is
   changed at the store and ended at the vendor. Its status may also be
   "unknown", when the vendor did not answer whether the token still counts.

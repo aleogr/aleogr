@@ -117,6 +117,13 @@ export function Initialize({
     .map((c) => word(c.name))
     .sort();
   const database = kept === "shared" && users.length > 0 ? users : undefined;
+  // The environment of a launch (docs/layout.md, "Launching"): its services
+  // have a ceiling, and its address is made in another part.
+  const open = word(said?.access) === "open";
+  const instances = open ? Number(said?.instances) || undefined : undefined;
+  const domain = open ? word(record(said?.address).domain) : "";
+  // Its programs would be born without their database.
+  const noDatabase = open && kept === "own" && users.length > 0;
   const counted = ready.state === "read" && typeof ready.answer.schedules === "number" ? ready.answer.schedules : undefined;
   const elsewhere = schedules ? counted : undefined;
   const counting = schedules !== undefined && ready.state === "reading";
@@ -154,8 +161,8 @@ export function Initialize({
   const named = door ? guest.trim() : "";
   const wrong = named !== "" && !MAIL.test(named);
   const has = named !== "" && !wrong ? true : undefined;
-  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has, tenants, from };
-  const asked = found && said && cloud.state === "read" && boxEnd && !counting ? { kind: "initialize environment", input } : null;
+  const input = { owner: found?.repository.owner, name: found?.repository.name, project, environment, region, suffix: boxEnd, services, sites, jobs, schedules, elsewhere, database, door, guest: has, tenants, from, instances };
+  const asked = found && said && cloud.state === "read" && boxEnd && !counting && !noDatabase ? { kind: "initialize environment", input } : null;
   // Back from the vendor, what was kept starts as it was; it is laid out
   // without the guest.
   const sent = before ?? (asked ? JSON.stringify(has ? { ...asked, guest: named } : asked) : "");
@@ -172,6 +179,7 @@ export function Initialize({
   else if (cloud.state !== "read") note = unread(cloud.state as "failed" | Stopped, "gcp");
   else if (!found || !said) note = { text: t("initialize.none"), alert: true };
   else if (inCloud && !boxEnd) note = { text: t("initialize.exists", { box: inCloud.box.id }) };
+  else if (noDatabase) note = { text: t("launch.noDatabase"), alert: true };
   const noRole = ready.state === "read" && ready.answer.folder === "no";
   // Something in the plan is charged: Start waits for the cost to be seen.
   const costs = planned.state === "read" && planned.plan.before.some((line) => (line.cost ?? "") !== "");
@@ -186,7 +194,7 @@ export function Initialize({
       note={note}
       planned={planned}
       connections={connections}
-      not={t(kept === "own" ? "initialize.not.own" : "initialize.not")}
+      not={domain ? t("initialize.not.launch", { domain }) : t(kept === "own" ? "initialize.not.own" : "initialize.not")}
       top={
         <>
           {door && !before && (

@@ -284,7 +284,8 @@ test("an environment that is not in the cloud shows what the file says and why t
   expect(screen.getByRole("link", { name: en["environment.initialize"] }).getAttribute("href")).toBe("/console/projects/loja/prd/initialize");
   expect(value(en["environment.versions"])).toBe(text("environment.versions.promoted.confirm", { from: "uat" }));
   expect(value(en["overview.column.address"])).toBe("loja.com.br");
-  expect(value(en["environment.access"])).toBe(en["environment.access.open"]);
+  // Nobody outside enters yet, whatever the file wants.
+  expect(value(en["environment.access"])).toBe(en["environment.access.launching"]);
   expect(value(en["environment.alias"])).toBe(text("environment.alias.yes", { address: "loja.aleogr.dev" }));
   expect(value(en["overview.column.cost"])).toBe("R$0.00");
   expect(part(en["overview.attention"]).getByText(en["environment.attention.absent"])).toBeTruthy();

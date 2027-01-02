@@ -580,6 +580,11 @@
   word-break: normal;
 }
 
+/* The button of a part of the launch keeps to one line. */
+.new-table .launch-todo {
+  white-space: nowrap;
+}
+
 .new-line-cost .new-cost {
   color: var(--md-on-warning-container);
   font-weight: 500;
@@ -718,6 +723,11 @@
 
   .new-table.new-leaves td + td {
     margin-top: 6px;
+  }
+
+  /* A part that is done has nothing to do. */
+  .new-table.new-leaves td.launch-none {
+    display: none;
   }
 
   .new-table.new-leaves td[data-title]::before {
