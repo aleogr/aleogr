@@ -26,14 +26,18 @@ export type GuestsAnswer = {
 
 export const guestsApi = (project: string, environment: string, tenant = "") =>
   `${GUESTS_API}?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}${tenant ? `&tenant=${encodeURIComponent(tenant)}` : ""}`;
+// Only what the service said: the words of the browser say nothing here.
+const whyOf = (e: unknown) => (e instanceof Error && e.cause === "said" ? e.message : undefined);
 // The part "Guests" of the Environment screen, for a link that leads to it.
 const PART = "environment-guests";
 
 const LEFT = { erase: "guests.left.erase", "sign out": "guests.left.signOut", seat: "guests.left.seat" } as const;
 
-type Removing = { email: string; busy: boolean; failed: boolean };
+// What the service said of a call that failed, or nothing.
+type Why = { why?: string };
+type Removing = { email: string; busy: boolean; failed: boolean } & Why;
 type Removed = { email: string; left: NonNullable<GuestsAnswer["left"]>; busy: boolean };
-type Adding = { email: string; busy: boolean; failed: TextKey | null };
+type Adding = { email: string; busy: boolean; failed: TextKey | null } & Why;
 
 // Of an environment, or of one of its tenants when one is named. tenants:
 // the environment has addresses of tenants, which its guests open too.
@@ -84,8 +88,8 @@ export function Guests({
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ project, environment, tenant, email }),
-    }).then((answer) => {
-      if (!answer.ok) throw new Error();
+    }).then(async (answer) => {
+      if (!answer.ok) throw new Error(((await answer.json().catch(() => ({}))) as { detail?: string }).detail, { cause: "said" });
       return answer.json() as Promise<GuestsAnswer>;
     });
 
@@ -98,7 +102,7 @@ export function Guests({
         setRemoving(null);
         setRemoved({ email, left: answer.left ?? [], busy: false });
       })
-      .catch(() => setRemoving({ email, busy: false, failed: true }));
+      .catch((e) => setRemoving({ email, busy: false, failed: true, why: whyOf(e) }));
   };
   const finish = (was: Removed) => {
     setRemoved({ ...was, busy: true });
@@ -119,7 +123,7 @@ export function Guests({
         setAdding(null);
         setAdded(email);
       })
-      .catch(() => setAdding({ email, busy: false, failed: "guests.failed" }));
+      .catch((e) => setAdding({ email, busy: false, failed: "guests.failed", why: whyOf(e) }));
   };
 
   const when = (value: string) => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
@@ -182,6 +186,7 @@ export function Guests({
                       {removing.failed && (
                         <p className="guests-failed" role="alert">
                           {t("guests.remove.failed")}
+                          {removing.why && ` ${t("guests.why", { why: removing.why })}`}
                         </p>
                       )}
                       <div className="automation-actions">
@@ -228,6 +233,7 @@ export function Guests({
               {adding.failed && (
                 <p className="guests-failed" role="alert">
                   {t(adding.failed)}
+                  {adding.why && ` ${t("guests.why", { why: adding.why })}`}
                 </p>
               )}
               <p id="guests-about">{t("guests.about", { address, seats: read.seats })}</p>

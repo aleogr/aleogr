@@ -25,10 +25,14 @@ func (c *connections) guestsAble(w http.ResponseWriter) bool {
 	return false
 }
 
-func (c *connections) guestsAnswer(w http.ResponseWriter, r *http.Request, name string, left []string) {
+func (c *connections) guestsAnswer(w http.ResponseWriter, r *http.Request, name string, changed bool, left []string) {
 	guests, err := c.Door.GuestsOf(r.Context(), name)
 	if err != nil {
-		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
+		detail := err.Error()
+		if changed {
+			detail = "the change was made, and the list could not be read again (" + detail + ")"
+		}
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": detail})
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -50,7 +54,7 @@ func listOf(project, environment, tenant string) string {
 
 func (c *connections) guests(w http.ResponseWriter, r *http.Request) {
 	if c.guestsAble(w) {
-		c.guestsAnswer(w, r, listOf(r.URL.Query().Get("project"), r.URL.Query().Get("environment"), r.URL.Query().Get("tenant")), nil)
+		c.guestsAnswer(w, r, listOf(r.URL.Query().Get("project"), r.URL.Query().Get("environment"), r.URL.Query().Get("tenant")), false, nil)
 	}
 }
 
@@ -81,7 +85,7 @@ func (c *connections) guestAdd(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
 		return
 	}
-	c.guestsAnswer(w, r, name, nil)
+	c.guestsAnswer(w, r, name, true, nil)
 }
 
 // guestRemove takes a guest off the list. The screen asked for
@@ -96,5 +100,5 @@ func (c *connections) guestRemove(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": err.Error()})
 		return
 	}
-	c.guestsAnswer(w, r, name, left)
+	c.guestsAnswer(w, r, name, true, left)
 }

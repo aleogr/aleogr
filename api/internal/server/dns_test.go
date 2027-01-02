@@ -69,7 +69,7 @@ func TestTheConnectionOfTheDomainTellsItsState(t *testing.T) {
 	if _, a = h.status(); a.Connections[2].Status != "unknown" || a.Connections[2].LastError == nil {
 		t.Errorf("got %+v", a.Connections[2])
 	}
-	h.wantError(DNSPath, http.StatusBadGateway, "vendor unavailable")
+	h.wantError(DNSPath, http.StatusFailedDependency, "vendor unavailable")
 	h.dns.Fail, h.dns.Revoked = 0, true
 	if _, a = h.status(); a.Connections[2].Status != "expired" || a.Connections[2].Reach != nil {
 		t.Errorf("got %+v", a.Connections[2])

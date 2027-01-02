@@ -234,17 +234,12 @@ func (c *connections) componentLeft(w http.ResponseWriter, r *http.Request) {
 	}
 	has, err := c.hasInCloud(r.Context(), access, project, component)
 	if err != nil {
-		status, detail := statusOf(family.KindOf(err)), err.Error()
-		if status == http.StatusBadGateway {
-			// The vendor in front of the console replaces the body of a 502
-			// with a page of its own, and the reason would not arrive.
-			status = http.StatusFailedDependency
-		}
+		detail := err.Error()
 		var said *family.Error
 		if errors.As(err, &said) && said.Detail != "" {
 			detail = said.Detail
 		}
-		writeJSON(w, status, map[string]string{"error": string(family.KindOf(err)), "detail": detail})
+		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": detail})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"has": has, "readAt": c.Now().UTC()})

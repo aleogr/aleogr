@@ -49,6 +49,9 @@ type Vendor struct {
 	Calls    []string          // every call that was not a reading
 	// Refuse answers 403 to the calls whose path has this in it.
 	Refuse string
+	// RefuseAfterWrite answers 403 to the readings whose path has this in
+	// it, once something was written (Calls is not empty).
+	RefuseAfterWrite string
 }
 
 func New(t *testing.T) *Vendor {
@@ -83,6 +86,10 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		v.Calls = append(v.Calls, r.Method+" "+path)
 	}
 	if v.Refuse != "" && strings.Contains(path, v.Refuse) {
+		refuse(w, http.StatusForbidden, "Authentication error")
+		return
+	}
+	if v.RefuseAfterWrite != "" && r.Method == http.MethodGet && len(v.Calls) > 0 && strings.Contains(path, v.RefuseAfterWrite) {
 		refuse(w, http.StatusForbidden, "Authentication error")
 		return
 	}

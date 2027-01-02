@@ -38,6 +38,14 @@ func TestAGuestIsPutOnTheListAndReadBack(t *testing.T) {
 	if _, body, _ := h.call("GET", TasksPath); strings.Contains(body, "ana") || !strings.Contains(body, `"tasks":[]`) {
 		t.Errorf("tasks: %s", body)
 	}
+	// Put on the list, and the list did not answer after it: the two are
+	// not the same failure, and the answer says which one it was.
+	h.door.See(func() { h.door.Calls, h.door.RefuseAfterWrite = nil, "/access/policies" })
+	if code, body := h.send("POST", GuestsPath, `{"project":"loja","environment":"dev","email":"caio@example.com"}`); code != 403 ||
+		!strings.Contains(body, "the change was made, and the list could not be read again") || strings.Contains(body, "caio") {
+		t.Errorf("changed and not read: %d %s", code, body)
+	}
+	h.door.See(func() { h.door.RefuseAfterWrite = "" })
 	// Refused by the vendor: the answer does not carry who it was.
 	h.door.See(func() { h.door.Refuse = "/access/policies" })
 	if code, body := h.send("POST", GuestsPath, `{"project":"loja","environment":"dev","email":"bia@example.com"}`); code != 403 || strings.Contains(body, "bia") {

@@ -415,6 +415,6 @@ func notebookFailed(w http.ResponseWriter, err error) {
 	case errors.Is(err, task.ErrBadInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not valid", "detail": err.Error()})
 	default:
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "notebook unavailable", "detail": err.Error()})
+		writeJSON(w, vendorFailed, map[string]string{"error": "notebook unavailable", "detail": err.Error()})
 	}
 }
