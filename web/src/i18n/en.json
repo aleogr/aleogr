@@ -348,6 +348,7 @@
   "remove.component.cloud.about": "{name} already left the project file. Now it leaves the cloud, in every environment. Nothing goes until you confirm below.",
   "remove.component.last": "{name} is the only component of the project, and a project has at least one. Remove the project instead. Nothing was changed.",
   "remove.component.alone": "Only {name} answers at the address of the environments, and without it the address leads nowhere. Add another component there first, or remove the project. Nothing was changed.",
+  "remove.component.unread": "What {name} has in the cloud could not be read, and nothing was removed: {why}.",
   "remove.component.none": "Nothing of {name} is left: neither the project file nor the cloud has it.",
   "remove.component.left": "The component {name} is in the cloud and not in the project file.",
   "remove.component.goesOn": "It goes on running and may cost until step 2 of the removal. What goes and what stays is shown first.",
