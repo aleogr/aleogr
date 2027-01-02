@@ -456,7 +456,7 @@ func TestAFailureOfTheVendorIsToldAndRemembered(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return true
 	}
-	h.wantError(RepositoriesPath, http.StatusBadGateway, "vendor unavailable")
+	h.wantError(RepositoriesPath, http.StatusFailedDependency, "vendor unavailable")
 	h.vendor.Fail = nil
 	status, a := h.status()
 	if status != "connected" || a.Connections[0].LastError == nil || !strings.Contains(a.Connections[0].LastError.What, "vendor unavailable") {

@@ -88,6 +88,21 @@ test("a guest who could not be added stays in the field, and it is said", async 
   expect(screen.queryByLabelText(en["guests.email"])).toBeNull();
 });
 
+test("why a guest could not be added or taken off is said, when the service says it", async () => {
+  const body = { error: "vendor unavailable", detail: "the vendor did not answer" };
+  service({ body: ana }, { status: 424, body });
+  open();
+  fireEvent.click(await addButton());
+  type("caio@example.com");
+  fireEvent.click(button("guests.add.do"));
+  const why = text("guests.why", { why: body.detail });
+  expect((await screen.findByRole("alert")).textContent).toBe(`${en["guests.failed"]} ${why}`);
+  fireEvent.click(button("guests.cancel"));
+  fireEvent.click(await removeAna());
+  fireEvent.click(button("guests.remove.yes"));
+  expect((await screen.findByRole("alert")).textContent).toBe(`${en["guests.remove.failed"]} ${why}`);
+});
+
 test("a list that was not read says so and offers nothing", async () => {
   service({ status: 409, body: { error: "not connected" } });
   open();

@@ -334,10 +334,10 @@ func TestANotebookThatDoesNotAnswerIsSaid(t *testing.T) {
 	code, body, _ := h.call("GET", TasksPath)
 	var e struct{ Error string }
 	_ = json.Unmarshal([]byte(body), &e)
-	if code != http.StatusBadGateway || e.Error != "notebook unavailable" {
+	if code != http.StatusFailedDependency || e.Error != "notebook unavailable" {
 		t.Fatalf("got %d %s", code, body)
 	}
-	if code, _ := h.send("POST", TasksPath, `{"kind":"test","input":{"steps":1,"seconds":0}}`); code != http.StatusBadGateway {
+	if code, _ := h.send("POST", TasksPath, `{"kind":"test","input":{"steps":1,"seconds":0}}`); code != http.StatusFailedDependency {
 		t.Errorf("starting with the notebook down: %d", code)
 	}
 }

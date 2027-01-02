@@ -280,6 +280,7 @@
   "guests.left.signOut": "They were not signed out: a page already open may keep working until their session ends, in up to 24 hours.",
   "guests.left.seat": "Their seat was not given back.",
   "guests.left.again": "Do what is missing",
+  "guests.why": "What the service said: {why}.",
   "guests.failed": "The console could not confirm that the guest is on the list. Read the screen again before trying once more.",
   "initialize.again": "This environment is already in the cloud, in the box {box}. Starting again changes nothing that is there: it creates only what is missing.",
   "initialize.place": "Initialize",

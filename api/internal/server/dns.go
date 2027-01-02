@@ -191,6 +191,11 @@ func (c *connections) doors(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"vendor": "cloudflare", "doors": doors, "lists": lists, "readAt": c.Now().UTC()})
 }
 
+// vendorFailed answers that a vendor did not do its part. Not 502: the
+// vendor in front of the console replaces the body of a 502 with a page of
+// its own, and the reason would not arrive.
+const vendorFailed = http.StatusFailedDependency
+
 // statusOf is how an error in common words is answered to the screen.
 func statusOf(kind family.Kind) int {
 	switch kind {
@@ -203,5 +208,5 @@ func statusOf(kind family.Kind) int {
 	case family.TooManyCalls:
 		return http.StatusTooManyRequests
 	}
-	return http.StatusBadGateway
+	return vendorFailed
 }

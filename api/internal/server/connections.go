@@ -601,7 +601,7 @@ func (l *link) ended(w http.ResponseWriter, h *hold, b borrowed) {
 // refuse answers an error of a family in common words.
 func (l *link) refuse(w http.ResponseWriter, r *http.Request, err error) {
 	kind := family.KindOf(err)
-	status := http.StatusBadGateway
+	status := vendorFailed
 	switch kind {
 	case family.NotConnected, family.NeedsWrite:
 		status = http.StatusConflict
