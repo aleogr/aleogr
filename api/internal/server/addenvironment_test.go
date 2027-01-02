@@ -9,10 +9,19 @@ import (
 	"github.com/aleogr/aleogr/api/internal/repository"
 )
 
-func addEnvironmentBody(template string) string {
-	body, _ := json.Marshal(map[string]any{"kind": addEnvironmentKind,
-		"input": map[string]any{"owner": "operator", "name": "padaria", "project": "padaria", "template": template}})
+// addEnvironmentBody asks for an environment as the screen does; each pair
+// after the name changes one property.
+func addEnvironmentBody(name string, more ...any) string {
+	input := map[string]any{"owner": "operator", "name": "padaria", "project": "padaria", "environment": name, "region": "us-central1", "from": "dev", "confirm": false, "alias": false}
+	for i := 0; i+1 < len(more); i += 2 {
+		input[more[i].(string)] = more[i+1]
+	}
+	body, _ := json.Marshal(map[string]any{"kind": addEnvironmentKind, "input": input})
 	return string(body)
+}
+
+func envAsked(name string) addEnvironmentInput {
+	return addEnvironmentInput{Environment: name, Region: "us-central1", From: "dev"}
 }
 
 // One more environment is only written in the project file, in a pull
@@ -27,21 +36,33 @@ func TestAnEnvironmentIsAddedByAPullRequest(t *testing.T) {
 	before := h.vendor.Written["operator/padaria"][repository.ProjectFilePath]
 	main := len(h.writer.Commits["operator/padaria"])
 
-	code, body := h.send("POST", TasksPath+"/plan", addEnvironmentBody("uat"))
-	if code != 200 || !strings.Contains(body, "Write the environment uat in the project file") || !strings.Contains(body, "it receives a version when you promote one") ||
-		!strings.Contains(body, "Nothing is made in the cloud") || !strings.Contains(body, "merging also publishes the main line again") || !strings.Contains(body, `"environment":"uat"`) {
-		t.Fatalf("%d %s", code, body)
+	demo := addEnvironmentBody("demo", "confirm", true, "alias", true)
+	code, body := h.send("POST", TasksPath+"/plan", demo)
+	for _, want := range []string{"Write the environment demo in the project file", "in us-central1", "it receives a version when you promote one from dev, and asks for a yes of its own",
+		"the clean alias is marked for it", "Nothing is made in the cloud", "merging also publishes the main line again", `"environment":"demo"`} {
+		if code != 200 || !strings.Contains(body, want) {
+			t.Fatalf("no %q: %d %s", want, code, body)
+		}
 	}
-	if code, body := h.send("POST", TasksPath+"/plan", addEnvironmentBody("prd")); code != 400 || !strings.Contains(body, "dev or uat") {
-		t.Fatalf("%d %s", code, body)
+	for what, bad := range map[string]string{
+		"comes with":     addEnvironmentBody("prd"),
+		"name of an env": addEnvironmentBody("remove"),
+		"a region":       addEnvironmentBody("demo", "region", "here"),
+		"from":           addEnvironmentBody("demo", "from", "a-b"),
+		"itself":         addEnvironmentBody("demo", "from", "demo"),
+		"nothing to ask": addEnvironmentBody("demo", "from", "", "confirm", true),
+	} {
+		if code, body := h.send("POST", TasksPath+"/plan", bad); code != 400 || !strings.Contains(body, what) {
+			t.Fatalf("%s: %d %s", what, code, body)
+		}
 	}
 
 	h.raiseForTask()
-	done := h.startNew(addEnvironmentBody("uat"))
-	if done.State != "done" || done.Name != "Add the environment uat" || done.Project != "padaria" || len(done.Steps) != 4 {
+	done := h.startNew(demo)
+	if done.State != "done" || done.Name != "Add the environment demo" || done.Project != "padaria" || len(done.Steps) != 4 {
 		t.Fatalf("the task: %+v", done)
 	}
-	branch := environmentBranch + "uat-" + done.ID
+	branch := environmentBranch + "demo-" + done.ID
 	pulls := h.writer.Pulls["operator/padaria"]
 	if len(pulls) != 1 || pulls[0].Head != branch || pulls[0].Base != "main" || !strings.Contains(pulls[0].Body, "Nothing is made in the cloud by this. ") {
 		t.Fatalf("pull requests %+v", pulls)
@@ -54,7 +75,7 @@ func TestAnEnvironmentIsAddedByAPullRequest(t *testing.T) {
 		t.Fatalf("the file proposed is not valid: %+v", problems)
 	}
 	// Everything that was there stays byte for byte; the environment comes
-	// last, with the region and the database of the one beside it.
+	// last, with what was asked, closed and with no tenant.
 	cut := strings.LastIndex(before, "\n  ]")
 	if cut < 0 || !strings.HasPrefix(file, before[:cut]) || !strings.HasSuffix(file, before[cut:]) {
 		t.Fatalf("the file changed elsewhere:\n%s", file)
@@ -75,18 +96,18 @@ func TestAnEnvironmentIsAddedByAPullRequest(t *testing.T) {
 	if err := json.Unmarshal([]byte(file), &got); err != nil || len(got.Environments) != 2 {
 		t.Fatalf("%v %+v", err, got)
 	}
-	dev, uat := got.Environments[0], got.Environments[1]
-	if uat.Name != "uat" || uat.Region != dev.Region || string(uat.Database) != string(dev.Database) || uat.Access != "closed" ||
-		uat.Versions.Source != "promoted" || uat.Versions.From != "dev" || uat.Versions.Confirm == nil || *uat.Versions.Confirm ||
-		uat.Address.Kind != "aleogr" || uat.Alias || uat.Tenants == nil {
-		t.Fatalf("uat: %+v", uat)
+	made := got.Environments[1]
+	if made.Name != "demo" || made.Region != "us-central1" || string(made.Database) != string(got.Environments[0].Database) || made.Access != "closed" ||
+		made.Versions.Source != "promoted" || made.Versions.From != "dev" || made.Versions.Confirm == nil || !*made.Versions.Confirm ||
+		made.Address.Kind != "aleogr" || !made.Alias || made.Tenants == nil {
+		t.Fatalf("demo: %+v", made)
 	}
 }
 
 func TestAnEnvironmentThatIsThereIsNotAddedAgain(t *testing.T) {
 	h := padaria(t)
 	h.raiseForTask()
-	code, body := h.send("POST", TasksPath, addEnvironmentBody("dev"))
+	code, body := h.send("POST", TasksPath, addEnvironmentBody("dev", "from", ""))
 	var m madeTask
 	if code != 201 || json.Unmarshal([]byte(body), &m) != nil {
 		t.Fatalf("%d %s", code, body)
@@ -120,17 +141,17 @@ func TestAFileWrittenByHandKeepsItsShape(t *testing.T) {
 	tail, _ := json.Marshal(rest)
 	// Odd on purpose: keys out of order, the list on few lines, tabs.
 	before := string(head[:len(head)-1]) + ",\n\t\"environments\": [\n\t\t" + string(environments[0]) + "\n\t],\n" + string(tail[1:]) + "\n"
-	got, err := withEnvironment([]byte(before), "uat")
+	got, err := withEnvironment([]byte(before), envAsked("demo"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cut := strings.Index(before, "\n\t],")
-	if !strings.HasPrefix(string(got), before[:cut]+",\n\t\t{\n\t\t  \"name\": \"uat\",") || !strings.HasSuffix(string(got), "\n\t\t}"+before[cut:]) {
+	if !strings.HasPrefix(string(got), before[:cut]+",\n\t\t{\n\t\t  \"name\": \"demo\",") || !strings.HasSuffix(string(got), "\n\t\t}"+before[cut:]) {
 		t.Fatalf("the file changed elsewhere:\n%s", got)
 	}
 	// On one line, it stays on one line.
 	flat, _ := json.Marshal(json.RawMessage(before))
-	got, err = withEnvironment(flat, "uat")
+	got, err = withEnvironment(flat, envAsked("demo"))
 	if err != nil || strings.Contains(string(got), "\n") || len(project.Check(got)) > 0 {
 		t.Fatalf("%v\n%s", err, got)
 	}
@@ -138,10 +159,63 @@ func TestAFileWrittenByHandKeepsItsShape(t *testing.T) {
 
 func TestAFileWithoutEnvironmentsTakesNone(t *testing.T) {
 	file := []byte("{\n  \"z\": 1,\n  \"environments\": [],\n  \"a\": 2\n}\n")
-	if _, err := withEnvironment(file, "uat"); err == nil || !strings.Contains(err.Error(), "no environments") {
+	if _, err := withEnvironment(file, envAsked("demo")); err == nil || !strings.Contains(err.Error(), "no environments") {
 		t.Fatalf("%v", err)
 	}
-	if _, err := withEnvironment([]byte("[]"), "uat"); err == nil {
+	if _, err := withEnvironment([]byte("[]"), envAsked("demo")); err == nil {
 		t.Fatal("a list was taken for a project file")
+	}
+}
+
+// With a database the environment goes to the shared instance, which has a
+// place in one region only; what the rules refuse is said by its name.
+func TestAnEnvironmentFollowsTheProject(t *testing.T) {
+	h := padaria(t)
+	with := []byte(h.vendor.Written["operator/padaria"][repository.ProjectFilePath])
+	before := strings.Count(string(with), "\"instance\": \"shared\"")
+	var without map[string]any
+	if err := json.Unmarshal(with, &without); err != nil || without["database"] == nil {
+		t.Fatalf("%v %s", err, with)
+	}
+	without["database"] = nil
+	for _, c := range without["components"].([]any) {
+		if c := c.(map[string]any); c["database"] != nil {
+			c["database"] = "none"
+		}
+	}
+	for _, e := range without["environments"].([]any) {
+		e := e.(map[string]any)
+		e["database"] = nil
+		for _, n := range e["tenants"].([]any) {
+			n.(map[string]any)["database"] = "none"
+		}
+	}
+	plain, _ := json.Marshal(without)
+	if problems := project.Check(plain); len(problems) > 0 {
+		t.Fatalf("%+v", problems)
+	}
+	got, err := withEnvironment(with, envAsked("demo"))
+	if err != nil || strings.Count(string(got), "\"instance\": \"shared\"") != before+1 {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	far := envAsked("demo")
+	far.Region = "southamerica-east1"
+	if _, err := withEnvironment(with, far); err == nil || !strings.Contains(err.Error(), "us-central1") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := withEnvironment(plain, far); err != nil {
+		t.Fatal(err)
+	}
+	newest := addEnvironmentInput{Environment: "other", Region: "us-central1"}
+	if got, err := withEnvironment(plain, newest); err != nil || strings.Count(string(got), "\"source\":\"latest\"") != 2 {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	lost := envAsked("demo")
+	lost.From = "gone"
+	if _, err := withEnvironment(plain, lost); err == nil || !strings.Contains(err.Error(), "gone") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := withEnvironment(plain, envAsked("web")); err == nil || !strings.Contains(err.Error(), "name of a component") {
+		t.Fatalf("%v", err)
 	}
 }

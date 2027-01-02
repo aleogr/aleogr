@@ -459,7 +459,7 @@ export function Overview({ connections, turn = 0 }: { connections: Connection[] 
                   </dl>
                 </li>
               ))}
-              {b.repository && b.file?.valid && ["dev", "uat"].some((name) => !b.rows.some((r) => r.name === name)) && (
+              {b.repository && b.file?.valid && b.rows.some((r) => r.said) && (
                 <li className="overview-add">
                   <a className="new-dashed" href={`/console/add-environment/${encodeURIComponent(b.name)}`}>
                     {"+ "}

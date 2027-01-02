@@ -370,8 +370,21 @@ operator, who presses the button.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 3.2 | Change a project: components, environments, properties, by pull request to the project file. With it, any environment by name and properties in place of the `uat` template (decision 71), `uat` leaving the names the console treats apart, the rule of which names a project, a tenant or a component may not take, and the clean alias made at the vendor, today only written in the file | A component is added, an environment with a name the operator made up is added, the clean alias opens the environment it points to, a property is changed from the screen, and the environment runs as the file says | To do |
+| 3.2 | Change a project: components, environments, properties, by pull request to the project file. With it, any environment by name and properties in place of the `uat` template (decision 71), `uat` leaving the names the console treats apart, the rule of which names a project, a tenant or a component may not take, and the clean alias made at the vendor, today only written in the file | A component is added, an environment with a name the operator made up is added, the clean alias opens the environment it points to, a property is changed from the screen, and the environment runs as the file says | Doing |
 | 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | The schedule is enabled with its cost shown before, the instance starts by itself once, and the schedule is disabled again | To do |
+
+Step 3.2 is built in five parts, approved by the operator on 2 January 2027,
+in this order, each with its pull request and its check:
+
+| Part | What it does | Checked when |
+|---|---|---|
+| M1 | An environment named and described by the operator, in the wizard and in a project that exists; the names that are kept (decision 79) | An environment with a made-up name enters the project file |
+| M2 | "Change" an environment: where its versions come from, and whether each asks for a yes | A property changes from the screen |
+| M3 | "Add component", and "Change" a component, in the project file | A component enters the project file |
+| M4 | What the file asks and the cloud does not have yet is said, and "Apply the change" makes it | The new component runs in the environment |
+| M5 | The clean alias, made at the vendor | It opens the environment it points to |
+
+M1 is built; its check in the hosted console is left.
 
 ### 3.D Launch
 

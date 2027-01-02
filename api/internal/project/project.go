@@ -54,8 +54,9 @@ type file struct {
 	Environments []struct {
 		Name     string `json:"name"`
 		Versions struct {
-			Source string `json:"source"`
-			From   string `json:"from"`
+			Source  string `json:"source"`
+			From    string `json:"from"`
+			Confirm bool   `json:"confirm"`
 		} `json:"versions"`
 		Address struct {
 			Domain string `json:"domain"`
@@ -110,11 +111,30 @@ func (f *file) check() []Problem {
 			environments[e.Name] = i
 		}
 	}
+	// Every name of the project that is not of an environment: none of them
+	// may be one, so that no address and no screen reads two ways.
+	taken := map[string]string{f.Name: "the project"}
+	for _, c := range f.Components {
+		taken[c.Name] = "a component"
+	}
+	for _, e := range f.Environments {
+		for _, t := range e.Tenants {
+			if taken[t.Name] == "" {
+				taken[t.Name] = "a tenant"
+			}
+		}
+	}
 	alias := false
 	domains := map[string]string{}
 	for i, e := range f.Environments {
 		if environments[e.Name] != i {
 			say(at("environments", i, "name"), strconv.Quote(e.Name)+" is already the name of another environment")
+		}
+		if of := taken[e.Name]; of != "" {
+			say(at("environments", i, "name"), strconv.Quote(e.Name)+" is also the name of "+of)
+		}
+		if e.Name == "prd" && (e.Versions.Source != "promoted" || !e.Versions.Confirm) {
+			say(at("environments", i, "versions"), "prd receives only promoted versions, each with its own yes")
 		}
 		if len(f.Name)+len(e.Name) > maxProjectAndEnvironment {
 			say(at("environments", i, "name"), "project name plus environment name have more than "+

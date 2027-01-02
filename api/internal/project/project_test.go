@@ -154,7 +154,7 @@ func TestRulesTheSchemaCannotExpress(t *testing.T) {
 		{"two environments with one name", func(f map[string]any) {
 			item(f, "environments", 1)["name"] = "dev"
 			item(f, "environments", 1)["versions"] = map[string]any{"source": "latest"}
-			item(f, "environments", 2)["versions"] = map[string]any{"source": "latest"}
+			f["environments"] = list(f, "environments")[:2]
 		}, "environments[1].name", `"dev" is already the name of another environment`},
 		{"two tenants with one name in an environment", func(f map[string]any) {
 			e := item(f, "environments", 1)
@@ -175,6 +175,25 @@ func TestRulesTheSchemaCannotExpress(t *testing.T) {
 			e := item(f, "environments", 0)
 			e["tenants"] = []any{tenant("api")}
 		}, "environments[0].tenants[0].name", `"api" is the name of a component`},
+		{"an environment named as the project", func(f map[string]any) {
+			f["name"] = "dev1"
+			item(f, "environments", 0)["name"] = "dev1"
+			item(f, "environments", 1)["versions"].(map[string]any)["from"] = "dev1"
+		}, "environments[0].name", `"dev1" is also the name of the project`},
+		{"an environment named as a component", func(f map[string]any) {
+			item(f, "environments", 0)["name"] = "api"
+			item(f, "environments", 1)["versions"].(map[string]any)["from"] = "api"
+		}, "environments[0].name", `"api" is also the name of a component`},
+		{"an environment named as a tenant of another", func(f map[string]any) {
+			item(f, "environments", 0)["name"] = "acme"
+			item(f, "environments", 1)["versions"].(map[string]any)["from"] = "acme"
+		}, "environments[0].name", `"acme" is also the name of a tenant`},
+		{"prd on the newest version", func(f map[string]any) {
+			item(f, "environments", 2)["versions"] = map[string]any{"source": "latest"}
+		}, "environments[2].versions", "prd receives only promoted versions"},
+		{"prd with no yes of its own", func(f map[string]any) {
+			item(f, "environments", 2)["versions"].(map[string]any)["confirm"] = false
+		}, "environments[2].versions", "each with its own yes"},
 		{"project and environment names too long together", func(f map[string]any) {
 			f["name"] = "lojadobairro"
 			item(f, "environments", 0)["name"] = "sandbox"
@@ -195,6 +214,41 @@ func TestRulesTheSchemaCannotExpress(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { expect(t, check(t, c.change), c.where, c.what) })
+	}
+}
+
+// uat is a name as any other since decision 71; dev and prd are kept, and so
+// is the word that stands for a page of the console.
+func TestTheNamesThatAreKept(t *testing.T) {
+	named := func(list, name string) func(map[string]any) {
+		return func(f map[string]any) {
+			if list == "" {
+				f["name"] = name
+				return
+			}
+			item(f, list, 1)["name"] = name
+		}
+	}
+	alone := func(change func(map[string]any)) func(map[string]any) {
+		return func(f map[string]any) {
+			f["environments"] = list(f, "environments")[:1]
+			change(f)
+		}
+	}
+	for _, where := range []string{"", "components"} {
+		if got := check(t, alone(named(where, "uat"))); len(got) != 0 {
+			t.Errorf("uat in %q: %+v", where, got)
+		}
+		for _, name := range []string{"dev", "prd"} {
+			if got := check(t, alone(named(where, name))); len(got) == 0 {
+				t.Errorf("%s was taken in %q", name, where)
+			}
+		}
+	}
+	for _, name := range []string{"remove", "shared", "aleogr"} {
+		if got := check(t, named("environments", name)); len(got) == 0 || got[0].Where != "environments[1].name" {
+			t.Errorf("an environment may be named %s: %+v", name, got)
+		}
 	}
 }
 

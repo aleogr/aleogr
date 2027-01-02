@@ -74,11 +74,13 @@ const press = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const add = async () => fireEvent.click(await screen.findByRole("button", { name: en["tenant.add"] }));
 
 test("the rule of a tenant's name", () => {
-  expect(wrongName("acme", [], [])).toBeNull();
-  for (const bad of ["ac", "Acme", "a-c-me", "1acme", "a".repeat(15)]) expect(wrongName(bad, [], [])).toBe("tenant.name.bad");
-  expect(wrongName("uat", [], [])).toBe("new.name.never");
-  expect(wrongName("acme", ["acme"], [])).toBe("tenant.name.taken");
-  expect(wrongName("web", [], ["web"])).toBe("tenant.name.component");
+  expect(wrongName("acme", [], [], ["uat"])).toBeNull();
+  for (const bad of ["ac", "Acme", "a-c-me", "1acme", "a".repeat(15)]) expect(wrongName(bad, [], [], ["uat"])).toBe("tenant.name.bad");
+  expect(wrongName("prd", [], [], ["uat"])).toBe("new.name.never");
+  expect(wrongName("uat", [], [], ["dev"])).toBeNull();
+  expect(wrongName("uat", [], [], ["uat"])).toBe("tenant.name.environment");
+  expect(wrongName("acme", ["acme"], [], ["uat"])).toBe("tenant.name.taken");
+  expect(wrongName("web", [], ["web"], ["uat"])).toBe("tenant.name.component");
 });
 
 test("a tenant is typed, shown and then proposed", async () => {
