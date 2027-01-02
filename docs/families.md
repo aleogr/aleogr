@@ -767,7 +767,8 @@ own with a small price a month, declared before.
   environment it points to, behind the same guest list. When that environment
   is on its own domain, it sends the visitor there. Moving it takes it off one
   door and puts it on the other; meanwhile it does not answer. It leaves with
-  its environment.
+  its environment. The guest list closes it before the door answers at it, and
+  writing the door again, for a tenant or a path, keeps it.
 - **The domain itself (`cloudflare`)**, with nothing in front of it, may be an
   address of a Worker, beside the e-mail records of that name.
 - **Access (`cloudflare`)**: the same token as to write, with the project's

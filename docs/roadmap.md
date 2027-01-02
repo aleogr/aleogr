@@ -370,7 +370,7 @@ operator, who presses the button.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 3.2 | Change a project: components, environments, properties, by pull request to the project file. With it, any environment by name and properties in place of the `uat` template (decision 71), `uat` leaving the names the console treats apart, the rule of which names a project, a tenant or a component may not take, and the clean alias made at the vendor, today only written in the file | A component is added, an environment with a name the operator made up is added, the clean alias opens the environment it points to, a property is changed from the screen, and the environment runs as the file says | Doing |
+| 3.2 | Change a project: components, environments, properties, by pull request to the project file. With it, any environment by name and properties in place of the `uat` template (decision 71), `uat` leaving the names the console treats apart, the rule of which names a project, a tenant or a component may not take, and the clean alias made at the vendor, today only written in the file | A component is added, an environment with a name the operator made up is added, the clean alias opens the environment it points to, a property is changed from the screen, and the environment runs as the file says | Done on 2 January 2027 |
 | 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | The schedule is enabled with its cost shown before, the instance starts by itself once, and the schedule is disabled again | To do |
 
 Step 3.2 is built in five parts, approved by the operator on 2 January 2027,
@@ -395,7 +395,14 @@ touching the rest, and after its publication the page opened at the address;
 the schedule of the job was made in 36 seconds and taken out in 17, the job
 staying. No cost in any of them. Not seen live: a component that enters or
 leaves the database, a change of address of a component that is there, and a
-refusal. M5 is built; its check in the hosted console is left.
+refusal. M5 is done, seen there too: the clean alias was marked for `dev` by
+a pull request of one line and made in 16 seconds; it opened the same pages
+as the address of `dev`, a path included, and a guest signed in at one
+entered the other without signing in again, while someone outside the list
+got the sign-in page. It was then taken off in 12 seconds: its name no
+longer exists and `dev` went on answering. No cost. Covered by the tests
+only: the alias moving from one environment to another, and leaving with its
+environment.
 
 ### 3.D Launch
 
