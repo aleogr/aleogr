@@ -22,6 +22,7 @@ import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Reso
 import { AddTenant } from "./AddTenant";
 import { Guests } from "./Guests";
 import { initializePath } from "./Initialize";
+import { changeEnvironmentPath } from "./ChangeEnvironment";
 import { MakeAddress, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
@@ -492,10 +493,15 @@ export function Environment({
   // Only with a valid file in its repository can it leave: the removal
   // starts there.
   const removable = !!found?.file.valid && project !== PLATFORM;
-  const remove = removable && said && (
-    <a className="automation-button automation-tonal" href={removeEnvironmentPath(project, environment)} aria-label={t("remove.title", { name: environment })}>
-      {t("remove")}
-    </a>
+  const beside = removable && said && (
+    <>
+      <a className="automation-button automation-tonal" href={removeEnvironmentPath(project, environment)} aria-label={t("remove.title", { name: environment })}>
+        {t("remove")}
+      </a>
+      <a className="automation-button automation-tonal" href={changeEnvironmentPath(project, environment)} aria-label={t("change.title", { name: environment })}>
+        {t("change")}
+      </a>
+    </>
   );
 
   return (
@@ -513,12 +519,12 @@ export function Environment({
           search={search}
           leave={leave}
           heading={heading}
-          beside={remove}
+          beside={beside}
         />
       ) : (
         <div className="promote-heading">
           <div>{heading}</div>
-          {remove}
+          {beside && <div className="promote-buttons">{beside}</div>}
         </div>
       )}
       {unread(projects.state, "github")}

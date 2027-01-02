@@ -358,7 +358,7 @@ export function Field({ label, tip, children, note }: { label: string; tip?: str
 }
 
 // A row whose right side is not one field: options, switches.
-function Row({ label, tip, children }: { label: string; tip?: string; children: ReactNode }) {
+export function Row({ label, tip, children }: { label: string; tip?: string; children: ReactNode }) {
   return (
     <div className="new-row">
       <span className="new-label">
@@ -421,16 +421,46 @@ export function EnvironmentFields({
       >
         <input type="text" value={e.region} spellCheck={false} onChange={(ev) => onChange({ region: ev.target.value })} />
       </Field>
+      <EnvironmentVersions project={project} value={e} others={others} aliasOf={aliasOf} onChange={onChange} />
+    </>
+  );
+}
+
+// What of an environment can change after it is made ("Change", too): where
+// its versions come from, whether each asks for a yes, and the alias.
+export function EnvironmentVersions({
+  project,
+  value: e,
+  others,
+  aliasOf = "",
+  onlyPromoted = false,
+  onChange,
+}: {
+  project: string;
+  value: Env;
+  others: string[];
+  aliasOf?: string;
+  // prd: it receives only promoted versions, each with its own yes.
+  onlyPromoted?: boolean;
+  onChange: (change: Partial<Env>) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
       <Row label={t("new.versions")} tip={t("new.versions.tip")}>
-        <Options
-          name={t("new.versions")}
-          value={e.source}
-          onChange={(source) => onChange(source === "promoted" ? { source, from: e.from || others[0] || "" } : { source, from: "", confirm: false })}
-          options={[
-            { value: "latest", text: t("new.versions.latest") },
-            { value: "promoted", text: t("new.versions.promoted") },
-          ]}
-        />
+        {onlyPromoted ? (
+          <span className="new-fixed">{t("new.versions.promoted")}</span>
+        ) : (
+          <Options
+            name={t("new.versions")}
+            value={e.source}
+            onChange={(source) => onChange(source === "promoted" ? { source, from: e.from || others[0] || "" } : { source, from: "", confirm: false })}
+            options={[
+              { value: "latest", text: t("new.versions.latest") },
+              { value: "promoted", text: t("new.versions.promoted") },
+            ]}
+          />
+        )}
       </Row>
       {e.source === "promoted" && (
         <>
@@ -444,9 +474,15 @@ export function EnvironmentFields({
               ))}
             </select>
           </Field>
-          <div className="new-switches">
-            <Switch name={t("new.versions.confirm")} about={t("new.versions.confirm.about")} on={e.confirm} onChange={(confirm) => onChange({ confirm })} />
-          </div>
+          {onlyPromoted ? (
+            <Row label={t("new.versions.confirm")}>
+              <span className="new-fixed">{t("new.versions.confirm.always")}</span>
+            </Row>
+          ) : (
+            <div className="new-switches">
+              <Switch name={t("new.versions.confirm")} about={t("new.versions.confirm.about")} on={e.confirm} onChange={(confirm) => onChange({ confirm })} />
+            </div>
+          )}
         </>
       )}
       <div className="new-switches">

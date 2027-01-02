@@ -305,6 +305,14 @@ same order as a removal: the project file first, the cloud after.
 - **"What changes"**: a table with the property, now and after, only with what
   was touched. Then "Before it starts", with the pull request as the only
   thing done. Narrow: each value carries its title, "Now" or "After".
+  It is one page: the form stays above and the rest follows it. Before
+  something changes, a line says so and there is no "Start".
+- What of an environment changes: where its versions come from, whether each
+  asks for a yes, and the clean alias. Only the environments that do not take
+  their versions from it, in the end, are offered as a source; `prd` always
+  receives promoted versions, each with its own yes. The alias another has is
+  not taken: it leaves there first. One that stops running the newest version
+  loses, in the same pull request, the workflow that publishes to it.
 - **After merging**, when the cloud does not have it yet, the screen of the
   environment says so under "Needs attention", naming what is missing, with
   "Apply the change", which opens "Before it starts" with the work in the

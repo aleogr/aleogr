@@ -219,7 +219,7 @@ function State({ task, onContinue, onGiveUp, busy }: { task: Task; onContinue?: 
 
 // What giving up means for a kind of task: whether the same action, started
 // again, goes on from what this one made.
-const PROPOSALS = ["automation", "add environment", "add tenant", "take tenant out", "take component out", "take environment out", "take project out"];
+const PROPOSALS = ["automation", "add environment", "change environment", "add tenant", "take tenant out", "take component out", "take environment out", "take project out"];
 const REMOVALS = ["remove tenant", "remove component", "remove environment"];
 const BY_HAND = ["new project", "shared platform"];
 
