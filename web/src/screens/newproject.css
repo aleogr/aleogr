@@ -734,3 +734,8 @@
     font-weight: 500;
   }
 }
+
+/* The parts of a removal, each with its button. */
+.new-parts .automation-button {
+  margin: -2px 0;
+}

@@ -674,6 +674,10 @@ that writes others. Nothing else is asked.
   in the box without the marks of that environment. The network named
   `default` is listed and does not count (decision 72). The kinds not read
   (virtual machines, for one) are said on the screen.
+- **The place of a project (`gcp`)** has no mark, because the vendor gives none
+  to a folder: it goes only when it held the box just removed, carries the
+  name of the project, sits right under the organization, and nothing active
+  is left in it. Otherwise it stays, and that is not an error.
 - **A removed box (`gcp`)** can be brought back for 30 days, at the vendor,
   by the operator; it does not come back with its database, its address or
   its guests. The console does not offer to bring it back.

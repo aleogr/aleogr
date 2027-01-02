@@ -18,9 +18,12 @@ import {
   type Row,
 } from "./Overview";
 import { removeComponentPath } from "./RemoveComponent";
+import { removeProjectPath } from "./RemoveProject";
 import { Sign, counted, summarized, useRead, versionsOf, type Counted, type Resource, type Stopped } from "./readings";
 import { saidOf } from "./said";
 import "./signs.css";
+import "./automation.css";
+import "./promote.css";
 import "./project.css";
 
 // What the screen of a project was asked for: /console/projects/loja.
@@ -244,7 +247,14 @@ export function Project({ project, turn = 0 }: { project: string; turn?: number 
 
   return (
     <main className="project">
-      <h1>{block.displayName}</h1>
+      <div className="promote-heading">
+        <h1>{block.displayName}</h1>
+        {removable && (
+          <a className="automation-button automation-tonal" href={removeProjectPath(block.name)} aria-label={t("remove.title", { name: block.name })}>
+            {t("remove")}
+          </a>
+        )}
+      </div>
       <p className="project-chips">
         <span>{block.name}</span>
         {block.phase && <span>{t(`overview.phase.${block.phase}`)}</span>}

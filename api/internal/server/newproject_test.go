@@ -195,11 +195,12 @@ func TestWhatTheWizardSendsIsCheckedBeforeAnything(t *testing.T) {
 	h := wizard(t)
 	h.raiseForTask()
 	for what, change := range map[string]func(map[string]any){
-		"not valid":         func(f map[string]any) { f["version"] = 2 },
-		"public":            func(f map[string]any) { f["repo"].(map[string]any)["visibility"] = "public" },
-		"repo.topics":       func(f map[string]any) { f["repo"].(map[string]any)["topics"] = []string{"bread"} },
-		"repo.name is not":  func(f map[string]any) { f["repo"].(map[string]any)["name"] = "a b" },
-		"repo.owner is not": func(f map[string]any) { f["repo"].(map[string]any)["owner"] = "a/b" },
+		"not valid":                func(f map[string]any) { f["version"] = 2 },
+		"at least one environment": func(f map[string]any) { f["environments"] = []any{} },
+		"public":                   func(f map[string]any) { f["repo"].(map[string]any)["visibility"] = "public" },
+		"repo.topics":              func(f map[string]any) { f["repo"].(map[string]any)["topics"] = []string{"bread"} },
+		"repo.name is not":         func(f map[string]any) { f["repo"].(map[string]any)["name"] = "a b" },
+		"repo.owner is not":        func(f map[string]any) { f["repo"].(map[string]any)["owner"] = "a/b" },
 		"17 characters": func(f map[string]any) {
 			f["environments"].([]any)[0].(map[string]any)["name"] = "development"
 		},

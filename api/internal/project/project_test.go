@@ -91,7 +91,6 @@ func TestTheSchemaSaysWhy(t *testing.T) {
 			"repo.visibility", `must be one of "private", "public"`},
 		{"a repeated topic", func(f map[string]any) { f["repo"].(map[string]any)["topics"] = []any{"a", "a"} },
 			"repo.topics", "repeated"},
-		{"no environment", func(f map[string]any) { f["environments"] = []any{} }, "environments", "at least 1 item"},
 		{"a folder that climbs", func(f map[string]any) { item(f, "components", 0)["path"] = "../web" },
 			"components[0].path", "A folder of the repository"},
 		{"a service without a key of its kind", func(f map[string]any) { delete(item(f, "components", 0), "public") },
@@ -227,5 +226,13 @@ func TestTheFilesTheWizardComposesAreValid(t *testing.T) {
 		if problems := Check(raw); len(problems) > 0 {
 			t.Errorf("%s: %+v", name, problems)
 		}
+	}
+}
+
+// Before the project file leaves the repository, the last environment
+// leaves the file (docs/layout.md, "Removing").
+func TestAProjectMayHaveNoEnvironment(t *testing.T) {
+	if got := check(t, func(f map[string]any) { f["environments"] = []any{} }); len(got) != 0 {
+		t.Errorf("%+v", got)
 	}
 }

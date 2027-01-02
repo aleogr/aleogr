@@ -24,6 +24,7 @@ type Pull struct {
 type pending struct {
 	base    string // the tree it starts from
 	files   map[string]string
+	gone    []string
 	tree    string
 	message string
 	parent  string
@@ -230,6 +231,11 @@ func (v *Vendor) gitChange(w http.ResponseWriter, r *http.Request, parts []strin
 			entry, _ := e.(map[string]any)
 			path, _ := entry["path"].(string)
 			content, ok := entry["content"].(string)
+			if sha, said := entry["sha"]; said && sha == nil && path != "" && !ok {
+				// Nothing in its place: the file is taken out.
+				p.gone = append(p.gone, path)
+				continue
+			}
 			if path == "" || !ok || entry["mode"] != "100644" || entry["type"] != "blob" {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				return true
@@ -278,6 +284,9 @@ func (v *Vendor) gitChange(w http.ResponseWriter, r *http.Request, parts []strin
 					x.put(full, path, p.files[path], p.message)
 				}
 				x.Commits[full] = x.Commits[full][:len(x.Commits[full])-len(paths)+1]
+				for _, path := range p.gone {
+					delete(x.Written[full], path)
+				}
 			} else {
 				files := map[string]string{}
 				for path, content := range x.Branches[full][branch] {
@@ -285,6 +294,9 @@ func (v *Vendor) gitChange(w http.ResponseWriter, r *http.Request, parts []strin
 				}
 				for path, content := range p.files {
 					files[path] = content
+				}
+				for _, path := range p.gone {
+					delete(files, path)
 				}
 				x.Branches[full][branch] = files
 			}

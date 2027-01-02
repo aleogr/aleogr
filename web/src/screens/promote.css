@@ -8,6 +8,12 @@
   gap: 8px 24px;
 }
 
+.promote-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* A container, as the pages that start a task are: on a phone their tables
    stack by its width. */
 .promote-box {

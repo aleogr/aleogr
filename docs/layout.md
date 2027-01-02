@@ -285,7 +285,9 @@ project:
   (decision 76).
 - **A project may have no environment**: the project file accepts an empty
   list from step 3.5 on (it asked for one at least), or the last environment
-  could not leave before the file.
+  could not leave before the file. With none left, "+ Add environment" is not
+  offered, and the last part opens its own "Before it starts" on the same page.
+  A project that uses no database says nothing of copies.
 
 - Narrow: each line of the tables becomes a block, one value under another.
 

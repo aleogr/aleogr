@@ -185,9 +185,8 @@
       }
     },
     "environments": {
-      "description": "The environments of the project, each with a free name and its own properties. dev, uat and prd are ready-made templates, not fixed names.",
+      "description": "The environments of the project, each with a free name and its own properties. dev, uat and prd are ready-made templates, not fixed names. None only while the project is being removed.",
       "type": "array",
-      "minItems": 1,
       "items": {
         "$ref": "#/$defs/environment"
       }

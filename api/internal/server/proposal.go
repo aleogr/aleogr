@@ -30,10 +30,16 @@ type proposed struct {
 	Task                 string // of the task, where its environment is written beside it. Empty: the title
 	Title                string // of the commit and of the pull request
 	Writes               string // what is written, on the screen before the start
+	Step                 string // the one that writes it, when it is not the project file changed
 	After                string // what makes it in the cloud, once merged
 	Cloud                string // what a removal says of the cloud, in the place of After
 	Text                 string // of the pull request
-	Change               func(file []byte) ([]byte, error)
+	Merge                string // what merging does beyond it, in the place of mergePublishes
+	// Change answers the project file as it will be. Nothing: the file is
+	// taken out of the repository.
+	Change func(file []byte) ([]byte, error)
+	// Check looks at what the file does not say, before the branch is made.
+	Check func(ctx context.Context, run *task.Run) error
 	// Also is what the changed file asks of other files, written with it.
 	Also func(ctx context.Context, run *task.Run, read string, file []byte) ([]repository.File, error)
 }
@@ -83,14 +89,22 @@ func (c *connections) proposal(p proposed) task.Plan {
 	if name == "" {
 		name = p.Title
 	}
+	merge := p.Merge
+	if merge == "" {
+		merge = mergePublishes
+	}
 	cloud := p.Cloud
 	if cloud == "" {
 		cloud = "Nothing is made in the cloud: " + p.After
 	}
+	writes := p.Step
+	if writes == "" {
+		writes = "Write the project file in the branch"
+	}
 	plan := task.Plan{Name: name, Project: p.Project, Environment: p.Environment}
 	plan.Before = []task.Line{
 		{What: p.Writes, Where: "GitHub · " + full + ", a new branch"},
-		{What: "Open a pull request to the main line, for you to merge. " + cloud + ". " + mergePublishes, Where: "GitHub · " + full},
+		{What: "Open a pull request to the main line, for you to merge. " + cloud + ". " + merge, Where: "GitHub · " + full},
 	}
 	plan.Steps = []task.StepDef{
 		{Name: "Read the project file", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
@@ -98,7 +112,9 @@ func (c *connections) proposal(p proposed) task.Plan {
 			if err != nil {
 				return task.Result{}, err
 			}
-			_, err = written(ctx, read)
+			if _, err = written(ctx, read); err == nil && p.Check != nil {
+				err = p.Check(ctx, run)
+			}
 			return task.Result{}, err
 		}},
 		{Name: "Create the branch", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
@@ -111,7 +127,7 @@ func (c *connections) proposal(p proposed) task.Plan {
 			}
 			return task.Result{Made: []task.Item{{Name: branch(run), Kind: "branch"}}}, nil
 		}},
-		{Name: "Write the project file in the branch", Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
+		{Name: writes, Vendor: "github", Do: func(ctx context.Context, run *task.Run) (task.Result, error) {
 			read, write, err := tokens(run)
 			if err != nil {
 				return task.Result{}, err
@@ -123,7 +139,7 @@ func (c *connections) proposal(p proposed) task.Plan {
 			if err != nil {
 				return task.Result{}, err
 			}
-			files := []repository.File{{Path: repository.ProjectFilePath, Content: file}}
+			files := []repository.File{{Path: repository.ProjectFilePath, Content: file, Gone: file == nil}}
 			if p.Also != nil {
 				also, err := p.Also(ctx, run, read, file)
 				if err != nil {
@@ -138,6 +154,9 @@ func (c *connections) proposal(p proposed) task.Plan {
 			run.SetNote("written", done.Commit)
 			var result task.Result
 			for _, f := range files {
+				if f.Gone {
+					continue
+				}
 				result.Made = append(result.Made, task.Item{Name: f.Path, Kind: "file"})
 			}
 			return result, nil
@@ -148,7 +167,7 @@ func (c *connections) proposal(p proposed) task.Plan {
 				return task.Result{}, err
 			}
 			made, err := c.GitHubWrite.Propose(ctx, write, p.Owner, p.Name, repository.Proposal{Branch: branch(run), Title: p.Title,
-				Text: p.Text + " " + mergePublishes + ". You merge."})
+				Text: p.Text + " " + merge + ". You merge."})
 			if err != nil {
 				return task.Result{}, err
 			}

@@ -54,6 +54,7 @@ export function Promote({
   search = "",
   leave = (to: string) => window.location.assign(to),
   heading,
+  beside,
 }: {
   project: string;
   environment: string;
@@ -67,6 +68,8 @@ export function Promote({
   search?: string;
   leave?: (to: string) => void;
   heading: React.ReactNode;
+  // Another button of the header, before this one.
+  beside?: React.ReactNode;
 }) {
   const { t } = useI18n();
   const { start, busy, failed, before } = useStart({ storage: PROMOTE_KEY, back: environmentPath(project, environment), vendor: "gcp", search, leave });
@@ -107,9 +110,12 @@ export function Promote({
       <div className="promote-heading">
         <div>{heading}</div>
         {!open && (
-          <button type="button" className="automation-button" onClick={() => setOpen(true)}>
-            {title}
-          </button>
+          <div className="promote-buttons">
+            {beside}
+            <button type="button" className="automation-button" onClick={() => setOpen(true)}>
+              {title}
+            </button>
+          </div>
         )}
       </div>
       {open && (

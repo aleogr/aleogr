@@ -209,7 +209,7 @@ export function attentionOf(t: (key: TextKey, values?: Record<string, string | n
     if (r.inCloud === false) {
       attention.push({ key: `absent ${b.key} ${r.name}`, text: t("overview.attention.notInCloud", { environment: r.name, project: b.displayName }) });
     } else if (!r.inFile && b.repository) {
-      attention.push({ key: `extra ${b.key} ${r.name}`, text: t("overview.attention.notInFile", { environment: r.name, project: b.displayName }) });
+      attention.push({ key: `extra ${b.key} ${r.name}`, text: t("overview.attention.notInFile", { environment: r.name, project: b.displayName }), to: environmentPath(b.name, r.name) });
     }
   }
   return attention;

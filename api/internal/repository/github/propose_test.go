@@ -83,3 +83,30 @@ func TestWritingToABranchThatIsNotThereIsRefused(t *testing.T) {
 		t.Fatal("branched a repository that is not seen")
 	}
 }
+
+// A file that leaves goes in the same point of history as the ones that
+// change; one that is not there is not asked for.
+func TestFilesAreTakenOutInTheSameCommit(t *testing.T) {
+	v, token := writer(t)
+	v.Permissions = map[string]any{"contents": "write", "pull_requests": "write"}
+	v.Written["operator/old"] = map[string]string{"README.md": "# Old\n", "old.yml": "name: Old\n"}
+	g := client(v)
+	if err := g.Branch(ctx, token, "operator", "old", "aleogr/x"); err != nil {
+		t.Fatal(err)
+	}
+	files := []repository.File{{Path: "README.md", Content: []byte("# New\n")}, {Path: "old.yml", Gone: true}, {Path: "nothing.yml", Gone: true}}
+	done, err := g.Commit(ctx, token, "operator", "old", "aleogr/x", "Take it out", files)
+	if err != nil || strings.Join(done.Paths, " ") != "README.md old.yml" {
+		t.Fatalf("%+v, %v", done, err)
+	}
+	branch, err := g.Tree(ctx, token, "operator", "old", "aleogr/x")
+	if err != nil || len(branch.Files) != 1 || branch.Files["README.md"] != repository.BlobID([]byte("# New\n")) {
+		t.Fatalf("branch: %+v, %v", branch, err)
+	}
+	if v.Written["operator/old"]["old.yml"] == "" {
+		t.Error("the main line was written")
+	}
+	if again, err := g.Commit(ctx, token, "operator", "old", "aleogr/x", "Take it out", files); err != nil || len(again.Paths) != 0 {
+		t.Errorf("again: %+v, %v", again, err)
+	}
+}

@@ -268,9 +268,24 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, body)
 	case strings.HasPrefix(rest, "/workers/scripts/") && r.Method == http.MethodPut:
 		v.upload(w, r, strings.TrimPrefix(rest, "/workers/scripts/"))
+	case strings.HasPrefix(rest, "/workers/scripts/") && r.Method == http.MethodDelete:
+		name := strings.TrimPrefix(rest, "/workers/scripts/")
+		if v.Scripts[name] == nil {
+			refuse(w, http.StatusNotFound, "no such script")
+			return
+		}
+		delete(v.Scripts, name)
+		// "This call has no response body on a successful delete."
+		w.WriteHeader(http.StatusOK)
 	case rest == "/workers/domains" && r.Method == http.MethodGet:
 		list := []any{}
-		if asked := r.URL.Query().Get("hostname"); asked != "" {
+		if of := r.URL.Query().Get("service"); of != "" {
+			for address, holder := range v.Domains {
+				if holder == of {
+					list = append(list, map[string]any{"id": "at-" + address, "hostname": address, "service": holder})
+				}
+			}
+		} else if asked := r.URL.Query().Get("hostname"); asked != "" {
 			if holder, held := v.Domains[asked]; held {
 				list = append(list, map[string]any{"id": "at-" + asked, "hostname": asked, "service": holder})
 			}

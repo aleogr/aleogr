@@ -74,10 +74,22 @@ func (c *Cloudflare) Detach(ctx context.Context, name, address string) error {
 // middle, it is still found, and asked again it goes on. No error carries
 // the address of a guest.
 func (c *Cloudflare) RemoveTenantList(ctx context.Context, name, tenant string) error {
-	list := name + "-" + tenant
-	if !doorName.MatchString(name) || !listName.MatchString(list) {
+	if !doorName.MatchString(name) || !listName.MatchString(name+"-"+tenant) {
 		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and of a tenant"}
 	}
+	return c.removeList(ctx, name+"-"+tenant)
+}
+
+// RemoveList signs the guests of an environment out and erases its list.
+// They stand at the address of every tenant too: those lists go first.
+func (c *Cloudflare) RemoveList(ctx context.Context, name string) error {
+	if !doorName.MatchString(name) {
+		return &family.Error{Kind: family.Refused, Detail: "not the name of a door"}
+	}
+	return c.removeList(ctx, name)
+}
+
+func (c *Cloudflare) removeList(ctx context.Context, list string) error {
 	account, _, err := c.place(ctx)
 	if err != nil {
 		return err
@@ -154,6 +166,55 @@ func (c *Cloudflare) RemoveTenantList(ctx context.Context, name, tenant string) 
 		return nil
 	}
 	err = c.call(ctx, c.cfg.Token, http.MethodDelete, "/accounts/"+account+"/access/apps/"+url.PathEscape(app.ID), nil, nil)
+	if family.KindOf(err) == family.NotFound {
+		return nil
+	}
+	return err
+}
+
+// RemoveDoor erases a door that no longer answers at any address, its
+// Worker.
+func (c *Cloudflare) RemoveDoor(ctx context.Context, name string) error {
+	if !doorName.MatchString(name) {
+		return &family.Error{Kind: family.Refused, Detail: "not the name of a door"}
+	}
+	account, _, err := c.place(ctx)
+	if err != nil {
+		return err
+	}
+	var scripts []struct {
+		ID   string   `json:"id"`
+		Tags []string `json:"tags"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/scripts", nil, &scripts); err != nil {
+		return err
+	}
+	there := false
+	for _, s := range scripts {
+		if s.ID != name {
+			continue
+		}
+		if !slices.Contains(s.Tags, Tag) {
+			return &family.Error{Kind: family.MadeOutside, Detail: "the Worker " + name + " was not made by the console; it is never touched"}
+		}
+		there = true
+	}
+	if !there {
+		return nil
+	}
+	var at []struct {
+		Hostname string `json:"hostname"`
+		Service  string `json:"service"`
+	}
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?service="+url.QueryEscape(name), nil, &at); err != nil {
+		return err
+	}
+	for _, a := range at {
+		if a.Service == name {
+			return &family.Error{Kind: family.InUse, Detail: "the door " + name + " still answers at " + plain(a.Hostname)}
+		}
+	}
+	err = c.call(ctx, c.cfg.Token, http.MethodDelete, "/accounts/"+account+"/workers/scripts/"+url.PathEscape(name), nil, nil)
 	if family.KindOf(err) == family.NotFound {
 		return nil
 	}

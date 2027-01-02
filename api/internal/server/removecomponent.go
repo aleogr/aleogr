@@ -221,6 +221,16 @@ func (c *connections) hasInCloud(ctx context.Context, read family.Access, projec
 // the page that removes it.
 const ComponentLeftPath = "/api/removals/component"
 
+// refuseLeft answers why what is left in the cloud could not be told.
+func refuseLeft(w http.ResponseWriter, err error) {
+	detail := err.Error()
+	var said *family.Error
+	if errors.As(err, &said) && said.Detail != "" {
+		detail = said.Detail
+	}
+	writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": detail})
+}
+
 func (c *connections) componentLeft(w http.ResponseWriter, r *http.Request) {
 	access, err := c.gcp.use(w, r)
 	if err != nil {
@@ -234,12 +244,7 @@ func (c *connections) componentLeft(w http.ResponseWriter, r *http.Request) {
 	}
 	has, err := c.hasInCloud(r.Context(), access, project, component)
 	if err != nil {
-		detail := err.Error()
-		var said *family.Error
-		if errors.As(err, &said) && said.Detail != "" {
-			detail = said.Detail
-		}
-		writeJSON(w, statusOf(family.KindOf(err)), map[string]string{"error": string(family.KindOf(err)), "detail": detail})
+		refuseLeft(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"has": has, "readAt": c.Now().UTC()})
