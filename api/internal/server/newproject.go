@@ -36,6 +36,8 @@ type newProjectInput struct {
 
 // asked is what the task reads from the project file.
 type asked struct {
+	Environments []json.RawMessage `json:"environments"`
+
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	Repo        struct {
@@ -89,6 +91,9 @@ func laidOut(raw json.RawMessage) (asked, []byte, error) {
 		return a, nil, errors.New("the project file cannot be read")
 	}
 	switch {
+	case len(a.Environments) == 0:
+		// The file accepts none, for the project that is being removed.
+		return a, nil, errors.New("a new project has at least one environment")
 	case !accountName.MatchString(a.Repo.Owner):
 		return a, nil, errors.New("repo.owner is not the name of an account at GitHub")
 	case !repositoryName.MatchString(a.Repo.Name) || a.Repo.Name == "." || a.Repo.Name == "..":

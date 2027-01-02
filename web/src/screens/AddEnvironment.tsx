@@ -48,6 +48,8 @@ export function addEnvironmentAsked(path: string): { project: string; template?:
 // The templates a project may still take: the ones it does not have. uat
 // receives from an environment that always runs the newest version.
 export function templatesLeft(environments: { name: string; latest: boolean }[]): Template[] {
+  // None left: the project is on its way out (docs/layout.md, "Removing").
+  if (environments.length === 0) return [];
   const has = (name: string) => environments.some((e) => e.name === name);
   return TEMPLATES.filter((name) => !has(name) && (name !== "uat" || environments.some((e) => e.latest)));
 }

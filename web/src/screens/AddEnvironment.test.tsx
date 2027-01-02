@@ -65,6 +65,8 @@ test("a project is offered the templates it does not have; uat only beside an en
   expect(templatesLeft([{ name: "dev", latest: true }])).toEqual(["uat"]);
   expect(templatesLeft([{ name: "stage", latest: false }])).toEqual(["dev"]);
   expect(templatesLeft([{ name: "dev", latest: true }, { name: "uat", latest: false }])).toEqual([]);
+  // None left: the project is on its way out.
+  expect(templatesLeft([])).toEqual([]);
   render(
     <I18nProvider>
       <AddEnvironmentBlock project="loja" left={["uat"]} />

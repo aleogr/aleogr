@@ -215,3 +215,69 @@ func TestADoorStopsLeadingToOnePlace(t *testing.T) {
 		t.Errorf("made outside: %v", err)
 	}
 }
+
+// The whole environment: its own list goes after the ones of its tenants,
+// and the door after the last address.
+func TestTheDoorOfAnEnvironmentGoesWhole(t *testing.T) {
+	c, v := withTenants(t)
+	ctx := context.Background()
+	if err := c.RemoveDoor(ctx, name); family.KindOf(err) != family.InUse {
+		t.Fatalf("with addresses: %v", err)
+	}
+	if err := c.RemoveList(ctx, name); family.KindOf(err) != family.InUse {
+		t.Fatalf("with tenants: %v", err)
+	}
+	for _, at := range []string{acmeAt, "bistro-" + address, address} {
+		if err := c.Detach(ctx, name, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tenant := range []string{"acme", "bistro"} {
+		if err := c.RemoveTenantList(ctx, name, tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.RemoveList(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RemoveDoor(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	v.See(func() {
+		if len(v.Apps)+len(v.Policies)+len(v.Domains)+len(v.Scripts) != 0 || !slices.Contains(v.Out, "ana@example.com") {
+			t.Errorf("left: %v %v %v %v, out %v", v.Apps, v.Policies, v.Domains, v.Scripts, v.Out)
+		}
+	})
+	// What is gone is done.
+	wrote := v.Wrote()
+	if err := c.RemoveList(ctx, name); err != nil || v.Wrote() != wrote {
+		t.Errorf("the list again: %v", err)
+	}
+	if err := c.RemoveDoor(ctx, name); err != nil || v.Wrote() != wrote {
+		t.Errorf("the door again: %v", err)
+	}
+}
+
+func TestADoorTheConsoleDidNotMakeStays(t *testing.T) {
+	c, v := withTenants(t)
+	ctx := context.Background()
+	v.See(func() {
+		v.Domains, v.Scripts[name].Tags = map[string]string{}, nil
+		for _, a := range v.Apps {
+			a["tags"] = []any{}
+		}
+	})
+	wrote := v.Wrote()
+	if err := c.RemoveDoor(ctx, name); family.KindOf(err) != family.MadeOutside {
+		t.Errorf("the door: %v", err)
+	}
+	if err := c.RemoveList(ctx, name); family.KindOf(err) != family.MadeOutside {
+		t.Errorf("the list: %v", err)
+	}
+	if err := c.RemoveDoor(ctx, "aleogr"); family.KindOf(err) != family.Refused {
+		t.Errorf("not a door: %v", err)
+	}
+	if v.Wrote() != wrote {
+		t.Error("something was touched")
+	}
+}

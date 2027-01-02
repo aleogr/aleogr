@@ -144,3 +144,78 @@ func TestAProgramLeavesTheDatabase(t *testing.T) {
 		t.Errorf("stopped: %v %s", v.Made(user("loja-web")), policy())
 	}
 }
+
+// withBox is the box of an environment inside the folder of its project.
+func withBox(t *testing.T) (*gcptest.Vendor, *gcp.GCP, family.Access) {
+	v, g, access := writer(t)
+	v.Put(crm+"folders/5", map[string]any{"name": "folders/5", "displayName": "loja", "parent": "organizations/1", "state": "ACTIVE"})
+	v.Put(crm+"projects/"+lojaBox, map[string]any{"projectId": lojaBox, "name": "projects/7", "parent": "folders/5", "state": "ACTIVE",
+		"labels": map[string]any{cloud.LabelManaged: "true", cloud.LabelProject: "loja", cloud.LabelEnvironment: "dev"}})
+	return v, g, access
+}
+
+var ofDev = map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: "loja", cloud.LabelEnvironment: "dev"}
+
+func TestABoxIsMarkedForRemovalAndItsFolderGoesEmpty(t *testing.T) {
+	v, g, access := withBox(t)
+	ctx := context.Background()
+	// The folder stays while a box is in it.
+	if kept, err := g.RemoveFolder(ctx, access, "folders/5", "loja"); !kept || err != nil || len(v.Writes) != 0 {
+		t.Fatalf("with a box: %v %v %v", kept, err, v.Writes)
+	}
+	if ready, err := g.RemoveBox(ctx, access, lojaBox, ofDev); ready || err != nil {
+		t.Fatalf("accepting the call is not the end: %v %v", ready, err)
+	}
+	for range 2 {
+		if ready, err := g.RemoveBox(ctx, access, lojaBox, ofDev); !ready || err != nil {
+			t.Fatalf("marked: %v %v", ready, err)
+		}
+	}
+	for range 2 {
+		if kept, err := g.RemoveFolder(ctx, access, "folders/5", "loja"); kept || err != nil {
+			t.Fatalf("empty: %v %v", kept, err)
+		}
+	}
+	if len(v.Writes) != 2 || v.Made(crm + "projects/" + lojaBox)["state"] != "DELETE_REQUESTED" || v.Made(crm + "folders/5")["state"] != "DELETE_REQUESTED" {
+		t.Errorf("wrote %v", v.Writes)
+	}
+	if boxes, err := g.Boxes(ctx, access); err != nil || len(boxes) != 0 {
+		t.Errorf("still shown: %v %v", boxes, err)
+	}
+}
+
+func TestABoxAndAFolderTheConsoleDidNotMakeStay(t *testing.T) {
+	v, g, access := withBox(t)
+	ctx := context.Background()
+	labels := v.Made(crm + "projects/" + lojaBox)["labels"].(map[string]any)
+	for key, other := range map[string]string{cloud.LabelManaged: "", cloud.LabelProject: "other", cloud.LabelEnvironment: "uat"} {
+		was := labels[key]
+		labels[key] = other
+		if ready, err := g.RemoveBox(ctx, access, lojaBox, ofDev); ready || family.KindOf(err) != family.MadeOutside {
+			t.Errorf("%s: %v %v", key, ready, err)
+		}
+		labels[key] = was
+	}
+	// Without the mark asked for, nothing says whose it is.
+	if ready, err := g.RemoveBox(ctx, access, lojaBox, nil); ready || err == nil {
+		t.Errorf("no mark asked: %v %v", ready, err)
+	}
+	v.Forget(func(at string) bool { return at == crm+"projects/"+lojaBox })
+	// Another name, another folder inside, and right under nothing.
+	folder := v.Made(crm + "folders/5")
+	folder["displayName"] = "old things"
+	if kept, err := g.RemoveFolder(ctx, access, "folders/5", "loja"); !kept || err != nil {
+		t.Errorf("another name: %v %v", kept, err)
+	}
+	folder["displayName"] = "loja"
+	v.Put(crm+"folders/6", map[string]any{"name": "folders/6", "displayName": "x", "parent": "folders/5", "state": "ACTIVE"})
+	if kept, err := g.RemoveFolder(ctx, access, "folders/5", "loja"); !kept || err != nil {
+		t.Errorf("with a folder inside: %v %v", kept, err)
+	}
+	if kept, err := g.RemoveFolder(ctx, access, "organizations/1", "loja"); !kept || err != nil {
+		t.Errorf("not a folder: %v %v", kept, err)
+	}
+	if len(v.Writes) != 0 {
+		t.Errorf("wrote %v", v.Writes)
+	}
+}

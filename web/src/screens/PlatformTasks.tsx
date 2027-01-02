@@ -87,10 +87,13 @@ export function Screen({
   not,
   top,
   children,
+  after,
+  middle,
   failed,
   ready,
   busy,
   onStart,
+  onAgain,
   danger,
   vendor = "gcp",
   back = PLATFORM_PATH,
@@ -106,10 +109,16 @@ export function Screen({
   // What is asked before the plan, and stays while the plan is asked again.
   top?: React.ReactNode;
   children?: React.ReactNode;
+  // What explains the note, under it.
+  after?: React.ReactNode;
+  // What stands between what the task does and the access it needs.
+  middle?: React.ReactNode;
   failed: Failed | null;
   ready: boolean;
   busy: boolean;
   onStart: () => void;
+  // Reads what prevents it again, when that is what the page shows.
+  onAgain?: () => void;
   // What the button of a removal says, in the color of an error.
   danger?: string;
   // The vendor whose access may have to go up.
@@ -143,9 +152,10 @@ export function Screen({
             {said.text}
           </p>
         )}
+        {after}
         {plan && (
           <>
-            <Before plan={plan} connections={connections} />
+            <Before plan={plan} connections={connections} middle={middle} />
             {not && <p className="new-not">{not}</p>}
             {children}
           </>
@@ -159,6 +169,11 @@ export function Screen({
           {plan && (
             <button type="button" className={`automation-button${danger ? " automation-danger" : ""}`} disabled={!ready || busy} onClick={onStart}>
               {danger ?? t("automation.start")}
+            </button>
+          )}
+          {onAgain && (
+            <button type="button" className="automation-button automation-tonal" onClick={onAgain}>
+              {t("frame.again")}
             </button>
           )}
           <a className="automation-button automation-tonal" href={back}>

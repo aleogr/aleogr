@@ -573,20 +573,31 @@ func (a Attached) place() string {
 	return "projects/" + a.Host + "/regions/" + a.Region + "/subnetworks/" + a.Network
 }
 
-// EnsureAttached lets a box use the networks of the box that shares them,
-// and lets the programs of that box plug into the place of the region.
-func (g *GCP) EnsureAttached(ctx context.Context, access family.Access, a Attached) (bool, error) {
+// IsAttached tells whether a box uses the networks of the box that shares
+// them.
+func (g *GCP) IsAttached(ctx context.Context, access family.Access, host, box string) (bool, error) {
 	var using struct {
 		Resources []struct {
 			ID string `json:"id"`
 		} `json:"resources"`
 	}
-	if _, err := g.get(ctx, access.Token, g.compute(a.Host)+"/getXpnResources", &using); err != nil {
+	if _, err := g.get(ctx, access.Token, g.compute(host)+"/getXpnResources", &using); err != nil {
 		return false, err
 	}
-	there := false
 	for _, r := range using.Resources {
-		there = there || r.ID == a.Box
+		if r.ID == box {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// EnsureAttached lets a box use the networks of the box that shares them,
+// and lets the programs of that box plug into the place of the region.
+func (g *GCP) EnsureAttached(ctx context.Context, access family.Access, a Attached) (bool, error) {
+	there, err := g.IsAttached(ctx, access, a.Host, a.Box)
+	if err != nil {
+		return false, err
 	}
 	if !there {
 		_, err := g.call(ctx, access.Token, http.MethodPost, g.compute(a.Host)+"/enableXpnResource",

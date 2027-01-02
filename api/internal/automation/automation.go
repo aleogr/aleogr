@@ -52,6 +52,12 @@ func PublishPath(environment string) string {
 	return ".github/workflows/publish-" + environment + ".yml"
 }
 
+// Written tells whether a workflow was written by the console: each one it
+// writes says so on its first line.
+func Written(content []byte) bool {
+	return strings.HasPrefix(string(content), "# Written by the console.")
+}
+
 // The states of a piece.
 const (
 	Missing = "missing"

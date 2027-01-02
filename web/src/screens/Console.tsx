@@ -9,6 +9,8 @@ import { ProposeAutomation, automationAsked } from "./Automation";
 import { Initialize, initializeAsked } from "./Initialize";
 import { Tenant, tenantAsked } from "./Tenant";
 import { RemoveComponent, removeComponentAsked } from "./RemoveComponent";
+import { RemoveEnvironment, removeEnvironmentAsked } from "./RemoveEnvironment";
+import { RemoveProject, removeProjectAsked } from "./RemoveProject";
 import { RemoveTenant, removeTenantAsked } from "./RemoveTenant";
 import { TenantAddress, tenantAddressAsked, tenantPath } from "./TenantAddress";
 import { NEW_PROJECT_PATH, NewProject } from "./NewProject";
@@ -131,6 +133,8 @@ function Inside({
   const ofTenant = tenantAsked(path);
   const removing = removeTenantAsked(path);
   const leaving = removeComponentAsked(path);
+  const ending = removeEnvironmentAsked(path);
+  const closing = removeProjectAsked(path);
   const project = projectAsked(path);
   const proposal = automationAsked(path);
   const adding = addEnvironmentAsked(path);
@@ -190,6 +194,18 @@ function Inside({
   } else if (leaving) {
     steps = [overview, { text: leaving.project, path: projectPath(leaving.project) }, { text: leaving.component }, { text: t("remove") }];
     screen = <RemoveComponent {...leaving} connections={reading.list} search={search} turn={turn} />;
+  } else if (ending) {
+    steps = [
+      overview,
+      { text: ending.project, path: projectPath(ending.project) },
+      { text: ending.environment, path: environmentPath(ending.project, ending.environment) },
+      { text: t("remove") },
+    ];
+    screen = <RemoveEnvironment {...ending} connections={reading.list} search={search} turn={turn} />;
+  } else if (closing !== null) {
+    // Before the screen of an environment: this address is the one of the removal.
+    steps = [overview, { text: closing, path: projectPath(closing) }, { text: t("remove") }];
+    screen = <RemoveProject project={closing} connections={reading.list} search={search} turn={turn} />;
   } else if (ofTenant) {
     steps = [
       overview,

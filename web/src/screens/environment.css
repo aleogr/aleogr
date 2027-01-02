@@ -199,3 +199,7 @@
 .environment-together {
   white-space: nowrap;
 }
+
+.environment-finish {
+  margin-top: 8px;
+}

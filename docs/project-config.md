@@ -33,7 +33,7 @@ Each project keeps its configuration in its own repository, at
 | `database` | object or `null` | The database family: `provider`. `null` when the project has no database |
 | `registry` | object | The image registry family: `provider` |
 | `components` | list | The programs and sites of the project, at least one |
-| `environments` | list | The environments of the project, at least one, each with a free name and its own properties |
+| `environments` | list | The environments of the project, each with a free name and its own properties |
 
 ### `repo`
 
@@ -103,7 +103,9 @@ always writes every property.
 - No unknown keys.
 - `path`: a relative folder, with no `..`, no hidden folder, and no slash at
   the start or the end; or `.` alone.
-- At least one environment.
+- At least one environment when the project is made. The list may become empty
+  only while the project is being removed: its last environment leaves the file
+  before the file leaves the repository.
 - `versions`: `latest` alone, or `promoted` with `from` and `confirm`.
 - `address`: `aleogr` alone, or `own` with `domain` and `dns`.
 - Open access only with an address of kind `own`.

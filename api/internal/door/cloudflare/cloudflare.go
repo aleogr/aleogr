@@ -674,6 +674,9 @@ func (c *Cloudflare) send(ctx context.Context, token, method, path, kind string,
 		return nil
 	}
 	answer, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if res.StatusCode == http.StatusOK && result == nil && len(answer) == 0 {
+		return nil
+	}
 	var envelope struct {
 		Success bool            `json:"success"`
 		Result  json.RawMessage `json:"result"`

@@ -244,6 +244,7 @@ func (c *connections) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+DNSPath, c.dns)
 	mux.HandleFunc("GET "+DoorsPath, c.doors)
 	mux.HandleFunc("GET "+ComponentLeftPath, c.componentLeft)
+	mux.HandleFunc("GET "+EnvironmentLeftPath, c.environmentLeft)
 	mux.HandleFunc("GET "+GuestsPath, c.guests)
 	mux.HandleFunc("POST "+GuestsPath, c.guestAdd)
 	mux.HandleFunc("POST "+GuestsPath+"/remove", c.guestRemove)

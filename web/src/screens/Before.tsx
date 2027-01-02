@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
 import type { Connection } from "./Connections";
 
@@ -47,7 +48,7 @@ export function Removal({ goes, stays }: { goes: Line[]; stays: Line[] }) {
   );
 }
 
-export function Before({ plan, connections }: { plan: Plan; connections: Connection[] | null }) {
+export function Before({ plan, connections, middle }: { plan: Plan; connections: Connection[] | null; middle?: ReactNode }) {
   const { t } = useI18n();
   return (
     <>
@@ -86,6 +87,7 @@ export function Before({ plan, connections }: { plan: Plan; connections: Connect
           </table>
         </section>
       )}
+      {middle}
       <section aria-labelledby="new-access">
         <h3 id="new-access">{t("new.access")}</h3>
         <table className="new-table">

@@ -4,6 +4,7 @@ import { CONNECTIONS_PATH, type Connection } from "./Connections";
 import { COSTS_API, amountWritten, type CostsAnswer } from "./Costs";
 import {
   CLOUD_API,
+  DOMAIN,
   DOORS_API,
   PROJECTS_API,
   doorOf,
@@ -24,6 +25,7 @@ import { initializePath } from "./Initialize";
 import { MakeAddress, tenantPath } from "./TenantAddress";
 import { Promote, promotable, promotionOf } from "./Promote";
 import { resourcePath } from "./Resource";
+import { removeEnvironmentPath } from "./RemoveEnvironment";
 import { removeTenantPath } from "./RemoveTenant";
 import { atDoor, databaseOf, saidOf } from "./said";
 import { StatusOf } from "./StatusOf";
@@ -146,9 +148,13 @@ export function Environment({
 
   // The address under the console's domain is made by the console: its door
   // is read at the vendor. An own domain comes with the launch.
-  const ours = word(record(said?.address).kind) === "aleogr" && says ? says.base : "";
+  // Out of the file, what its door answers at goes on showing until the
+  // removal ends.
+  const usual = `${project}-${environment}.${DOMAIN}`;
+  const standing = doors.state === "read" && !!doorOf(doors.answer.doors ?? [], project, environment, usual);
+  const ours = says ? (word(record(said?.address).kind) === "aleogr" ? says.base : "") : standing ? usual : "";
   const door = ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, ours) : undefined;
-  const closedInFile = word(said?.access) === "closed";
+  const closedInFile = !said || word(said.access) === "closed";
 
   // One version when every program runs the same; otherwise "Mixed".
   const versionSaid = (versions: string[]) =>
@@ -453,7 +459,7 @@ export function Environment({
 
   // The ones that left the file and still have an address or a guest list:
   // their removal is not over.
-  const leaving = said && doors.state === "read" ? atDoor(doors.answer, project, environment).filter((x) => !tenants.some((y) => y.inFile && y.name === x.name)) : [];
+  const leaving = doors.state === "read" ? atDoor(doors.answer, project, environment).filter((x) => !tenants.some((y) => y.inFile && y.name === x.name)) : [];
   for (const x of leaving) {
     const known = tenants.find((y) => y.name === x.name);
     if (known) known.address = x.address;
@@ -478,9 +484,19 @@ export function Environment({
     if (at && !at.closed && closedInFile) attention.push({ key: `open ${x.name}`, text: t("environment.attention.open", { address: at.address }) });
   }
 
-  for (const x of leaving) {
+  // The ones of an environment that leaves go with it.
+  for (const x of said ? leaving : []) {
     attention.push({ key: `left ${x.name}`, text: t("remove.tenant.left", { name: x.name }), finish: found?.file.valid ? removeTenantPath(project, environment, x.name) : undefined });
   }
+
+  // Only with a valid file in its repository can it leave: the removal
+  // starts there.
+  const removable = !!found?.file.valid && project !== PLATFORM;
+  const remove = removable && said && (
+    <a className="automation-button automation-tonal" href={removeEnvironmentPath(project, environment)} aria-label={t("remove.title", { name: environment })}>
+      {t("remove")}
+    </a>
+  );
 
   return (
     <main className="environment">
@@ -497,9 +513,13 @@ export function Environment({
           search={search}
           leave={leave}
           heading={heading}
+          beside={remove}
         />
       ) : (
-        heading
+        <div className="promote-heading">
+          <div>{heading}</div>
+          {remove}
+        </div>
       )}
       {unread(projects.state, "github")}
       {unread(cloud.state, "gcp")}
@@ -534,6 +554,14 @@ export function Environment({
               </li>
             ))}
           </ul>
+          {removable && inCloud && !said && (
+            <div className="environment-initialize environment-finish">
+              <p>{t("remove.environment.goesOn")}</p>
+              <a className="automation-button" href={removeEnvironmentPath(project, environment)}>
+                {t("remove.finish")}
+              </a>
+            </div>
+          )}
         </section>
       )}
 
@@ -604,7 +632,7 @@ export function Environment({
         </>
       )}
 
-      {(said || dedicated.length > 0) && (
+      {(said || tenants.length > 0) && (
         <section aria-labelledby="environment-tenants">
           <h2 id="environment-tenants">{t("overview.column.tenants")}</h2>
           <p className="environment-note">{t("environment.tenants.about")}</p>

@@ -84,7 +84,7 @@ var lists = []struct {
 }
 
 // listed answers a list out of what was made. It says whether it answered.
-func (v *Vendor) listed(w http.ResponseWriter, path string) bool {
+func (v *Vendor) listed(w http.ResponseWriter, path, box string) bool {
 	if _, set := v.Data[path]; set {
 		return false
 	}
@@ -115,6 +115,17 @@ func (v *Vendor) listed(w http.ResponseWriter, path string) bool {
 			json.NewEncoder(w).Encode(map[string]any{kind: found})
 			return true
 		}
+	}
+	// Buckets hang from the vendor, and are listed by the box they are of.
+	if all := "/storage.googleapis.com/storage/v1/b"; path == all {
+		for at, thing := range v.Things {
+			name, is := strings.CutPrefix(at, all+"/")
+			if of := v.bucketOf[name]; is && !strings.ContainsAny(name, "/:") && (of == "" || of == box) {
+				found = append(found, thing)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"items": found})
+		return true
 	}
 	for _, l := range lists {
 		if l.re.MatchString(path) && !strings.Contains(path, "/locations/-/") {
@@ -153,6 +164,17 @@ func (v *Vendor) remove(w http.ResponseWriter, r *http.Request, path string) {
 		}
 		v.Things[path[:strings.Index(path, "/instances/")]+"/operations/op-user"] = done
 		json.NewEncoder(w).Encode(map[string]any{"name": "op-user", "status": "PENDING"})
+	case strings.HasPrefix(path, "/cloudresourcemanager."):
+		// A box or a folder is marked, and goes on being shown for 30 days. A
+		// folder goes only when nothing active is in it.
+		for _, inside := range v.Things {
+			if inside["parent"] == thing["name"] && inside["state"] == "ACTIVE" {
+				refuse(w, http.StatusBadRequest, "the folder is not empty", "FAILED_PRECONDITION")
+				return
+			}
+		}
+		thing["state"] = "DELETE_REQUESTED"
+		json.NewEncoder(w).Encode(map[string]any{"name": "operations/10", "done": false})
 	case strings.HasPrefix(path, "/cloudscheduler."), strings.Contains(path, "/serviceAccounts/"):
 		delete(v.Things, at)
 		w.Write([]byte("{}"))
@@ -163,7 +185,7 @@ func (v *Vendor) remove(w http.ResponseWriter, r *http.Request, path string) {
 }
 
 // readThing answers the reading of one thing. It says whether it answered.
-func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
+func (v *Vendor) readThing(w http.ResponseWriter, path, box string) bool {
 	if left, going := v.leaving[path]; going {
 		if left == 0 {
 			delete(v.Things, path)
@@ -172,7 +194,7 @@ func (v *Vendor) readThing(w http.ResponseWriter, path string) bool {
 			v.leaving[path]--
 		}
 	}
-	if v.listed(w, path) {
+	if v.listed(w, path, box) {
 		return true
 	}
 	thing, there := v.Things[path]
@@ -442,6 +464,9 @@ func (v *Vendor) write(w http.ResponseWriter, r *http.Request) {
 		v.Things[path] = body
 		json.NewEncoder(w).Encode(body)
 	case path == "/storage.googleapis.com/storage/v1/b":
+		if name("name") != "" {
+			v.bucketOf[name("name")] = r.URL.Query().Get("project")
+		}
 		make(path+"/"+name("name"), body)
 	case strings.HasSuffix(path, "/budgets"):
 		if r.Header.Get("X-Goog-User-Project") == "" {

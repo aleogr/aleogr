@@ -2,8 +2,10 @@ package gcp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/aleogr/aleogr/api/internal/cloud"
 	"github.com/aleogr/aleogr/api/internal/family"
@@ -178,4 +180,82 @@ func (g *GCP) ungrant(ctx context.Context, token, read, on, role, member string)
 	policy["bindings"] = kept
 	_, err := g.call(ctx, token, http.MethodPost, on+":setIamPolicy", map[string]any{"policy": policy}, nil)
 	return err
+}
+
+// RemoveBox marks a box for removal, with everything in it. The vendor
+// keeps it for 30 days, in which it can be brought back there. labels say
+// whose it is: a box that does not carry every one of them is not touched.
+// It is ready when the vendor says the box is marked.
+func (g *GCP) RemoveBox(ctx context.Context, access family.Access, box string, labels map[string]string) (bool, error) {
+	if !plain(box) || !cloud.Managed(labels) || labels[cloud.LabelProject] == "" || labels[cloud.LabelEnvironment] == "" {
+		return false, &family.Error{Kind: family.Refused, Detail: "not a box and whose it is"}
+	}
+	at := g.at(hostProjects) + "/v3/projects/" + url.PathEscape(box)
+	var said struct {
+		State  string            `json:"state"`
+		Labels map[string]string `json:"labels"`
+	}
+	_, err := g.get(ctx, access.Token, at, &said)
+	switch {
+	case missing(err):
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	for key, value := range labels {
+		if said.Labels[key] != value {
+			return false, madeOutside("the box " + box)
+		}
+	}
+	switch said.State {
+	case "DELETE_REQUESTED":
+		return true, nil
+	case "ACTIVE":
+		return false, g.gone(ctx, access, at)
+	}
+	return false, &family.Error{Kind: family.Unavailable, Detail: "the vendor says the box " + box + " is " + said.State}
+}
+
+// RemoveFolder removes the folder of a project once nothing active is in
+// it. kept: it stays, because it is not the folder of the project, or
+// something else is inside. The vendor keeps no mark on a folder: it is
+// known by its name, by sitting right under the organization and by having
+// held the box that was removed, which who calls knows.
+func (g *GCP) RemoveFolder(ctx context.Context, access family.Access, folder, project string) (kept bool, err error) {
+	id, is := strings.CutPrefix(folder, "folders/")
+	if !is || !plain(id) {
+		return true, nil
+	}
+	at := g.at(hostProjects) + "/v3/folders/" + url.PathEscape(id)
+	var said struct {
+		Display string `json:"displayName"`
+		Parent  string `json:"parent"`
+		State   string `json:"state"`
+	}
+	_, err = g.get(ctx, access.Token, at, &said)
+	switch {
+	case missing(err):
+		return false, nil
+	case err != nil:
+		return false, err
+	case said.Display != project || !strings.HasPrefix(said.Parent, "organizations/"):
+		return true, nil
+	case said.State != "ACTIVE":
+		return false, nil
+	}
+	for _, kind := range []string{"projects", "folders"} {
+		inside, _, err := g.list(ctx, access.Token, g.at(hostProjects)+"/v3/"+kind, kind, "parent", folder)
+		if err != nil {
+			return false, err
+		}
+		for _, raw := range inside {
+			var one struct {
+				State string `json:"state"`
+			}
+			if json.Unmarshal(raw, &one) != nil || one.State != "DELETE_REQUESTED" {
+				return true, nil
+			}
+		}
+	}
+	return false, g.gone(ctx, access, at)
 }

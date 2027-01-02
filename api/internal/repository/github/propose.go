@@ -178,6 +178,13 @@ func (g *GitHub) Commit(ctx context.Context, token, owner, name, branch, message
 	}
 	var entries []map[string]any
 	for _, f := range files {
+		if f.Gone {
+			if _, has := there.Files[f.Path]; has {
+				entries = append(entries, map[string]any{"path": f.Path, "mode": "100644", "type": "blob", "sha": nil})
+				done.Paths = append(done.Paths, f.Path)
+			}
+			continue
+		}
 		if there.Files[f.Path] == repository.BlobID(f.Content) {
 			continue
 		}

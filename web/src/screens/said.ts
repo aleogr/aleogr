@@ -1,5 +1,5 @@
 import type { TextKey } from "../i18n/I18nProvider";
-import { DOMAIN, list, record, word, type CloudAnswer, type CloudEnvironment, type DoorsAnswer } from "./Overview";
+import { DOMAIN, list, record, systemOf, word, type CloudAnswer, type CloudEnvironment, type DoorsAnswer } from "./Overview";
 import type { Resource } from "./readings";
 
 type T = (key: TextKey, values?: Record<string, string | number>) => string;
@@ -48,7 +48,9 @@ export function databaseOf(cloud: CloudAnswer | null, project: string, environme
   const on = instance ? instance.fields?.on !== false && instance.status !== "stopped" : false;
   const made = inside?.includes(name) ?? false;
   const status = !instance ? "unknown" : !on ? "stopped" : inside === null ? "unknown" : made ? "fine" : "absent";
-  return { uses: word(record(said?.database).instance) === "shared", name, instance, on, inside, made, status } as const;
+  // Out of the file, its programs are what tells that it has one.
+  const uses = said ? word(record(said.database).instance) === "shared" : !!inCloud && systemOf(inCloud).some((r) => list(r.fields?.variables).includes("DATABASE_USER"));
+  return { uses, name, instance, on, inside, made, status } as const;
 }
 
 // The tenants an environment has at its door, by their addresses and their

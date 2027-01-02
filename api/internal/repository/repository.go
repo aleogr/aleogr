@@ -59,11 +59,13 @@ type New struct {
 }
 
 // File is one file to write: its place from the root of the repository,
-// what it holds, and the sentence that goes with it in the history.
+// what it holds, and the sentence that goes with it in the history. Gone:
+// it is taken out instead, and one that is not there is done.
 type File struct {
 	Path    string
 	Content []byte
 	Message string
+	Gone    bool
 }
 
 // Written is what writing the first files answers.
