@@ -594,8 +594,15 @@ func (c *connections) removeEnvironmentTask() task.Kind {
 					}),
 				c.cloudStep("Remove the folder "+in.Project+", if nothing is left in it", waitShort,
 					func(ctx context.Context, run *task.Run, g *gcp.GCP, read, write family.Access) (bool, []task.Item, error) {
-						_, err := g.RemoveFolder(ctx, write, run.Note("folder"), in.Project)
-						return err == nil, nil, err
+						kept, err := g.RemoveFolder(ctx, write, run.Note("folder"), in.Project)
+						if err != nil || !kept {
+							return err == nil, nil, err
+						}
+						why := "something else is in it"
+						if len(has.Others) > 0 {
+							why = "it has the other environments of " + in.Project
+						}
+						return true, []task.Item{{Name: "It stays: " + why, Kind: "folder"}}, nil
 					}))
 		}
 		plan.Steps = append(plan.Steps, c.cloudStep("Read back that nothing is left", waitShort,

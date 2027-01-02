@@ -285,6 +285,26 @@ func TestARemovedBoxThatIsStillFoundIsWaitedFor(t *testing.T) {
 	}
 }
 
+// A folder with something else in it stays, and the task says so.
+func TestTheFolderThatStaysIsSaid(t *testing.T) {
+	h := withAcme(t)
+	environmentOut(t, h, "dev")
+	h.cloud.Put(crmPath+"projects/by-hand", map[string]any{"projectId": "by-hand", "state": "ACTIVE", "parent": h.cloud.Made(crmPath + "projects/" + padariaBox)["parent"]})
+	done := h.startTask(environmentBody(removeEnvironmentKind, "dev", string(stands(t, h, "dev").Has)))
+	if done.State != "done" {
+		t.Fatalf("%+v", done)
+	}
+	for _, s := range done.Steps {
+		if strings.HasPrefix(s.Name, "Remove the folder") {
+			if len(s.Made) != 1 || s.Made[0].Name != "It stays: something else is in it" {
+				t.Errorf("%+v", s)
+			}
+			return
+		}
+	}
+	t.Error("no step of the folder")
+}
+
 func TestAProjectLeavesItsRepositoryLast(t *testing.T) {
 	h := initializer(t)
 	if done := h.startTask(initializeWithDoor); done.State != "done" {
