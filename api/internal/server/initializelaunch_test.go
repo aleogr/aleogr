@@ -30,7 +30,9 @@ func toLaunch(t *testing.T, database bool) *hosted {
 	h.connect()
 	h.raiseForTask()
 	return initializerWith(t, h, func(file map[string]any) {
-		file["environments"].([]any)[2].(map[string]any)["region"] = "us-central1"
+		prd := file["environments"].([]any)[2].(map[string]any)
+		prd["region"] = "us-central1"
+		prd["address"].(map[string]any)["domain"] = "padaria.com.br"
 		if database {
 			return
 		}

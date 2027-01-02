@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,9 @@ type environmentChanges struct {
 	// whose addresses follow it. Only when a path changes.
 	Door    map[string]string `json:"door,omitempty"`
 	Tenants []string          `json:"tenants,omitempty"`
+	// Domain is the project's own, when the address is there and not under
+	// the console's.
+	Domain string `json:"domain,omitempty"`
 	// Kept is how many schedules of the environment stay, and Elsewhere how
 	// many there are outside it: what the cost of a new one depends on.
 	// Only when there is a new one.
@@ -173,7 +177,13 @@ func (c *connections) changesIn(ctx context.Context, read family.Access, file []
 		}
 	}
 
-	if said.Reach == nil || !c.Door.Configured() {
+	// On the project's own domain a launch makes the door, and the paths
+	// follow the file from then on.
+	reach := said.Reach
+	if reach == nil {
+		reach = said.Reached
+	}
+	if reach == nil || !c.Door.Configured() {
 		return out, nil
 	}
 	leadsTo, err := c.Door.Leads(ctx, door.Name(said.Name, environment))
@@ -193,7 +203,7 @@ func (c *connections) changesIn(ctx context.Context, read family.Access, file []
 		}
 	}
 	after := map[string]string{}
-	for _, l := range leads(said.Reach) {
+	for _, l := range leads(reach) {
 		after[l.Service] = l.Path
 	}
 	changed := false
@@ -203,26 +213,15 @@ func (c *connections) changesIn(ctx context.Context, read family.Access, file []
 			changed = true
 		}
 	}
-	alias, err := c.Door.AliasAt(ctx, said.Name)
-	if err != nil {
-		return out, err
-	}
-	if whole, here := alias[environment]; here && !said.Alias {
-		out.Changes = append(out.Changes, change{What: "alias", Now: environment})
-	} else if said.Alias && (!whole || len(alias) > 1) {
-		other := ""
-		for _, at := range slices.Sorted(maps.Keys(alias)) {
-			if at != environment {
-				other = at
-				break
-			}
+	if said.Domain == "" {
+		if err := c.aliasChange(ctx, said, environment, &out); err != nil {
+			return out, err
 		}
-		out.Changes = append(out.Changes, change{What: "alias", Now: other, After: environment})
 	}
 	if !changed {
 		return out, nil
 	}
-	out.Door, out.Tenants = said.Reach, said.Tenants
+	out.Door, out.Tenants, out.Domain = reach, said.Tenants, said.Domain
 	// A component that is on its way out of the cloud goes on answering
 	// until it is removed, unless another takes its place.
 	for component, path := range now {
@@ -329,6 +328,9 @@ func (e environmentChanges) wrong(projectName, environment string) error {
 			return errors.New("not where an address leads")
 		}
 	}
+	if e.Domain != "" && !launchDomain(e.Domain) {
+		return errors.New("not the domain of a project")
+	}
 	for _, tenant := range e.Tenants {
 		if !shortName.MatchString(tenant) {
 			return errors.New("not the names of the tenants of an environment")
@@ -355,6 +357,7 @@ func (c *connections) applyChangeTask() task.Kind {
 			return task.Plan{}, err
 		}
 		short, full := in.Project+"-"+in.Environment, in.Owner+"/"+in.Name
+		answers := cmp.Or(has.Domain, short)
 		database := strings.ReplaceAll(short, "-", "_") + "_" + strings.TrimPrefix(has.Box, environmentBox(in.Project, in.Environment, ""))
 		labels := map[string]string{cloud.LabelManaged: "true", cloud.LabelProject: in.Project, cloud.LabelEnvironment: in.Environment}
 		at := building{c: c, project: in.Project, environment: in.Environment, box: has.Box, region: has.Region, labels: labels, mark: cloud.Mark(labels), most: has.Instances}
@@ -421,7 +424,7 @@ func (c *connections) applyChangeTask() task.Kind {
 					say("Schedule "+name+": starts the job by itself at "+ch.After+", in UTC", where, cost)
 				}
 			case "path":
-				line := "Address " + short + ": "
+				line := "Address " + answers + ": "
 				if ch.Now != "" {
 					line += ch.Now + " no longer leads to " + name
 				}
@@ -541,11 +544,11 @@ func (c *connections) applyChangeTask() task.Kind {
 			plan.Also = []task.Need{{Vendor: "cloudflare", Write: true}}
 		}
 		if has.Door != nil {
-			address := doorway{c: c, project: in.Project, environment: in.Environment, tenants: has.Tenants, mark: at.mark,
+			address := doorway{c: c, project: in.Project, environment: in.Environment, tenants: has.Tenants, own: has.Domain, mark: at.mark,
 				box:    func(*task.Run) string { return has.Box },
 				region: func(*task.Run) string { return has.Region }}
 			moves = append(moves, at.caller(address, has.Door),
-				address.open("Lead the address "+short+" to where the project file says", func(*task.Run) map[string]string { return has.Door }))
+				address.open("Lead the address "+answers+" to where the project file says", func(*task.Run) map[string]string { return has.Door }))
 		}
 		add(moves...)
 		add(alias...)
@@ -570,6 +573,27 @@ func (c *connections) applyChangeTask() task.Kind {
 			}))
 		return plan, nil
 	}}
+}
+
+// aliasChange compares where the clean alias is with what the file says.
+func (c *connections) aliasChange(ctx context.Context, said inFile, environment string, out *environmentChanges) error {
+	alias, err := c.Door.AliasAt(ctx, said.Name)
+	if err != nil {
+		return err
+	}
+	if whole, here := alias[environment]; here && !said.Alias {
+		out.Changes = append(out.Changes, change{What: "alias", Now: environment})
+	} else if said.Alias && (!whole || len(alias) > 1) {
+		other := ""
+		for _, at := range slices.Sorted(maps.Keys(alias)) {
+			if at != environment {
+				other = at
+				break
+			}
+		}
+		out.Changes = append(out.Changes, change{What: "alias", Now: other, After: environment})
+	}
+	return nil
 }
 
 // aliasStep is a step about the clean alias, at the door alone.

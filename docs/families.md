@@ -749,6 +749,10 @@ instance all exist.
   console on it, e-mail above all, are never touched: they are read before and
   after a launch, and both readings have to be the same.
 - The record of an address with a door leaves with the door's address.
+- **Something already at the domain**: while a record answers at the domain
+  itself and the console did not make it, the address of a launch is refused
+  before anything is made. How many the other records are and a mark of them
+  are kept for the second reading, never what they say.
 - **Access (`cloudflare`)**: "DNS Write", for each domain by name.
 
 **How AWS would fit (Route 53).** Removing a record asks for its exact
@@ -780,8 +784,10 @@ own with a small price a month, declared before.
   writing the door again, for a tenant or a path, keeps it.
 - **The domain itself (`cloudflare`)**, with nothing in front of it, may be an
   address of a Worker, beside the e-mail records of that name.
-- **Access (`cloudflare`)**: the same token as to write, with the project's
-  domain added to it.
+- **Access (`cloudflare`)**: the same token as to write. Nothing is added to it
+  for a project's domain: giving a Worker an address asks for no permission of
+  the domain ([facts.md](facts.md)). Which domain it is, and its records, are
+  read with the reading token.
 
 **How AWS would fit.** A distribution is switched off and waited for before
 it is removed, some minutes: "gone means read as gone" already covers it. An

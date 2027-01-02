@@ -2,6 +2,8 @@
 package cloudflaretest
 
 import (
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +26,7 @@ type Vendor struct {
 	Srv *httptest.Server
 
 	mu      sync.Mutex
+	next    int
 	Records []map[string]any
 	Status  string // what the vendor says of the token; empty: active
 	Expires string // when the token ends, if it does
@@ -33,7 +36,9 @@ type Vendor struct {
 	Denied       bool // the token lacks the permission to read records
 	// Zones are the other domains the token reaches, by name, and what the
 	// vendor says of each ("active", "pending"). NoZones: it may not list.
-	Zones   map[string]string
+	Zones map[string]string
+	// Others are the records of those domains, by the name of the domain.
+	Others  map[string][]map[string]any
 	NoZones bool
 	Fail    int // when not zero, every call answers this status
 	Calls   int
@@ -50,13 +55,34 @@ func New(t *testing.T) *Vendor {
 func (v *Vendor) Record(kind, name, content, comment string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	r := map[string]any{"id": "rec" + strconv.Itoa(len(v.Records)+1), "type": kind, "name": name, "content": content,
-		"ttl": 1, "proxied": kind == "A" || kind == "CNAME", "proxiable": true, "comment": nil, "tags": []any{},
-		"created_on": "2026-11-01T10:00:00Z", "modified_on": "2026-11-02T10:00:00Z", "meta": map[string]any{}}
+	r := v.record(kind, name, content)
 	if comment != "" {
 		r["comment"] = comment
 	}
 	v.Records = append(v.Records, r)
+}
+
+// RecordOf adds a record of another domain the token reaches.
+func (v *Vendor) RecordOf(domain, kind, name, content string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.Others == nil {
+		v.Others = map[string][]map[string]any{}
+	}
+	v.Others[domain] = append(v.Others[domain], v.record(kind, name, content))
+}
+
+// zoneOf is the identifier the fake gives another domain.
+func zoneOf(name string) string {
+	sum := md5.Sum([]byte(name))
+	return hex.EncodeToString(sum[:])
+}
+
+func (v *Vendor) record(kind, name, content string) map[string]any {
+	v.next++
+	return map[string]any{"id": "rec" + strconv.Itoa(v.next), "type": kind, "name": name, "content": content,
+		"ttl": 1, "proxied": kind == "A" || kind == "CNAME", "proxiable": true, "comment": nil, "tags": []any{},
+		"created_on": "2026-11-01T10:00:00Z", "modified_on": "2026-11-02T10:00:00Z", "meta": map[string]any{}}
 }
 
 func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +120,17 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			result["expires_on"] = v.Expires
 		}
 		answer(w, http.StatusOK, result, nil, 0, "")
-	case r.URL.Path == "/zones/"+ZoneID+"/dns_records":
+	case strings.HasSuffix(r.URL.Path, "/dns_records"):
+		records, known := v.Records, r.URL.Path == "/zones/"+ZoneID+"/dns_records"
+		for name := range v.Zones {
+			if r.URL.Path == "/zones/"+zoneOf(name)+"/dns_records" {
+				records, known = v.Others[name], true
+			}
+		}
+		if !known {
+			answer(w, http.StatusNotFound, nil, nil, 7003, "Could not route to the zone, perhaps your object identifier is invalid?")
+			return
+		}
 		if v.Denied {
 			answer(w, http.StatusForbidden, nil, nil, 10000, "Authentication error")
 			return
@@ -105,9 +141,9 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			v.T.Errorf("the page was not asked for: %s", r.URL.RawQuery)
 			page, per = 1, 100
 		}
-		from, to := min((page-1)*per, len(v.Records)), min(page*per, len(v.Records))
-		answer(w, http.StatusOK, v.Records[from:to], map[string]any{"page": page, "per_page": per, "count": to - from,
-			"total_count": len(v.Records), "total_pages": (len(v.Records) + per - 1) / per}, 0, "")
+		from, to := min((page-1)*per, len(records)), min(page*per, len(records))
+		answer(w, http.StatusOK, records[from:to], map[string]any{"page": page, "per_page": per, "count": to - from,
+			"total_count": len(records), "total_pages": (len(records) + per - 1) / per}, 0, "")
 	case r.URL.Path == "/zones/"+ZoneID:
 		answer(w, http.StatusOK, map[string]any{"id": ZoneID, "name": Domain, "status": "active"}, nil, 0, "")
 	case r.URL.Path == "/zones":
@@ -115,9 +151,15 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			answer(w, http.StatusForbidden, nil, nil, 10000, "Authentication error")
 			return
 		}
-		all := []map[string]any{{"id": ZoneID, "name": Domain, "status": "active", "paused": false}}
+		all := []map[string]any{}
+		if asked := r.URL.Query().Get("name"); asked == "" || asked == Domain {
+			all = append(all, map[string]any{"id": ZoneID, "name": Domain, "status": "active", "paused": false})
+		}
 		for name, status := range v.Zones {
-			all = append(all, map[string]any{"id": "f" + ZoneID[1:], "name": name, "status": status, "paused": false})
+			if asked := r.URL.Query().Get("name"); asked != "" && asked != name {
+				continue
+			}
+			all = append(all, map[string]any{"id": zoneOf(name), "name": name, "status": status, "paused": false})
 		}
 		answer(w, http.StatusOK, all, map[string]any{"page": 1, "total_pages": 1}, 0, "")
 	case strings.HasPrefix(r.URL.Path, "/zones/"):

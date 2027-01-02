@@ -3,6 +3,8 @@
 package cloudflaretest
 
 import (
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"mime"
@@ -44,9 +46,12 @@ type Vendor struct {
 	Tags     []string
 	Scripts  map[string]*Script
 	Domains  map[string]string // address → the Worker that holds it
+	Zones    map[string]string // the other domains of the account → how the vendor says each is
 	Users    []map[string]any  // who signed in, with their seats
 	Out      []string          // who was signed out
 	Calls    []string          // every call that was not a reading
+	// OnAttach is called when a Worker is given an address.
+	OnAttach func()
 	// Refuse answers 403 to the calls whose path has this in it.
 	Refuse string
 	// RefuseAfterWrite answers 403 to the readings whose path has this in
@@ -55,10 +60,35 @@ type Vendor struct {
 }
 
 func New(t *testing.T) *Vendor {
-	v := &Vendor{T: t, Scripts: map[string]*Script{}, Domains: map[string]string{}}
+	v := &Vendor{T: t, Scripts: map[string]*Script{}, Domains: map[string]string{}, Zones: map[string]string{}}
 	v.Server = httptest.NewServer(http.HandlerFunc(v.serve))
 	t.Cleanup(v.Server.Close)
 	return v
+}
+
+// ZoneOf is the identifier the fake gives another domain of the account.
+func ZoneOf(name string) string {
+	sum := md5.Sum([]byte(name))
+	return hex.EncodeToString(sum[:])
+}
+
+// holds tells the domain an address is of.
+func (v *Vendor) holds(address string) (id, name string) {
+	if address == Domain || strings.HasSuffix(address, "."+Domain) {
+		return Zone, Domain
+	}
+	for zone := range v.Zones {
+		if address == zone || strings.HasSuffix(address, "."+zone) {
+			return ZoneOf(zone), zone
+		}
+	}
+	return "", ""
+}
+
+// at is an address held by a Worker, as the vendor answers it.
+func (v *Vendor) at(address, holder string) map[string]any {
+	id, name := v.holds(address)
+	return map[string]any{"id": "at-" + address, "hostname": address, "service": holder, "zone_id": id, "zone_name": name}
 }
 
 func answer(w http.ResponseWriter, result any) {
@@ -99,6 +129,20 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, map[string]any{"id": Zone, "name": Domain, "account": map[string]any{"id": Account}})
+		return
+	}
+	if path == "/zones" && r.Method == http.MethodGet {
+		if token != ReadToken {
+			refuse(w, http.StatusForbidden, "Authentication error")
+			return
+		}
+		list := []any{}
+		for name, status := range v.Zones {
+			if name == r.URL.Query().Get("name") {
+				list = append(list, map[string]any{"id": ZoneOf(name), "name": name, "status": status, "account": map[string]any{"id": Account}})
+			}
+		}
+		answer(w, list)
 		return
 	}
 	rest, ok := strings.CutPrefix(path, "/accounts/"+Account)
@@ -278,21 +322,14 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 		// "This call has no response body on a successful delete."
 		w.WriteHeader(http.StatusOK)
 	case rest == "/workers/domains" && r.Method == http.MethodGet:
-		list := []any{}
-		if of := r.URL.Query().Get("service"); of != "" {
-			for address, holder := range v.Domains {
-				if holder == of {
-					list = append(list, map[string]any{"id": "at-" + address, "hostname": address, "service": holder})
-				}
+		list, asked := []any{}, r.URL.Query()
+		for address, holder := range v.Domains {
+			zone, _ := v.holds(address)
+			if (asked.Has("service") && asked.Get("service") != holder) || (asked.Has("hostname") && asked.Get("hostname") != address) ||
+				(asked.Has("zone_id") && asked.Get("zone_id") != zone) {
+				continue
 			}
-		} else if asked := r.URL.Query().Get("hostname"); asked != "" {
-			if holder, held := v.Domains[asked]; held {
-				list = append(list, map[string]any{"id": "at-" + asked, "hostname": asked, "service": holder})
-			}
-		} else if r.URL.Query().Get("zone_id") == Zone {
-			for address, holder := range v.Domains {
-				list = append(list, map[string]any{"id": "at-" + address, "hostname": address, "service": holder})
-			}
+			list = append(list, v.at(address, holder))
 		}
 		answer(w, list)
 	case strings.HasPrefix(rest, "/workers/domains/at-") && r.Method == http.MethodDelete:
@@ -311,11 +348,14 @@ func (v *Vendor) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusConflict, "hostname already has a Worker")
 			return
 		}
-		if body["zone_id"] != Zone || v.Scripts[service] == nil {
+		if zone, _ := v.holds(address); zone == "" || body["zone_id"] != zone || v.Scripts[service] == nil {
 			refuse(w, http.StatusBadRequest, "not a zone and a script of this account")
 			return
 		}
 		v.Domains[address] = service
+		if v.OnAttach != nil {
+			v.OnAttach()
+		}
 		answer(w, body)
 	default:
 		v.T.Errorf("the fake does not know %s %s", r.Method, path)

@@ -26,7 +26,7 @@ const api = {
   status: "needs attention",
   said: "CONDITION_FAILED",
   managed: true,
-  labels: { "aleogr-managed": "true", "aleogr-project": "loja", "aleogr-environment": "uat", "aleogr-component": "api", team: "store" },
+  labels: { "aleogr-managed": "true", "aleogr-project": "loja", "aleogr-environment": "uat", "aleogr-component": "api", "aleogr-version": "9f8e7d6", team: "store" },
   fields: {
     version: "registry.example/loja/api:1.4.0",
     addresses: ["https://loja-api.example", "https://loja-api-2.example"],
@@ -35,6 +35,7 @@ const api = {
     lastDeployment: "2026-01-14T12:00:00Z",
     variables: ["PUBLIC_URL"],
     secrets: [{ name: "DB_PASSWORD", secret: "loja-db" }],
+    versionName: "9f8e7d6",
     somethingNew: 7,
   },
   properties: {
@@ -159,6 +160,7 @@ test("the fields the console chose are explained, each in one sentence", async (
   expect(fields.getAllByRole("term").map((h) => h.textContent)).toEqual([
     en["environment.region"],
     en["resource.field.version"],
+    en["resource.field.versionName"],
     en["resource.field.addresses"],
     en["resource.field.access"],
     en["resource.field.ingress"],
@@ -201,7 +203,7 @@ test("every label shows, the ones of the console with their meaning", async () =
   open();
   await screen.findByRole("heading", { name: "loja-api", level: 1 });
   const labels = part(en["resource.labels"]);
-  expect(labels.getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["aleogr-component", "aleogr-environment", "aleogr-managed", "aleogr-project", "team"]);
+  expect(labels.getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["aleogr-component", "aleogr-environment", "aleogr-managed", "aleogr-project", "aleogr-version", "team"]);
   expect(cells(labels, "aleogr-component")).toEqual(["api", en["resource.label.aleogr-component"]]);
   expect(cells(labels, "team")).toEqual(["store", en["resource.label.other"]]);
 });
@@ -283,4 +285,12 @@ test("two resources with the same name in different regions are told apart", asy
   open(other.id);
   await screen.findByRole("heading", { name: "loja-api", level: 1 });
   expect(field(part(en["resource.fields"]), en["environment.region"])[0]).toBe("southamerica-east1");
+});
+
+test("the version the console put there is explained, as a field and as a label", async () => {
+  service();
+  open();
+  await screen.findByRole("region", { name: en["resource.fields"] });
+  expect(field(part(en["resource.fields"]), en["resource.field.versionName"])).toEqual(["9f8e7d6", en["resource.field.versionName.about"]]);
+  expect(cells(part(en["resource.labels"]), "aleogr-version")).toEqual(["9f8e7d6", en["resource.label.aleogr-version"]]);
 });

@@ -425,8 +425,8 @@ about $65 a month, plus what is sent and the visits past the free ones.
 | Part | What | Status |
 |---|---|---|
 | L1 | "Launch", the page of the parts, and `prd` in the project file | Done on 2 January 2027, seen in the cloud: the task took 8 seconds, and nothing was made outside the repository |
-| L2 | The box of `prd` and its first version, promoted | Built; to be seen in the hosted console |
-| L3 | The address on the project's own domain, still closed | To do |
+| L2 | The box of `prd` and its first version, promoted | Done on 2 January 2027, seen in the cloud: the box took 1 minute and 3 seconds and the promotion 14 seconds; the ceiling of instances stayed after the promotion, and a call from outside was refused |
+| L3 | The address on the project's own domain, still closed | Built; to be seen in the hosted console |
 | L4 | Open to everyone, and closing again | To do |
 
 ### 3.E Acceptance

@@ -111,7 +111,7 @@ func (c *Cloudflare) EnsureAlias(ctx context.Context, name string) error {
 	if held == name {
 		return nil
 	}
-	return c.attach(ctx, account, name, alias)
+	return c.attach(ctx, account, name, alias, c.cfg.ZoneID)
 }
 
 // RemoveAlias takes the clean alias off the door of an environment, and
@@ -172,8 +172,8 @@ func heldByAnother(address, held string) error {
 	return &family.Error{Kind: family.MadeOutside, Detail: address + " is held by another Worker at the vendor (" + plain(held) + "); it is never taken from it"}
 }
 
-// attach stands a door at an address nobody holds.
-func (c *Cloudflare) attach(ctx context.Context, account, name, address string) error {
+// attach stands a door at an address nobody holds, in the domain it is of.
+func (c *Cloudflare) attach(ctx context.Context, account, name, address, zone string) error {
 	return c.call(ctx, c.cfg.Token, http.MethodPut, "/accounts/"+account+"/workers/domains", map[string]any{
-		"hostname": address, "service": name, "zone_id": c.cfg.ZoneID, "environment": "production"}, nil)
+		"hostname": address, "service": name, "zone_id": zone, "environment": "production"}, nil)
 }

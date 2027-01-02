@@ -116,6 +116,44 @@ func under(address, domain string) bool {
 	return ok && name != "" && !strings.Contains(name, ".") && hostname.MatchString(address)
 }
 
+// zoneOf answers the domain an address is made in, by its identifier: the
+// console's own for an address one level under it, or another domain of the
+// same account for that domain itself, where a project is launched. Anything
+// else is refused.
+func (c *Cloudflare) zoneOf(ctx context.Context, address string) (string, error) {
+	account, domain, err := c.place(ctx)
+	switch {
+	case err != nil:
+		return "", err
+	case under(address, domain):
+		return c.cfg.ZoneID, nil
+	case !hostname.MatchString(address) || address == domain || strings.HasSuffix(address, "."+domain):
+		return "", &family.Error{Kind: family.Refused, Detail: address + " is not an address under " + domain + " nor the domain of a project"}
+	}
+	var zones []struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Status  string `json:"status"`
+		Paused  bool   `json:"paused"`
+		Account struct {
+			ID string `json:"id"`
+		} `json:"account"`
+	}
+	if err := c.call(ctx, c.cfg.ReadToken, http.MethodGet, "/zones?name="+url.QueryEscape(address), nil, &zones); err != nil {
+		return "", err
+	}
+	for _, z := range zones {
+		if z.Name != address || z.Account.ID != account || !zoneID.MatchString(z.ID) {
+			continue
+		}
+		if z.Status != "active" || z.Paused {
+			return "", &family.Error{Kind: family.Refused, Detail: address + " is not active at Cloudflare: it does not answer for it"}
+		}
+		return z.ID, nil
+	}
+	return "", &family.Error{Kind: family.Refused, Detail: address + " is not a domain the console reaches at Cloudflare"}
+}
+
 // Team answers the address the guests sign in at: the one whose tokens a
 // closed service is told to trust.
 func (c *Cloudflare) Team(ctx context.Context) (string, error) {
@@ -191,12 +229,15 @@ func (c *Cloudflare) applications(ctx context.Context, account string) ([]applic
 // born with nobody on it. An address already closed by a list the console
 // did not make is left alone, and said.
 func (c *Cloudflare) EnsureList(ctx context.Context, name, address string) (List, error) {
-	account, domain, err := c.place(ctx)
+	account, _, err := c.place(ctx)
 	switch {
 	case err != nil:
 		return List{}, err
-	case !listName.MatchString(name) || !under(address, domain):
-		return List{}, &family.Error{Kind: family.Refused, Detail: "not the name of a door and an address under the domain"}
+	case !listName.MatchString(name):
+		return List{}, &family.Error{Kind: family.Refused, Detail: "not the name of a door"}
+	}
+	if _, err := c.zoneOf(ctx, address); err != nil {
+		return List{}, err
 	}
 	apps, err := c.applications(ctx, account)
 	if err != nil {
@@ -566,9 +607,10 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 	for address := range d.Routes {
 		addresses = append(addresses, address)
 	}
+	zones := map[string]string{}
 	for _, address := range addresses {
-		if !under(address, domain) {
-			return &family.Error{Kind: family.Refused, Detail: address + " is not an address under " + domain}
+		if zones[address], err = c.zoneOf(ctx, address); err != nil {
+			return err
 		}
 	}
 	var scripts []struct {
@@ -621,7 +663,7 @@ func (c *Cloudflare) EnsureDoor(ctx context.Context, d Door) error {
 		case held != "":
 			return heldByAnother(address, held)
 		}
-		if err := c.attach(ctx, account, d.Name, address); err != nil {
+		if err := c.attach(ctx, account, d.Name, address, zones[address]); err != nil {
 			return err
 		}
 	}
@@ -718,10 +760,13 @@ type Standing struct {
 	Environment string `json:"environment"`
 	// Closed: a guest list stands in front of the address.
 	Closed bool `json:"closed"`
+	// Own: the address is the project's own domain, and not one under the
+	// console's.
+	Own bool `json:"own,omitempty"`
 }
 
-// Doors reads the doors of the console: the addresses under the domain held
-// by a Worker that has the name of a door and the mark of the console. A
+// Doors reads the doors of the console: the addresses under the domain, and
+// the domains of projects, held by a Worker that has the name of a door and the mark of the console. A
 // Worker with the name and without the mark was made outside: it is no door
 // of the console. It only reads.
 func (c *Cloudflare) Doors(ctx context.Context) ([]Standing, error) {
@@ -748,8 +793,9 @@ func (c *Cloudflare) Doors(ctx context.Context) ([]Standing, error) {
 	var at []struct {
 		Hostname string `json:"hostname"`
 		Service  string `json:"service"`
+		Zone     string `json:"zone_name"`
 	}
-	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?zone_id="+c.cfg.ZoneID, nil, &at); err != nil {
+	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains", nil, &at); err != nil {
 		return nil, err
 	}
 	apps, err := c.applications(ctx, account)
@@ -758,12 +804,13 @@ func (c *Cloudflare) Doors(ctx context.Context) ([]Standing, error) {
 	}
 	doors := []Standing{}
 	for _, a := range at {
-		if !marked[a.Service] || !under(a.Hostname, domain) {
+		own := a.Hostname == a.Zone && a.Hostname != domain
+		if !marked[a.Service] || !(own || under(a.Hostname, domain)) {
 			continue
 		}
 		// aleogr-<environment>-<project>: neither has a hyphen.
 		parts := strings.Split(a.Service, "-")
-		d := Standing{Address: a.Hostname, Name: a.Service, Environment: parts[1], Project: parts[2]}
+		d := Standing{Address: a.Hostname, Name: a.Service, Environment: parts[1], Project: parts[2], Own: own}
 		for _, app := range apps {
 			if app.covers(a.Hostname) {
 				d.Closed = true

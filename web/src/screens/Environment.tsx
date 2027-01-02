@@ -151,18 +151,23 @@ export function Environment({
   const zero = (cost?.total ?? []).map((m) => ({ ...m, net: 0 }));
   const amounts = spent && spent.length > 0 ? spent : zero;
 
-  // The address under the console's domain is made by the console: its door
-  // is read at the vendor. An own domain comes with the launch.
+  // The address, under the console's domain or the project's own, is made by
+  // the console: its door is read at the vendor.
   // Out of the file, what its door answers at goes on showing until the
   // removal ends.
   const usual = `${project}-${environment}.${DOMAIN}`;
-  const standing = doors.state === "read" && !!doorOf(doors.answer.doors ?? [], project, environment, usual);
-  const ours = says ? (word(record(said?.address).kind) === "aleogr" ? says.base : "") : standing ? usual : "";
+  const onOwn = word(record(said?.address).kind) === "own";
+  const standing =
+    doors.state !== "read"
+      ? undefined
+      : (doorOf(doors.answer.doors ?? [], project, environment, usual) ??
+        (doors.answer.doors ?? []).find((d) => d.own && d.project === project && d.environment === environment));
+  const ours = says ? says.base : (standing?.address ?? "");
   const door = ours && doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, ours) : undefined;
   // The clean alias is one more address of the same door (decision 78).
   const aliasAt = `${project}.${DOMAIN}`;
   const aliasDoor = doors.state === "read" ? doorOf(doors.answer.doors ?? [], project, environment, aliasAt) : undefined;
-  const aliasHere = !!aliasDoor || (!!ours && said?.alias === true);
+  const aliasHere = !!aliasDoor || (!!ours && !onOwn && said?.alias === true);
   // Open is what the file wants: until the launch ends nobody outside enters.
   const launching =
     word(said?.access) === "open" && doors.state === "read" && doorOf(doors.answer.doors ?? [], project, environment, word(record(said?.address).domain))?.closed !== false;
@@ -326,7 +331,7 @@ export function Environment({
       </td>
     </tr>
   );
-  const addressRow = !ours || !inCloud ? null : atTheDoor(ours, door, "overview.column.address", "environment.address.absent");
+  const addressRow = !ours || !inCloud ? null : atTheDoor(ours, door, "overview.column.address", onOwn ? "environment.address.absent.own" : "environment.address.absent");
   const aliasRow = !aliasHere || !inCloud ? null : atTheDoor(aliasAt, aliasDoor, "environment.alias", "environment.alias.make");
   // The database of the environment, as one more row. It lives in the
   // shared instance, in the box of the platform: its name is the one the

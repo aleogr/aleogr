@@ -205,13 +205,35 @@ test("with the box made, the first version is the one to promote", async () => {
   expect(rows[2].textContent).toContain(en["launch.ready"]);
 });
 
-test("with a version running, the third part is done and says which; the next come later", async () => {
-  launch([dev, uat, prd], inCloud(running()));
+const doorsAre = (doors: unknown[]) => ({ [DOORS_API]: () => ({ body: { doors, lists: [] } }) });
+const atDomain = { address: "loja.com.br", name: "aleogr-prd-loja", project: "loja", environment: "prd", closed: true, own: true };
+
+test("with a version running, the address is the one to make", async () => {
+  launch([dev, uat, prd], { ...inCloud(running()), ...doorsAre([]) });
   await screen.findByText(text("launch.done.version", { version: "9f8e7d6" }));
+  const go = await screen.findByRole("link", { name: en["launch.address"] });
+  expect(go.getAttribute("href")).toBe("/console/launch/loja/address");
   const rows = await parts();
-  expect(rows[3].textContent).toContain(en["launch.later"]);
+  expect(rows[3].textContent).toContain(en["launch.ready"]);
   expect(rows[4].textContent).toContain(en["launch.waits"]);
   expect(screen.queryByRole("link", { name: en["environment.initialize"] })).toBeNull();
+});
+
+test("with the address made and closed, the part says so and leads to the guest list", async () => {
+  launch([dev, uat, prd], { ...inCloud(running()), ...doorsAre([atDomain]) });
+  expect((await screen.findByRole("link", { name: en["launch.guests"] })).getAttribute("href")).toBe("/console/projects/loja/prd");
+  const rows = await parts();
+  expect(rows[3].textContent).toContain(en["launch.done.closed"]);
+  expect(rows[4].textContent).toContain(en["launch.later"]);
+  expect(screen.queryByRole("link", { name: en["launch.address"] })).toBeNull();
+});
+
+test("with the doors not read, the fourth part says why and has no button to press", async () => {
+  launch([dev, uat, prd], { ...inCloud(running()), [DOORS_API]: () => ({ status: 424, body: { error: "unavailable" } }) });
+  await screen.findByText(text("launch.done.version", { version: "9f8e7d6" }));
+  const rows = await parts();
+  expect(rows[3].textContent).toContain(text("overview.unread.failed", { vendor: en["connections.vendor.cloudflare"] }));
+  expect(within(rows[3]).getByRole("button")).toHaveProperty("disabled", true);
 });
 
 test("a database of its own is not made yet: the second part says so and has no button to press", async () => {

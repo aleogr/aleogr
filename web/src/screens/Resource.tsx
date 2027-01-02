@@ -13,6 +13,7 @@ const PLATFORM = "/console/platform";
 // variables and of secrets have a table of their own.
 const FIELDS = [
   "version",
+  "versionName",
   "addresses",
   "access",
   "ingress",
@@ -31,7 +32,7 @@ const FIELDS = [
   "created",
 ];
 const MOMENTS = ["lastDeployment", "lastRun", "created"];
-const LABELS = ["aleogr-project", "aleogr-environment", "aleogr-component", "aleogr-tenant", "aleogr-managed"];
+const LABELS = ["aleogr-project", "aleogr-environment", "aleogr-component", "aleogr-tenant", "aleogr-version", "aleogr-managed"];
 
 // Where a resource sits: under an environment of a project, in the shared
 // platform, or among what the console does not manage.

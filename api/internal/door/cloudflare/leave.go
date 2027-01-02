@@ -23,13 +23,14 @@ func (c *Cloudflare) Detach(ctx context.Context, name, address string) error {
 	switch {
 	case err != nil:
 		return err
-	case !doorName.MatchString(name) || !under(address, domain):
-		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and an address under the domain"}
+	case !doorName.MatchString(name) || !hostname.MatchString(address) || address == domain:
+		return &family.Error{Kind: family.Refused, Detail: "not the name of a door and one of its addresses"}
 	}
 	var at []struct {
 		ID       string `json:"id"`
 		Hostname string `json:"hostname"`
 		Service  string `json:"service"`
+		Zone     string `json:"zone_name"`
 	}
 	if err := c.call(ctx, c.cfg.Token, http.MethodGet, "/accounts/"+account+"/workers/domains?hostname="+url.QueryEscape(address), nil, &at); err != nil {
 		return err
@@ -41,6 +42,9 @@ func (c *Cloudflare) Detach(ctx context.Context, name, address string) error {
 		}
 		if a.Service != name {
 			return &family.Error{Kind: family.MadeOutside, Detail: address + " is held by another Worker at the vendor (" + plain(a.Service) + "); it is never taken from it"}
+		}
+		if !under(address, domain) && a.Zone != address {
+			return &family.Error{Kind: family.Refused, Detail: address + " is not an address the console gives: it is neither under " + domain + " nor the domain of a project"}
 		}
 		if id = a.ID; id == "" {
 			return &family.Error{Kind: family.Unavailable, Detail: "the vendor did not say how to name " + address}

@@ -172,11 +172,33 @@ func (c *Cloudflare) Records(ctx context.Context) ([]dns.Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.records(ctx, c.cfg.ZoneID, domain)
+}
+
+// RecordsOf reads every record of another domain the token reaches: the one
+// a project is launched on.
+func (c *Cloudflare) RecordsOf(ctx context.Context, domain string) ([]dns.Record, error) {
+	var zones []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if _, err := c.get(ctx, "/zones?name="+url.QueryEscape(domain), &zones); err != nil {
+		return nil, err
+	}
+	for _, z := range zones {
+		if strings.EqualFold(z.Name, domain) && zoneID.MatchString(z.ID) {
+			return c.records(ctx, z.ID, domain)
+		}
+	}
+	return nil, &family.Error{Kind: family.Refused, Detail: "the access of the console at Cloudflare does not reach " + domain}
+}
+
+func (c *Cloudflare) records(ctx context.Context, zone, domain string) ([]dns.Record, error) {
 	now := c.cfg.Now().UTC()
 	all := []dns.Record{}
 	for page := 1; page <= maxPages; page++ {
 		var raws []json.RawMessage
-		pages, err := c.get(ctx, "/zones/"+c.cfg.ZoneID+"/dns_records?per_page="+strconv.Itoa(perPage)+"&page="+strconv.Itoa(page), &raws)
+		pages, err := c.get(ctx, "/zones/"+zone+"/dns_records?per_page="+strconv.Itoa(perPage)+"&page="+strconv.Itoa(page), &raws)
 		if err != nil {
 			return nil, err
 		}
