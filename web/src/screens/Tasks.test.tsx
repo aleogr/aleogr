@@ -522,3 +522,10 @@ test("giving up a task that made nothing does not speak of what is made", async 
   expect(asked.getByText(en["tasks.giveUp.nothing"])).toBeTruthy();
   expect(asked.getByText(en["tasks.giveUp.anew"])).toBeTruthy();
 });
+
+test("once an environment is removed its task opens the project, not what is gone", async () => {
+  service({ [`${TASKS_API}/t-gone`]: () => ({ body: { ...done, id: "t-gone", kind: "remove environment", project: "loja", environment: "uat", name: "Remove uat" } }) });
+  openOne("t-gone");
+  const link = await screen.findByRole("link", { name: text("tasks.open", { place: "loja" }) });
+  expect(link.getAttribute("href")).toBe("/console/projects/loja");
+});

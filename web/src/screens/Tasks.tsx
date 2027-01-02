@@ -590,8 +590,9 @@ export function TaskScreen({
       </main>
     );
   }
-  const place =
-    task.project && task.environment ? environmentPath(task.project, task.environment) : task.project ? projectPath(task.project) : "";
+  // The environment a task removed is no longer there to open.
+  const inside = task.kind === "remove environment" ? undefined : task.environment;
+  const place = task.project && inside ? environmentPath(task.project, inside) : task.project ? projectPath(task.project) : "";
 
   return (
     <main className="resource tasks">
@@ -611,7 +612,7 @@ export function TaskScreen({
             <span className="tasks-when">{t("tasks.cost", { cost: task.cost || task.before.map((l) => l.cost).filter(Boolean).join(" + ") || t("tasks.cost.none") })}</span>
           )}
           {task.state === "done" && place && (
-            <a href={place}>{t("tasks.open", { place: task.environment ?? task.project ?? "" })}</a>
+            <a href={place}>{t("tasks.open", { place: inside ?? task.project ?? "" })}</a>
           )}
           {refused && <Refused why={refused} id={task.id} />}
         </div>
