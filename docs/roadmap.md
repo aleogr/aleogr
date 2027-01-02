@@ -427,7 +427,8 @@ about $65 a month, plus what is sent and the visits past the free ones.
 | L1 | "Launch", the page of the parts, and `prd` in the project file | Done on 2 January 2027, seen in the cloud: the task took 8 seconds, and nothing was made outside the repository |
 | L2 | The box of `prd` and its first version, promoted | Done on 2 January 2027, seen in the cloud: the box took 1 minute and 3 seconds and the promotion 14 seconds; the ceiling of instances stayed after the promotion, and a call from outside was refused |
 | L3 | The address on the project's own domain, still closed | Done on 2 January 2027, seen in the cloud: a task of 9 steps, in 53 seconds; the certificate was valid in under two minutes, the e-mail records of the domain were read equal from outside, who is not on the guest list met the sign-in page, and the operator, on it, saw the page |
-| L4 | Open to everyone, and closing again | Built; to be seen in the hosted console |
+| L4 | Open to everyone, and closing again | Done on 2 January 2027, seen in the cloud: opened in 24 seconds (10 steps), closed in 17 (4 steps) and opened again in 26. Read from outside, with no login: the page answers anyone, the clean alias leads to it, `dev` goes on closed, and the records of the domain are equal; closed, the page asks for the login, the alias does not answer and the service refuses |
+| L5 | What the first launch showed: a visit without `https` is sent to the same place with it, and the task keeps the cost that was seen | Built; to be seen in the hosted console |
 
 ### 3.E Acceptance
 

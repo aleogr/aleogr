@@ -1534,10 +1534,16 @@ Read on 2 January 2027, before opening was built:
 
 | Fact | What the page says | Source |
 |---|---|---|
-| Turning the check of who calls off | `invokerIamDisabled`, of the service and not of its versions: "Disables IAM permission check for run.routes.invoke for callers of this service." Asks for `run.services.create`, `run.services.update` and `run.services.setIamPolicy`, all in Cloud Run Admin. Whether it makes a version, and how long it takes: not stated | [Public access](https://docs.cloud.google.com/run/docs/authenticating/public), [Services](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services) |
+| Turning the check of who calls off | `invokerIamDisabled`, of the service and not of its versions: "Disables IAM permission check for run.routes.invoke for callers of this service." Asks for `run.services.create`, `run.services.update` and `run.services.setIamPolicy`, all in Cloud Run Admin. Whether it makes a version, and how long it takes: not stated. Seen on 2 January 2027: 4 to 8 seconds, read back included, and it was in force at the first visit from outside | [Public access](https://docs.cloud.google.com/run/docs/authenticating/public), [Services](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services) |
 | A guest list that lets everyone by | A policy of the kind "Bypass" "disables any Access enforcement for traffic that meets the defined rule criteria"; "requests are not logged". It is evaluated before the ones that let guests in, and takes "Everyone" | [Policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) |
 | What it asks for | The same "Access: Apps and Policies Write" that makes the guest list | [Policies by API](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/) |
 | Whether a visit then carries a guest token, or takes a seat | Not stated. The door takes no account of a token at an open address, and hands none on | — |
+
+Seen on 2 January 2027, in the first launch: with the guest list letting
+everyone by, a visit without `https` reached the page as it came. The guest
+list, while it asks, sends such a visit to `https` by itself; open, nobody
+does, so the door does it. An address taken off a door and put back did not
+answer for some seconds after the task ended.
 
 The prices were read again on 2 January 2027 and are the same: $0.000024 for
 each vCPU-second and $0.0000025 for each GiB-second. A service with one

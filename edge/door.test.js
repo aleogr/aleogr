@@ -217,3 +217,16 @@ test("an alias that says a place that is not a domain leads nowhere", async () =
     assert.equal((await come("https://loja.example.org/", {}, at)).status, 404, String(to));
   }
 });
+
+test("a visit without https is sent to the same place with it, and nothing of it is handed on", async () => {
+  const asked = world();
+  for (const at of ["loja.com.br", "loja.example.org"]) {
+    const answer = await come(`http://${at}/orders?page=2`);
+    assert.equal(answer.headers.get("location"), "https://loja.com.br/orders?page=2", at);
+  }
+  const closed = await visit("http://loja-dev.example.org/api?x=1");
+  assert.equal(closed.status, 308);
+  assert.equal(closed.headers.get("location"), "https://loja-dev.example.org/api?x=1");
+  assert.equal((await come("http://other.example.org/")).status, 404);
+  assert.equal(asked.length, 0);
+});

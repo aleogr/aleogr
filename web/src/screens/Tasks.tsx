@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
-import { Alters, Monthly, Removal, alters, compares, type Line } from "./Before";
+import { Alters, Expected, Monthly, Removal, alters, compares, type Line } from "./Before";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom } from "./Connections";
 import { MAIL } from "./Initialize";
 import { Field } from "./NewProject";
@@ -41,6 +41,8 @@ export type Task = {
   before?: Line[];
   // What a removal, or a change, said would stay.
   stays?: Line[];
+  // What was said it would cost each month; the last line is the total.
+  monthly?: Line[];
   cost?: string;
   costNote?: string;
   giveBack?: string[];
@@ -592,6 +594,7 @@ export function TaskScreen({
   }
   // The environment a task removed is no longer there to open.
   const inside = task.kind === "remove environment" ? undefined : task.environment;
+  const total = task.monthly?.at(-1);
   const place = task.project && inside ? environmentPath(task.project, inside) : task.project ? projectPath(task.project) : "";
 
   return (
@@ -609,7 +612,7 @@ export function TaskScreen({
           </span>
           {task.continued > 0 && <span className="tasks-when">{t(task.continued === 1 ? "tasks.continued.one" : "tasks.continued", { n: task.continued })}</span>}
           {task.before && (
-            <span className="tasks-when">{t("tasks.cost", { cost: task.cost || task.before.map((l) => l.cost).filter(Boolean).join(" + ") || t("tasks.cost.none") })}</span>
+            <span className="tasks-when">{t("tasks.cost", { cost: task.cost || (total && t("tasks.cost.monthly", { expected: total.cost ?? "", worst: total.worst ?? "" })) || task.before.map((l) => l.cost).filter(Boolean).join(" + ") || t("tasks.cost.none") })}</span>
           )}
           {task.state === "done" && place && (
             <a href={place}>{t("tasks.open", { place: inside ?? task.project ?? "" })}</a>
@@ -732,6 +735,7 @@ export function TaskScreen({
               )}
             </table>
           )}
+          {task.monthly && <Expected lines={task.monthly} note={task.costNote} />}
           {(task.giveBack ?? []).length > 0 && (
             <p className="resource-note">
               {t("tasks.before.raised", {

@@ -124,7 +124,7 @@ export function Monthly({ lines, note }: { lines: Line[]; note?: string }) {
 
 // What the thing costs each month once it is there, expected and at worst
 // (docs/layout.md, "Launching"). The last line is the total.
-function Expected({ lines, note }: { lines: Line[]; note?: string }) {
+export function Expected({ lines, note }: { lines: Line[]; note?: string }) {
   const { t } = useI18n();
   const row = (line: Line) => (
     <tr key={line.what}>
@@ -235,7 +235,7 @@ export function Before({ plan, connections, middle, agree }: { plan: Plan; conne
                   <td>{t(`connections.vendor.${c.vendor}` as TextKey)}</td>
                   <td className="new-cost">{now}</td>
                   <td className="new-where">
-                    {!need ? t("new.access.notNeeded") : !need.write || c.access === "write" ? t("new.access.enough") : t(c.vendor === "gcp" ? "new.access.raised.gcp" : "new.access.raised")}
+                    {!need ? t("new.access.notNeeded") : !need.write || c.access === "write" ? t("new.access.enough") : t(c.vendor === "gcp" ? "new.access.raised.gcp" : c.vendor === "cloudflare" ? "new.access.raised.cloudflare" : "new.access.raised")}
                   </td>
                 </tr>
               );

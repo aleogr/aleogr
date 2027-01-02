@@ -785,6 +785,9 @@ own with a small price a month, declared before.
   refusing. Closing makes every service of the environment check again. When
   the project file changes where an open address leads, "Apply the change"
   opens and closes the services with it.
+- **Always `https`**: the door sends a visit without it to the same place with
+  it, and hands nothing of it on. A door that stands takes what changed in the
+  console the next time a task writes it.
 - **Never open under the console's domain**: an open address sits on the
   project's own domain ([naming.md](naming.md)).
 - **The clean alias** (decision 23) is one more address of the door of the

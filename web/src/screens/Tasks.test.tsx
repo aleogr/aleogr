@@ -336,6 +336,24 @@ test("a task whose kind gave a total shows it as the cost approved and under wha
   expect(foot?.textContent).toContain("Prices of the vendor's list.");
 });
 
+test("a task that said a cost for each month keeps it: expected and at worst", async () => {
+  const made = task("t-open", "done", {
+    name: "Open to everyone",
+    environment: "prd",
+    before: [{ what: "Who opens loja.com.br", where: "Cloudflare", now: "2 guests", after: "Anyone" }],
+    monthly: [
+      { what: "Service web", where: "", cost: "US$0.00, within the free amounts", worst: "About US$65, busy day and night all month" },
+      { what: "Total", where: "", cost: "US$0.00", worst: "About US$65, plus US$0.19 for each GiB sent" },
+    ],
+    costNote: "Prices of the vendor's list",
+  });
+  service({ [`${TASKS_API}/t-open`]: () => ({ body: made }) });
+  openOne("t-open");
+  expect(await screen.findByText(text("tasks.cost", { cost: text("tasks.cost.monthly", { expected: "US$0.00", worst: "About US$65, plus US$0.19 for each GiB sent" }) }))).toBeTruthy();
+  const shown = within(document.querySelector(".tasks-before") as HTMLElement);
+  expect(shown.getByRole("region", { name: en["launch.cost"], hidden: true }).textContent).toContain("busy day and night");
+});
+
 test("continuing without the access to write offers to raise it for the task, and continues on the way back", async () => {
   let raised = false;
   const answers = {
