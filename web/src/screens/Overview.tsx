@@ -45,7 +45,7 @@ export type CloudEnvironment = {
   notManaged?: Resource[];
   notRead?: { what: string; kind: string; why: string }[];
 };
-type LooseBox = { box: { id: string }; resources?: unknown[] };
+type LooseBox = { box: { id: string }; resources?: unknown[]; notRead?: { what: string; kind: string; why: string }[] };
 export type CloudAnswer = {
   projects?: { name: string; environments?: CloudEnvironment[] }[];
   mislabelled?: LooseBox[];

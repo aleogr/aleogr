@@ -371,7 +371,7 @@ operator, who presses the button.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 3.2 | Change a project: components, environments, properties, by pull request to the project file. With it, any environment by name and properties in place of the `uat` template (decision 71), `uat` leaving the names the console treats apart, the rule of which names a project, a tenant or a component may not take, and the clean alias made at the vendor, today only written in the file | A component is added, an environment with a name the operator made up is added, the clean alias opens the environment it points to, a property is changed from the screen, and the environment runs as the file says | Done on 2 January 2027 |
-| 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | The schedule is enabled with its cost shown before, the instance starts by itself once, and the schedule is disabled again | To do |
+| 3.4 | Shared instance: optional schedule to turn on (the buttons came with step 2.5) | The schedule is enabled with its cost shown before, the instance starts by itself once, and the schedule is disabled again | Doing |
 
 Step 3.2 is built in five parts, approved by the operator on 2 January 2027,
 in this order, each with its pull request and its check:

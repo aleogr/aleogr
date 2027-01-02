@@ -45,6 +45,9 @@ type Line struct {
 	Where string `json:"where"`
 	// Cost is the amount, written; empty: it costs nothing.
 	Cost string `json:"cost,omitempty"`
+	// Now is the amount before the task, where the plan compares a month
+	// now and after; Cost is then the one after.
+	Now string `json:"now,omitempty"`
 	// Back says, of what goes, whether it can come back; Until, of what
 	// stays, for how long (docs/layout.md, "Removing").
 	Back  string `json:"back,omitempty"`

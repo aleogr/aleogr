@@ -843,17 +843,37 @@ func (g *GCP) EnsureShutdown(ctx context.Context, access family.Access, s Shutdo
 	if err != nil || there {
 		return there, err
 	}
+	return false, g.scheduleTurn(ctx, access, s, s.Name, "NEVER")
+}
+
+// scheduleTurn creates a schedule that turns an instance on or off by
+// itself, acting as an account of the box.
+func (g *GCP) scheduleTurn(ctx context.Context, access family.Access, s Shutdown, account, policy string) error {
+	project := "projects/" + s.Box
+	place := project + "/locations/" + s.Region + "/jobs"
 	// The call the vendor makes is always to the vendor itself, whatever
 	// stands in for it in a test.
-	stop := "https://" + hostSQL + "/v1/" + project + "/instances/" + s.Instance
-	_, err = g.call(ctx, access.Token, http.MethodPost, jobs, map[string]any{
-		"name": project + "/locations/" + s.Region + "/jobs/" + s.Name, "description": s.Mark,
+	turn := "https://" + hostSQL + "/v1/" + project + "/instances/" + s.Instance
+	_, err := g.call(ctx, access.Token, http.MethodPost, g.at(hostScheduler)+"/v1/"+place, map[string]any{
+		"name": place + "/" + s.Name, "description": s.Mark,
 		"schedule": s.When, "timeZone": s.Zone, "retryConfig": map[string]any{"retryCount": 3},
-		"httpTarget": map[string]any{"uri": stop, "httpMethod": "PATCH",
+		"httpTarget": map[string]any{"uri": turn, "httpMethod": "PATCH",
 			"headers":    map[string]string{"Content-Type": "application/json"},
-			"body":       base64.StdEncoding.EncodeToString([]byte(`{"settings":{"activationPolicy":"NEVER"}}`)),
-			"oauthToken": map[string]string{"serviceAccountEmail": email, "scope": stopScope}}}, nil)
-	return false, waiting(err)
+			"body":       base64.StdEncoding.EncodeToString([]byte(`{"settings":{"activationPolicy":"` + policy + `"}}`)),
+			"oauthToken": map[string]string{"serviceAccountEmail": account + "@" + s.Box + ".iam.gserviceaccount.com", "scope": stopScope}}}, nil)
+	return waiting(err)
+}
+
+// EnsureStart creates the schedule that turns the instance on by itself. It
+// acts as the account of the shutdown, which may already change whether the
+// instance is on: no other account and no other permission is made. One
+// that is there with the mark and tells another time is changed to this one.
+func (g *GCP) EnsureStart(ctx context.Context, access family.Access, s Shutdown, account string) (bool, error) {
+	there, err := g.scheduleAt(ctx, access, s.Box, s.Region, s.Name, s.Mark, s.When, s.Zone)
+	if missing(err) {
+		return false, g.scheduleTurn(ctx, access, s, account, "ALWAYS")
+	}
+	return there, err
 }
 
 // Bucket is a storage bucket that erases what is older than Days.
@@ -1101,14 +1121,8 @@ type Schedule struct {
 func (g *GCP) EnsureSchedule(ctx context.Context, access family.Access, s Schedule) (bool, error) {
 	project := "projects/" + s.Box
 	jobs := g.at(hostScheduler) + "/v1/" + project + "/locations/" + url.PathEscape(s.Region) + "/jobs"
-	var said struct {
-		About string `json:"description"`
-		When  string `json:"schedule"`
-		Zone  string `json:"timeZone"`
-	}
-	_, err := g.get(ctx, access.Token, jobs+"/"+url.PathEscape(s.Name), &said)
-	switch {
-	case missing(err):
+	there, err := g.scheduleAt(ctx, access, s.Box, s.Region, s.Name, s.Mark, s.When, s.Zone)
+	if missing(err) {
 		// The call the vendor makes is always to the vendor itself, whatever
 		// stands in for it in a test.
 		start := "https://" + hostRun + "/v2/" + project + "/locations/" + s.Region + "/jobs/" + s.Job + ":run"
@@ -1118,16 +1132,31 @@ func (g *GCP) EnsureSchedule(ctx context.Context, access family.Access, s Schedu
 			"httpTarget": map[string]any{"uri": start, "httpMethod": "POST",
 				"oauthToken": map[string]string{"serviceAccountEmail": s.Account + "@" + s.Box + ".iam.gserviceaccount.com", "scope": startScope}}}, nil)
 		return false, settling(justMade(err))
-	case err != nil:
-		return false, settling(err)
-	case !strings.HasPrefix(said.About, s.Mark):
-		return false, madeOutside("the schedule " + s.Name)
-	case said.When != s.When || said.Zone != s.Zone:
-		_, err = g.call(ctx, access.Token, http.MethodPatch, jobs+"/"+url.PathEscape(s.Name)+"?updateMask=schedule,timeZone",
-			map[string]any{"schedule": s.When, "timeZone": s.Zone}, nil)
-		return false, waiting(err)
 	}
-	return true, nil
+	return there, settling(err)
+}
+
+// scheduleAt tells whether a schedule is there with the mark and this time.
+// One with another time is changed, and is ready when it is read as such.
+// An error that is "missing" says there is none.
+func (g *GCP) scheduleAt(ctx context.Context, access family.Access, box, region, name, mark, when, zone string) (bool, error) {
+	at := g.at(hostScheduler) + "/v1/projects/" + box + "/locations/" + url.PathEscape(region) + "/jobs/" + url.PathEscape(name)
+	var said struct {
+		About string `json:"description"`
+		When  string `json:"schedule"`
+		Zone  string `json:"timeZone"`
+	}
+	if _, err := g.get(ctx, access.Token, at, &said); err != nil {
+		return false, err
+	}
+	if !strings.HasPrefix(said.About, mark) {
+		return false, madeOutside("the schedule " + name)
+	}
+	if said.When == when && said.Zone == zone {
+		return true, nil
+	}
+	_, err := g.call(ctx, access.Token, http.MethodPatch, at+"?updateMask=schedule,timeZone", map[string]any{"schedule": when, "timeZone": zone}, nil)
+	return false, waiting(err)
 }
 
 // Schedules lists the schedules of a box. A box where the vendor's

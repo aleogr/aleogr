@@ -5,7 +5,8 @@ import { COSTS_API, COSTS_PATH, added, amountWritten, type CostsAnswer } from ".
 import { NOT_MANAGED_PATH } from "./NotManaged";
 import { CLOUD_API, PROJECTS_API, environmentPath, joined, projectPath, word, type CloudAnswer, type ProjectsAnswer } from "./Overview";
 import { Sign, signOf, useRead, type Resource, type Stopped, unreadPart } from "./readings";
-import { PLATFORM, PLATFORM_COPY_PATH, PLATFORM_CREATE_PATH, PLATFORM_PATH, PLATFORM_TURN_ON_PATH, TURN_KEY, clock, copyOf, daily, shutdownOf } from "./PlatformTasks";
+import { PLATFORM, PLATFORM_COPY_PATH, PLATFORM_CREATE_PATH, PLATFORM_PATH, PLATFORM_START_PATH, PLATFORM_TURN_ON_PATH, TURN_KEY, clock, copyOf, daily, shutdownOf, startOf } from "./PlatformTasks";
+import { startWords } from "./PlatformStart";
 import { resourcePath } from "./Resource";
 import { useStart } from "./starting";
 import "./signs.css";
@@ -93,6 +94,10 @@ export function Platform({
   const stopsAt = shutdown ? daily(word(shutdown.fields?.when)) : null;
   const zone = word(shutdown?.fields?.timeZone);
   const address = word(instance?.fields?.address);
+
+  // The automatic start: the schedule that turns it on, when there is one.
+  const starts = startOf(rest);
+  const startsWhen = starts ? startWords(t, language, word(starts.fields?.when)) : "";
 
   // The nightly copy: the schedule that starts it, and the newest copy of
   // each database in the backup bucket.
@@ -245,7 +250,7 @@ export function Platform({
                 {t(on ? "platform.instance.on" : "platform.instance.stopped")}
                 <span className="resource-small">
                   {[
-                    on ? stopsAt && t("platform.instance.stops", { time: clock(language, stopsAt), zone }) : t("platform.instance.waits"),
+                    on ? stopsAt && t("platform.instance.stops", { time: clock(language, stopsAt), zone }) : starts ? t("platform.instance.startsItself", { when: startsWhen }) : t("platform.instance.waits"),
                     instance.said && t("environment.said", { said: instance.said }),
                   ]
                     .filter(Boolean)
@@ -354,7 +359,12 @@ export function Platform({
               </div>
               <div>
                 <dt>{t("platform.start")}</dt>
-                <dd>{t("platform.start.off")}</dd>
+                <dd>
+                  {starts ? startsWhen : t("platform.start.off")}
+                  <span className="resource-small">
+                    <a href={PLATFORM_START_PATH}>{t("platform.start.change")}</a>
+                  </span>
+                </dd>
               </div>
               <div>
                 <dt>{t("platform.cost")}</dt>

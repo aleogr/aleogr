@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TextKey } from "../i18n/I18nProvider";
-import { Removal, type Line } from "./Before";
+import { Monthly, Removal, compares, type Line } from "./Before";
 import { CONNECTIONS_API, CONNECTIONS_PATH, backFrom } from "./Connections";
 import { MAIL } from "./Initialize";
 import { Field } from "./NewProject";
@@ -696,6 +696,8 @@ export function TaskScreen({
           <summary>{t("tasks.before")}</summary>
           {task.stays ? (
             <Removal goes={task.before} stays={task.stays} />
+          ) : compares(task.before) ? (
+            <Monthly lines={task.before} note={task.costNote} />
           ) : (
             <table className="new-table">
               <thead>

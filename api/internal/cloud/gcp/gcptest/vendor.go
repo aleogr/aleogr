@@ -92,7 +92,7 @@ type Vendor struct {
 	late      map[string]int
 	Slow      int             // how many readings a new thing is "being made" for
 	Writes    []string        // every call that changed something: "POST /path"
-	Refuse    map[string]int  // "POST /path" -> the status it is refused with
+	Refuse    map[string]int  // "POST /path", "GET /path" -> the status it is refused with
 	Enabled   map[string]bool // "box service" -> switched on
 	Hosts     map[string]bool // boxes whose networks may be shared
 	NoShare   bool            // the account may not share a network
@@ -292,6 +292,10 @@ func (v *Vendor) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method != http.MethodGet {
 		v.write(w, r)
+		return
+	}
+	if status, there := v.Refuse["GET "+path]; there {
+		refuse(w, status, "this reading is refused", "")
 		return
 	}
 	if v.CanWrite {
