@@ -222,6 +222,12 @@
   width: 100%;
 }
 
+/* What does not change, where a field would be. */
+.new-fixed {
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+
 .new-value input[readonly] {
   background: transparent;
   color: var(--md-on-surface-variant);
@@ -438,6 +444,11 @@
 .new-card-body {
   border-top: 1px solid var(--md-outline-variant);
   padding: 16px;
+}
+
+/* A form that is always open, with nothing above it to close. */
+.new-card-only {
+  border-top: 0;
 }
 
 .new-dashed {

@@ -44,36 +44,46 @@ type span struct {
 	raw        json.RawMessage
 }
 
+// member finds the value of a key of an object in the project file, and
+// where it stands, counted from the start of the object.
+func member(object []byte, key string) (found span, err error) {
+	d := json.NewDecoder(bytes.NewReader(object))
+	if open, err := d.Token(); err != nil || open != json.Delim('{') {
+		return found, errors.New("the project file is not an object")
+	}
+	for d.More() {
+		name, err := d.Token()
+		if err != nil {
+			return found, err
+		}
+		var value json.RawMessage
+		if err := d.Decode(&value); err != nil {
+			return found, err
+		}
+		if name == key {
+			end := int(d.InputOffset())
+			found = span{end - len(value), end, value}
+		}
+	}
+	if _, err := d.Token(); err != nil {
+		return found, err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return found, errors.New("there is text after the end of the project file")
+	}
+	return found, nil
+}
+
 // elements finds a list of an object in the project file: where the list
 // starts and ends, and where each of its elements does, counted from the
 // start of the object. The file is not rewritten: one thing is put into it.
 func elements(object []byte, key string) (start, end int, all []span, err error) {
-	d := json.NewDecoder(bytes.NewReader(object))
-	if open, err := d.Token(); err != nil || open != json.Delim('{') {
-		return 0, 0, nil, errors.New("the project file is not an object")
-	}
-	var list json.RawMessage
-	for d.More() {
-		name, err := d.Token()
-		if err != nil {
-			return 0, 0, nil, err
-		}
-		var value json.RawMessage
-		if err := d.Decode(&value); err != nil {
-			return 0, 0, nil, err
-		}
-		if name == key {
-			list, end = value, int(d.InputOffset())
-			start = end - len(value)
-		}
-	}
-	if _, err := d.Token(); err != nil {
+	list, err := member(object, key)
+	if err != nil {
 		return 0, 0, nil, err
 	}
-	if _, err := d.Token(); err != io.EOF {
-		return 0, 0, nil, errors.New("there is text after the end of the project file")
-	}
-	in := json.NewDecoder(bytes.NewReader(list))
+	start, end = list.start, list.end
+	in := json.NewDecoder(bytes.NewReader(list.raw))
 	if open, err := in.Token(); err != nil || open != json.Delim('[') {
 		return 0, 0, nil, errors.New("it has no list of " + key)
 	}
